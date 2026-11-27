@@ -37,6 +37,7 @@ const NAV_GROUPS: AdminNavGroup[] = [
     { href: "/admin/ai-question-converter", label: "題目互動化", description: "轉換任務與設定", icon: "question" },
   ] },
   { label: "教材與學習內容", description: "教材、影片、題庫與英文學習資源", items: [
+    { href: "/admin/study-plans", label: "Nova Plan 規劃管理", description: "計畫、教材與會員限制", icon: "spark" },
     { href: "/admin/online-learning", label: "線上學習管理", description: "影片、課程與發布狀態", icon: "study" },
     { href: "/admin/content", label: "Content Studio", description: "教材內容與章節編輯", icon: "book" },
     { href: "/admin/reference-materials", label: "AI 參考資料", description: "上傳與分類參考檔案", icon: "archive" },

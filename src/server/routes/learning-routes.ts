@@ -48,6 +48,7 @@ import {
 import { isProUser } from "../economy";
 import { isWeekOpen } from "../queue";
 import { unreadCount } from "../notify";
+import { assertCanCreateNovaPlan } from "../study-plan-limits";
 
 function taipeiDateKey(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
@@ -206,6 +207,9 @@ export async function buildPlan(userId: string, date: string) {
   }));
   const totalMinutes = blocks.reduce((a, b) => a + b.minutes, 0);
   const rationale = `依據你的 ${stats.length} 個科目成績趨勢、${wrongs.reduce((a, b) => a + b.count, 0)} 題未解決錯題${upcoming[0] ? `，以及 ${upcoming[0].name}（還有 ${daysBetween(date, upcoming[0].examDate)} 天）` : ""} 計算出今天的分配。`;
+
+  const existing = (await db.select({ id: studyPlans.id }).from(studyPlans).where(and(eq(studyPlans.userId, userId), eq(studyPlans.planDate, date))).limit(1))[0];
+  if (!existing) await assertCanCreateNovaPlan(userId, await isProUser(userId));
 
   const rows = await db
     .insert(studyPlans)

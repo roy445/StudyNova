@@ -25,7 +25,7 @@ import {
 import { route, type RouteDef } from "../router";
 import { badRequest, fail, forbidden, notFound, sanitizeText, slugToken, todayStr, fingerprint } from "../core";
 import { putObject, readObject, deleteObject, signObjectUrl } from "../storage";
-import { consumeFeature, grantLearningReward, progressDailyTask, bumpAchievement } from "../economy";
+import { consumeFeature, featureState, grantLearningReward, progressDailyTask, bumpAchievement } from "../economy";
 import { runAi, runAiJson, aiConfigured, type AiPart } from "../ai";
 import { prepareOcrImage, solveOcrImage } from "../ocr-solver";
 import { AppError } from "../errors";
@@ -35,6 +35,8 @@ import { subjectStrategy } from "../subject-strategies";
 import { naturalExamplePrompt } from "../vocabulary-quality";
 import { extractPdfTextPages } from "../pdf-question-extract";
 import { normalizeKkPhonetic } from "../pronunciation";
+import { isProUser } from "../economy";
+import { assertCanAnalyzeNovaMaterial, assertCanUploadNovaMaterial } from "../study-plan-limits";
 export async function extractText(mime: string, data: Buffer, userId: string, subject = "其他"): Promise<string> {
   if (mime.startsWith("text/") || mime === "application/json") return sanitizeText(data.toString("utf8"));
   if (mime === "application/pdf") {
@@ -115,6 +117,8 @@ export const contentRoutes: RouteDef[] = [
       if (!title.trim()) throw badRequest("請輸入教材標題");
 
       if (!(file instanceof File) && rawText.trim().length < 5) throw badRequest("請上傳檔案或貼上教材內容");
+      const uploadedBuffer = file instanceof File ? Buffer.from(await file.arrayBuffer()) : null;
+      if (uploadedBuffer) await assertCanUploadNovaMaterial(user.userId, await isProUser(user.userId), uploadedBuffer.byteLength);
 
       const created = await db
         .insert(studyMaterials)
@@ -125,7 +129,7 @@ export const contentRoutes: RouteDef[] = [
 
       try {
         if (file instanceof File) {
-          const buf = Buffer.from(await file.arrayBuffer());
+          const buf = uploadedBuffer ?? Buffer.alloc(0);
           const extension = file.name.toLowerCase().match(/\.[a-z0-9]{1,8}$/)?.[0] ?? "";
           const mime = file.type || ({ ".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/markdown", ".json": "application/json" }[extension] ?? (extension === ".png" ? "image/png" : extension === ".jpg" || extension === ".jpeg" ? "image/jpeg" : "application/octet-stream"));
           const stored = await putObject({ userId: user.userId, filename: file.name, mimeType: mime, data: buf, allow: ["pdf", "text", "image"] });
@@ -240,7 +244,12 @@ export const contentRoutes: RouteDef[] = [
       if (!m) throw notFound("找不到教材");
       if (m.userId !== user.userId) throw forbidden();
       if (m.content.trim().length < 20) throw fail("REQ_CONTENT_TOO_SHORT");
-      await consumeFeature(user.userId, "material_organize");
+      const pro = await isProUser(user.userId);
+      await assertCanAnalyzeNovaMaterial(user.userId, pro);
+      const quotaBeforeAnalysis = await featureState(user.userId, "material_organize");
+      if (!quotaBeforeAnalysis.enabled) throw fail("QUOTA_FEATURE_DISABLED", { message: "教材 AI 分析目前已停用" });
+      if (quotaBeforeAnalysis.proOnly && !pro) throw fail("QUOTA_PRO_REQUIRED", { message: "教材 AI 分析目前為 Nova Pro 專屬功能" });
+      if (!quotaBeforeAnalysis.unlimited && (quotaBeforeAnalysis.remaining <= 0 || (quotaBeforeAnalysis.monthlyLimit > 0 && quotaBeforeAnalysis.monthlyRemaining <= 0))) throw fail("QUOTA_EXHAUSTED", { message: "教材 AI 分析額度已用完，請稍後再試。" });
       await db.update(studyMaterials).set({ status: "analyzing" }).where(eq(studyMaterials.id, m.id));
       try {
         const { data } = await runAiJson<{
@@ -265,6 +274,7 @@ export const contentRoutes: RouteDef[] = [
           .update(studyMaterials)
           .set({ summary: (data.summary ?? "").slice(0, 4000), tags: (data.tags ?? []).slice(0, 8), status: "ready", updatedAt: new Date() })
           .where(eq(studyMaterials.id, m.id));
+        await consumeFeature(user.userId, "material_organize");
         if (data.note) {
           await db.insert(notes).values({
             userId: user.userId,
@@ -275,7 +285,7 @@ export const contentRoutes: RouteDef[] = [
             materialId: m.id,
           });
         }
-        await recordStudy({ userId: user.userId, kind: "material", subject: m.subject, minutes: 5, detail: { materialId: m.id } });
+        await recordStudy({ userId: user.userId, kind: "material_analysis", subject: m.subject, minutes: 5, detail: { materialId: m.id } });
         return { analysis: data };
       } catch (err) {
         await db.update(studyMaterials).set({ status: "ready" }).where(eq(studyMaterials.id, m.id));
