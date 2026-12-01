@@ -500,6 +500,18 @@ export const routes: RouteDef[] = [
           .limit(1)
       )[0];
       if (existing) return { attempt: existing, resumed: true };
+      const paused = (
+        await db
+          .select()
+          .from(quizAttempts)
+          .where(and(eq(quizAttempts.quizId, quiz.id), eq(quizAttempts.userId, user.userId), eq(quizAttempts.status, "paused")))
+          .orderBy(desc(quizAttempts.startedAt))
+          .limit(1)
+      )[0];
+      if (paused) {
+        const resumed = (await db.update(quizAttempts).set({ status: "in_progress" }).where(and(eq(quizAttempts.id, paused.id), eq(quizAttempts.status, "paused"))).returning())[0];
+        return { attempt: resumed ?? paused, resumed: true };
+      }
       const submitted = (
         await db
           .select()
@@ -514,6 +526,23 @@ export const routes: RouteDef[] = [
         .values({ quizId: quiz.id, userId: user.userId, total: quiz.questionIds.length })
         .returning();
       return { attempt: rows[0], resumed: false };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/attempts/:id/pause",
+    auth: "user",
+    handler: async (ctx) => {
+      const user = ctx.requireUser();
+      const body = await ctx.json(z.object({ durationSec: z.number().int().min(0).max(36000) }));
+      const attempt = (await db.select().from(quizAttempts).where(eq(quizAttempts.id, ctx.params.id)).limit(1))[0];
+      if (!attempt) throw notFound("找不到作答紀錄");
+      if (attempt.userId !== user.userId) throw forbidden();
+      if (attempt.status !== "in_progress") throw fail("WEEK_ALREADY_SUBMITTED", { message: "這份測驗目前不能暫停" });
+      const updated = (await db.update(quizAttempts).set({ status: "paused", durationSec: Math.max(attempt.durationSec, body.durationSec) }).where(and(eq(quizAttempts.id, attempt.id), eq(quizAttempts.status, "in_progress"))).returning())[0];
+      if (!updated) throw conflict("測驗狀態已變更，請重新整理後再試");
+      return { attempt: updated, paused: true };
     },
   }),
 

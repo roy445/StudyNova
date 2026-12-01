@@ -122,13 +122,13 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
   async function start(quiz: Quiz) {
     setBusy(true);
     try {
-      const started = await apiPost<{ attempt: { id: string }; resumed: boolean }>(`/quizzes/${quiz.id}/start`);
+      const started = await apiPost<{ attempt: { id: string; durationSec?: number }; resumed: boolean }>(`/quizzes/${quiz.id}/start`);
       const full = await apiGet<{ quiz: Quiz; questions: QuizQuestion[]; saved: Array<{ questionId: string; response: string[] }> }>(`/quizzes/${quiz.id}`);
       const restored: Record<string, string[]> = {};
       full.saved.forEach((s) => (restored[s.questionId] = s.response));
       setAnswers(restored);
       setActive({ quiz, questions: full.questions, attemptId: started.attempt.id });
-      setRemaining(quiz.timeLimitSec);
+      setRemaining(Math.max(0, quiz.timeLimitSec - (started.attempt.durationSec ?? 0)));
       setReview(null);
       setQuestionIndex(0);
       setCheckedAnswers({});
@@ -147,6 +147,21 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
       await apiPost(`/attempts/${active.attemptId}/save`, { questionId, response });
     } catch {
       toast.push("error", "自動儲存失敗，稍後會再試");
+    }
+  }
+
+  async function pauseActive() {
+    if (!active) return;
+    setBusy(true);
+    try {
+      await apiPost(`/attempts/${active.attemptId}/pause`, { durationSec: active.quiz.timeLimitSec - remaining });
+      setActive(null);
+      toast.push("info", "測驗已暫停；下次開始會從目前進度繼續。");
+      await list.reload();
+    } catch (err) {
+      toast.push("error", errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -213,7 +228,7 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             {!checked ? <Button full={false} loading={busy} onClick={() => void checkCurrentAnswer(question)}>檢查答案</Button> : questionIndex < active.questions.length - 1 ? <Button full={false} onClick={() => { setQuestionIndex((index) => index + 1); }}>下一題</Button> : <Button full={false} loading={busy} onClick={() => void submit(active.attemptId, active.quiz.timeLimitSec - remaining)}>交卷並查看成績</Button>}
             <Button variant="ghost" disabled={questionIndex === 0} onClick={() => setQuestionIndex((index) => Math.max(0, index - 1))}>上一題</Button>
-            <Button variant="ghost" onClick={() => setActive(null)}>稍後再作答</Button>
+            <Button variant="ghost" loading={busy} onClick={() => void pauseActive()}>暫停，稍後繼續</Button>
           </div>
           <p className="text-xs text-muted print:hidden">答案會自動保存；關閉或重新整理後，已作答內容仍可恢復。</p>
           <div className="hidden print:block"><p className="mt-6 border-t border-black pt-3 text-xs">StudyNova AI 測驗・列印日期：{new Date().toLocaleDateString("zh-TW")}</p></div>

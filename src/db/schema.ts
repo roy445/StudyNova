@@ -927,7 +927,7 @@ export const quizAttempts = pgTable(
     id: id(),
     quizId: uuid("quiz_id").notNull().references(() => quizzes.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.userId, { onDelete: "cascade" }),
-    status: text("status").notNull().default("in_progress"), // in_progress | submitted | abandoned
+    status: text("status").notNull().default("in_progress"), // in_progress | paused | submitted | abandoned
     score: real("score").notNull().default(0),
     total: integer("total").notNull().default(0),
     correctCount: integer("correct_count").notNull().default(0),

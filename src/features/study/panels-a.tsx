@@ -10,7 +10,7 @@ import { FileImportProgress, type FileImportProgressState } from "@/components/f
 const SUBJECTS = ["國文", "英文", "數學", "自然", "社會", "理化", "生物", "歷史", "地理", "公民", "其他"];
 
 type Material = { id: string; title: string; subject: string; kind: string; status: string; summary: string; content: string; tags: string[]; createdAt: string; visibility: string; shareSlug?: string | null };
-type LearningPackageView = { id: string; status: string; progress: number; currentStep: string; errors: Record<string, string>; selectedSteps: string[]; results?: Record<string, { completedAt?: string }> };
+type LearningPackageView = { id: string; status: string; progress: number; currentStep: string; errors: Record<string, string>; selectedSteps: string[]; results?: Record<string, Record<string, unknown>> };
 
 export function MaterialsPanel() {
   const toast = useToast();
@@ -29,13 +29,13 @@ export function MaterialsPanel() {
   const [analyzing, setAnalyzing] = useState(false);
   const [packageOpen, setPackageOpen] = useState(false);
   const [packageMaterial, setPackageMaterial] = useState<Material | null>(null);
-  const [packageSteps, setPackageSteps] = useState<string[]>(["notes", "key_points", "vocabulary", "quiz", "flashcards", "review"]);
+  const [packageSteps, setPackageSteps] = useState<string[]>(["handout", "notes", "key_points", "vocabulary", "quiz", "flashcards", "review"]);
   const [learningPackage, setLearningPackage] = useState<LearningPackageView | null>(null);
   const [packageBusy, setPackageBusy] = useState(false);
   const [retryingPackageStep, setRetryingPackageStep] = useState("");
   const [understanding, setUnderstanding] = useState<Record<string, { document: { status: string; summary: string } | null; blocks: Array<{ id: string; blockType: string; plainText: string; headingPath: string[] }>; segments: Array<{ id: string; text: string }> }>>({});
   const [understandingBusy, setUnderstandingBusy] = useState(false);
-  const PACKAGE_STEPS = [{ key: "notes", label: "建立筆記" }, { key: "key_points", label: "建立重點" }, { key: "vocabulary", label: "建立單字卡" }, { key: "quiz", label: "建立測驗" }, { key: "flashcards", label: "建立記憶卡" }, { key: "review", label: "建立複習內容" }];
+  const PACKAGE_STEPS = [{ key: "handout", label: "AI 手繪講義精華" }, { key: "notes", label: "建立筆記" }, { key: "key_points", label: "建立重點" }, { key: "vocabulary", label: "建立單字卡" }, { key: "quiz", label: "建立測驗" }, { key: "flashcards", label: "建立記憶卡" }, { key: "review", label: "建立複習內容" }];
   const [readingProgress, setReadingProgress] = useState<Record<string, number>>(() => {
     if (typeof window === "undefined") return {};
     try { return JSON.parse(window.localStorage.getItem("studynova-reading-progress") ?? "{}"); } catch { return {}; }
@@ -195,6 +195,8 @@ export function MaterialsPanel() {
     finally { setRetryingPackageStep(""); }
   }
 
+  const handout = learningPackage?.results?.handout;
+
   return (
     <Card
       title="📚 我的教材"
@@ -297,7 +299,8 @@ export function MaterialsPanel() {
                 </div>;
               })}
             </div>
-            {learningPackage.status === "completed" && <p className="text-xs text-emerald-200">建立完成：筆記、單字、題目與複習資料已寫入你的帳號。</p>}
+            {Boolean(handout?.completedAt) && <div className="relative overflow-hidden rounded-2xl border-2 border-amber-200/35 bg-[linear-gradient(135deg,rgba(255,251,235,.98),rgba(254,243,199,.94))] p-4 text-slate-900 shadow-[4px_5px_0_rgba(251,191,36,.35)]"><div className="pointer-events-none absolute -right-4 -top-5 rotate-12 text-6xl opacity-20">✎</div><div className="relative"><div className="flex flex-wrap items-center gap-2"><Badge tone="gold">AI 手繪講義精華</Badge><Badge tone="muted">來源已保存</Badge></div><h3 className="mt-2 text-lg font-black">{String(handout?.title ?? "教材手繪重點")}</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6">{String(handout?.summary ?? "")}</p>{Array.isArray(handout?.keyPoints) && <ul className="mt-3 space-y-2 text-sm leading-6">{handout.keyPoints.map((item, index) => <li key={`${String(item)}-${index}`} className="rounded-xl border border-amber-300/45 bg-white/55 px-3 py-2"><span className="mr-2 font-black text-amber-700">{index + 1}.</span>{String(item)}</li>)}</ul>}<p className="mt-3 border-t border-amber-400/30 pt-2 text-[11px] leading-5 text-slate-600">{String(handout?.disclaimer ?? "AI 生成內容，僅供學習參考；請以原始教材與老師說明為準。")}<br />來源教材 ID：{String(handout?.sourceMaterialId ?? "")}</p></div></div>}
+            {learningPackage.status === "completed" && <p className="text-xs text-emerald-200">建立完成：手繪講義、筆記、單字、題目與複習資料已寫入你的帳號。</p>}
           </div>
         )}
       </Modal>

@@ -10,7 +10,7 @@ import { generateQuestions } from "./quiz-routes";
 
 const whySchema = z.object({ reason: z.string().max(1000), nextStep: z.string().max(1000), focus: z.string().max(240), practicePrompt: z.string().max(1000) });
 const onePageSchema = z.object({ title: z.string().max(120).default("考前一頁紙"), examMode: z.string().max(40).default("general"), examId: z.string().uuid().nullable().optional() });
-const packageStepSchema = z.enum(["notes", "key_points", "vocabulary", "quiz", "flashcards", "review"]);
+const packageStepSchema = z.enum(["notes", "key_points", "handout", "vocabulary", "quiz", "flashcards", "review"]);
 
 async function loadWrong(userId: string, id: string) {
   const row = (await db.select({ wrong: wrongQuestions, question: questions }).from(wrongQuestions).innerJoin(questions, eq(questions.id, wrongQuestions.questionId)).where(and(eq(wrongQuestions.id, id), eq(wrongQuestions.userId, userId))).limit(1))[0];
@@ -58,7 +58,7 @@ export const routes: RouteDef[] = [
     rate: { limit: 10, windowSec: 3600, key: "learning-package-create" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
-      const body = await ctx.json(z.object({ materialId: z.string().uuid(), steps: z.array(z.enum(["notes", "key_points", "vocabulary", "quiz", "flashcards", "review"])).min(1).max(6) }));
+      const body = await ctx.json(z.object({ materialId: z.string().uuid(), steps: z.array(z.enum(["notes", "key_points", "handout", "vocabulary", "quiz", "flashcards", "review"])).min(1).max(7) }));
       const material = (await db.select().from(studyMaterials).where(and(eq(studyMaterials.id, body.materialId), eq(studyMaterials.userId, user.userId))).limit(1))[0];
       if (!material) throw notFound("找不到教材或你沒有權限使用");
       if (!material.content.trim()) throw fail("AI_EMPTY_RESULT", { message: "教材沒有可供整理的文字，請重新上傳或貼上課文內容。" });
@@ -105,7 +105,7 @@ export const routes: RouteDef[] = [
       if (body.step && !steps.includes(body.step)) throw fail("REQ_VALIDATION", { message: "這個步驟未被使用者勾選" });
       if (!material.content.trim()) throw fail("AI_EMPTY_RESULT", { message: "教材沒有可供整理的文字，請重新上傳或貼上課文內容。" });
       const results = { ...((pkg.results ?? {}) as Record<string, unknown>) };
-      const requestedTargets = body.all ? ["notes", "key_points", "vocabulary", "quiz", "flashcards", "review"].filter((step) => steps.includes(step)) : [body.step!];
+      const requestedTargets = body.all ? ["notes", "key_points", "handout", "vocabulary", "quiz", "flashcards", "review"].filter((step) => steps.includes(step)) : [body.step!];
       const targets = requestedTargets.filter((step) => !(results[step] as Record<string, unknown> | undefined)?.completedAt);
       if (!targets.length) return { package: pkg };
       const pending = targets;
@@ -121,7 +121,7 @@ export const routes: RouteDef[] = [
       const errors = { ...((pkg.errors ?? {}) as Record<string, string>) };
       delete errors._request;
       try {
-        const generated = await runAiJson<PackageOutput>({ feature: "learning_package", userId: user.userId, system: "你是 StudyNova 教材整理引擎。只能根據提供教材產生內容，不可杜撰。只回傳 JSON，欄位固定為 summary、keyPoints、vocabulary、questions。為避免輸出截斷：summary 不超過 250 字、keyPoints 最多 8 項、vocabulary 最多 12 項、questions 最多 5 題；每項內容精簡但可直接使用。題目必須能由教材作答，單字必須確實出現在教材或摘要中。若某類內容無法從教材找到，請回傳空陣列，不可猜測。", parts: [{ kind: "text", text: `教材標題：${material.title}\n科目：${material.subject}\n內容：\n${material.content.slice(0, 16000)}` }], maxOutputTokens: 3500, timeoutMs: 45_000 }, { summary: "", keyPoints: [], vocabulary: [], questions: [] });
+          const generated = await runAiJson<PackageOutput>({ feature: "learning_package", userId: user.userId, system: "你是 StudyNova 教材整理引擎。只能根據提供教材產生內容，不可杜撰。只回傳 JSON，欄位固定為 summary、keyPoints、vocabulary、questions。為避免輸出截斷：summary 不超過 250 字、keyPoints 最多 8 項、vocabulary 最多 12 項、questions 最多 5 題；每項內容精簡但可直接使用。題目必須能由教材作答，單字必須確實出現在教材或摘要中。若某類內容無法從教材找到，請回傳空陣列，不可猜測。手繪講義只可把這些已驗證的文字重排成視覺化重點，不可新增教材沒有的事實。", parts: [{ kind: "text", text: `教材標題：${material.title}\n科目：${material.subject}\n內容：\n${material.content.slice(0, 16000)}` }], maxOutputTokens: 3500, timeoutMs: 45_000 }, { summary: "", keyPoints: [], vocabulary: [], questions: [] });
         const result = normalizePackageOutput(generated.data);
         for (let index = 0; index < pending.length; index += 1) {
           const step = pending[index];
@@ -133,6 +133,24 @@ export const routes: RouteDef[] = [
             if (!text.trim()) throw new Error(step === "notes" ? "AI 沒有產生筆記內容，請確認課文文字完整後重試。" : "AI 沒有產生重點內容，請確認課文文字完整後重試。");
             const saved = await db.insert(notes).values({ userId: user.userId, title: `${material.title}・${step === "notes" ? "AI 筆記" : "重點"}`, subject: material.subject, body: text, tags: ["learning-package", step], source: "ai", materialId: material.id }).returning({ id: notes.id });
             stepResult = { noteId: saved[0]?.id };
+          } else if (step === "handout") {
+            if (!(result.summary ?? "").trim() && !result.keyPoints.length) throw new Error("AI 沒有產生可視覺化的講義重點，請確認教材文字完整後重試。");
+            const handoutBody = [
+              `# ${material.title}`,
+              "",
+              "## 一頁精華",
+              result.summary || "（教材未提供摘要）",
+              "",
+              "## 核心重點",
+              result.keyPoints.map((item, index) => `${index + 1}. ${item}`).join("\n") || "（沒有可驗證的重點）",
+              "",
+              result.vocabulary.length ? "## 關鍵字詞\n" + result.vocabulary.map((item) => `- ${item.word}｜${item.meaning}${item.partOfSpeech ? `｜${item.partOfSpeech}` : ""}`).join("\n") : "",
+              "",
+              "> AI 生成內容，僅供學習參考；請以原始教材與老師說明為準。",
+              `來源教材：${material.title}（${material.id}）`,
+            ].filter(Boolean).join("\n");
+            const saved = await db.insert(notes).values({ userId: user.userId, title: `${material.title}・手繪講義精華`, subject: material.subject, body: handoutBody, tags: ["learning-package", "handout", "ai-generated"], template: "AI手繪講義", source: "ai", materialId: material.id }).returning({ id: notes.id });
+            stepResult = { noteId: saved[0]?.id, title: `${material.title}・手繪講義精華`, summary: result.summary, keyPoints: result.keyPoints, vocabulary: result.vocabulary.slice(0, 12), sourceMaterialId: material.id, aiGenerated: true, disclaimer: "AI 生成內容，僅供學習參考；請以原始教材與老師說明為準。" };
           } else if (step === "vocabulary" || step === "flashcards") {
             if (!result.vocabulary.length) throw new Error("AI 沒有從課文辨識出可建立的單字，請確認教材內容或改選其他學習包項目。");
             const savedIds: string[] = [];
