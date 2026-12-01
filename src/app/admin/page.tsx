@@ -44,6 +44,7 @@ type ChristmasTheme = {
   accent: string;
   red: string;
 };
+type FestivalKey = "christmas" | "lunar-new-year" | "double-11" | "black-friday" | "halloween";
 const DEFAULT_CHRISTMAS_THEME: ChristmasTheme = {
   enabled: true,
   snow: true,
@@ -114,6 +115,7 @@ export default function AdminOverviewPage() {
   const [renameReason, setRenameReason] = useState("");
   const [goalForm, setGoalForm] = useState({ subject: "數學", targetScore: 85, baselineScore: "", reason: "" });
   const [themeForm, setThemeForm] = useState<ChristmasTheme>(DEFAULT_CHRISTMAS_THEME);
+  const [activeFestival, setActiveFestival] = useState<FestivalKey>("christmas");
   const [compressionForm, setCompressionForm] = useState<CompressionSettings>(DEFAULT_COMPRESSION_SETTINGS);
   const [pkConfigForm, setPkConfigForm] = useState<PkAdminConfig | null>(null);
   const [pkActivityForm, setPkActivityForm] = useState({ name: "", cover: "⚔️", subject: "英文", scope: "", description: "", startsAt: DEFAULT_PK_ACTIVITY_START, endsAt: DEFAULT_PK_ACTIVITY_END, questionCount: 10, difficulty: "normal", rewardNova: 50, rewardXp: 100, status: "draft" });
@@ -128,6 +130,14 @@ export default function AdminOverviewPage() {
     if (!saved) return;
     const timer = window.setTimeout(() => setThemeForm({ ...DEFAULT_CHRISTMAS_THEME, ...saved } as ChristmasTheme), 0);
     return () => window.clearTimeout(timer);
+  }, [settings.data]);
+  useEffect(() => {
+    const saved = settings.data?.settings.find((setting) => setting.key === "active_festival")?.value;
+    if (saved && typeof saved.festival === "string" && ["christmas", "lunar-new-year", "double-11", "black-friday", "halloween"].includes(saved.festival)) {
+      const timer = window.setTimeout(() => setActiveFestival(saved.festival as FestivalKey), 0);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
   }, [settings.data]);
   useEffect(() => {
     const saved = settings.data?.settings.find((setting) => setting.key === "compression_settings")?.value;
@@ -446,7 +456,8 @@ export default function AdminOverviewPage() {
           <div className="space-y-4">
             <div className="rounded-2xl border border-cyan-300/20 bg-cyan-300/5 p-3 text-xs text-muted">目前聖誕主題透過全站共用的 <span className="font-mono text-[#37d3ff]">christmas_theme</span> 設定同步；智慧壓縮中心會自動沿用相同的主色、輔色與節慶背景，不需要另外設定。</div>
             <div className="grid gap-3 sm:grid-cols-2">
-              {[["enabled", "Christmas Theme"], ["novi", "聖誕 NOVA 外觀"], ["snow", "雪花效果"], ["particles", "NOVA 閃爍粒子"], ["decorations", "進階聖誕裝飾"], ["sound", "馴鹿鈴聲"], ["reindeer", "隨機馴鹿事件"]].map(([key, label]) => (
+              <Field label="全站節慶主題"><Select value={activeFestival} onChange={(e) => setActiveFestival(e.target.value as FestivalKey)}><option value="christmas">聖誕節</option><option value="lunar-new-year">過年／農曆新年</option><option value="double-11">雙 11</option><option value="black-friday">黑色星期五</option><option value="halloween">萬聖節</option></Select></Field>
+              {[ ["enabled", "Christmas Theme"], ["novi", "聖誕 NOVA 外觀"], ["snow", "雪花效果"], ["particles", "NOVA 閃爍粒子"], ["decorations", "進階聖誕裝飾"], ["sound", "馴鹿鈴聲"], ["reindeer", "隨機馴鹿事件"]].map(([key, label]) => (
                 <label key={key} className="flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-sm"><span>{label}</span><input type="checkbox" checked={themeForm[key as keyof ChristmasTheme] as boolean} onChange={(e) => setThemeForm({ ...themeForm, [key]: e.target.checked })} className="accent-[#37d3ff]" /></label>
               ))}
             </div>
@@ -462,7 +473,7 @@ export default function AdminOverviewPage() {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-300/20 bg-cyan-300/5 p-3 text-xs text-muted">
               <span>{themeForm.enabled ? "目前套用午夜藍、冰藍、金色光暈與低負載雪花。" : "目前維持原本 StudyNova 科技主題。"}</span>
-              <Button onClick={async () => { try { await apiPut("/admin/settings/christmas_theme", { value: themeForm }); await settings.reload(); window.dispatchEvent(new Event("studynova:theme-refresh")); toast.push("success", "節慶主題與 NOVA 外觀已更新"); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存並套用</Button>
+              <Button onClick={async () => { try { await apiPut(`/admin/settings/${activeFestival}_theme`, { value: { ...themeForm, festival: activeFestival } }); await apiPut("/admin/settings/active_festival", { value: { festival: activeFestival, enabled: themeForm.enabled } }); await settings.reload(); window.dispatchEvent(new Event("studynova:theme-refresh")); toast.push("success", "節慶主題與 NOVA 外觀已更新"); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存並套用</Button>
             </div>
           </div>
         </Card>

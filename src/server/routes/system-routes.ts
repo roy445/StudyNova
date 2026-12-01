@@ -83,6 +83,19 @@ export const routes: RouteDef[] = [
       };
     },
   }),
+  route({
+    method: "GET",
+    path: "/theme/active",
+    auth: "none",
+    handler: async () => {
+      const activeRow = (await db.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, "active_festival")).limit(1))[0];
+      const configured = (activeRow?.value ?? {}) as Record<string, unknown>;
+      const festival = typeof configured.festival === "string" ? configured.festival : "christmas";
+      const themeRow = (await db.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, `${festival}_theme`)).limit(1))[0];
+      const theme = (themeRow?.value ?? {}) as Record<string, unknown>;
+      return { theme: { festival, ...theme, enabled: configured.enabled !== false && theme.enabled !== false } };
+    },
+  }),
   /* ------------------------------------------------- notifications */
   route({
     method: "GET",

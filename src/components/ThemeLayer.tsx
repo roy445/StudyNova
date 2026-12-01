@@ -4,6 +4,7 @@ import { apiGet } from "@/lib/api";
 import ChristmasEventLayer from "@/components/ChristmasEventLayer";
 
 type ChristmasTheme = {
+  festival?: string;
   enabled: boolean;
   snow: boolean;
   decorations: boolean;
@@ -43,7 +44,7 @@ export default function ThemeLayer() {
   const [theme, setTheme] = useState<ChristmasTheme | null>(null);
   useEffect(() => {
     let mounted = true;
-    const load = () => apiGet<{ theme: ChristmasTheme }>("/theme/christmas")
+    const load = () => apiGet<{ theme: ChristmasTheme }>("/theme/active")
       .then(({ theme: next }) => mounted && setTheme({ ...DEFAULT_THEME, ...next }))
       .catch(() => mounted && setTheme(DEFAULT_THEME));
     void load();
@@ -57,7 +58,7 @@ export default function ThemeLayer() {
     if (!theme) return;
     const root = document.documentElement;
     const active = theme.enabled;
-    root.dataset.festival = active ? "christmas" : "default";
+    root.dataset.festival = active ? (theme.festival ?? "christmas") : "default";
     root.dataset.festivalIntensity = active ? theme.intensity : "none";
     root.dataset.christmasNovi = active && theme.novi ? "on" : "off";
     root.dataset.christmasDecorations = active && theme.decorations ? "on" : "off";
@@ -66,12 +67,14 @@ export default function ThemeLayer() {
     root.style.setProperty("--christmas-primary", theme.primary);
     root.style.setProperty("--christmas-accent", theme.accent);
     root.style.setProperty("--christmas-red", theme.red);
+    root.style.setProperty("--festival-primary", theme.primary);
+    root.style.setProperty("--festival-accent", theme.accent);
     window.dispatchEvent(new Event("studynova:theme"));
   }, [theme]);
   if (!theme) return null;
   return <>
     {theme.enabled && theme.snow && <div className="christmas-snowfall" aria-hidden="true" />}
-    <ChristmasEventLayer enabled={theme.enabled} reindeer={theme.reindeer} sound={theme.sound} />
+    <ChristmasEventLayer enabled={theme.enabled && (theme.festival ?? "christmas") === "christmas"} reindeer={theme.reindeer} sound={theme.sound} />
   </>;
 }
 

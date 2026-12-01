@@ -67,9 +67,23 @@ export const routes: RouteDef[] = [
   route({ method: "POST", path: "/admin/learning/videos", auth: "admin", handler: async (ctx) => {
     const admin = ctx.requireUser(); const form = await ctx.formData(); const title = String(form.get("title") ?? "").trim(); if (!title) throw fail("REQ_VALIDATION", { message: "請填寫影片標題" });
     const videoFile = form.get("video"); const coverFile = form.get("cover"); let videoObjectId: string | undefined; let coverObjectId: string | undefined;
-    if (videoFile instanceof File) { const mime = videoFile.type.split(";")[0].toLowerCase(); if (!mime.startsWith("video/")) throw fail("FILE_MIME_UNSUPPORTED", { message: "影片檔案格式不支援" }); videoObjectId = (await putObject({ userId: admin.userId, filename: videoFile.name, mimeType: mime, data: Buffer.from(await videoFile.arrayBuffer()), allow: ["video"] })).id; }
-    if (coverFile instanceof File) { coverObjectId = (await putObject({ userId: admin.userId, filename: coverFile.name, mimeType: coverFile.type || "image/jpeg", data: Buffer.from(await coverFile.arrayBuffer()), allow: ["image"] })).id; }
-    const row = (await db.insert(learningVideos).values({ title, description: String(form.get("description") ?? ""), subject: String(form.get("subject") ?? "英文"), chapter: String(form.get("chapter") ?? ""), proOnly: String(form.get("proOnly") ?? "true") !== "false", videoObjectId, coverObjectId, createdBy: admin.userId }).returning())[0]; return { video: publicVideo(row) };
+    if (!(videoFile instanceof File) || videoFile.size <= 0) throw fail("FILE_EMPTY", { message: "請選擇有效的影片檔案" });
+    try {
+      const mime = videoFile.type.split(";")[0].toLowerCase();
+      if (!["video/mp4", "video/webm", "video/quicktime"].includes(mime)) throw fail("FILE_MIME_UNSUPPORTED", { message: "僅支援 MP4、WebM 或 MOV 影片" });
+      videoObjectId = (await putObject({ userId: admin.userId, filename: videoFile.name, mimeType: mime, data: Buffer.from(await videoFile.arrayBuffer()), allow: ["video"] })).id;
+      if (coverFile instanceof File && coverFile.size > 0) {
+        const coverMime = coverFile.type.split(";")[0].toLowerCase();
+        if (!["image/png", "image/jpeg", "image/webp"].includes(coverMime)) throw fail("FILE_MIME_UNSUPPORTED", { message: "封面僅支援 PNG、JPG 或 WebP" });
+        coverObjectId = (await putObject({ userId: admin.userId, filename: coverFile.name, mimeType: coverMime, data: Buffer.from(await coverFile.arrayBuffer()), allow: ["image"] })).id;
+      }
+      const row = (await db.insert(learningVideos).values({ title, description: String(form.get("description") ?? ""), subject: String(form.get("subject") ?? "英文"), chapter: String(form.get("chapter") ?? ""), proOnly: String(form.get("proOnly") ?? "true") !== "false", videoObjectId, coverObjectId, createdBy: admin.userId }).returning())[0];
+      return { video: publicVideo(row) };
+    } catch (error) {
+      if (videoObjectId) await deleteObject(videoObjectId, admin.userId, true).catch(() => undefined);
+      if (coverObjectId) await deleteObject(coverObjectId, admin.userId, true).catch(() => undefined);
+      throw error;
+    }
   }}),
   route({ method: "PATCH", path: "/admin/learning/videos/:id", auth: "admin", handler: async (ctx) => {
     const body = await ctx.json(z.object({ status: z.enum(["draft", "published", "disabled"]).optional(), proOnly: z.boolean().optional(), title: z.string().trim().min(1).optional(), description: z.string().optional(), subject: z.string().optional(), chapter: z.string().optional() }));

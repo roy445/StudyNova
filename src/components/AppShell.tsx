@@ -30,6 +30,11 @@ function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
 }
 
 type NavItem = { href: string; label: string; icon: SymbolName; special?: boolean; featured?: boolean; closeAt?: string | null };
+const ROTATING_NEW_FEATURES: NavItem[] = [
+  { href: "/learning", label: "影片學習", icon: "book", featured: true },
+  { href: "/essay", label: "作文批改", icon: "pen", featured: true },
+  { href: "/introduce", label: "v1.2.0 新功能", icon: "spark", featured: true },
+];
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "首頁", icon: "home" },
   { href: "/study-plan", label: "Nova Plan", icon: "spark", featured: true },
@@ -150,6 +155,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [pkRoomLoading, setPkRoomLoading] = useState(false);
   const [pkRoomJoining, setPkRoomJoining] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [rotatingFeatureIndex, setRotatingFeatureIndex] = useState(0);
   const [quickChatId, setQuickChatId] = useState<string | null>(null);
   const [quickChatMode, setQuickChatMode] = useState("teacher");
   const [quickChatInput, setQuickChatInput] = useState("");
@@ -201,6 +207,10 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => setRotatingFeatureIndex((value) => (value + 1) % ROTATING_NEW_FEATURES.length), 300000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -703,7 +713,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       {/* Mobile bottom nav */}
       <nav aria-label="手機主要導覽" className="print:hidden bottom-nav fixed inset-x-0 bottom-0 z-50 border-t border-[var(--line)] bg-[color:var(--bg)]/95 backdrop-blur-xl lg:hidden">
         <ul className="mx-auto flex max-w-lg items-stretch justify-between gap-0.5 px-1.5 py-1.5 sm:px-2">
-          {([...NAV, ...(examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ? [{ href: "/exam-prep", label: "段考衝刺中心", icon: "weekly" as SymbolName, special: true, closeAt: examPrep.data.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt }] : []), ...(examVocabulary.data?.enabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : [])]).map((item) => {
+          {([...NAV, ROTATING_NEW_FEATURES[rotatingFeatureIndex], ...(examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ? [{ href: "/exam-prep", label: "段考衝刺中心", icon: "weekly" as SymbolName, special: true, closeAt: examPrep.data.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt }] : []), ...(examVocabulary.data?.enabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : [])]).map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const isPk = item.href === "/pk";
             const isEnglishReader = item.href === "/english-reader";
@@ -719,7 +729,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 >
                   {isExamVocabulary && <span className="vocabulary-nav-sparkle" aria-hidden="true">✦</span>}
                   {isEnglishReader ? <img src="/brand/english-reader-feature.png" alt="英文雜誌閱讀器" className="english-reader-nav-image" /> : isPk ? <img src="/brand/pk-icon-beta.webp" alt="PK" className="pk-nav-image" /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="段考衝刺中心" className="h-11 w-11 rounded-2xl object-contain shadow-[0_0_20px_rgba(55,211,255,.52)]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_0_20px_rgba(55,211,255,.52)]" /> : <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0 sm:h-5 sm:w-5" /></span>}
-                  {isExamPrep || isExamVocabulary ? null : <span className="max-w-full truncate">{item.label}</span>}{isExamVocabulary && <span className="vocabulary-nav-hint">新內容</span>}
+                  {isExamPrep || isExamVocabulary ? null : <span className="max-w-full truncate">{item.label}</span>}{(item.featured && !isEnglishReader) && <span className="absolute right-1 top-0 rounded-full bg-rose-400 px-1 text-[8px] font-black text-slate-950">NEW</span>}{isExamVocabulary && <span className="vocabulary-nav-hint">新內容</span>}
                   {isEnglishReader && <span className="english-reader-nav-badge">PRO・朗讀</span>}
                   {isPk && <span className="pk-beta-badge pk-beta-mobile">BETA</span>}
                   {closingSoon && !isExamPrep && <span className="exam-nav-countdown">即將結束</span>}

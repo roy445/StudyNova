@@ -373,6 +373,29 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
         }
       }
 
+      // 選取狀態必須作用在模型本體，而不只是下方資訊卡：以部件色彩繪製聚焦 halo 與標籤。
+      if (activePart !== null && info.parts[activePart]) {
+        const part = info.parts[activePart];
+        const focus = project(0, 0, 0);
+        ctx.save();
+        ctx.shadowColor = part.color;
+        ctx.shadowBlur = 18;
+        ctx.strokeStyle = part.color;
+        ctx.globalAlpha = 0.9;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(focus.px, focus.py, 62 * currentZoom, 88 * currentZoom, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "rgba(2, 6, 23, .82)";
+        ctx.fillRect(focus.px - 118, focus.py - 112, 236, 24);
+        ctx.fillStyle = part.color;
+        ctx.font = "600 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`目前反白：${part.name}`, focus.px, focus.py - 96);
+        ctx.restore();
+      }
+
       animId = requestAnimationFrame(render);
     };
 
@@ -388,7 +411,7 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
       canvas.removeEventListener("touchmove", onTouchMove);
       canvas.removeEventListener("touchend", onTouchEnd);
     };
-  }, [modelType, autoRotate, wireframe, zoom]);
+  }, [modelType, autoRotate, wireframe, zoom, activePart]);
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-cyan-300/25 bg-[radial-gradient(circle_at_50%_20%,rgba(56,189,248,.12),transparent_60%),linear-gradient(135deg,rgba(15,23,42,.95),rgba(15,23,42,.98))] p-4 sm:p-5">
@@ -481,6 +504,8 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
                 type="button"
                 key={part.name}
                 onClick={() => isPro && setActivePart(index)}
+                aria-pressed={activePart === index}
+                aria-label={`選取模型部件：${part.name}`}
                 className={`rounded-xl border p-2.5 text-left transition ${
                   activePart === index
                     ? "border-cyan-300 bg-cyan-300/15"

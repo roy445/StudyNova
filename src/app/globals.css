@@ -37,7 +37,16 @@
   --custom-button-radius: 14px;
   --custom-shadow: var(--shadow);
   --custom-motion: 220ms;
+  --festival-primary: #66e0ff;
+  --festival-accent: #ffc857;
 }
+
+html[data-festival="lunar-new-year"] body::before { background: radial-gradient(900px 560px at 12% 0%, color-mix(in srgb, var(--festival-primary) 28%, transparent), transparent 62%), radial-gradient(800px 520px at 88% 4%, color-mix(in srgb, var(--festival-accent) 20%, transparent), transparent 60%); }
+html[data-festival="double-11"] body::before,
+html[data-festival="black-friday"] body::before { background: radial-gradient(900px 560px at 50% 0%, color-mix(in srgb, var(--festival-primary) 22%, transparent), transparent 64%); }
+html[data-festival="halloween"] body::before { background: radial-gradient(900px 560px at 15% 0%, color-mix(in srgb, var(--festival-primary) 24%, transparent), transparent 62%), radial-gradient(800px 520px at 85% 5%, color-mix(in srgb, var(--festival-accent) 22%, transparent), transparent 60%); }
+html[data-festival]:not([data-festival="default"]) .glass,
+html[data-festival]:not([data-festival="default"]) .glass-soft { border-color: color-mix(in srgb, var(--festival-primary) 30%, var(--line)); }
 
 html[data-theme="light"] {
   color-scheme: light;
