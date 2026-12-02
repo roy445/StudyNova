@@ -31,6 +31,7 @@ function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
 
 type NavItem = { href: string; label: string; icon: SymbolName; special?: boolean; featured?: boolean; closeAt?: string | null };
 const ROTATING_NEW_FEATURES: NavItem[] = [
+  { href: "/study?tab=workspace", label: "AI 教材工作區", icon: "study", featured: true },
   { href: "/learning", label: "影片學習", icon: "book", featured: true },
   { href: "/essay", label: "作文批改", icon: "pen", featured: true },
   { href: "/introduce", label: "v1.2.0 新功能", icon: "spark", featured: true },
@@ -712,7 +713,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
 
       {/* Mobile bottom nav */}
       <nav aria-label="手機主要導覽" className="print:hidden bottom-nav fixed inset-x-0 bottom-0 z-50 border-t border-[var(--line)] bg-[color:var(--bg)]/95 backdrop-blur-xl lg:hidden">
-        <ul className="mx-auto flex max-w-lg items-stretch justify-between gap-0.5 px-1.5 py-1.5 sm:px-2">
+        <ul className="mx-auto flex max-w-lg items-stretch justify-start gap-0.5 overflow-x-auto overscroll-contain px-1.5 py-1.5 touch-pan-x sm:px-2">
           {([...NAV, ROTATING_NEW_FEATURES[rotatingFeatureIndex], ...(examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ? [{ href: "/exam-prep", label: "段考衝刺中心", icon: "weekly" as SymbolName, special: true, closeAt: examPrep.data.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt }] : []), ...(examVocabulary.data?.enabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : [])]).map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const isPk = item.href === "/pk";
@@ -721,7 +722,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             const isExamVocabulary = item.href === "/exam-vocabulary";
             const closingSoon = Boolean(item.special && item.closeAt && new Date(item.closeAt).getTime() - now < 3 * 24 * 60 * 60 * 1000);
             return (
-              <li key={item.href} className="flex-1">
+              <li key={item.href} className="min-w-[68px] shrink-0 flex-1">
                 <Link
                   href={item.href}
                   aria-label={item.label}

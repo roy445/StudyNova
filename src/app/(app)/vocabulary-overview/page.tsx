@@ -48,11 +48,18 @@ export default function VocabularyOverviewPage() {
   const current = words[index % Math.max(words.length, 1)];
   const selectedLevel = catalog.data?.levels.find((item) => item.id === level);
 
+  // Reset the learning card when the selected vocabulary scope changes.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setIndex(0); setRevealed(false); setAiWordId(null); setAiReply(""); }, [level, letter, search]);
 
   useEffect(() => {
     const query = searchInput.trim();
-    if (query.length < 1) { setSuggestions([]); return; }
+    if (query.length < 1) {
+      // The empty-query branch clears stale server suggestions immediately.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSuggestions([]);
+      return;
+    }
     const timer = window.setTimeout(() => {
       void apiGet<{ suggestions: Suggestion[] }>(`/vocabulary-overview/suggestions?level=${level}&q=${encodeURIComponent(query)}`)
         .then((result) => { setSuggestions(result.suggestions); setSuggestionsOpen(true); })

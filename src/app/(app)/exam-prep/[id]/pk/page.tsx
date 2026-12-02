@@ -89,7 +89,12 @@ export default function ExamPrepPkPage() {
   }, [room?.room.id]);
   useEffect(() => {
     const endsAt = room?.room.endsAt;
-    if (!endsAt || room?.room.status !== "RUNNING") { setRemainingSeconds(null); return; }
+    if (!endsAt || room?.room.status !== "RUNNING") {
+      // The timer state is intentionally reset when a room ends or has no deadline.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRemainingSeconds(null);
+      return;
+    }
     const update = () => setRemainingSeconds(Math.max(0, Math.ceil((new Date(endsAt).getTime() - Date.now()) / 1000)));
     update();
     const timer = window.setInterval(update, 1000);

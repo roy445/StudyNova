@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { NoviAvatar, type NoviState } from "@/components/brand";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, useToast } from "@/components/ui";
 import { ApiRequestError, apiDelete, apiGet, apiPatch, apiPost, errorMessage, useApi } from "@/lib/api";
@@ -64,7 +65,10 @@ function TypewriterChatText({ content, animate }: { content: string; animate: bo
 
 export default function AiPage() {
   const toast = useToast();
+  const searchParams = useSearchParams();
+  const workspaceMaterialId = searchParams.get("materialId");
   const convs = useApi<{ conversations: Conversation[]; aiEnabled: boolean }>("/ai/conversations");
+  const reloadConversations = convs.reload;
   const materials = useApi<{ materials: Array<{ id: string; title: string }> }>("/materials");
   const memory = useApi<{ memory: MemoryItem[]; memoryEnabled?: boolean }>("/ai/memory");
   const quotas = useApi<{ quotas: Array<{ feature: string; novaCost: number; used?: number; limit?: number; remaining?: number; unlimited?: boolean }> }>("/quotas");
@@ -91,6 +95,7 @@ export default function AiPage() {
   const [attachment, setAttachment] = useState<{ contextId: string; name: string; previewUrl: string } | null>(null);
   const [attachments, setAttachments] = useState<Array<{ contextId: string; name: string; previewUrl?: string; status?: string }>>([]);
   const [attachmentSubject, setAttachmentSubject] = useState("");
+  const workspaceOpened = useRef(false);
   const [solutionResult, setSolutionResult] = useState<{ reply?: string; hint?: string; steps?: string[]; answer?: string; needsCrop?: boolean; mode?: string } | null>(null);
   const [scope, setScope] = useState({ includeQuestion: true, includeHandwriting: true, includeNote: true, highlightPriority: false });
   const fileInput = useRef<HTMLInputElement>(null);
@@ -148,6 +153,14 @@ export default function AiPage() {
       toast.push("error", errorMessage(err));
     }
   }
+
+  useEffect(() => {
+    if (!workspaceMaterialId || workspaceOpened.current || convs.loading) return;
+    workspaceOpened.current = true;
+    apiPost<{ conversation: Conversation }>("/ai/conversations", { title: "教材工作區・Novi 問答", mode: "teacher", allowContext: ["materials"], contextMaterialId: workspaceMaterialId })
+      .then(async (result) => { await reloadConversations(); setActiveId(result.conversation.id); })
+      .catch((err) => toast.push("error", errorMessage(err)));
+  }, [workspaceMaterialId, convs.loading, reloadConversations, toast]);
 
   async function send() {
     if (!activeId || (!input.trim() && !attachments.length)) return;

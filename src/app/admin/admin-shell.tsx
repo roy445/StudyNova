@@ -22,6 +22,8 @@ export default function AdminShell({ groups, role, children }: Props) {
   const [expanded, setExpanded] = useState<string[]>([]);
 
   useEffect(() => {
+    // Read persisted admin display preferences after hydration to avoid SSR access to localStorage.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCompact(window.localStorage.getItem("studynova-admin-density") === "compact");
     setContrast(window.localStorage.getItem("studynova-admin-contrast") === "high");
   }, []);

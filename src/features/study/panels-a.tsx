@@ -6,11 +6,120 @@ import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, useApi } from "@/li
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
 import { BrowserSpeechControls } from "@/components/BrowserSpeechControls";
 import { FileImportProgress, type FileImportProgressState } from "@/components/file-import-progress";
+import { inferSpeechLanguage, stripPronunciationAnnotations } from "@/lib/browser-speech";
+import { isPackageActive, packageStatusLabel, workspacePackagePayload, WORKSPACE_STEPS } from "@/server/learning-workspace-utils";
 
 const SUBJECTS = ["國文", "英文", "數學", "自然", "社會", "理化", "生物", "歷史", "地理", "公民", "其他"];
 
 type Material = { id: string; title: string; subject: string; kind: string; status: string; summary: string; content: string; tags: string[]; createdAt: string; visibility: string; shareSlug?: string | null };
 type LearningPackageView = { id: string; status: string; progress: number; currentStep: string; errors: Record<string, string>; selectedSteps: string[]; results?: Record<string, Record<string, unknown>> };
+
+type WorkspaceMaterial = Material;
+type WorkspaceData = {
+  material: WorkspaceMaterial;
+  understanding: { document: { status: string; summary: string; errorMessage?: string } | null; blocks: Array<{ id: string; blockType: string; plainText: string; headingPath: string[] }>; segments: Array<{ id: string; text: string }> };
+  latestPackage: LearningPackageView | null;
+};
+
+const WORKSPACE_ACTIONS: Array<{ key: string; title: string; description: string; icon: string }> = [
+  { key: "notes", title: "摘要與重點", description: "保存可回看的摘要與核心重點", icon: "✦" },
+  { key: "handout", title: "AI 手繪講義", description: "用視覺卡片整理，但保留文字來源", icon: "✎" },
+  { key: "vocabulary", title: "單字與記憶卡", description: "從教材建立單字與複習資料", icon: "A" },
+  { key: "quiz", title: "隨堂測驗", description: "用目前教材產生可作答題目", icon: "✓" },
+  { key: "novi", title: "Novi 問答", description: "帶著這份教材進入 AI 對話", icon: "◎" },
+  { key: "voice", title: "朗讀教材", description: "直接朗讀目前選取教材內容", icon: "🔊" },
+  { key: "review", title: "複習計畫", description: "把單字加入既有複習排程", icon: "↻" },
+];
+
+export function AIStudyWorkspace({ onNavigate }: { onNavigate: (tab: string) => void }) {
+  const toast = useToast();
+  const materials = useApi<{ materials: WorkspaceMaterial[] }>("/materials");
+  const quotas = useApi<{ quotas: Array<{ feature: string; novaCost: number }> }>("/quotas");
+  const materialCost = quotas.data?.quotas.find((item) => item.feature === "material_organize")?.novaCost ?? null;
+  const [selectedId, setSelectedId] = useState<string | null>(() => typeof window === "undefined" ? null : window.localStorage.getItem("studynova-learning-workspace-material"));
+  const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
+  const [packageBusy, setPackageBusy] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadTitle, setUploadTitle] = useState("");
+  const [uploadContent, setUploadContent] = useState("");
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const activeMaterialId = selectedId ?? materials.data?.materials[0]?.id ?? null;
+  const workspaceLoading = Boolean(activeMaterialId && workspace?.material.id !== activeMaterialId);
+  const latestPackage = workspace?.latestPackage;
+  function speakMaterial(text: string) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      toast.push("error", "此瀏覽器不支援教材朗讀，請改用支援語音功能的瀏覽器。");
+      return;
+    }
+    const cleanText = stripPronunciationAnnotations(text).trim();
+    if (!cleanText) {
+      toast.push("info", "目前教材沒有可朗讀的文字。");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.lang = inferSpeechLanguage(cleanText) || "en-US";
+    utterance.rate = 0.9;
+    window.speechSynthesis.speak(utterance);
+  }
+  useEffect(() => {
+    if (!activeMaterialId) return;
+    window.localStorage.setItem("studynova-learning-workspace-material", activeMaterialId);
+    let active = true;
+    apiGet<WorkspaceData>(`/learning-workspace/${activeMaterialId}`, { fresh: true }).then((result) => { if (active) setWorkspace(result); }).catch((err) => { if (active) toast.push("error", errorMessage(err)); });
+    return () => { active = false; };
+  }, [activeMaterialId, toast]);
+
+  useEffect(() => {
+    if (!latestPackage || !isPackageActive(latestPackage.status)) return;
+    const timer = window.setInterval(() => {
+      void apiGet<{ package: LearningPackageView }>(`/learning-packages/${latestPackage.id}`, { fresh: true }).then((result) => setWorkspace((current) => current ? { ...current, latestPackage: result.package } : current)).catch(() => undefined);
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [latestPackage?.id, latestPackage?.status]);
+
+  async function upload() {
+    if (!uploadTitle.trim() || (!uploadFile && uploadContent.trim().length < 5)) { toast.push("error", "請輸入教材標題，並上傳檔案或貼上至少 5 個字"); return; }
+    setUploading(true);
+    try {
+      const form = new FormData(); form.append("title", uploadTitle.trim()); form.append("subject", "英文"); form.append("content", uploadContent); if (uploadFile) form.append("file", uploadFile);
+      const result = await apiPost<{ material: WorkspaceMaterial }>("/materials", form);
+      setUploadOpen(false); setUploadTitle(""); setUploadContent(""); setUploadFile(null); await materials.reload(); setSelectedId(result.material.id); toast.push("success", "教材已匯入，已在同一個工作區開啟");
+    } catch (err) { toast.push("error", errorMessage(err)); } finally { setUploading(false); }
+  }
+
+  async function startPackage() {
+    if (!workspace?.material.id || packageBusy) return;
+    setPackageBusy(true);
+    try {
+      const created = await apiPost<{ package: LearningPackageView }>("/learning-packages", workspacePackagePayload(workspace.material.id, WORKSPACE_STEPS));
+      setWorkspace((current) => current ? { ...current, latestPackage: created.package } : current);
+      const result = await apiPost<{ package: LearningPackageView }>(`/learning-packages/${created.package.id}/run`, { all: true });
+      setWorkspace((current) => current ? { ...current, latestPackage: result.package } : current);
+      toast.push("success", result.package.status === "completed" ? "教材工作區已完成整理，所有結果已保存" : "已開始整理，進度會自動更新");
+    } catch (err) { toast.push("error", errorMessage(err)); } finally { setPackageBusy(false); }
+  }
+
+  const material = workspace?.material;
+  const pkg = workspace?.latestPackage;
+  const understanding = workspace?.understanding;
+  return <section className="space-y-4" aria-label="StudyNova AI 教材工作區">
+    <Card className="!overflow-hidden !p-0 border-2 border-cyan-300/35 bg-[radial-gradient(circle_at_90%_0%,rgba(55,211,255,.24),transparent_35%),linear-gradient(135deg,rgba(11,35,67,.98),rgba(35,22,72,.96))]">
+      <div className="p-5 sm:p-7"><div className="flex flex-wrap items-center gap-2"><Badge tone="cyan">StudyNova AI 教材工作區</Badge><Badge tone="violet">真實教材來源</Badge></div><h2 className="mt-3 text-2xl font-black text-white sm:text-4xl">一份教材，完成整套學習動作</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-200">上傳或選取你已經有的教材，StudyNova 會在同一個工作區整理摘要、章節與重點，再讓你選擇講義、單字、測驗、Novi、朗讀或複習。不需要重複上傳。</p><div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => setUploadOpen(true)}>＋ 匯入教材</Button><NovaCostNotice cost={materialCost} action="AI 教材整理" /></div></div>
+    </Card>
+    <div className="grid gap-4 lg:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.8fr)]">
+      <Card title="選取教材" subtitle="只會顯示你自己的真實教材。"><div className="space-y-2">{materials.loading && <Skeleton lines={4} />}{!materials.loading && !materials.data?.materials.length && <EmptyState icon="📁" title="還沒有教材" hint="先匯入一份 PDF、文字或圖片教材。" action={<Button size="sm" onClick={() => setUploadOpen(true)}>匯入第一份教材</Button>} />}{materials.data?.materials.map((item) => <button type="button" key={item.id} onClick={() => setSelectedId(item.id)} className={`w-full rounded-xl border p-3 text-left transition ${selectedId === item.id ? "border-cyan-300/70 bg-cyan-300/10" : "border-[var(--line)] bg-white/[.025] hover:border-cyan-300/40"}`}><div className="flex items-start justify-between gap-2"><span className="min-w-0 truncate text-sm font-semibold">{item.title}</span><Badge tone={item.status === "ready" ? "green" : item.status === "failed" ? "rose" : "cyan"}>{item.status}</Badge></div><p className="mt-1 text-[11px] text-muted">{item.subject}・{item.kind.toUpperCase()}・教材 ID 已綁定</p></button>)}</div></Card>
+      <Card title={material ? `目前教材：${material.title}` : "等待選取教材"} subtitle={material ? `${material.subject}・${material.kind.toUpperCase()}・所有輸出都會保留來源教材 ID` : "從左側選取教材後開始"}>
+        {workspaceLoading && <Skeleton lines={5} />}
+        {!workspaceLoading && !material && <EmptyState icon="✦" title="選一份教材開始" hint="工作區不會建立假資料；所有摘要、單字與測驗都從你選取的教材產生。" />}
+        {!workspaceLoading && material && <div className="space-y-4"><div className="grid gap-2 sm:grid-cols-3"><div className="glass-soft rounded-xl p-3"><p className="text-[11px] text-muted">教材狀態</p><p className="mt-1 font-bold">{material.status}</p></div><div className="glass-soft rounded-xl p-3"><p className="text-[11px] text-muted">內容理解</p><p className="mt-1 font-bold">{understanding?.document ? `${understanding.document.status}・${understanding.blocks.length} 區塊` : "尚未開始"}</p></div><div className="glass-soft rounded-xl p-3"><p className="text-[11px] text-muted">目前學習包</p><p className="mt-1 font-bold">{pkg ? `${packageStatusLabel(pkg.status)}・${pkg.progress}%` : "尚未建立"}</p></div></div><div className="flex flex-wrap gap-2"><Button loading={packageBusy} disabled={material.status !== "ready" || isPackageActive(pkg?.status ?? "")} onClick={startPackage}>✨ 一鍵整理整份教材</Button><Button size="sm" variant="ghost" onClick={() => onNavigate("materials")}>教材詳細內容</Button></div>{pkg && <div className="rounded-xl border border-cyan-300/20 bg-cyan-300/[.04] p-3"><div className="flex items-center justify-between text-xs"><span>學習包進度・{packageStatusLabel(pkg.status)}</span><b>{pkg.progress}%</b></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-cyan-300 to-violet-400 transition-all" style={{ width: `${pkg.progress}%` }} /></div>{Object.keys(pkg.errors ?? {}).length > 0 && <p className="mt-2 break-words text-xs text-rose-200">{Object.values(pkg.errors)[0]}</p>}</div>}{understanding?.document?.summary && <div className="glass-soft rounded-xl p-3"><p className="text-xs font-semibold text-cyan-200">內容理解摘要</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{understanding.document.summary}</p></div>}<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{WORKSPACE_ACTIONS.map((action) => <button type="button" key={action.key} onClick={() => { if (action.key === "voice") { speakMaterial(material.content); return; } if (action.key === "novi") { window.location.assign(`/ai?materialId=${encodeURIComponent(material.id)}`); return; } if (action.key === "quiz") { window.location.assign(`/study?tab=quiz&materialId=${encodeURIComponent(material.id)}`); return; } onNavigate(action.key === "review" ? "quick-memory" : action.key); }} className="flex min-h-[92px] items-start gap-3 rounded-xl border border-[var(--line)] bg-white/[.025] p-3 text-left transition hover:-translate-y-0.5 hover:border-cyan-300/45"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-cyan-300/10 text-lg text-cyan-200">{action.icon}</span><span><b className="block text-sm">{action.title}</b><span className="mt-1 block text-[11px] leading-4 text-muted">{action.description}</span></span></button>)}</div><div className="rounded-xl border border-white/10 bg-black/10 p-3 text-xs leading-5 text-muted"><b className="text-white">來源保留：</b>教材 ID {material.id}・原文 {material.content.length.toLocaleString()} 字・理解區塊 {understanding?.blocks.length ?? 0} 個。AI 失敗會保留錯誤狀態，不會把失敗當成完成。</div></div>}
+      </Card>
+    </div>
+    <Modal open={uploadOpen} onClose={() => setUploadOpen(false)} title="匯入教材到 AI 教材工作區"><div className="space-y-3"><p className="rounded-xl border border-cyan-300/25 bg-cyan-300/10 p-3 text-xs leading-5 text-cyan-100">匯入後會建立一筆真實教材資料；之後所有工作區操作都沿用同一個教材 ID，不會重複建立。</p><Field label="教材標題" required><Input value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} placeholder="例如：英文第三冊 Unit 4" /></Field><Field label="檔案（PDF／TXT／Markdown／圖片）"><input type="file" accept=".pdf,.txt,.md,image/*" onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)} className="w-full rounded-xl border border-[var(--line)] bg-black/20 px-3 py-2 text-xs" /></Field><Field label="或貼上教材文字"><Textarea value={uploadContent} onChange={(e) => setUploadContent(e.target.value)} placeholder="貼上課文或講義內容…" /></Field><Button full loading={uploading} onClick={upload}>匯入並開啟工作區</Button></div></Modal>
+  </section>;
+}
 
 export function MaterialsPanel() {
   const toast = useToast();

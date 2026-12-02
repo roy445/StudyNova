@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Progress, Select, Skeleton, useToast } from "@/components/ui";
 import { apiGet, apiPost, errorMessage, useApi } from "@/lib/api";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
@@ -16,6 +17,8 @@ type ReviewItem = { questionId: string; stem: string; options: string[]; answer:
 
 export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) {
   const toast = useToast();
+  const searchParams = useSearchParams();
+  const workspaceMaterialId = searchParams.get("materialId") ?? "";
   const list = useApi<{ quizzes: Quiz[]; attempts: Attempt[] }>("/quizzes");
   const examPrepStatus = useApi<{ activities: Array<{ id: string; effectiveStatus: string }> }>("/exam-prep/available");
   const isExamPrepOpen = examPrepStatus.data?.activities.some((a) => a.effectiveStatus === "open") ?? false;
@@ -23,7 +26,7 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
   const quotas = useApi<{ quotas: Array<{ feature: string; novaCost: number }> }>("/quotas");
   const quizGenerateCost = quotas.data?.quotas.find((item) => item.feature === "ai_practice")?.novaCost ?? null;
   const [genOpen, setGenOpen] = useState(autoGenerate);
-  const [form, setForm] = useState({ subject: "英文", topic: "", materialId: "", sourceText: "", exampleText: "", count: 5, difficulty: "normal", type: "single", timeLimitSec: 600 });
+  const [form, setForm] = useState({ subject: "英文", topic: "", materialId: workspaceMaterialId, sourceText: "", exampleText: "", count: 5, difficulty: "normal", type: "single", timeLimitSec: 600 });
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [active, setActive] = useState<{ quiz: Quiz; questions: QuizQuestion[]; attemptId: string } | null>(null);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});

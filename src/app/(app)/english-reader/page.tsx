@@ -55,6 +55,8 @@ export default function EnglishReaderPage() {
     } catch (error) { if (!options.silent) toast.push("error", errorMessage(error)); }
     finally { if (!options.silent) setLoading(false); }
   }
+  // This mount effect intentionally performs the initial server load and speech cleanup.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void loadDocuments(); return () => { if (typeof window !== "undefined") window.speechSynthesis?.cancel(); }; }, []);
   useEffect(() => { const timer = window.setInterval(() => void loadDocuments({ silent: true }), 3_000); return () => window.clearInterval(timer); }, [detail]);
 

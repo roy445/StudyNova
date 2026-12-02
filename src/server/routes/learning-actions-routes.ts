@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { answers, gradeRecords, learningPackages, notes, questions, quizAttempts, reviewItems, studyMaterials, userVocabularies, wrongQuestions } from "@/db/schema";
+import { answers, contentReadingSegments, contentUnderstandingBlocks, contentUnderstandingDocuments, gradeRecords, learningPackages, notes, questions, quizAttempts, reviewItems, studyMaterials, userVocabularies, wrongQuestions } from "@/db/schema";
 import { route, type RouteDef } from "../router";
 import { fail, fingerprint, notFound, safeErrorMessage } from "../core";
 import { aiConfigured, runAiJson } from "../ai";
@@ -20,6 +20,23 @@ async function loadWrong(userId: string, id: string) {
 }
 
 export const routes: RouteDef[] = [
+  route({
+    method: "GET",
+    path: "/learning-workspace/:materialId",
+    auth: "user",
+    handler: async (ctx) => {
+      const user = ctx.requireUser();
+      const material = (await db.select().from(studyMaterials).where(and(eq(studyMaterials.id, ctx.params.materialId), eq(studyMaterials.userId, user.userId))).limit(1))[0];
+      if (!material) throw notFound("找不到教材或你沒有權限使用");
+      const document = (await db.select().from(contentUnderstandingDocuments).where(and(eq(contentUnderstandingDocuments.materialId, material.id), eq(contentUnderstandingDocuments.userId, user.userId))).orderBy(desc(contentUnderstandingDocuments.version), desc(contentUnderstandingDocuments.createdAt)).limit(1))[0] ?? null;
+      const [blocks, segments, latestPackage] = await Promise.all([
+        document ? db.select().from(contentUnderstandingBlocks).where(eq(contentUnderstandingBlocks.documentId, document.id)).orderBy(contentUnderstandingBlocks.pageNumber, contentUnderstandingBlocks.orderIndex) : Promise.resolve([]),
+        document ? db.select().from(contentReadingSegments).where(eq(contentReadingSegments.documentId, document.id)).orderBy(contentReadingSegments.orderIndex) : Promise.resolve([]),
+        db.select().from(learningPackages).where(and(eq(learningPackages.materialId, material.id), eq(learningPackages.userId, user.userId))).orderBy(desc(learningPackages.createdAt)).limit(1).then((rows) => rows[0] ?? null),
+      ]);
+      return { material, understanding: { document, blocks, segments }, latestPackage };
+    },
+  }),
   route({
     method: "POST",
     path: "/wrong/:id/why",
