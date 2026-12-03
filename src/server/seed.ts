@@ -261,6 +261,20 @@ export async function runSeed(force = false) {
 
 
   const releaseAnnouncements = [
+    { title: "AI 教材工作區正式上線", image: "/brand/studynova-v1.2.0-ai-workspace-launch.png", body: `StudyNova v1.2.0 隆重推出 AI 教材工作區，現在可以把一份教材變成完整、可追蹤的學習流程。這是獨立專區，不會和學習中心其他工具混在同一個畫面。
+
+本次正式推出：
+・獨立 AI 教材工作區頁面：從首頁、底部導覽或學習中心都能直接進入，不再跳到其他功能共用的 tab 介面。
+・一次匯入、全程沿用：上傳 PDF、TXT、Markdown、圖片或貼上文字後，系統保存真實教材 ID，不會每使用一個功能就要求重新上傳。
+・內容理解與章節整理：先整理教材摘要、章節路徑、內容區塊與朗讀段落，再進入後續學習動作。
+・AI 手繪講義：以視覺方式濃縮重點，但保留文字內容與原始教材來源，不用圖片取代事實資料。
+・單字、隨堂測驗與複習：從同一份教材延伸學習，不必在不同入口重複選材。
+・Novi 教材問答：帶著目前教材進入 Novi，對話會綁定真實教材上下文。
+・教材朗讀：工作區內可直接朗讀目前教材，支援英文內容與瀏覽器語音功能。
+・進度與錯誤透明：學習包會顯示排隊、處理、完成、部分完成或失敗狀態；失敗會保留具體錯誤，不會假裝完成。
+・手機版獨立體驗：支援 375px 寬度、單欄操作、觸控卡片與底部導覽水平滑動。
+
+既有教材管理、OCR、測驗、錯題、單字、筆記、專注與英文閱讀功能仍然保留，AI 教材工作區是額外新增的獨立入口。所有功能仍沿用既有登入、權限、Nova 額度、AI fallback 與資料保存機制。`, link: "/learning-workspace", targetFeature: "learning_workspace", tags: ["v1.2.0", "AI教材工作區", "重大更新"], sortOrder: 0 },
     { title: "StudyNova v1.2.0｜更完整的 AI 學習體驗", body: "本次更新帶來每日任務與每週任務、AI 作文批改額度、排隊進度與 Pro 優先處理，並修正 AI 分析、OCR、額度顯示與手機版操作問題。全站也同步推出聖誕限定視覺與 Novi 冬日造型。\n\n重點更新：\n・首頁公告與新功能通知\n・每日任務與每週任務\n・AI 作文批改額度與 Nova 點數使用\n・AI 任務排隊與預估等待時間\n・AI 失敗不扣額度、不扣 Nova\n・修正 AI 分析、OCR 與手機版顯示問題\n・聖誕限定 Novi、雪花與馴鹿驚喜事件", link: "/updates", targetFeature: "all", tags: ["v1.2.0", "重要更新", "聖誕限定"], sortOrder: 1 },
     { title: "✨ v1.2.0・新版 Novi 星旅正式登場", body: "Novi 全站助手更新為固定、清楚且更容易使用的星旅體驗；首頁也會依你的真實學習紀錄提供下一步建議。", link: "/ai", targetFeature: "nova", tags: ["v1.2.0", "Novi", "個人化"], sortOrder: 2 },
     { title: "⏳ AI 排隊透明化：等待不再猜", body: "AI 任務現在會顯示排隊狀態、前方人數與預估等待時間；Nova Pro 享有優先處理。任務失敗不扣額度，也不扣 Nova。", link: "/ai", targetFeature: "ai_queue", tags: ["AI", "排隊", "透明等待"], sortOrder: 3 },

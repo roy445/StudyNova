@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Badge, Button, Card, EmptyState, Select, Skeleton, useToast } from "@/components/ui";
 import { apiPost, useApi } from "@/lib/api";
-import { AIStudyWorkspace, MaterialsPanel, NotesPanel, OcrPanel } from "@/features/study/panels-a";
+import { MaterialsPanel, NotesPanel, OcrPanel } from "@/features/study/panels-a";
 import { QuizPanel, WrongPanel } from "@/features/study/panels-b";
 import { FocusPanel, MyVocabularyPanel, QuickMemoryPanel, SentencesPanel, VoicePanel, VisualNotesPanel, WordLibraryPanel, WordsPanel } from "@/features/study/panels-c";
 import { learningSubjects } from "@/content/learning/ch1";
@@ -43,7 +43,7 @@ function StudyInner() {
   const examHubs = useApi<{ hubs: Array<{ id: string; name: string; examNumber: string; closeAt: string | null }> }>("/exam-hubs/available");
   const previousExams = useApi<{ collections: Array<{ id: string; title: string; examType: string; year: number; subjects: Array<{ id: string; subjectName: string; questionCount: number }> }> }>("/previous-exams/available");
   const requestedTab = params.get("tab");
-  const [tab, setTab] = useState(requestedTab === "ai-generate" ? "quiz" : requestedTab === "timeline" || requestedTab === "plan" || !requestedTab ? "workspace" : requestedTab);
+  const [tab, setTab] = useState(requestedTab === "ai-generate" ? "quiz" : requestedTab === "timeline" || requestedTab === "plan" || !requestedTab || requestedTab === "workspace" ? "materials" : requestedTab);
   const [autoGenerate, setAutoGenerate] = useState(params.get("tab") === "ai-generate");
   const contentRef = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
@@ -76,7 +76,7 @@ function StudyInner() {
       {previousExams.data?.collections.length ? <Link href="/previous-exams" className="group block overflow-hidden rounded-[1.75rem] border-2 border-violet-300/70 bg-[radial-gradient(circle_at_85%_15%,rgba(167,139,250,.35),transparent_35%),linear-gradient(135deg,rgba(58,35,98,.98),rgba(8,28,58,.98))] p-5 shadow-[0_0_34px_rgba(167,139,250,.2)] transition hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-[0_0_52px_rgba(167,139,250,.35)]"><div className="flex flex-wrap items-center justify-between gap-4"><div><div className="flex flex-wrap items-center gap-2"><Badge tone="cyan">學測主打功能</Badge><Badge tone="rose">現在開放</Badge></div><h2 className="mt-2 text-xl font-black text-white sm:text-2xl">歷屆學測刷題專區</h2><p className="mt-1 text-sm text-slate-200">{previousExams.data.collections.map((item) => `${item.year} 年 ${item.examType}`).join("、")}・{previousExams.data.collections.reduce((total, item) => total + item.subjects.length, 0)} 個科目可練習。</p></div><span className="rounded-xl bg-violet-200 px-4 py-2.5 text-sm font-black text-violet-950">立即刷題 →</span></div></Link> : null}
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <button type="button" onClick={() => setTab("workspace")} className="group col-span-2 flex items-center justify-between rounded-2xl border-2 border-cyan-300/50 bg-[radial-gradient(circle_at_85%_15%,rgba(55,211,255,.28),transparent_35%),linear-gradient(135deg,rgba(9,56,82,.34),rgba(7,22,42,.92))] p-4 text-left transition hover:-translate-y-0.5 hover:border-cyan-200/80 sm:p-5"><div><span className="text-xs font-bold uppercase tracking-[.2em] text-cyan-200">工作區主入口</span><h2 className="mt-1 text-xl font-black text-white sm:text-2xl">StudyNova AI 教材工作區</h2><p className="mt-1 text-xs leading-5 text-slate-200 sm:text-sm">一份教材，整理重點、手繪講義、單字、測驗與複習</p><p className="mt-3 text-xs font-semibold text-cyan-200">開啟工作區 →</p></div><span className="text-5xl opacity-80 sm:text-6xl">✦</span></button>
+        <Link href="/learning-workspace" className="group col-span-2 flex items-center justify-between rounded-2xl border-2 border-cyan-300/50 bg-[radial-gradient(circle_at_85%_15%,rgba(55,211,255,.28),transparent_35%),linear-gradient(135deg,rgba(9,56,82,.34),rgba(7,22,42,.92))] p-4 text-left transition hover:-translate-y-0.5 hover:border-cyan-200/80 sm:p-5"><div><span className="text-xs font-bold uppercase tracking-[.2em] text-cyan-200">獨立工作區主入口</span><h2 className="mt-1 text-xl font-black text-white sm:text-2xl">StudyNova AI 教材工作區</h2><p className="mt-1 text-xs leading-5 text-slate-200 sm:text-sm">獨立整理重點、手繪講義、單字、測驗、Novi 與複習</p><p className="mt-3 text-xs font-semibold text-cyan-200">進入獨立專區 →</p></div><span className="text-5xl opacity-80 sm:text-6xl">✦</span></Link>
         <Link href="/learning" className="group rounded-2xl border border-cyan-300/30 bg-cyan-300/[0.06] p-3 transition hover:-translate-y-0.5 hover:border-cyan-200/70 sm:p-4"><span className="text-2xl sm:text-3xl">📚</span><h2 className="mt-1.5 font-black sm:mt-2">繼續學習</h2><p className="mt-1 text-[11px] leading-4 text-muted sm:text-xs">回到線上課程</p></Link>
         <button type="button" onClick={() => setTab("ocr")} className="group rounded-2xl border border-emerald-300/35 bg-emerald-300/[0.06] p-3 text-left transition hover:-translate-y-0.5 hover:border-emerald-200/75 sm:p-4"><span className="text-2xl sm:text-3xl">▧</span><h2 className="mt-1.5 font-black sm:mt-2">圖片 OCR</h2><p className="mt-1 text-[11px] leading-4 text-muted sm:text-xs">拍照辨識講義與題目</p></button>
         <Link href="/english-reader" className="group col-span-2 rounded-2xl border-2 border-cyan-300/40 bg-cyan-300/[0.07] p-3 transition hover:-translate-y-0.5 hover:border-cyan-200/80 sm:p-4"><span className="text-2xl sm:text-3xl">🔊</span><h2 className="mt-1.5 font-black sm:mt-2">英文閱讀器 <Badge tone="gold">PRO</Badge></h2><p className="mt-1 text-[11px] leading-4 text-muted sm:text-xs">上傳雜誌、PDF 或句子，分析單字並逐句朗讀高亮</p></Link>
@@ -88,7 +88,6 @@ function StudyInner() {
       {tab === "more" && <Card title="更多功能" subtitle="常用功能已放在上方，其他工具集中收在這裡。"><div className="grid grid-cols-2 gap-2 sm:grid-cols-2 lg:grid-cols-4">{MORE_TOOLS.map((tool) => <button type="button" key={tool.key} onClick={() => setTab(tool.key)} className="rounded-2xl border border-[var(--line)] bg-white/[.025] p-2.5 text-left transition hover:border-cyan-300/40 sm:p-3"><span className="text-xl sm:text-2xl">{tool.icon}</span><p className="mt-1.5 text-xs font-bold sm:mt-2 sm:text-sm">{tool.label}</p><p className="mt-1 text-[10px] leading-4 text-muted sm:text-xs">{tool.description}</p></button>)}</div></Card>}
 
       <div ref={contentRef} className={`scroll-mt-24 scroll-mb-24 pb-[calc(5rem+env(safe-area-inset-bottom))] ${tab === "words" || tab === "word-library" || tab === "my-vocabulary" || tab === "visual-notes" ? "study-vocabulary-fullbleed" : ""}`}>
-        {tab === "workspace" && <AIStudyWorkspace onNavigate={setTab} />}
         {tab === "online-courses" && <OnlineCoursesPanel />}
         {tab === "one-page" && <OnePagePanel />}
         {tab === "materials" && <MaterialsPanel />}

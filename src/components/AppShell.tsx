@@ -31,7 +31,7 @@ function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
 
 type NavItem = { href: string; label: string; icon: SymbolName; special?: boolean; featured?: boolean; closeAt?: string | null };
 const ROTATING_NEW_FEATURES: NavItem[] = [
-  { href: "/study?tab=workspace", label: "AI 教材工作區", icon: "study", featured: true },
+  { href: "/learning-workspace", label: "AI 教材工作區", icon: "study", featured: true },
   { href: "/learning", label: "影片學習", icon: "book", featured: true },
   { href: "/essay", label: "作文批改", icon: "pen", featured: true },
   { href: "/introduce", label: "v1.2.0 新功能", icon: "spark", featured: true },
@@ -49,7 +49,8 @@ const NAV: NavItem[] = [
 const PAGE_PROMPTS: Record<string, string> = {
   "/dashboard": "首頁提供學習紀錄、錯題、單字與公告；請從學習中心選擇要使用的功能。",
   "/learning": "可以先選擇科目，再開啟線上課程、教材、錯題或單字功能。",
-  "/study": "可以選擇錯題、單字或專注工具；需要解釋時直接輸入問題。",
+  "/study": "可以選擇錯題、單字或專注工具；需要解釋時直接輸入問題。教材整理請進入獨立 AI 教材工作區。",
+  "/learning-workspace": "這裡會沿用同一份真實教材，完成摘要、講義、單字、測驗、Novi、朗讀與複習。",
   "/english-reader": "上傳英文文章、圖片或 PDF，分析單字與句子，並逐句朗讀高亮。",
   "/study-plan": "Nova Plan 會依照你的真實學習紀錄、弱點與教材使用狀況，建立個人化讀書安排。",
   "/weekly": "這裡可以查看小考、刷題、單字與解析；要不要先看看本週重點？",
@@ -84,7 +85,7 @@ const SIDE_NAV: Array<{ href: string; label: string; icon: SymbolName }> = [
   { href: "/profile", label: "我的 Nova", icon: "profile" },
 ];
 type ExamVocabularyCatalog = { enabled: boolean; totalItems: number };
-  const FEATURE_BY_PATH: Record<string, string> = { "/learning": "learning", "/solve": "solve", "/ai": "ai", "/compress": "compress", "/export": "export", "/essay": "essay", "/study": "study", "/study-plan": "study-plan", "/english-reader": "english-reader", "/weekly": "weekly", "/challenge": "challenge", "/online-pk": "online-pk", "/grades": "grades", "/report": "report", "/admin": "admin", "/profile": "profile", "/dashboard": "dashboard" };
+  const FEATURE_BY_PATH: Record<string, string> = { "/learning": "learning", "/solve": "solve", "/ai": "ai", "/compress": "compress", "/export": "export", "/essay": "essay", "/study": "study", "/learning-workspace": "learning-workspace", "/study-plan": "study-plan", "/english-reader": "english-reader", "/weekly": "weekly", "/challenge": "challenge", "/online-pk": "online-pk", "/grades": "grades", "/report": "report", "/admin": "admin", "/profile": "profile", "/dashboard": "dashboard" };
 const FEATURE_GUIDANCE: Record<string, { title: string; text: string }> = {
   learning: { title: "線上學習使用提醒", text: "課程內容依正式教材建立；尚未完成的科目與互動模型會明確顯示開發中，不使用假功能。" },
   dashboard: { title: "首頁使用提醒", text: "今日建議僅供參考，可依時間與狀態自由選擇，不需要全部完成。" },
@@ -94,6 +95,7 @@ const FEATURE_GUIDANCE: Record<string, { title: string; text: string }> = {
   export: { title: "資料匯出使用提醒", text: "只會匯出你的資料。請先查看樣本預覽，正式下載前會兩次確認並扣除對應 Nova。" },
   essay: { title: "作文批改使用提醒", text: "AI 建議僅供學習參考，請自行檢查文意、引用與老師要求後再提交。" },
   study: { title: "學習中心使用提醒", text: "複習與專注紀錄可依你的節奏調整；儲存前請確認日期、範圍與內容。" },
+  "learning-workspace": { title: "AI 教材工作區使用提醒", text: "請選取或匯入一份真實教材；摘要、講義、單字、測驗與複習會沿用同一個教材 ID。" },
   "study-plan": { title: "Nova Plan 使用提醒", text: "這裡的計畫、分析與教材限制由你的真實學習紀錄與後台方案設定決定；不要上傳不屬於自己的私人資料。" },
   "english-reader": { title: "英文閱讀器使用提醒", text: "目前限定英文科目與 Nova Pro；AI 只整理你提供的原文，請核對 OCR 與翻譯結果。" },
   weekly: { title: "測驗與刷題使用提醒", text: "提交前請確認答案；測驗結果與獎勵會依系統最後提交紀錄計算。" },
