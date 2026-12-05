@@ -603,10 +603,10 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       <div className="min-w-0 flex-1">
         {/* Header */}
         <header className="print:hidden sticky top-0 z-40 border-b border-[var(--line)] bg-[color:var(--bg)]/85 backdrop-blur-xl">
-          <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-2.5 sm:px-5">
+          <div className="mx-auto flex max-w-6xl items-center gap-1.5 px-2 py-2.5 min-[480px]:gap-2 min-[480px]:px-3 sm:px-5">
             <Link href="/dashboard" className="focus-ring flex min-w-0 items-center gap-2 lg:hidden">
               <LogoMark size={62} />
-              <span className="flex min-w-0 flex-col items-start gap-0.5">
+              <span className="flex min-w-0 flex-col items-start gap-0.5 max-[479px]:hidden">
                 <span className="neon-text text-base font-extrabold leading-tight">StudyNova</span>
                 <span className="online-presence-badge" title="目前正在 StudyNova 一起學習的人數"><span className="online-presence-dot" />{presence.data?.online ?? "—"} 人在線</span>
               </span>
@@ -641,7 +641,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 <span className="text-[10px] text-muted" aria-hidden="true">⌄</span>
               </button>
               {accountMenuOpen && (
-                <div role="menu" aria-label="帳號選單" className="glass anim-pop absolute right-0 top-[calc(100%+0.5rem)] z-50 w-64 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface-solid)] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.35)]">
+                <div role="menu" aria-label="帳號選單" className="glass anim-pop absolute right-0 top-[calc(100%+0.5rem)] z-50 w-56 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface-solid)] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.35)] sm:w-64">
                   <div className="px-3 py-2.5">
                     <p className={`truncate text-sm font-semibold ${user.isPro ? "pro-name" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</p>
                     {user.isTester && <p className="mt-1 text-[11px] tester-name">✦ 測試員</p>}
