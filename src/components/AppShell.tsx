@@ -205,6 +205,13 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const examPrep = useApi<{ activities: Array<{ id: string; closeAt: string | null; effectiveStatus: string }>; profile: { schoolLevel: string | null; grade: number | null } | null }>("/exam-prep/available");
   const examVocabulary = useApi<ExamVocabularyCatalog>("/exam-vocabulary/catalog");
   const account = useApi<{ membership: { tier: string; expiresAt: string | null } | null }>("/account/overview");
+  // 方案額度只在帳號選單打開時才抓，選單關著不浪費請求。
+  const quotas = useApi<{ quotas: Array<{ feature: string; label: string; enabled: boolean; proOnly: boolean; limit: number; used: number; remaining: number; unlimited: boolean; novaCost: number }>; isPro: boolean }>(accountMenuOpen ? "/quotas" : null);
+  // 額度列：只顯示有每日上限或不限量的啟用項目，用量最高的排前面，最多 5 項。
+  const quotaRows = (quotas.data?.quotas ?? [])
+    .filter((q) => q.enabled && (q.unlimited || q.limit > 0))
+    .map((q) => ({ ...q, pct: q.unlimited ? 0 : q.limit > 0 ? Math.min(100, Math.round((q.used / q.limit) * 100)) : 0 }))
+    .sort((a, b) => b.pct - a.pct || a.label.localeCompare(b.label, "zh-TW"));
   const proClaims = useApi<{ claims: Array<{ id: string; title: string; days: number; reason: string; status: string; grantedAt: string; claimedAt: string | null }> }>("/pro/claims/pending");
   const presence = useApi<{ online: number; asOf: string }>("/pk/presence/summary");
   const proDays = account.data?.membership?.expiresAt ? Math.max(0, Math.ceil((new Date(account.data.membership.expiresAt).getTime() - now) / 86400000)) : null;
@@ -639,7 +646,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 <span className="text-[10px] text-muted" aria-hidden="true">⌄</span>
               </button>
               {accountMenuOpen && (
-                <div role="menu" aria-label="帳號選單" className="glass anim-pop absolute right-0 top-[calc(100%+0.5rem)] z-50 w-56 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface-solid)] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.35)] sm:w-64">
+                <div role="menu" aria-label="帳號選單" className="glass anim-pop absolute right-0 top-[calc(100%+0.5rem)] z-50 max-h-[calc(100dvh-4.5rem)] w-56 max-w-[calc(100vw-1rem)] scroll-thin overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--surface-solid)] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.35)] sm:w-64">
                   <div className="px-3 py-2.5">
                     <p className={`truncate text-sm font-semibold ${user.isPro ? "pro-name" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</p>
                     {user.isTester && <p className="mt-1 text-[11px] tester-name">✦ 測試員</p>}
@@ -681,6 +688,32 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                     >
                       <span className="flex items-center gap-2"><span aria-hidden="true">✦</span>輸入兌換碼</span><span aria-hidden="true">→</span>
                     </button>
+                    {quotaRows.length > 0 && (
+                      <>
+                        <div className="my-1.5 border-t border-[var(--line)]" />
+                        <div className="px-3 py-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-semibold">方案額度 · {quotas.data?.isPro ? "Nova Pro" : "免費方案"}</p>
+                            <Link href="/profile" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="shrink-0 text-[11px] text-[#8be9fd] underline">查看全部</Link>
+                          </div>
+                          {quotaRows.slice(0, 5).map((q) => (
+                            <div key={q.feature} className="mt-2.5">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="min-w-0 truncate text-muted">{q.label}{q.proOnly ? " · Pro" : ""}</span>
+                                <span className="shrink-0 tabular-nums">{q.unlimited ? "不限量" : `${q.used}/${q.limit} · ${q.pct}%`}</span>
+                              </div>
+                              {!q.unlimited && (
+                                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+                                  <div className={`h-full rounded-full ${q.pct >= 90 ? "bg-rose-400" : q.pct >= 70 ? "bg-amber-300" : "bg-gradient-to-r from-[#37d3ff] to-[#7c5cff]"}`} style={{ width: `${q.pct}%` }} />
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                          {quotaRows.length > 5 && <p className="mt-2 text-[10px] text-muted">共 {quotaRows.length} 項額度，其餘請到個人設定查看</p>}
+                        </div>
+                      </>
+                    )}
+                    {quotas.loading && quotaRows.length === 0 && <p className="px-3 py-2 text-[11px] text-muted">額度載入中…</p>}
                     <div className="my-1.5 border-t border-[var(--line)]" />
                     <button
                       type="button"
