@@ -774,7 +774,7 @@ function ProfileInner() {
                     <span>
                       {q.label} {q.proOnly && <Badge tone="gold">Pro</Badge>}
                     </span>
-                    <span className="tabular-nums text-muted">{q.unlimited ? "無限" : `${q.used}/${q.limit}`}</span>
+                    <span className="tabular-nums text-muted">{q.unlimited ? "無限" : `${q.used}/${q.limit} · ${Math.min(100, Math.round((q.used / Math.max(1, q.limit)) * 100))}%`}</span>
                   </div>
                   <Progress value={q.unlimited ? 0 : q.used} max={Math.max(1, q.limit)} tone={q.used >= q.limit && !q.unlimited ? "gold" : "cyan"} />
                 </div>

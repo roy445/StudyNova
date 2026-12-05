@@ -661,6 +661,22 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                     >
                       <span>個人設定</span><span aria-hidden="true">→</span>
                     </Link>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setAccountMenuOpen(false); setRedeemOpen(true); }}
+                      className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm text-[#d9d0ff] transition hover:bg-[#7c5cff]/10"
+                    >
+                      <span className="flex items-center gap-2"><span aria-hidden="true">✦</span>輸入兌換碼</span><span aria-hidden="true">→</span>
+                    </button>
+                    <Link
+                      href="/challenge"
+                      role="menuitem"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm text-muted transition hover:bg-white/5 hover:text-[var(--text)]"
+                    >
+                      <span>加好友</span><span aria-hidden="true">→</span>
+                    </Link>
                     <Link
                       href="/study?tab=my-vocabulary"
                       role="menuitem"
@@ -680,14 +696,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                     </button>
 
                     <Link href="/export?dataset=vocabulary" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm text-muted transition hover:bg-white/5 hover:text-[var(--text)]"><span>我的單字匯出（選格式）</span><span aria-hidden="true">↓</span></Link>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => { setAccountMenuOpen(false); setRedeemOpen(true); }}
-                      className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm text-[#d9d0ff] transition hover:bg-[#7c5cff]/10"
-                    >
-                      <span className="flex items-center gap-2"><span aria-hidden="true">✦</span>輸入兌換碼</span><span aria-hidden="true">→</span>
-                    </button>
                     {quotaRows.length > 0 && (
                       <>
                         <div className="my-1.5 border-t border-[var(--line)]" />
