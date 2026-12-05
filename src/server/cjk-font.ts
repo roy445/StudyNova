@@ -145,7 +145,11 @@ export function getCjkFontDataUrl(): string {
 }
 
 export function cjkSvgStyle() {
-  return `<style>@font-face{font-family:'StudyNova CJK';src:url('${getCjkFontDataUrl()}') format('truetype');font-weight:400;font-style:normal}text{font-family:'StudyNova CJK','Noto Sans TC',sans-serif}</style>`;
+  // Keep the data URL MIME explicit for librsvg in Vercel's production
+  // runtime. A generic font/ttf URL can pass local checks yet silently fall
+  // back to tofu squares when the SVG is rasterized remotely.
+  const dataUrl = getCjkFontDataUrl().replace("data:font/ttf;", "data:application/font-ttf;");
+  return `<style type="text/css">@font-face{font-family:"StudyNova CJK";src:url("${dataUrl}") format("truetype");font-weight:400;font-style:normal}text{font-family:"StudyNova CJK","Noto Sans TC",sans-serif}</style>`;
 }
 
 export function withCjkSvgFont(svg: string) {
