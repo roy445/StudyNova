@@ -985,9 +985,19 @@ html[data-festival="christmas"] body::after {
 html[data-festival="christmas"] .glass,
 html[data-festival="christmas"] .glass-soft,
 html[data-festival="christmas"] .auth-card {
-  position: relative; overflow: hidden; border-color: rgba(143,219,255,.28);
+  border-color: rgba(143,219,255,.28);
   background: linear-gradient(145deg, rgba(13,43,75,.84), rgba(7,22,43,.74));
   box-shadow: 0 24px 70px -32px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.08), 0 0 0 1px rgba(255,200,87,.035);
+}
+/* position: relative is only for the ::before gold line anchor. It must NOT
+   apply to .glass elements that are already absolutely/fixed positioned:
+   it used to override the account menu's `absolute` (same specificity, but
+   unlayered author CSS beats @layer utilities), turning the dropdown into
+   an in-flow block that expanded the whole header on every screen. */
+html[data-festival="christmas"] .glass:not(.absolute):not(.fixed),
+html[data-festival="christmas"] .glass-soft,
+html[data-festival="christmas"] .auth-card {
+  position: relative; overflow: hidden;
 }
 html[data-festival="christmas"] .glass::before,
 html[data-festival="christmas"] .auth-card::before {
