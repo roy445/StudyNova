@@ -26,6 +26,13 @@ export type AiRequest = {
   parts: AiPart[];
   json?: boolean;
   maxOutputTokens?: number;
+  /**
+   * Long-form reply (e.g. a full-article translation). For NVIDIA ai_chat
+   * this lifts the output ceiling from the NVIDIA_CHAT_MAX_OUTPUT_TOKENS
+   * default (2048) to 4096 so a whole article is not cut mid-translation.
+   * Server-side only; never accept it from a public client.
+   */
+  longForm?: boolean;
   temperature?: number;
   userId?: string | null;
   timeoutMs?: number;
@@ -379,8 +386,9 @@ async function callOpenAiCompatible(cfg: ProviderConfig, req: AiRequest, endpoin
   const started = Date.now();
   const requestedMaxTokens = req.maxOutputTokens ?? 2048;
   const nvidiaChatLimit = Number(process.env.NVIDIA_CHAT_MAX_OUTPUT_TOKENS || 2048);
+  const chatCeiling = req.longForm ? 4096 : Math.max(256, Math.min(4096, nvidiaChatLimit));
   const maxOutputTokens = cfg.name === "nvidia" && req.feature === "ai_chat" && Number.isFinite(nvidiaChatLimit)
-    ? Math.min(requestedMaxTokens, Math.max(256, Math.min(4096, nvidiaChatLimit)))
+    ? Math.min(requestedMaxTokens, chatCeiling)
     : requestedMaxTokens;
   const content = req.parts.map((p) => {
     if (p.kind === "text") return { type: "text", text: p.text };

@@ -7,7 +7,7 @@ import { consumeFeature, featureState, grantNova } from "./economy";
 import { AI_SOLUTION_FEATURE } from "./quota-policy";
 import { readObject } from "./storage";
 import { runAiJson } from "./ai";
-import { subjectStrategy } from "./subject-strategies";
+import { SUBJECTS, subjectStrategy } from "./subject-strategies";
 
 export const SEGMENT_KINDS = ["QUESTION", "VOCABULARY", "PHRASE", "SENTENCE", "ARTICLE", "HANDWRITING", "NOTE", "HIGHLIGHT", "UNKNOWN"] as const;
 export type SegmentKind = (typeof SEGMENT_KINDS)[number];
@@ -34,15 +34,15 @@ export async function createFileContext(params: { userId: string; objectId: stri
   const persistedScope = { includeQuestion: scope.includeQuestion, includeHandwriting: scope.includeHandwriting, includeNote: scope.includeNote, highlightPriority: scope.highlightPriority, questionColor: scope.questionColor, sentenceColor: scope.sentenceColor, keywordColor: scope.keywordColor };
   await db.insert(analysisScopes).values({ fileContextId: context.id, ...persistedScope }).onConflictDoUpdate({ target: analysisScopes.fileContextId, set: persistedScope });
   try {
-    const { data } = await runAiJson<{ segments?: Segment[]; readable?: boolean; multipleQuestions?: boolean; message?: string }>(
+    const { data } = await runAiJson<{ segments?: Segment[]; readable?: boolean; multipleQuestions?: boolean; message?: string; subject?: string }>(
       {
         feature: "ai_solution_segment",
         userId: params.userId,
-        system: `你是 StudyNova 的全科影像內容分段器。${subjectStrategy(params.subject)}請辨識圖片內每個區塊並只回傳 JSON。kind 只能是 QUESTION、VOCABULARY、PHRASE、SENTENCE、ARTICLE、HANDWRITING、NOTE、HIGHLIGHT、UNKNOWN。單字、片語、例句要分開辨識，不可全部歸類成 UNKNOWN；本次只分析勾選的區塊：題目=${scope.includeQuestion ? "是" : "否"}、單字片語=${scope.includeVocabulary ? "是" : "否"}、句子文章=${scope.includeSentence ? "是" : "否"}、手寫=${scope.includeHandwriting ? "是" : "否"}、筆記=${scope.includeNote ? "是" : "否"}；未勾選類型請不要輸出。不要猜測看不清楚的文字；readable=false 時 message 必須是請拍攝的清楚一點。若有兩個以上獨立題目，multipleQuestions=true。`,
+        system: `你是 StudyNova 的全科影像內容分段器。${subjectStrategy(params.subject)}請辨識圖片內每個區塊並只回傳 JSON。kind 只能是 QUESTION、VOCABULARY、PHRASE、SENTENCE、ARTICLE、HANDWRITING、NOTE、HIGHLIGHT、UNKNOWN。同時判斷這張圖最可能的科目，回傳 subject 欄位，只能是：國文、英文、數學、自然、社會、理化、生物、歷史、地理、公民、其他；無法判斷時回傳「其他」。單字、片語、例句要分開辨識，不可全部歸類成 UNKNOWN；本次只分析勾選的區塊：題目=${scope.includeQuestion ? "是" : "否"}、單字片語=${scope.includeVocabulary ? "是" : "否"}、句子文章=${scope.includeSentence ? "是" : "否"}、手寫=${scope.includeHandwriting ? "是" : "否"}、筆記=${scope.includeNote ? "是" : "否"}；未勾選類型請不要輸出。不要猜測看不清楚的文字；readable=false 時 message 必須是請拍攝的清楚一點。若有兩個以上獨立題目，multipleQuestions=true。`,
         parts: [{ kind: object.mimeType.startsWith("image/") || object.mimeType === "application/pdf" ? "image" : "text", ...(object.mimeType.startsWith("image/") || object.mimeType === "application/pdf" ? { mimeType: object.mimeType, base64: object.data.toString("base64") } : { text: object.data.toString("utf8").slice(0, 30000) }) } as never],
         maxOutputTokens: 3000,
       },
-      { segments: [], readable: true, multipleQuestions: false },
+      { segments: [], readable: true, multipleQuestions: false, subject: "其他" },
     );
     const segments = (data.segments ?? []).filter((s) => SEGMENT_KINDS.includes(s.kind as SegmentKind)).filter((s) => {
       if (s.kind === "QUESTION") return scope.includeQuestion;
@@ -52,8 +52,12 @@ export async function createFileContext(params: { userId: string; objectId: stri
       if (s.kind === "NOTE" || s.kind === "HIGHLIGHT") return scope.includeNote;
       return true;
     }).map((s) => ({ kind: s.kind as SegmentKind, text: String(s.text ?? "").slice(0, 12000), confidence: Math.max(0, Math.min(1, Number(s.confidence ?? 0))), box: s.box }));
+    const aiDetectedSubject = (SUBJECTS as readonly string[]).includes(String(data.subject ?? "")) ? String(data.subject) : "其他";
+    // 沒有指定科目時，由 AI 從圖片內容判斷科目（無法判斷就回「其他」），
+    // 讓前端顯示給學生看；有指定科目時以指定的為準，不覆寫。
+    const detectedSubject = params.subject?.trim() ? undefined : aiDetectedSubject;
     const rows = await db.update(fileContexts).set({ status: "ready", detected: segments, error: data.readable === false ? String(data.message || "請拍攝的清楚一點") : "", updatedAt: new Date() }).where(eq(fileContexts.id, context.id)).returning();
-    return { context: rows[0], duplicate: false, readable: data.readable !== false, multipleQuestions: Boolean(data.multipleQuestions) };
+    return { context: rows[0], duplicate: false, readable: data.readable !== false, multipleQuestions: Boolean(data.multipleQuestions), detectedSubject };
   } catch (error) {
     await db.update(fileContexts).set({ status: "failed", error: error instanceof Error ? error.message.slice(0, 500) : "分析失敗", updatedAt: new Date() }).where(eq(fileContexts.id, context.id));
     throw error;

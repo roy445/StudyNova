@@ -8,6 +8,7 @@ import { ApiRequestError, apiDelete, apiGet, apiPatch, apiPost, errorMessage, us
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
 import { ChatRichText } from "@/components/ChatRichText";
 import { MAX_AI_SOLUTION_FILES, uploadAiSolutionFiles } from "@/lib/ai-solution-upload";
+import { HandwritingFontLoader, HandwrittenNote, NoviSticker, type NoviStickerKind } from "@/components/NoviStickers";
 
 type Conversation = { id: string; title: string; mode: string; archived: boolean; allowContext: string[]; contextMaterialId: string | null; updatedAt: string; contextIds?: string[]; attachments?: Array<{ id: string; originalName: string; status: string; uploadBatch: number }> };
 type Message = { id: string; conversationId?: string; role: string; content: string; attachment?: { name: string; previewUrl: string }; importance?: "normal" | "important" | "critical" | string; action: { type: string; preview?: string; payload?: Record<string, unknown> } | null; actionStatus: string; createdAt: string };
@@ -33,7 +34,6 @@ const CONTEXT_OPTIONS = [
   { key: "tasks", label: "待辦" },
   { key: "materials", label: "指定教材" },
 ];
-const SUBJECTS = ["國文", "英文", "數學", "自然", "社會", "理化", "生物", "歷史", "地理", "公民", "其他"];
 
 const ACTION_LABEL: Record<string, string> = {
   create_task: "建立任務",
@@ -93,14 +93,15 @@ export default function AiPage() {
   const [uploading, setUploading] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState<{ value: number; label: string } | null>(null);
   const [attachment, setAttachment] = useState<{ contextId: string; name: string; previewUrl: string } | null>(null);
-  const [attachments, setAttachments] = useState<Array<{ contextId: string; name: string; previewUrl?: string; status?: string }>>([]);
-  const [attachmentSubject, setAttachmentSubject] = useState("");
+  const [attachments, setAttachments] = useState<Array<{ contextId: string; name: string; previewUrl?: string; status?: string; detectedSubject?: string }>>([]);
+  const [cheer, setCheer] = useState<{ kind: NoviStickerKind; caption: string } | null>(null);
   const workspaceOpened = useRef(false);
   const [solutionResult, setSolutionResult] = useState<{ reply?: string; hint?: string; steps?: string[]; answer?: string; needsCrop?: boolean; mode?: string } | null>(null);
   const [scope, setScope] = useState({ includeQuestion: true, includeHandwriting: true, includeNote: true, highlightPriority: false });
   const fileInput = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const activeMode = MODES.find((mode) => mode.key === (conv?.mode ?? "teacher")) ?? MODES[0];
+  const lateNight = (() => { const hour = new Date().getHours(); return hour >= 22 || hour < 6; })();
   const conversationLoadRef = useRef(0);
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -174,6 +175,7 @@ export default function AiPage() {
     setChatStage(sentAttachments.length ? "正在分析附件" : "正在處理你的問題");
     setNoviState("thinking");
     setError(null);
+    setCheer(null);
     setMessages((m) => [...m, { id: `tmp-${Date.now()}`, role: "user", content: content || "請分析這張圖片。", attachment: sentAttachment ?? undefined, action: null, actionStatus: "none", createdAt: new Date().toISOString() }]);
     try {
       const res = await apiPost<{ message: Message }>(`/ai/conversations/${activeId}/messages`, { content: content || "請分析這張圖片。", contextIds: sentAttachments.map((item) => item.contextId), contextId: sentAttachment?.contextId });
@@ -195,22 +197,19 @@ export default function AiPage() {
       toast.push("info", `一次最多上傳 ${MAX_AI_SOLUTION_FILES} 個檔案，請分批選取。`);
       return;
     }
-    if (!attachmentSubject) {
-      toast.push("info", "請先選擇圖片科目，再加入對話");
-      return;
-    }
     setUploading(true);
     setAnalysisProgress({ value: 8, label: "準備檔案…" });
     setError(null);
     try {
       const selected = Array.from(files);
-      const uploaded = await uploadAiSolutionFiles(selected, { subject: attachmentSubject, scope, onProgress: setAnalysisProgress });
+      // 科目不再由學生選擇：伺服器由 AI 從圖片內容自動判斷。
+      const uploaded = await uploadAiSolutionFiles(selected, { scope, onProgress: setAnalysisProgress });
       const failed = uploaded.results.filter((item) => !item.context);
       if (failed.length) setError(failed.map((item) => `${item.error ?? "圖片分析失敗"}（${item.errorCode ?? "SN-SYS-9901"}）`).join("；"));
       const successful = uploaded.results.map((item, index) => ({ item, index })).filter(({ item }) => item.context);
       const first = successful[0]?.item;
       if (!first?.context) throw new Error(failed.length ? "圖片分析失敗，請依畫面上的錯誤代碼回報。" : "找不到上傳的圖片。");
-      const nextAttachments = successful.map(({ item, index }) => ({ contextId: item.context!.id, name: item.context!.originalName, previewUrl: URL.createObjectURL(selected[index] ?? selected[0]) }));
+      const nextAttachments = successful.map(({ item, index }) => ({ contextId: item.context!.id, name: item.context!.originalName, previewUrl: URL.createObjectURL(selected[index] ?? selected[0]), detectedSubject: item.detectedSubject }));
       setAttachments((current) => [...current.filter((old) => !nextAttachments.some((next) => next.contextId === old.contextId)), ...nextAttachments]);
       setAttachment(nextAttachments[0]);
       toast.push("success", uploaded.results.length > 1
@@ -248,6 +247,10 @@ async function resolveAction(messageId: string, confirm: boolean) {
       const applied = await apiPost<{ result?: { downloadable?: boolean; openUrl?: string | null; studyCenterUrl?: string; preview?: string } }>(`/ai/messages/${messageId}/action`, { confirm });
       setMessages((m) => m.map((x) => (x.id === messageId ? { ...x, actionStatus: confirm ? "applied" : "rejected", action: confirm && applied.result && x.action ? { ...x.action, payload: { ...(x.action.payload ?? {}), ...applied.result } } : x.action } : x)));
       if (confirm && (action?.type === "create_material" || action?.type === "create_note")) await materials.reload();
+      if (confirm) {
+        const doneSomething = action?.type === "create_note" || action?.type === "create_quiz" || action?.type === "create_task";
+        setCheer(doneSomething ? { kind: "great", caption: "做得很好，繼續保持！" } : { kind: "cheer", caption: "已經幫你套用囉，加油！" });
+      }
       toast.push("success", confirm ? "已套用 Novi 的建議" : "已拒絕這個建議");
     } catch (err) {
       if (err instanceof ApiRequestError) {
@@ -319,7 +322,9 @@ async function resolveAction(messageId: string, confirm: boolean) {
       <Card className="flex w-full min-w-0 max-w-full min-h-[70dvh] flex-col overflow-x-clip">
         {!activeId ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
-            <NoviAvatar size={100} state="idle" />
+            <HandwritingFontLoader />
+            <NoviSticker kind={lateNight ? "night" : "hello"} size={96} />
+            <HandwrittenNote className="text-xl text-[#b9f2ff]">{lateNight ? "夜深了，先好好休息喔" : "嗨，我是 Novi！"}</HandwrittenNote>
             <p className="text-sm font-medium">選擇左側對話，或建立新對話</p>
             <p className="max-w-sm text-xs text-muted">Novi 支援八種模式，並且只有在你授權後才會讀取成績、錯題、計畫等資料。任何要寫入資料的動作都需要你按下確認。</p>
             <Button onClick={createConversation}>開始新對話</Button>
@@ -389,6 +394,15 @@ async function resolveAction(messageId: string, confirm: boolean) {
                 <p className="mt-1 text-amber-200/90">請把 Novi 的答案當作解題協助，務必逐步核對公式、代入與最後答案；重要作業或考試請再用課本、老師或計算機確認。數學解答若有不準確的地方，Novi 先跟你說聲抱歉 🙏 我們會持續改善。</p>
               </aside>}
               {loadingMsg && <Skeleton lines={4} />}
+              {messages.length === 0 && !loadingMsg && (
+                <div className="flex items-end gap-2">
+                  <NoviSticker kind="hello" size={56} />
+                  <div className="glass-soft min-w-0 max-w-[88%] rounded-2xl border border-transparent px-3.5 py-2.5 text-sm leading-relaxed">
+                    <HandwrittenNote className="text-lg text-[#b9f2ff]">嗨！把題目、文章或照片傳給我吧～</HandwrittenNote>
+                    <p className="mt-1 text-xs text-muted">想翻譯整篇文章就直接貼上來，我會整篇翻完，不會只翻一半。</p>
+                  </div>
+                </div>
+              )}
               {messages.map((m) => (
                 <div key={m.id} className={`flex items-end gap-2 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                   {m.role !== "user" && <NoviAvatar size={32} state={m.id === latestAssistantId ? noviState : "idle"} />}
@@ -422,16 +436,29 @@ async function resolveAction(messageId: string, confirm: boolean) {
               ))}
               {sending && (
                 <div className="flex items-center gap-2 text-xs text-muted">
+                  <NoviSticker kind="thinking" size={36} />
                   <span className="h-2 w-2 animate-ping rounded-full bg-[#37d3ff]" /> Novi {chatStage}…
                 </div>
               )}
-              {error && <ErrorState message={error} onRetry={() => setError(null)} />}
+              {cheer && (
+                <div className="flex items-center gap-2 rounded-2xl border border-[#ffc857]/30 bg-[#ffc857]/5 px-3 py-2">
+                  <NoviSticker kind={cheer.kind} size={44} />
+                  <HandwrittenNote className="flex-1 text-base text-[#ffd98a]">{cheer.caption}</HandwrittenNote>
+                  <button type="button" className="shrink-0 text-xs text-muted" onClick={() => setCheer(null)} aria-label="關閉">✕</button>
+                </div>
+              )}
+              {error && (
+                <div className="flex items-start gap-2">
+                  <NoviSticker kind="confused" size={44} />
+                  <div className="min-w-0 flex-1"><ErrorState message={error} onRetry={() => setError(null)} /></div>
+                </div>
+              )}
               <div ref={bottom} />
             </div>
 
             <div className="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
               <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,.pdf" multiple hidden onChange={(e) => void uploadAndAnalyze(e.target.files)} />
-              {attachments.length > 0 && <details open className="rounded-xl border border-[#37d3ff]/40 bg-[#37d3ff]/5 p-2"><summary className="cursor-pointer text-xs font-semibold text-[#b9f2ff]">已加入 {attachments.length} 個檔案（可展開查看全部）</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">{attachments.map((item) => <div key={item.contextId} className="flex items-center gap-2 rounded-lg border border-white/10 bg-black/10 p-2">{item.previewUrl ? <img src={item.previewUrl} alt={item.name} className="h-12 w-12 rounded-lg object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-white/10 text-lg">📎</span>}<span className="min-w-0 flex-1 truncate text-xs">{item.name}<span className="block text-[10px] text-muted">{item.status === "ready" ? "已記住於此對話" : "已加入，送出後會與對話關聯"}</span></span><button type="button" className="text-xs text-muted" onClick={() => void removeAttachment(item.contextId)}>移除</button></div>)}</div></details>}
+              {attachments.length > 0 && <details open className="rounded-xl border border-[#37d3ff]/40 bg-[#37d3ff]/5 p-2"><summary className="cursor-pointer text-xs font-semibold text-[#b9f2ff]">已加入 {attachments.length} 個檔案（可展開查看全部）</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">{attachments.map((item) => <div key={item.contextId} className="flex items-center gap-2 rounded-lg border border-white/10 bg-black/10 p-2">{item.previewUrl ? <img src={item.previewUrl} alt={item.name} className="h-12 w-12 rounded-lg object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-white/10 text-lg">📎</span>}<span className="min-w-0 flex-1 truncate text-xs">{item.name}<span className="block text-[10px] text-muted">{item.status === "ready" ? "已記住於此對話" : "已加入，送出後會與對話關聯"}{item.detectedSubject ? ` · AI 判斷科目：${item.detectedSubject}` : ""}</span></span><button type="button" className="text-xs text-muted" onClick={() => void removeAttachment(item.contextId)}>移除</button></div>)}</div></details>}
               {analysisProgress && <div className="rounded-xl border border-[#37d3ff]/30 bg-[#37d3ff]/5 px-3 py-2"><div className="mb-1 flex items-center justify-between text-[11px]"><span className="text-[#b9f2ff]">{analysisProgress.label}</span><span className="text-muted">{analysisProgress.value}%</span></div><div className="h-2 overflow-hidden rounded-full bg-black/20"><div className="h-full rounded-full bg-gradient-to-r from-[#37d3ff] to-[#7c5cff] transition-all duration-500" style={{ width: `${analysisProgress.value}%` }} /></div><p className="mt-1 text-[10px] text-muted">圖片以私有雲端直傳，辨識期間請保持此頁開啟。</p></div>}
               {solutionResult && (
                 <div className="rounded-xl border border-[#37d3ff]/30 bg-[#37d3ff]/8 px-3 py-2 text-xs leading-5">
@@ -442,31 +469,26 @@ async function resolveAction(messageId: string, confirm: boolean) {
                 </div>
               )}
               <NovaCostNotice cost={aiContextCost} action="Novi 回覆" />
-              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-              <select value={attachmentSubject} onChange={(e) => setAttachmentSubject(e.target.value)} className="h-10 min-w-0 w-full rounded-xl border border-[var(--line)] bg-black/20 px-2 text-xs" aria-label="附件科目">
-                <option value="">先選科目</option>
-                {SUBJECTS.map((subject) => <option key={subject}>{subject}</option>)}
-              </select>
-              <Button className="shrink-0" size="sm" variant="outline" loading={uploading} onClick={() => fileInput.current?.click()} title="加入圖片或檔案">＋</Button>
-              <div className="col-span-2 flex min-w-0 flex-wrap gap-x-2 text-[10px] text-muted"><span>每檔 18 MiB；圖片數量依今日功能額度計算</span>{imageUploadQuota && <span>今日圖片：{imageUploadQuota.unlimited ? "不限量（此功能未設每日上限）" : `${imageUploadQuota.used ?? 0}/${imageUploadQuota.limit ?? 0}，剩餘 ${imageUploadQuota.remaining ?? Math.max(0, (imageUploadQuota.limit ?? 0) - (imageUploadQuota.used ?? 0))}`}</span>}</div>
-              <Input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void send();
-                  }
-                }}
-                placeholder="問 Novi 任何學習問題…"
-                disabled={sending}
-                className="min-w-0 w-full"
-              />
-              <Button className="shrink-0" loading={sending} onClick={send} disabled={!input.trim() && !attachments.length}>
-                送出
-              </Button>
+              <div className="flex min-w-0 items-center gap-2">
+                <Button className="shrink-0" size="sm" variant="outline" loading={uploading} onClick={() => fileInput.current?.click()} title="加入圖片或檔案（每檔 18 MiB；科目由 AI 自動判斷）" aria-label="加入圖片或檔案">＋</Button>
+                <Input
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void send();
+                    }
+                  }}
+                  placeholder="問 Novi 任何學習問題…"
+                  disabled={sending}
+                  className="min-w-0 flex-1"
+                />
+                <Button className="shrink-0" loading={sending} onClick={send} disabled={!input.trim() && !attachments.length}>
+                  送出
+                </Button>
               </div>
-              <p className="mt-2 text-center text-[11px] leading-5 text-muted">AI 回覆請雙重確認；請遵守 <a href="/terms" className="text-[#8be9fd] underline">StudyNova 服務條款</a>。聊天室內容會經過安全審查。</p>
+              <p className="mt-1.5 text-center text-[10px] leading-4 text-muted">每檔 18 MiB{imageUploadQuota ? ` · 今日圖片：${imageUploadQuota.unlimited ? "不限量" : `${imageUploadQuota.used ?? 0}/${imageUploadQuota.limit ?? 0}，剩餘 ${imageUploadQuota.remaining ?? Math.max(0, (imageUploadQuota.limit ?? 0) - (imageUploadQuota.used ?? 0))}`}` : ""} · AI 回覆請雙重確認；請遵守 <a href="/terms" className="text-[#8be9fd] underline">StudyNova 服務條款</a>。聊天室內容會經過安全審查。</p>
             </div>
           </>
         )}

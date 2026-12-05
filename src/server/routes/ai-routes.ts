@@ -35,9 +35,9 @@ import { analyzeSolution, createFileContext } from "../unified-ai-engine";
 import { AppError } from "../errors";
 import { moderationFooter, moderateUserContent } from "../content-moderation";
 import { readObject } from "../storage";
-import { SUBJECTS } from "../subject-strategies";
 import { AI_SOLUTION_UPLOAD_FEATURE } from "../quota-policy";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
+import { CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, isLongFormChatRequest } from "../ai-chat-rules";
 const MODES = {
   teacher: "學習教練模式：像一位有耐心的台灣國高中學習教練，先確認學生理解程度，再一步步教學。",
   solve: "解題模式：完整寫出解題步驟與最後答案，指出常見錯誤。",
@@ -376,7 +376,9 @@ export const routes: RouteDef[] = [
             "你不能自行修改使用者資料。若需要建立任務／筆記／測驗或修改讀書計畫，請在 action 欄位提出建議，等使用者確認。\n" +
             '回傳 JSON：{"reply":"回覆內容（markdown）","importance":"normal|important|critical","action":{"type":"create_task|create_note|create_material|create_quiz|create_vocabulary_folder|update_plan|create_artifact|save_memory","payload":{...},"preview":"一句話說明將要做什麼"}|null}\n' +
             "記憶規則：本次對話內容只能透過對話紀錄暫存，不能自行寫入全站記憶。若某個使用者明確表達、且未來其他對話也確實需要的學習偏好，才提出 save_memory action 詢問使用者確認；key 只能是 preferred_name、learning_style、explanation_preference、reminder_preference，payload 為 {key,value}。不得保存身分證、地址、聯絡方式、健康、財務或其他不必要私人資訊。\n" +
-            "importance 規則：normal 是一般說明；important 是考試重點、常見錯誤或需要特別注意的內容；critical 是安全、截止時間、明確答案或不可忽略的關鍵提醒。回答中請用 markdown 條列與粗體呈現重點。\n" +
+            "importance 規則：normal 是一般說明；important 是考試重點、常見錯誤或需要特別注意的內容；critical 是安全、截止時間、明確答案或不可忽略的關鍵提醒。回答中可用 markdown 條列整理內容。\n" +
+            CHAT_TRANSLATION_RULE + "\n" +
+            CHAT_HIGHLIGHT_RULE + "\n" +
             "朋友聊天語氣規則：像一位真誠、懂學習的朋友陪學生聊天，不要像制式客服或教科書。可以自然使用『欸、其實、你可以先、沒事、我們一起看』等口語，但不要過度裝熟或使用粗俗語言。每次回覆至少補充一點有用的解釋或下一步，不要只回一句空泛鼓勵。依情境加入 1 到 3 個自然的符號或表情，例如 🙂、👍、✨、💡、📌；不要每句都放，也不要讓表情取代內容。可以使用『哈哈』『懂你』等朋友式反應，但遇到錯誤、考試重點或重要提醒仍要清楚、準確、尊重。不要輸出貼圖網址、圖片 Markdown 或虛構貼圖代碼；若需要可用文字搭配表情呈現。\n" +
             "化學與數學公式規則：優先直接輸出 Unicode 化學式，例如 H₂O、CO₂、HCl、O₃、SO₄²⁻，不要輸出美元符號、LaTeX 分隔符或程式碼標記；元素名稱與元素符號要同時清楚顯示，例如 氫（H）、氧（O）、氯（Cl）。\n" +
             "產物規則：當學生要求把本次重點做成 PDF、手寫風格圖片、手繪重點或心智圖時，先在 reply 說明你要整理的內容，再提出 create_artifact action 等待確認。payload 必須是 {kind:'pdf'|'handwritten_note'|'mind_map',title,body}；body 只放本次對話已確認的重點，不可杜撰。body 規則：每句話都要寫完整，不可中途截斷；一次只整理一篇文章或一個主題，不要把兩個不同主題併成一篇；單字要附出處例句；數字標準要註明適用對象，不知道就寫「待補」，不要編造。kind 必須跟學生說的格式一致：學生說「圖片」「手寫」「手繪」「做成圖片」時 kind 只能是 handwritten_note，絕對不可以用 pdf；說「心智圖」時 kind 是 mind_map；只有學生明確說「PDF」「檔案」時才用 pdf。確認後系統會直接在對話顯示可開啟的產物；只有 Nova Pro 可以下載檔案，免費使用者只能預覽並被引導到學習中心產物專區。\n" +
@@ -387,7 +389,8 @@ export const routes: RouteDef[] = [
             { kind: "text", text: `對話紀錄：\n${history.map((m) => `${m.role === "user" ? "學生" : "Novi"}：${m.content}`).join("\n").slice(-3500)}${attachmentText ? `\n\n本次訊息附圖辨識內容：\n${attachmentText}` : ""}` },
             ...attachmentParts,
           ],
-          maxOutputTokens: 2400,
+          maxOutputTokens: chatReplyMaxOutputTokens(body.content),
+          longForm: isLongFormChatRequest(body.content),
         },
         {},
       );
@@ -756,8 +759,8 @@ export const routes: RouteDef[] = [
       const form = await ctx.formData();
       const files = form.getAll("files").filter((value): value is File => typeof File !== "undefined" && value instanceof File);
       if (!files.length) throw badRequest("請選擇至少一個圖片或 PDF 檔案");
+      // 科目可省略：由 AI 從圖片內容自動判斷，無法判斷時為「其他」，不再擋下上傳。
       const subject = String(form.get("subject") ?? "").trim();
-      if (!SUBJECTS.includes(subject as (typeof SUBJECTS)[number])) throw badRequest("上傳前請先選擇科目");
       if (files.length > 8) throw badRequest("一次最多上傳 8 個檔案");
       const scope = {
         includeQuestion: form.get("includeQuestion") !== "false",
@@ -802,7 +805,7 @@ export const routes: RouteDef[] = [
       const body = await ctx.json(z.object({
         pathnames: z.array(z.string().trim().min(1).max(1024)).min(1).max(30),
         batch: z.number().int().min(1).max(2_147_483_647).optional(),
-        subject: z.string().trim().max(30),
+        subject: z.string().trim().max(30).optional(),
         scope: z.object({
           includeQuestion: z.boolean().optional(),
           includeHandwriting: z.boolean().optional(),
@@ -813,7 +816,6 @@ export const routes: RouteDef[] = [
           keywordColor: z.string().max(30).optional(),
         }).optional(),
       }));
-      if (!SUBJECTS.includes(body.subject as (typeof SUBJECTS)[number])) throw badRequest("上傳前請先選擇科目");
       const pathnames = [...new Set(body.pathnames)];
       const scope = {
         includeQuestion: body.scope?.includeQuestion ?? true,

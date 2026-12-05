@@ -29,6 +29,8 @@ export type AiSolutionUploadResult = {
   pathname?: string;
   context: AiSolutionFileContext | null;
   duplicate: boolean;
+  /** AI 從圖片內容判斷出的科目（上傳時未指定科目才會有；無法判斷時為「其他」）。 */
+  detectedSubject?: string;
   errorCode?: string;
   error?: string;
 };
@@ -71,7 +73,7 @@ const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve,
 /** Upload bytes directly from the browser to private Vercel Blob, then ask StudyNova to analyze them. */
 export async function uploadAiSolutionFiles(
   files: File[],
-  options: { subject: string; scope: AiSolutionScope; onProgress?: UploadProgress },
+  options: { subject?: string; scope: AiSolutionScope; onProgress?: UploadProgress },
 ): Promise<{ results: AiSolutionUploadResult[]; newCount: number; duplicateCount: number }> {
   if (!files.length) throw new Error("請先選擇圖片或 PDF。");
   if (files.length > MAX_AI_SOLUTION_FILES) throw new Error(`一次最多上傳 ${MAX_AI_SOLUTION_FILES} 個檔案，請分批選取。`);
@@ -127,10 +129,11 @@ export async function uploadAiSolutionFiles(
       report(`已上傳 ${uploads.length} 個，正在辨識 ${start + group.length - pending.length}/${uploads.length} 個檔案…`, 64 + Math.round(((start + group.length - pending.length) / uploads.length) * 34));
       let response: { batch: number; results: AiSolutionUploadResult[] };
       try {
+        // 科目可省略：伺服器會由 AI 從圖片內容自動判斷，不再因缺少科目擋下上傳。
         response = await apiPost<{ batch: number; results: AiSolutionUploadResult[] }>("/ai/solution/upload/complete", {
           pathnames: pending.map((item) => item.pathname),
           batch: sharedBatch,
-          subject: options.subject,
+          ...(options.subject ? { subject: options.subject } : {}),
           scope: options.scope,
         });
       } catch (error) {
