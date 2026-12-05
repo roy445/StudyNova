@@ -117,3 +117,48 @@ describe("canvas note images", () => {
     expect(png.length).toBeGreaterThan(10_000);
   });
 });
+
+describe("wrapLine word and punctuation rules", () => {
+  // 假字型：中文一個字 = size，英數半個字寬，方便精確控制換行點。
+  const mockFont = {
+    widthOfTextAtSize: (text: string, size: number) =>
+      Array.from(text).reduce((sum, ch) => sum + (/[一-鿿]/.test(ch) ? size : size * 0.5), 0),
+  } as unknown as import("pdf-lib").PDFFont;
+
+  it("does not split an English word in the middle", () => {
+    const wrapped = wrapLine("這是一個測試 specific 單字", mockFont, 10, 100);
+    expect(wrapped.some((line) => line.includes("specif") && !line.includes("specific"))).toBe(false);
+    expect(wrapped[1].startsWith("specific")).toBe(true);
+  });
+
+  it("does not leave a closing punctuation mark alone at the start of a line", () => {
+    const wrapped = wrapLine("引發政府研擬更強硬的福利改革與支援政策。", mockFont, 10, 225);
+    expect(wrapped.length).toBe(1);
+    expect(wrapped[0].endsWith("。")).toBe(true);
+  });
+
+  it("wraps the real long title from the 2026-12-05 PDF within the page width", async () => {
+    const pdf = await PDFDocument.create();
+    const font = await embedCjkFont(pdf);
+    const title = "StudyNova · 英文文章重點整理：英國年輕人就業趨勢與 Andy Galpin 體能標準解析";
+    const wrapped = wrapLine(title, font, 16, 511);
+    expect(wrapped.length).toBeGreaterThan(1);
+    for (const line of wrapped) {
+      expect(font.widthOfTextAtSize(line, 16)).toBeLessThanOrEqual(511 + 16);
+    }
+    expect(wrapped.join("")).toBe(title);
+  });
+});
+
+describe("resolveArtifactKind", () => {
+  it("corrects the kind to what the student actually asked for", async () => {
+    const { resolveArtifactKind } = await import("@/server/ai-artifact-render");
+    expect(resolveArtifactKind("pdf", "幫我生成圖片")).toBe("handwritten_note");
+    expect(resolveArtifactKind("pdf", "做成心智圖")).toBe("mind_map");
+    expect(resolveArtifactKind("handwritten_note", "給我 PDF")).toBe("pdf");
+    expect(resolveArtifactKind("image", "隨便")).toBe("handwritten_note");
+    expect(resolveArtifactKind("pdf", "把這份筆記做成 PDF")).toBe("pdf");
+    expect(resolveArtifactKind("mind_map", "幫我生成圖片")).toBe("handwritten_note");
+    expect(resolveArtifactKind("pdf", "幫我把圖片做成PDF")).toBe("pdf");
+  });
+});

@@ -23,105 +23,28 @@ import {
   sanitizeTextForCjkPdf,
 } from "./cjk-font";
 import { normalizeMathMarkup } from "./math-markup";
+import {
+  assertArtifactBodyComplete,
+  collapseSplitDigits,
+  drawWrappedText,
+  findIncompleteFinalLine,
+  parseNoteMarkdown,
+  stripEmoji,
+  wrapLine,
+  wrapMeasuredText,
+} from "./note-text";
 
-export type NoteLine = { kind: "h" | "p" | "li"; text: string; level: number };
-
-const EMOJI_RE = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu;
-
-export function stripEmoji(text: string): string {
-  return text.replace(EMOJI_RE, "").replace(/\s{2,}/g, " ").trim();
-}
-
-/**
- * 防禦性修正：數字被拆散（例如 "6 0"）時合併回來。
- * 只處理「單個數字 + 一個空格 + 單個數字」，不會動到 "1 000" 或日期這種多位數。
- */
-export function collapseSplitDigits(text: string): string {
-  return text.replace(/(?<!\d)(\d) (\d)(?!\d)/g, "$1$2");
-}
-
-function stripInlineMarkdown(text: string): string {
-  return text
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/__([^_]+)__/g, "$1")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .trim();
-}
-
-/** 把 AI 回傳的 Markdown 內文轉成渲染用的行，不再把 ###、** 原樣印出。 */
-export function parseNoteMarkdown(body: string): NoteLine[] {
-  const lines: NoteLine[] = [];
-  for (const raw of body.replace(/\r/g, "").split("\n")) {
-    const line = raw.trim();
-    if (!line) continue;
-    const heading = line.match(/^(#{1,4})\s+(.*)$/);
-    if (heading) {
-      lines.push({ kind: "h", text: stripEmoji(stripInlineMarkdown(heading[2])), level: heading[1].length });
-      continue;
-    }
-    const bullet = line.match(/^[-*•]\s+(.*)$/);
-    if (bullet) {
-      lines.push({ kind: "li", text: stripEmoji(stripInlineMarkdown(bullet[1])), level: 1 });
-      continue;
-    }
-    const numbered = line.match(/^\d+[.)]\s+(.*)$/);
-    if (numbered) {
-      lines.push({ kind: "li", text: stripEmoji(stripInlineMarkdown(numbered[1])), level: 1 });
-      continue;
-    }
-    lines.push({ kind: "p", text: stripEmoji(stripInlineMarkdown(line)), level: 1 });
-  }
-  return lines.filter((line) => line.text.length > 0);
-}
-
-/** 用字型實際寬度換行：中文一個字約一個字寬，英文按比例算，不再固定 72 字切行。 */
-export function wrapLine(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-  const lines: string[] = [];
-  let current = "";
-  for (const char of Array.from(text)) {
-    const next = current + char;
-    if (font.widthOfTextAtSize(next, size) <= maxWidth || current === "") {
-      current = next;
-    } else {
-      lines.push(current);
-      current = char;
-    }
-  }
-  if (current) lines.push(current);
-  return lines.length ? lines : [""];
-}
-
-const TERMINAL_PUNCT = new Set(["。", "！", "？", "!", "?", "…", "」", "』", "）", ")", "”", "’", "；", ";", "：", ":"]);
-
-/**
- * 檢查內文最後一句是不是被截斷的殘句。
- * 規則：最後一行是長句（>=20 字）、含有逗號、沒有冒號開頭的條列格式、
- * 且結尾不是句號類標點。符合就回傳那一行，匯出端要拒絕並請 AI 繼續寫完。
- * 單字條列（短、含：）與標準數字行（短）不會誤判。
- */
-export function findIncompleteFinalLine(body: string): string | null {
-  const lines = parseNoteMarkdown(body);
-  if (!lines.length) return null;
-  const last = lines[lines.length - 1];
-  if (last.kind !== "p") return null;
-  const text = last.text;
-  if (text.length < 20) return null;
-  if (TERMINAL_PUNCT.has(text[text.length - 1])) return null;
-  if (!text.includes("，")) return null;
-  if (text.slice(0, 15).includes("：") || text.slice(0, 15).includes(":")) return null;
-  return text;
-}
-
-/** 匯出前檢查：殘句就直接拒絕，不要把沒寫完的筆記存成檔案。 */
-export function assertArtifactBodyComplete(body: string): void {
-  const bad = findIncompleteFinalLine(body);
-  if (bad) {
-    throw new Error(
-      `AI 產物內容尚未寫完，最後一句被截斷（「${bad.slice(0, 40)}……」）。請請 AI 說「繼續」把內容寫完後再匯出，不要直接匯出殘缺的筆記。`,
-    );
-  }
-}
+export {
+  assertArtifactBodyComplete,
+  collapseSplitDigits,
+  findIncompleteFinalLine,
+  parseNoteMarkdown,
+  stripEmoji,
+  wrapLine,
+  wrapMeasuredText,
+  resolveArtifactKind,
+} from "./note-text";
+export type { ArtifactKind, NoteLine } from "./note-text";
 
 export async function renderArtifactPdf(title: string, body: string): Promise<Buffer> {
   assertArtifactBodyComplete(body);
@@ -173,10 +96,12 @@ export async function renderArtifactPdf(title: string, body: string): Promise<Bu
     }
   };
 
-  // 標題行
-  if (y < 48) newPage();
-  drawRun(`StudyNova · ${safeTitle}`, 16, margin);
-  y -= 30;
+  // 標題行：太長會自動換到第二行，不再被頁面右緣切掉。
+  y = drawWrappedText(page, font, `StudyNova · ${safeTitle}`, margin, y, 16, contentWidth, rgb(0.08, 0.12, 0.22), 22, () => {
+    newPage();
+    return page;
+  });
+  y -= 8;
 
   for (const line of safeLines) {
     if (line.kind === "h") {
@@ -196,27 +121,20 @@ export async function renderArtifactPdf(title: string, body: string): Promise<Bu
 
 let cjkCanvasFontRegistered = false;
 
-function ensureCanvasFont(): void {
+/** 註冊磁碟上的中文字型給 canvas 用；視覺筆記的 canvas 渲染也共用。 */
+export function ensureCjkCanvasFont(): void {
   if (cjkCanvasFontRegistered) return;
   const registered = GlobalFonts.registerFromPath(cjkFontPath(), "StudyNova CJK");
   if (!registered) throw new Error("無法註冊 StudyNova CJK Canvas 字型");
   cjkCanvasFontRegistered = true;
 }
 
+function ensureCanvasFont(): void {
+  ensureCjkCanvasFont();
+}
+
 function wrapCanvasText(ctx: { measureText: (text: string) => { width: number } }, text: string, maxWidth: number): string[] {
-  const lines: string[] = [];
-  let current = "";
-  for (const char of Array.from(text)) {
-    const next = current + char;
-    if (ctx.measureText(next).width <= maxWidth || current === "") {
-      current = next;
-    } else {
-      lines.push(current);
-      current = char;
-    }
-  }
-  if (current) lines.push(current);
-  return lines.length ? lines : [""];
+  return wrapMeasuredText((value) => ctx.measureText(value).width, text, maxWidth);
 }
 
 const NOTE_COLORS = ["#fff3a6", "#c8f7e2", "#ffd6e7", "#cfe4ff"];

@@ -2,7 +2,7 @@ import { and, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { illustrations } from "@/db/schema";
 import { DEFAULT_VISUAL_NOTE_ICON, isVisualNoteIcon } from "@/lib/visual-note-icons";
-import { renderSvgToPng } from "./image-rendering/renderer";
+import { renderVisualNoteCanvas } from "./visual-note-canvas";
 
 export type VisualStyle = "cute" | "handwritten" | "doodle" | "sticker" | "clean";
 export type VisualChild = { title: string; summary?: string; color?: string };
@@ -59,7 +59,7 @@ export function visualNoteSvg(note: VisualNote) {
 
 export async function renderVisualNote(note: VisualNote) {
   const svg = visualNoteSvg(note);
-  const text = [note.title, note.central, note.icon, ...note.nodes.flatMap((node) => [node.title, node.summary ?? "", ...(node.children ?? []).flatMap((child) => [child.title, child.summary ?? ""])])].join("\n");
-  const rendered = await renderSvgToPng(svg, text);
-  return { svg, ...rendered };
+  // PNG 不再走 SVG + librsvg（線上中文會變豆腐塊），改走 canvas 直接畫字。
+  // svg 字串保留給前端預覽用（瀏覽器能正常載入內嵌字型）。
+  return { svg, data: renderVisualNoteCanvas(note), renderer: "canvas" };
 }

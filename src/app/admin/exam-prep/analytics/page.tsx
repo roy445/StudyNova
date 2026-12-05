@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Card, Select, Badge } from "@/components/ui";
 import { useApi } from "@/lib/api";
+import { wrapLine } from "@/server/note-text";
 
 type Activity = { id: string; name: string; examName: string; status: string; openAt: string | null; closeAt: string | null };
 type SubjectStat = { subject: string; questionCount: number; answered: number; correct: number; accuracy: number };
@@ -65,25 +66,30 @@ export default function ExamPrepAnalyticsPage() {
     const safeName = (selectedLabel ?? "exam-prep").replace(/[^a-zA-Z0-9\u4e00-\u9fff]+/g, "-");
     if (format.startsWith("pdf-")) {
       const pdfMode = format.slice(4) as "overview" | "subjects" | "questions";
-      const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
+      const { PDFDocument, rgb } = await import("pdf-lib");
       const { default: fontkit } = await import("@pdf-lib/fontkit");
       const fontBytes = await fetch("/api/fonts/cjk").then((response) => response.arrayBuffer());
       const pdf = await PDFDocument.create();
       pdf.registerFontkit(fontkit);
-      const font = await pdf.embedFont(fontBytes, { subset: false });
-      const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+      // 舊版 subset: false（整套字型塞進 PDF，檔案巨大）＋固定 46 字切行
+      // （英文從中間切開、標點掉到行首）＋標題用 HelveticaBold 畫中文（沒中文字形）。
+      // 現在：subset 縮小檔案、共用實測寬度換行、標題也用中文字型。
+      const font = await pdf.embedFont(fontBytes, { subset: true });
       const title = pdfMode === "overview" ? "段考衝刺使用分析｜完整總覽" : pdfMode === "subjects" ? "段考衝刺使用分析｜科目分析" : "段考衝刺使用分析｜題目與選項分析";
       const lines = [title, `分析範圍：${selectedLabel}`, `產生日期：${new Date().toLocaleString("zh-TW")}`, ""];
       if (pdfMode === "overview") lines.push(`參與人數：${data.summary.participants}    作答次數：${data.summary.attempts}    已交卷：${data.summary.submittedAttempts}`, `整體答對率：${pct(data.summary.accuracy)}    完成率：${pct(data.summary.completionRate)}    平均成績：${data.summary.averageScore}`, "", "各科目答對率", ...data.subjects.map((item) => `${item.subject}｜答對率 ${pct(item.accuracy)}｜答對 ${item.correct}/${item.answered}｜涵蓋 ${item.questionCount} 題`), "", `答對 ${data.summary.correctAnswers} 題／答錯 ${Math.max(0, data.summary.answerRecords - data.summary.correctAnswers)} 題`);
       if (pdfMode === "subjects") lines.push("科目答對率", ...data.subjects.map((item) => `${item.subject}｜涵蓋 ${item.questionCount} 題｜作答 ${item.answered}｜答對 ${item.correct}｜答對率 ${pct(item.accuracy)}`), "", "優先加強科目", ...weakest.map((item, index) => `${index + 1}. ${item.subject}｜${pct(item.accuracy)}`));
       if (pdfMode === "questions") for (const question of data.questions) lines.push(`${question.subject}｜${question.stem}`, `答題 ${question.answered} 次｜題目答對率 ${pct(question.accuracy)}`, ...question.options.map((option) => `${option.label}. ${option.text}｜被選 ${option.selected} 次｜${pct(option.probability)}${option.correct ? "｜正確答案" : ""}`), "");
-      const wrapped = lines.flatMap((line) => { const chunks: string[] = []; for (let index = 0; index < line.length; index += 46) chunks.push(line.slice(index, index + 46)); return chunks.length ? chunks : [""]; });
+      const wrapped = lines.flatMap((line) => {
+        const size = line === title ? 16 : 9;
+        return wrapLine(line, font, size, 511).map((text) => ({ text, size }));
+      });
       let page = pdf.addPage([595.28, 841.89]);
       let y = 800;
-      for (const line of wrapped) {
+      for (const entry of wrapped) {
         if (y < 42) { page = pdf.addPage([595.28, 841.89]); y = 800; }
-        page.drawText(line, { x: 42, y, size: line === title ? 16 : 9, font: line === title ? bold : font, color: rgb(.08, .1, .18) });
-        y -= line === title ? 28 : 16;
+        page.drawText(entry.text, { x: 42, y, size: entry.size, font, color: rgb(.08, .1, .18) });
+        y -= entry.size === 16 ? 28 : 16;
       }
       const bytes = await pdf.save();
       const labels = { overview: "總覽", subjects: "科目分析", questions: "題目選項分析" } as const;

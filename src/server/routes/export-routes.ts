@@ -8,6 +8,7 @@ import { dailyTasks, focusSessions, notes, novaTransactions, platformSettings, s
 import { route, type RouteDef } from "../router";
 import { grantNova, isProUser } from "../economy";
 import { isLogoWatermarkEnabled, logoBuffer } from "../logo-watermark";
+import { wrapLine } from "../note-text";
 
 const DATASETS = {
   notes: { label: "我的專屬筆記", table: notes },
@@ -70,7 +71,10 @@ function readableRow(row: Record<string, unknown>, index: number) {
 function rowsToCsv(rows: Array<Record<string, unknown>>) { const vocabulary = rows.length > 0 && rows.every(isVocabularyRow); const output: Array<Record<string, unknown>> = vocabulary ? rows.map((row, index) => ({ 項次: index + 1, 單字: wordValue(row, "word", ""), 詞性: wordValue(row, "partOfSpeech", ""), 音標: wordValue(row, "phonetic", ""), 中文意思: wordValue(row, "meaning", ""), 英文例句: wordValue(row, "example", ""), 例句翻譯: wordValue(row, "exampleZh", "") })) : rows; const keys = Array.from(new Set(output.flatMap((row) => Object.keys(row)))); const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`; return `\uFEFF${keys.map(quote).join(",")}\n${output.map((row) => keys.map((key) => quote(typeof row[key] === "object" ? JSON.stringify(jsonSafe(row[key])) : row[key])).join(",")).join("\n")}`; }
 function rowsToText(rows: Array<Record<string, unknown>>, markdown = false) { return rows.map((row, index) => { const lines = readableRow(row, index); return markdown ? lines.map((line, lineIndex) => lineIndex === 0 ? `## ${line}` : `- ${line}`).join("\n") : lines.join("\n"); }).join("\n\n"); }
 async function loadRows(kind: Kind, userId: string, from?: string, to?: string) { const table = DATASETS[kind].table as typeof notes; const conditions = [eq(table.userId, userId)]; if (from && "createdAt" in table) conditions.push(gte(table.createdAt, new Date(from)) as never); if (to && "createdAt" in table) conditions.push(lte(table.createdAt, new Date(to)) as never); return (await db.select().from(table).where(and(...conditions)).orderBy(desc(table.createdAt)).limit(10000)).map((row) => jsonSafe(row) as Record<string, unknown>); }
-function wrapText(text: string, font: PDFFont, size: number, maxWidth: number) { const lines: string[] = []; let current = ""; for (const char of text) { const next = current + char; if (current && font.widthOfTextAtSize(next, size) > maxWidth) { lines.push(current); current = char; } else current = next; } if (current) lines.push(current); return lines.length ? lines : [""]; }
+function wrapText(text: string, font: PDFFont, size: number, maxWidth: number) {
+  // 共用換行：實測寬度、英文字不斷詞、句尾標點不掉到行首。
+  return wrapLine(text, font, size, maxWidth);
+}
 function drawLine(page: PDFPage, font: PDFFont, text: string, x: number, y: number, size: number, maxWidth: number, color = rgb(0.13, 0.16, 0.22)) { for (const line of wrapText(text, font, size, maxWidth)) { page.drawText(line, { x, y, size, font, color }); y -= size + 4; } return y; }
 async function embedCjkFont(pdf: PDFDocument) { return (await import("../cjk-font")).embedCjkFont(pdf); }
 async function renderPdf(rows: Array<Record<string, unknown>>, title: string, userId: string) {

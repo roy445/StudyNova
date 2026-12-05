@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { errorDebugRuns, systemLogs } from "@/db/schema";
 import { route, type RouteDef } from "../router";
 import { assertCjkGlyphCoverage, embedCjkFont } from "../cjk-font";
+import { wrapLine } from "../note-text";
 import { runAiJson } from "../ai";
 import { notFound } from "../core";
 
@@ -53,11 +54,14 @@ export const routes: RouteDef[] = [
       let page = pdf.addPage([595, 842]);
       let y = 808;
       const add = (text: string, size = 9, color = rgb(0.12, 0.12, 0.16)) => {
-        if (y < 45) { page = pdf.addPage([595, 842]); y = 808; }
-        const visibleText = text.slice(0, 125);
-        assertCjkGlyphCoverage(visibleText, "錯誤報告 PDF");
-        page.drawText(visibleText, { x: 34, y, size, font, color });
-        y -= size >= 14 ? 24 : 14;
+        // 舊版用 text.slice(0, 125) 直接截斷：長訊息被靜默切掉、長行又會超出頁面。
+        // 現在用實測寬度換行，完整印出，不截斷。
+        for (const line of wrapLine(text, font, size, 527)) {
+          if (y < 45) { page = pdf.addPage([595, 842]); y = 808; }
+          assertCjkGlyphCoverage(line, "錯誤報告 PDF");
+          page.drawText(line, { x: 34, y, size, font, color });
+          y -= size >= 14 ? 24 : 14;
+        }
       };
       add("StudyNova Error Log Report", 16, rgb(0.1, 0.35, 0.5));
       add(`Range: ${from || "all"} - ${to || "all"}; Level: ${level}; Rows: ${rows.length}`);
