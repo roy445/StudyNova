@@ -31,6 +31,17 @@ describe("StudyNova CJK output system", () => {
     expect(result.text).toContain("log₂x");
   });
 
+  it("makes handwritten-note emoji safe for the CJK image renderer", () => {
+    const result = sanitizeTextForCjkPdf("📖 閱讀重點 🔍 分析方法 💡 提示");
+    expect(result.text).toBe("閱讀 閱讀重點 分析 分析方法 提示 提示");
+    expect(result.replaced).toEqual([
+      { from: "📖", to: "閱讀" },
+      { from: "🔍", to: "分析" },
+      { from: "💡", to: "提示" },
+    ]);
+    expect(() => assertCjkGlyphCoverage(result.text, "圖片文字")).not.toThrow();
+  });
+
   it("renders Traditional Chinese through PDF, PNG and SVG paths", async () => {
     const health = await runCjkHealth();
     expect(health.healthy).toBe(true);

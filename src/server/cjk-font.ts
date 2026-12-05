@@ -91,6 +91,8 @@ export function findMissingCjkGlyphs(text: string) {
 }
 
 const PDF_GLYPH_REPLACEMENTS: Record<string, string> = {
+  "📖": "閱讀",
+  "🔍": "分析",
   "💡": "提示",
   "✨": "重點",
   "🎯": "目標",
