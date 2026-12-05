@@ -43,6 +43,8 @@ export type AiResult = {
   outputTokens: number;
   latencyMs: number;
   fallbackFrom: string;
+  /** Provider stopped at the output-token limit: the reply may end mid-sentence. */
+  truncated: boolean;
 };
 
 export type FailureCategory =
@@ -356,7 +358,7 @@ async function callGemini(cfg: ProviderConfig, req: AiRequest): Promise<Omit<AiR
     { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": cfg.apiKey! }, body: JSON.stringify(body) },
     providerTimeoutMs(req, cfg.name),
   )) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; finishReason?: string }>;
     usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
   };
 
@@ -369,15 +371,16 @@ async function callGemini(cfg: ProviderConfig, req: AiRequest): Promise<Omit<AiR
     inputTokens: json.usageMetadata?.promptTokenCount ?? estimate(JSON.stringify(parts)),
     outputTokens: json.usageMetadata?.candidatesTokenCount ?? estimate(text),
     latencyMs: Date.now() - started,
+    truncated: json.candidates?.[0]?.finishReason === "MAX_TOKENS",
   };
 }
 
 async function callOpenAiCompatible(cfg: ProviderConfig, req: AiRequest, endpoint: string): Promise<Omit<AiResult, "fallbackFrom">> {
   const started = Date.now();
   const requestedMaxTokens = req.maxOutputTokens ?? 2048;
-  const nvidiaChatLimit = Number(process.env.NVIDIA_CHAT_MAX_OUTPUT_TOKENS || 768);
+  const nvidiaChatLimit = Number(process.env.NVIDIA_CHAT_MAX_OUTPUT_TOKENS || 2048);
   const maxOutputTokens = cfg.name === "nvidia" && req.feature === "ai_chat" && Number.isFinite(nvidiaChatLimit)
-    ? Math.min(requestedMaxTokens, Math.max(256, Math.min(2048, nvidiaChatLimit)))
+    ? Math.min(requestedMaxTokens, Math.max(256, Math.min(4096, nvidiaChatLimit)))
     : requestedMaxTokens;
   const content = req.parts.map((p) => {
     if (p.kind === "text") return { type: "text", text: p.text };
@@ -409,7 +412,7 @@ async function callOpenAiCompatible(cfg: ProviderConfig, req: AiRequest, endpoin
       ...(req.json ? { response_format: { type: "json_object" } } : {}),
     }),
   }, providerTimeoutMs(req, cfg.name))) as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
 
@@ -422,6 +425,7 @@ async function callOpenAiCompatible(cfg: ProviderConfig, req: AiRequest, endpoin
     inputTokens: json.usage?.prompt_tokens ?? estimate(JSON.stringify(content)),
     outputTokens: json.usage?.completion_tokens ?? estimate(text),
     latencyMs: Date.now() - started,
+    truncated: json.choices?.[0]?.finish_reason === "length",
   };
 }
 
