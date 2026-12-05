@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
 import ChristmasEventLayer from "@/components/ChristmasEventLayer";
+import { publishFestivalTheme } from "@/lib/festival-client";
 
 type ChristmasTheme = {
   festival?: string;
@@ -40,12 +41,24 @@ const DEFAULT_THEME: ChristmasTheme = {
   red: "#c83b4b",
 };
 
+type ActiveThemeResponse = {
+  theme: ChristmasTheme;
+  resolvedFestival?: string;
+  mode?: string;
+  source?: string;
+};
+
 export default function ThemeLayer() {
   const [theme, setTheme] = useState<ChristmasTheme | null>(null);
+  const [source, setSource] = useState("default");
   useEffect(() => {
     let mounted = true;
-    const load = () => apiGet<{ theme: ChristmasTheme }>("/theme/active")
-      .then(({ theme: next }) => mounted && setTheme({ ...DEFAULT_THEME, ...next }))
+    const load = () => apiGet<ActiveThemeResponse>("/theme/active")
+      .then(({ theme: next, source: nextSource }) => {
+        if (!mounted) return;
+        setTheme({ ...DEFAULT_THEME, ...next });
+        setSource(nextSource ?? "default");
+      })
       .catch(() => mounted && setTheme(DEFAULT_THEME));
     void load();
     window.addEventListener("studynova:theme-refresh", load);
@@ -58,7 +71,8 @@ export default function ThemeLayer() {
     if (!theme) return;
     const root = document.documentElement;
     const active = theme.enabled;
-    root.dataset.festival = active ? (theme.festival ?? "christmas") : "default";
+    const festival = active ? (theme.festival ?? "christmas") : "default";
+    root.dataset.festival = festival;
     root.dataset.festivalIntensity = active ? theme.intensity : "none";
     root.dataset.christmasNovi = active && theme.novi ? "on" : "off";
     root.dataset.christmasDecorations = active && theme.decorations ? "on" : "off";
@@ -69,8 +83,11 @@ export default function ThemeLayer() {
     root.style.setProperty("--christmas-red", theme.red);
     root.style.setProperty("--festival-primary", theme.primary);
     root.style.setProperty("--festival-accent", theme.accent);
-    window.dispatchEvent(new Event("studynova:theme"));
-  }, [theme]);
+    // Plain Event listeners (e.g. brand logo sync) still fire for CustomEvent.
+    const detail = { festival, title: theme.title, subtitle: theme.subtitle, enabled: active, source };
+    window.dispatchEvent(new CustomEvent("studynova:theme", { detail }));
+    publishFestivalTheme(detail);
+  }, [theme, source]);
   if (!theme) return null;
   return <>
     {theme.enabled && theme.snow && <div className="christmas-snowfall" aria-hidden="true" />}

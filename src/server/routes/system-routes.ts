@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { pushSubscriptions, notifications, users, novaTransactions, questions, jobQueue, weeklyExamWeeks, storageObjects, featurePermissions, platformSettings, customizationCategories, customizationVersions } from "@/db/schema";
 import { route, type Ctx, type RouteDef } from "../router";
@@ -10,6 +10,7 @@ import { storageHealth, activeDriver, putObject, readObject, deleteObject } from
 import { aiConfigured, providerConfigs, providerMetrics, runAi } from "../ai";
 import { grantNova, allFeatureStates, ensureDailyTasks } from "../economy";
 import { runCjkHealth } from "../cjk-health";
+import { parseFestivalMode, parseFestivalSchedules, resolveActiveFestival } from "../festival";
 
 type TestResult = { name: string; group: string; status: "PASS" | "FAIL" | "SKIP"; durationMs: number; detail: string };
 
@@ -88,12 +89,40 @@ export const routes: RouteDef[] = [
     path: "/theme/active",
     auth: "none",
     handler: async () => {
-      const activeRow = (await db.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, "active_festival")).limit(1))[0];
-      const configured = (activeRow?.value ?? {}) as Record<string, unknown>;
-      const festival = typeof configured.festival === "string" ? configured.festival : "christmas";
-      const themeRow = (await db.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, `${festival}_theme`)).limit(1))[0];
+      const rows = await db
+        .select({ key: platformSettings.key, value: platformSettings.value })
+        .from(platformSettings)
+        .where(inArray(platformSettings.key, ["festival_mode", "festival_schedules", "active_festival"]));
+      const byKey = new Map(rows.map((row) => [row.key, row.value as Record<string, unknown> | null]));
+      const mode = parseFestivalMode(byKey.get("festival_mode") ?? null);
+      const schedules = parseFestivalSchedules(byKey.get("festival_schedules") ?? null);
+      const legacy = byKey.get("active_festival") ?? {};
+      const resolved = resolveActiveFestival(new Date(), {
+        mode,
+        schedules,
+        legacy: {
+          festival: typeof legacy.festival === "string" ? legacy.festival : undefined,
+          enabled: typeof legacy.enabled === "boolean" ? legacy.enabled : undefined,
+        },
+      });
+      const festival = resolved.festival;
+      const themeRow =
+        festival === "default"
+          ? undefined
+          : (await db.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, `${festival}_theme`)).limit(1))[0];
       const theme = (themeRow?.value ?? {}) as Record<string, unknown>;
-      return { theme: { festival, ...theme, enabled: configured.enabled !== false && theme.enabled !== false } };
+      // Legacy manual rows used active_festival.enabled as the kill switch;
+      // once festival_mode exists, the per-festival theme's own toggle rules.
+      const legacyEnabled = mode ? true : legacy.enabled !== false;
+      const enabled = festival !== "default" && legacyEnabled && theme.enabled !== false;
+      return {
+        theme: { festival, ...theme, enabled },
+        resolvedFestival: festival,
+        mode: mode?.mode ?? "manual",
+        source: resolved.source,
+        scheduleId: resolved.scheduleId ?? null,
+        schedule: resolved.schedule ?? null,
+      };
     },
   }),
   /* ------------------------------------------------- notifications */

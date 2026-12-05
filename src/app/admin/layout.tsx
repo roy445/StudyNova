@@ -19,6 +19,7 @@ const NAV_GROUPS: AdminNavGroup[] = [
     { href: "/admin/features", label: "功能權限總表", description: "開關、Pro 限制與額度", icon: "settings" },
     { href: "/admin/system", label: "系統與維護", description: "維護模式、服務與測試", icon: "admin" },
     { href: "/admin/customization", label: "品牌與介面風格", description: "網站視覺與版本管理", icon: "spark" },
+    { href: "/admin/themes", label: "節慶主題專區", description: "節慶主題、排程與橫幅", icon: "spark" },
     { href: "/admin/ops", label: "整合工具箱", description: "相容的進階工具與批次作業", icon: "archive" },
   ] },
   { label: "使用者與客服", description: "會員、權限、回報與表單回覆", items: [

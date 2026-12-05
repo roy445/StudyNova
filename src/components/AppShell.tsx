@@ -9,6 +9,7 @@ import { Badge, Button, Field, Input, Modal, Skeleton, useToast } from "./ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, trackAnalytics, useApi } from "@/lib/api";
 import { APP_VERSION } from "@/lib/app-version";
 import { MaintenanceNotice } from "@/components/MaintenanceNotice";
+import FestivalBanner from "@/components/FestivalBanner";
 import type { MaintenanceState } from "@/server/maintenance";
 
 export type ShellUser = {
@@ -698,6 +699,8 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             </div>
           </div>
         </header>
+
+        <FestivalBanner />
 
         <main className="app-main mx-auto min-w-0 max-w-6xl overflow-x-clip px-3 py-4 sm:px-5 sm:py-6 print:p-0 print:m-0 print:max-w-none">
           {featureNotices.length > 0 && <section aria-label="功能公告" className="print:hidden mb-3 space-y-2">{featureNotices.map((notice) => <div key={notice.id} className="rounded-2xl border-2 border-[#ffc857]/70 bg-gradient-to-r from-[#ffc857]/20 via-[#7c5cff]/10 to-[#37d3ff]/10 p-4 shadow-[0_0_24px_rgba(255,200,87,0.12)]"><div className="flex items-start gap-3"><span className="mt-0.5 text-lg text-[#ffd98a]" aria-hidden="true">⚠</span><div className="min-w-0 flex-1"><p className="text-sm font-black text-[#ffe7ad]">{notice.title}</p>{notice.image ? <img src={notice.image} alt="英文雜誌閱讀器主視覺" className="mt-3 max-h-72 w-full rounded-2xl border border-cyan-200/30 object-cover object-top shadow-[0_0_28px_rgba(55,211,255,.22)]" /> : null}<p className="mt-1 whitespace-pre-wrap text-xs font-semibold leading-5 text-[var(--text)]">{notice.body}</p>{notice.link ? <Link href={notice.link} className="mt-2 inline-block text-xs font-bold text-[#7dd3fc] underline">查看詳細說明 →</Link> : null}</div></div></div>)}</section>}
