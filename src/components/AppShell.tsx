@@ -607,16 +607,13 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           <div className="mx-auto flex max-w-6xl items-center gap-1.5 px-2 py-2.5 min-[480px]:gap-2 min-[480px]:px-3 sm:px-5">
             <Link href="/dashboard" className="focus-ring flex min-w-0 items-center gap-2 lg:hidden">
               <LogoMark size={62} />
-              <span className="flex min-w-0 flex-col items-start gap-0.5 max-[479px]:hidden">
-                <span className="neon-text text-base font-extrabold leading-tight">StudyNova</span>
-                <span className="online-presence-badge" title="目前正在 StudyNova 一起學習的人數"><span className="online-presence-dot" />{presence.data?.online ?? "—"} 人在線</span>
-              </span>
+              <span className="online-presence-badge" title="目前正在 StudyNova 一起學習的人數"><span className="online-presence-dot" />{presence.data?.online ?? "—"}<span className="max-[479px]:hidden"> 人在線</span></span>
             </Link>
             <div className="flex-1" />
             <button onClick={() => setSearchOpen(true)} aria-label="搜尋" className="focus-ring rounded-xl border border-[var(--line)] px-2.5 py-2 text-sm hover:bg-white/5">
               <SymbolIcon name="search" size={18} />
             </button>
-            <Link href="/features" aria-label="開啟功能總覽" className="focus-ring rounded-xl border border-[#37d3ff]/30 px-2.5 py-2 text-xs text-[#b9f2ff] hover:bg-[#37d3ff]/10">
+            <Link href="/features" aria-label="開啟功能總覽" className="focus-ring rounded-xl border border-[#37d3ff]/30 px-2.5 py-2 text-xs text-[#b9f2ff] hover:bg-[#37d3ff]/10 max-[359px]:hidden">
               功能總覽
             </Link>
             <Link href="/profile?tab=nova" className="focus-ring hidden items-center gap-1 rounded-xl border border-[#ffc857]/30 px-2.5 py-2 text-xs text-[#ffd98a] sm:flex">
