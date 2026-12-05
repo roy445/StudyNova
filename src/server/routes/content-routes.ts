@@ -135,9 +135,12 @@ export const contentRoutes: RouteDef[] = [
           const stored = await putObject({ userId: user.userId, filename: file.name, mimeType: mime, data: buf, allow: ["pdf", "text", "image"] });
           storedObjectId = stored.id;
           const kind = mime === "application/pdf" ? "pdf" : mime.startsWith("image/") ? "image" : "txt";
-          if (kind !== "txt") await consumeFeature(user.userId, "material_organize");
           const text = await extractText(mime, buf, user.userId, subject);
           if (text.trim().length < 20) throw badRequest("檔案文字擷取不足，請改用清晰圖片／PDF，或先到圖片 OCR 確認內容後再出題。");
+          // Charge only after extraction has produced usable material text.
+          // Provider timeout, fallback exhaustion, or invalid OCR must not
+          // consume the user's material-organize allowance.
+          if (kind !== "txt") await consumeFeature(user.userId, "material_organize");
           await db.insert(studyMaterialPages).values({ materialId: material.id, pageNumber: 1, text, objectId: stored.id });
           await db
             .update(studyMaterials)

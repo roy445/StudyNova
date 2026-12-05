@@ -65,6 +65,21 @@ const EXAM_PROVIDER_TIMEOUT_MS = 12_000;
 const NVIDIA_PROVIDER_TIMEOUT_MS = 30_000;
 const NVIDIA_CHAT_TIMEOUT_MS = 8_000;
 
+/**
+ * A transient circuit-breaker cooldown is a scheduling hint, not proof that
+ * the provider is still unavailable. When every configured provider is
+ * blocked only by a transient failure, probe them once so a recovered
+ * provider can serve the request. Quota cooldowns remain hard stops.
+ */
+export function shouldProbeTransientCooldowns(states: Array<{ enabled?: boolean | null; cooldownUntil?: Date | string | null; lastFailureCategory?: string | null }>, now = new Date()) {
+  const active = states.filter((state) => state.enabled !== false);
+  if (!active.length) return false;
+  return active.every((state) => {
+    if (!state.cooldownUntil || new Date(state.cooldownUntil) <= now) return false;
+    return state.lastFailureCategory !== "quota_exhausted";
+  });
+}
+
 function cleanEnv(value?: string) {
   return value?.trim().replace(/^([\"']).*\1$/, (quoted) => quoted.slice(1, -1)).trim() || undefined;
 }
@@ -568,7 +583,7 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
   // every configured provider is currently blocked; disabled providers remain
   // disabled and are never probed.
   let forceProbeCooldown = false;
-  if (req.feature === "learning_vocabulary_ocr") {
+  if (["learning_vocabulary_ocr", "ocr", "material_pdf_extract"].includes(req.feature)) {
     const healthStates = await Promise.all(configs.map(async (cfg) => {
       try {
         return await healthRow(cfg.name, cfg.model);
@@ -576,10 +591,9 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
         return undefined;
       }
     }));
-    const hasAvailableProvider = healthStates.some((health) => health?.enabled !== false && (!health?.cooldownUntil || new Date(health.cooldownUntil) <= new Date()));
-    forceProbeCooldown = !hasAvailableProvider;
+    forceProbeCooldown = shouldProbeTransientCooldowns(healthStates.filter((health): health is NonNullable<typeof health> => Boolean(health)));
     if (forceProbeCooldown) {
-      console.warn("[ai] OCR forcing a provider probe because all configured providers have stale cooldown state");
+      console.warn("[ai] document extraction forcing a provider probe because all configured providers have transient cooldown state", { feature: req.feature });
     }
   }
 

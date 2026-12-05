@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categorizeProviderResponse, providerRetryDelayMs } from "../src/server/ai";
+import { categorizeProviderResponse, providerRetryDelayMs, shouldProbeTransientCooldowns } from "../src/server/ai";
 import { draftQualityGate } from "../src/server/exam-prep-draft-analysis";
 
 const draft = {
@@ -24,6 +24,18 @@ describe("AI provider resilience", () => {
     expect(providerRetryDelayMs(0, () => 0)).toBe(263);
     expect(providerRetryDelayMs(1, () => 1)).toBe(875);
     expect(providerRetryDelayMs(20, () => 0.5)).toBe(4000);
+  });
+
+  it("probes transient cooldowns but never bypasses quota cooldowns", () => {
+    const now = new Date("2026-12-05T10:00:00.000Z");
+    expect(shouldProbeTransientCooldowns([
+      { enabled: true, cooldownUntil: new Date("2026-12-05T10:01:00.000Z"), lastFailureCategory: "timeout" },
+      { enabled: true, cooldownUntil: new Date("2026-12-05T10:02:00.000Z"), lastFailureCategory: "service_unavailable" },
+    ], now)).toBe(true);
+    expect(shouldProbeTransientCooldowns([
+      { enabled: true, cooldownUntil: new Date("2026-12-05T10:01:00.000Z"), lastFailureCategory: "quota_exhausted" },
+      { enabled: true, cooldownUntil: new Date("2026-12-05T10:02:00.000Z"), lastFailureCategory: "timeout" },
+    ], now)).toBe(false);
   });
 
   it("keeps the fallback contract strict when a generated answer is incomplete", () => {
