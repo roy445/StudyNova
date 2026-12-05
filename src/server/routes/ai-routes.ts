@@ -39,6 +39,8 @@ import { SUBJECTS } from "../subject-strategies";
 import { normalizeMathMarkup } from "../math-markup";
 import { AI_SOLUTION_UPLOAD_FEATURE } from "../quota-policy";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
+import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
+import { cjkFontPath } from "../cjk-font";
 
 const MODES = {
   teacher: "學習教練模式：像一位有耐心的台灣國高中學習教練，先確認學生理解程度，再一步步教學。",
@@ -154,6 +156,55 @@ async function buildContext(userId: string, allow: string[], materialId: string 
   return parts.join("\n\n");
 }
 
+let cjkCanvasFontRegistered = false;
+
+function renderHandwrittenNoteWithCanvas(title: string, items: string[]) {
+  if (!cjkCanvasFontRegistered) {
+    const registered = GlobalFonts.registerFromPath(cjkFontPath(), "StudyNova CJK");
+    if (!registered) throw new Error("無法註冊 StudyNova CJK Canvas 字型");
+    cjkCanvasFontRegistered = true;
+  }
+  const canvas = createCanvas(1200, 1600);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fffef7";
+  ctx.fillRect(0, 0, 1200, 1600);
+  for (let y = 120; y <= 1420; y += 100) {
+    ctx.strokeStyle = "#b8d5e6";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(80, y);
+    ctx.lineTo(1120, y);
+    ctx.stroke();
+  }
+  const colors = ["#fff3a6", "#c8f7e2", "#ffd6e7", "#cfe4ff"];
+  items.forEach((item, index) => {
+    const y = 132 + index * 100;
+    ctx.fillStyle = colors[index % colors.length];
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    ctx.roundRect(88, y, Math.min(1010, 280 + ((index * 137) % 700)), 34, 10);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+  ctx.font = '38px "StudyNova CJK"';
+  ctx.fillStyle = "#263b66";
+  ctx.fillText(title.slice(0, 32), 80, 80);
+  ctx.font = '28px "StudyNova CJK"';
+  items.forEach((item, index) => ctx.fillText(`${index + 1}. ${item.slice(0, 62)}`, 100, 155 + index * 100));
+  ctx.fillStyle = "#ffd6e7";
+  ctx.strokeStyle = "#c46b91";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(870, 42, 240, 58, 28);
+  ctx.fill();
+  ctx.stroke();
+  ctx.font = '24px "StudyNova CJK"';
+  ctx.fillStyle = "#7b3456";
+  ctx.textAlign = "center";
+  ctx.fillText("加油學習", 990, 78);
+  return canvas.toBuffer("image/png");
+}
+
 async function createAiArtifact(params: { userId: string; conversationId: string; messageId: string; kind: string; title: string; body: string }) {
   const title = params.title.slice(0, 120);
   const body = params.body.slice(0, 20000);
@@ -203,6 +254,11 @@ async function createAiArtifact(params: { userId: string; conversationId: string
     const safeTitle = sanitizeTextForCjkPdf(title).text;
     const safeBody = sanitizeTextForCjkPdf(body).text;
     const items = safeBody.split("\n").filter(Boolean).slice(0, 14);
+    if (params.kind === "handwritten_note") {
+      data = renderHandwrittenNoteWithCanvas(safeTitle, items);
+      mimeType = "image/png";
+      filename = `${safeTitle.replace(/[^a-zA-Z0-9\u4e00-\u9fff-]/g, "-").slice(0, 80)}.png`;
+    } else {
     const isMindMap = params.kind === "mind_map";
     const noteOverlay = items.map((_, index) => {
       const y = 132 + index * 100;
@@ -215,6 +271,7 @@ async function createAiArtifact(params: { userId: string; conversationId: string
     data = (await renderSvgToPng(svg, [safeTitle, ...items].join("\n"), params.userId)).data;
     mimeType = "image/png";
     filename = `${params.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff-]/g, "-").slice(0, 80)}.png`;
+    }
   }
   const stored = await putObject({ userId: params.userId, filename, mimeType, data, allow: params.kind === "pdf" ? ["pdf"] : ["image"] });
   const rows = await db.insert(aiArtifacts).values({ userId: params.userId, conversationId: params.conversationId, messageId: params.messageId, kind: params.kind, title: params.title, objectId: stored.id, preview: body.slice(0, 500), metadata: { mimeType, filename } }).returning();
