@@ -158,12 +158,12 @@ export function withCjkSvgFont(svg: string) {
 
 export async function embedCjkFont(pdf: PDFDocument) {
   pdf.registerFontkit(fontkit);
-  return pdf.embedFont(getCjkFont(), { subset: false });
+  return pdf.embedFont(getCjkFont(), { subset: true });
 }
 
 export async function embedMathFont(pdf: PDFDocument) {
   pdf.registerFontkit(fontkit);
-  return pdf.embedFont(getMathFont(), { subset: false });
+  return pdf.embedFont(getMathFont(), { subset: true });
 }
 
 export function cjkTestText() {

@@ -26,8 +26,8 @@ import { badRequest, fail, forbidden, notFound, todayStr } from "../core";
 import { consumeFeature, isProUser } from "../economy";
 import { extractJson, getAiTokenBudget, runAiJson, aiConfigured } from "../ai";
 import { subjectStats, buildPlan } from "./learning-routes";
-import { assertCjkPdfGlyphCoverage, assertMathGlyphCoverage, embedCjkFont, embedMathFont, hasCjkGlyph, hasMathGlyph, sanitizeTextForCjkPdf } from "../cjk-font";
-import { renderSvgToPng } from "../image-rendering/renderer";
+import { assertArtifactBodyComplete, parseNoteMarkdown, renderArtifactPdf, renderMindMapImageCanvas, renderNoteImageCanvas } from "../ai-artifact-render";
+import { applyLogoWatermark, isLogoWatermarkEnabled } from "../logo-watermark";
 import { generateQuestions } from "./quiz-routes";
 import { deleteObject, putObject } from "../storage";
 import { analysisScopes, fileContexts, solutionSessions } from "@/db/schema";
@@ -36,12 +36,8 @@ import { AppError } from "../errors";
 import { moderationFooter, moderateUserContent } from "../content-moderation";
 import { readObject } from "../storage";
 import { SUBJECTS } from "../subject-strategies";
-import { normalizeMathMarkup } from "../math-markup";
 import { AI_SOLUTION_UPLOAD_FEATURE } from "../quota-policy";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
-import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
-import { cjkFontPath } from "../cjk-font";
-
 const MODES = {
   teacher: "學習教練模式：像一位有耐心的台灣國高中學習教練，先確認學生理解程度，再一步步教學。",
   solve: "解題模式：完整寫出解題步驟與最後答案，指出常見錯誤。",
@@ -52,16 +48,13 @@ const MODES = {
   review: "複習模式：規劃複習順序，做間隔重複建議。",
   quick: "快速模式：用 3 句話內回答，直接給結論。",
 } as const;
-
 const CONTEXT_KEYS = ["grades", "wrong", "materials", "plan", "tasks", "settings"] as const;
 const AI_SOLUTION_MAX_FILE_BYTES = 18 * 1024 * 1024;
 const AI_SOLUTION_CONTENT_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif", "image/heic", "application/pdf"]);
-
 /** The database query is ordered newest-first; restore chronological order after limiting. */
 export function latestConversationMessages<T>(newestFirstRows: T[], limit = 16): T[] {
   return newestFirstRows.slice(0, limit).reverse();
 }
-
 function extractTruncatedJsonString(raw: string, fieldNames: string[]): string {
   const cleaned = raw.replace(/^\s*```(?:json|javascript|js)?\s*/i, "").trim();
   for (const field of fieldNames) {
@@ -97,7 +90,6 @@ function extractTruncatedJsonString(raw: string, fieldNames: string[]): string {
   }
   return "";
 }
-
 export function normalizeChatReply(data: Record<string, unknown>, rawText: string): string {
   const readFields = (value: Record<string, unknown>): string =>
     [value.reply, value.text, value.content, value.message, value.answer]
@@ -105,18 +97,15 @@ export function normalizeChatReply(data: Record<string, unknown>, rawText: strin
       .find(Boolean) ?? "";
   const direct = readFields(data);
   if (direct) return direct;
-
   const parsed = extractJson<Record<string, unknown>>(rawText, {});
   const extracted = readFields(parsed);
   if (extracted) return extracted;
   const truncated = extractTruncatedJsonString(rawText, ["reply", "text", "content", "message", "answer"]).trim();
   if (truncated) return truncated;
-
   const cleaned = rawText.trim().replace(/^```(?:json|markdown|md)?\s*/i, "").replace(/\s*```$/i, "").trim();
   if (!cleaned || cleaned.startsWith("{") || cleaned.startsWith("[")) return "";
   return cleaned;
 }
-
 async function buildContext(userId: string, allow: string[], materialId: string | null) {
   const parts: string[] = [];
   if (allow.includes("settings")) {
@@ -155,132 +144,34 @@ async function buildContext(userId: string, allow: string[], materialId: string 
   if (mem.length) parts.push(`【長期記憶】${mem.map((m) => `${m.key}: ${m.value}`).join("；")}`);
   return parts.join("\n\n");
 }
-
-let cjkCanvasFontRegistered = false;
-
-function renderHandwrittenNoteWithCanvas(title: string, items: string[]) {
-  if (!cjkCanvasFontRegistered) {
-    const registered = GlobalFonts.registerFromPath(cjkFontPath(), "StudyNova CJK");
-    if (!registered) throw new Error("無法註冊 StudyNova CJK Canvas 字型");
-    cjkCanvasFontRegistered = true;
-  }
-  const canvas = createCanvas(1200, 1600);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fffef7";
-  ctx.fillRect(0, 0, 1200, 1600);
-  for (let y = 120; y <= 1420; y += 100) {
-    ctx.strokeStyle = "#b8d5e6";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(80, y);
-    ctx.lineTo(1120, y);
-    ctx.stroke();
-  }
-  const colors = ["#fff3a6", "#c8f7e2", "#ffd6e7", "#cfe4ff"];
-  items.forEach((item, index) => {
-    const y = 132 + index * 100;
-    ctx.fillStyle = colors[index % colors.length];
-    ctx.globalAlpha = 0.72;
-    ctx.beginPath();
-    ctx.roundRect(88, y, Math.min(1010, 280 + ((index * 137) % 700)), 34, 10);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  });
-  ctx.font = '38px "StudyNova CJK"';
-  ctx.fillStyle = "#263b66";
-  ctx.fillText(title.slice(0, 32), 80, 80);
-  ctx.font = '28px "StudyNova CJK"';
-  items.forEach((item, index) => ctx.fillText(`${index + 1}. ${item.slice(0, 62)}`, 100, 155 + index * 100));
-  ctx.fillStyle = "#ffd6e7";
-  ctx.strokeStyle = "#c46b91";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(870, 42, 240, 58, 28);
-  ctx.fill();
-  ctx.stroke();
-  ctx.font = '24px "StudyNova CJK"';
-  ctx.fillStyle = "#7b3456";
-  ctx.textAlign = "center";
-  ctx.fillText("加油學習", 990, 78);
-  return canvas.toBuffer("image/png");
-}
-
 async function createAiArtifact(params: { userId: string; conversationId: string; messageId: string; kind: string; title: string; body: string }) {
   const title = params.title.slice(0, 120);
   const body = params.body.slice(0, 20000);
+  // 匯出前擋下被截斷的殘句：寧可請 AI 繼續寫完，也不要存一份沒寫完的筆記。
+  assertArtifactBodyComplete(body);
   let data: Buffer;
   let mimeType: string;
   let filename: string;
+  const safeFilename = title.replace(/[^a-zA-Z0-9\u4e00-\u9fff-]/g, "-").slice(0, 80);
   if (params.kind === "pdf") {
-    const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
-    assertMathGlyphCoverage();
-    const safeTitle = sanitizeTextForCjkPdf(title).text;
-    const safeBody = sanitizeTextForCjkPdf(normalizeMathMarkup(body)).text;
-    assertCjkPdfGlyphCoverage(`StudyNova · ${safeTitle}\n${safeBody}`, "AI PDF");
-    const pdf = await PDFDocument.create();
-    const font = await embedCjkFont(pdf);
-    const mathFont = await embedMathFont(pdf);
-    let page = pdf.addPage([595, 842]);
-    let y = 800;
-    const lines = safeBody.replace(/\r/g, "").split("\n").flatMap((line) => line.match(/.{1,72}/g) ?? [""]);
-    for (const line of [`StudyNova · ${safeTitle}`, "", ...lines]) {
-      if (y < 48) { page = pdf.addPage([595, 842]); y = 800; }
-      const size = line.startsWith("StudyNova") ? 16 : 11;
-      let x = 42;
-      let run = "";
-      let runUsesMath = false;
-      const flush = () => {
-        if (!run) return;
-        const runFont = runUsesMath ? mathFont : font;
-        page.drawText(run, { x, y, size, font: runFont, color: rgb(0.08, 0.12, 0.22) });
-        x += runFont.widthOfTextAtSize(run, size);
-        run = "";
-      };
-      for (const character of Array.from(line)) {
-        const usesMath = !hasCjkGlyph(character) && hasMathGlyph(character);
-        if (run && usesMath !== runUsesMath) flush();
-        runUsesMath = usesMath;
-        run += character;
-      }
-      flush();
-      y -= line.startsWith("StudyNova") ? 26 : 17;
-    }
-    data = Buffer.from(await pdf.save());
+    data = await renderArtifactPdf(title, body);
     mimeType = "application/pdf";
-    filename = `${safeTitle.replace(/[^a-zA-Z0-9\u4e00-\u9fff-]/g, "-").slice(0, 80)}.pdf`;
+    filename = `${safeFilename}.pdf`;
   } else {
-    // Keep the original text in the artifact record, but render a glyph-safe
-    // copy because the bundled CJK font cannot draw emoji code points.
-    const safeTitle = sanitizeTextForCjkPdf(title).text;
-    const safeBody = sanitizeTextForCjkPdf(body).text;
-    const items = safeBody.split("\n").filter(Boolean).slice(0, 14);
-    if (params.kind === "handwritten_note") {
-      data = renderHandwrittenNoteWithCanvas(safeTitle, items);
-      mimeType = "image/png";
-      filename = `${safeTitle.replace(/[^a-zA-Z0-9\u4e00-\u9fff-]/g, "-").slice(0, 80)}.png`;
-    } else {
-    const isMindMap = params.kind === "mind_map";
-    const noteOverlay = items.map((_, index) => {
-      const y = 132 + index * 100;
-      const colors = ["#fff3a6", "#c8f7e2", "#ffd6e7", "#cfe4ff"];
-      return `<rect x="88" y="${y}" width="${Math.min(1010, 280 + ((index * 137) % 700))}" height="34" rx="10" fill="${colors[index % colors.length]}" opacity=".72" transform="rotate(-1 88 ${y})"/>`;
-    }).join("") + `<g font-family="StudyNova CJK, Noto Sans TC, sans-serif"><rect x="870" y="42" width="240" height="58" rx="28" fill="#ffd6e7" stroke="#c46b91" stroke-width="3" transform="rotate(4 990 71)"/><text x="990" y="78" text-anchor="middle" font-size="24" fill="#7b3456">加油學習</text></g>`;
-    const svg = isMindMap
-      ? `<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900"><rect width="1400" height="900" fill="#fffdf5"/><g stroke="#8b6f47" stroke-width="5" fill="none" opacity=".75"><path d="M700 450 C480 220 260 180 120 150"/><path d="M700 450 C460 430 250 430 90 450"/><path d="M700 450 C470 650 250 720 120 760"/><path d="M700 450 C930 220 1130 190 1280 150"/><path d="M700 450 C930 430 1140 430 1310 450"/><path d="M700 450 C920 650 1130 720 1280 760"/></g><g font-family="StudyNova CJK, Noto Sans TC, sans-serif" fill="#25324a"><ellipse cx="700" cy="450" rx="190" ry="70" fill="#ffe79a" stroke="#8b6f47" stroke-width="5"/><text x="700" y="460" text-anchor="middle" font-size="34">${escapeXml(safeTitle.slice(0, 22))}</text>${items.map((item, index) => { const coords = [[120,150],[90,450],[120,760],[1280,150],[1310,450],[1280,760]][index % 6]; return `<rect x="${coords[0] - 100}" y="${coords[1] - 32}" width="200" height="64" rx="18" fill="#d9f3ff" stroke="#6487a0" stroke-width="3"/><text x="${coords[0]}" y="${coords[1] + 8}" text-anchor="middle" font-size="20">${escapeXml(item.slice(0, 18))}</text>`; }).join("")}</g></svg>`
-      : `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600"><rect width="1200" height="1600" fill="#fffef7"/><path d="M80 120 H1120 M80 220 H1120 M80 320 H1120 M80 420 H1120 M80 520 H1120 M80 620 H1120 M80 720 H1120 M80 820 H1120 M80 920 H1120 M80 1020 H1120 M80 1120 H1120 M80 1220 H1120 M80 1320 H1120 M80 1420 H1120" stroke="#b8d5e6" stroke-width="2"/>${noteOverlay}<text x="80" y="80" font-family="StudyNova CJK, Noto Sans TC, sans-serif" font-size="38" fill="#263b66">${escapeXml(safeTitle.slice(0, 32))}</text>${items.map((item, index) => `<text x="100" y="${155 + index * 100}" font-family="StudyNova CJK, Noto Sans TC, sans-serif" font-size="28" fill="#263b66">${index + 1}. ${escapeXml(item.slice(0, 62))}</text>`).join("")}</svg>`;
-    data = (await renderSvgToPng(svg, [safeTitle, ...items].join("\n"), params.userId)).data;
+    const items = parseNoteMarkdown(body).map((line) => line.text).filter(Boolean).slice(0, 14);
+    const image =
+      params.kind === "mind_map"
+        ? renderMindMapImageCanvas(title, items)
+        : renderNoteImageCanvas(title, items);
+    data = await applyLogoWatermark(image, await isLogoWatermarkEnabled(params.userId, "ai-images"));
     mimeType = "image/png";
-    filename = `${params.title.replace(/[^a-zA-Z0-9\u4e00-\u9fff-]/g, "-").slice(0, 80)}.png`;
-    }
+    filename = `${safeFilename}.png`;
   }
   const stored = await putObject({ userId: params.userId, filename, mimeType, data, allow: params.kind === "pdf" ? ["pdf"] : ["image"] });
   const rows = await db.insert(aiArtifacts).values({ userId: params.userId, conversationId: params.conversationId, messageId: params.messageId, kind: params.kind, title: params.title, objectId: stored.id, preview: body.slice(0, 500), metadata: { mimeType, filename } }).returning();
   return rows[0];
 }
 
-function escapeXml(value: string) {
-  return value.replace(/[<>&'"]/g, (char) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[char] ?? char);
-}
 
 export const routes: RouteDef[] = [
   route({
@@ -298,7 +189,6 @@ export const routes: RouteDef[] = [
       return { conversations: rows, aiEnabled: aiConfigured() };
     },
   }),
-
   route({
     method: "POST",
     path: "/ai/conversations",
@@ -326,7 +216,6 @@ export const routes: RouteDef[] = [
       return { conversation: rows[0] };
     },
   }),
-
   route({
     method: "GET",
     path: "/ai/conversations/:id",
@@ -355,7 +244,6 @@ export const routes: RouteDef[] = [
       return { conversation: { ...conv, contextIds: linkedContexts.map((item) => item.id), attachments: linkedContexts }, messages: msgs };
     },
   }),
-
   route({
     method: "DELETE",
     path: "/ai/conversations/:id/attachments/:contextId",
@@ -366,7 +254,6 @@ export const routes: RouteDef[] = [
       const contextId = z.string().uuid().parse(ctx.params.contextId);
       let objectId: string | null = null;
       let deleteContext = false;
-
       await db.transaction(async (tx) => {
         const conversation = (await tx
           .select({ id: aiConversations.id })
@@ -374,7 +261,6 @@ export const routes: RouteDef[] = [
           .where(and(eq(aiConversations.id, conversationId), eq(aiConversations.userId, user.userId)))
           .limit(1))[0];
         if (!conversation) throw notFound("找不到對話");
-
         const context = (await tx
           .select({ objectId: fileContexts.objectId })
           .from(fileContexts)
@@ -382,14 +268,12 @@ export const routes: RouteDef[] = [
           .limit(1))[0];
         if (!context) throw notFound("找不到這個檔案");
         objectId = context.objectId;
-
         const linked = (await tx
           .select({ id: aiConversationFileContexts.id })
           .from(aiConversationFileContexts)
           .innerJoin(fileContexts, eq(fileContexts.id, aiConversationFileContexts.fileContextId))
           .where(and(eq(aiConversationFileContexts.conversationId, conversationId), eq(aiConversationFileContexts.fileContextId, contextId), eq(fileContexts.userId, user.userId)))
           .limit(1))[0];
-
         if (linked) {
           await tx
             .delete(aiConversationFileContexts)
@@ -406,12 +290,10 @@ export const routes: RouteDef[] = [
           deleteContext = true;
         }
       });
-
       if (deleteContext && objectId) await deleteObject(objectId, user.userId, false);
       return { deleted: true, contextId };
     },
   }),
-
   route({
     method: "PATCH",
     path: "/ai/conversations/:id",
@@ -434,7 +316,6 @@ export const routes: RouteDef[] = [
       return { conversation: rows[0] };
     },
   }),
-
   route({
     method: "DELETE",
     path: "/ai/conversations/:id",
@@ -449,7 +330,6 @@ export const routes: RouteDef[] = [
       return { deleted: true };
     },
   }),
-
   route({
     method: "POST",
     path: "/ai/conversations/:id/messages",
@@ -464,7 +344,6 @@ export const routes: RouteDef[] = [
       if (!aiConfigured()) throw fail("AI_NOT_CONFIGURED");
       await moderateUserContent({ userId: user.userId, content: body.content, channel: "ai_chat", sourceId: conv.id, ip: ctx.ip, userAgent: ctx.req.headers.get("user-agent") ?? "" });
       await consumeFeature(user.userId, body.featureKey);
-
       await db.insert(aiMessages).values({ conversationId: conv.id, role: "user", content: body.content });
         // 先取最新 12 筆，再恢復成時間順序；長聊天室不應把整段歷史反覆送給模型。
         const historyRows = await db.select({ role: aiMessages.role, content: aiMessages.content }).from(aiMessages).where(eq(aiMessages.conversationId, conv.id)).orderBy(desc(aiMessages.createdAt)).limit(12);
@@ -487,7 +366,6 @@ export const routes: RouteDef[] = [
       // attachment on every turn multiplies input tokens and request size.
       const imageAttachments = attachments.filter((attachment) => attachment.objectId).slice(-4);
       const attachmentParts = (await Promise.all(imageAttachments.map(async (attachment) => attachment.objectId ? readObject(attachment.objectId) : null))).filter((object): object is NonNullable<typeof object> => Boolean(object?.mimeType.startsWith("image/"))).map((object) => ({ kind: "image" as const, mimeType: object.mimeType, base64: object.data.toString("base64") }));
-
       const { data, meta } = await runAiJson<{ reply?: string; importance?: string; action?: { type?: string; payload?: Record<string, unknown>; preview?: string } | null; memory?: Array<{ key: string; value: string }> }>(
         {
           feature: "ai_chat",
@@ -501,7 +379,7 @@ export const routes: RouteDef[] = [
             "importance 規則：normal 是一般說明；important 是考試重點、常見錯誤或需要特別注意的內容；critical 是安全、截止時間、明確答案或不可忽略的關鍵提醒。回答中請用 markdown 條列與粗體呈現重點。\n" +
             "朋友聊天語氣規則：像一位真誠、懂學習的朋友陪學生聊天，不要像制式客服或教科書。可以自然使用『欸、其實、你可以先、沒事、我們一起看』等口語，但不要過度裝熟或使用粗俗語言。每次回覆至少補充一點有用的解釋或下一步，不要只回一句空泛鼓勵。依情境加入 1 到 3 個自然的符號或表情，例如 🙂、👍、✨、💡、📌；不要每句都放，也不要讓表情取代內容。可以使用『哈哈』『懂你』等朋友式反應，但遇到錯誤、考試重點或重要提醒仍要清楚、準確、尊重。不要輸出貼圖網址、圖片 Markdown 或虛構貼圖代碼；若需要可用文字搭配表情呈現。\n" +
             "化學與數學公式規則：優先直接輸出 Unicode 化學式，例如 H₂O、CO₂、HCl、O₃、SO₄²⁻，不要輸出美元符號、LaTeX 分隔符或程式碼標記；元素名稱與元素符號要同時清楚顯示，例如 氫（H）、氧（O）、氯（Cl）。\n" +
-            "產物規則：當學生要求把本次重點做成 PDF、手寫風格圖片、手繪重點或心智圖時，先在 reply 說明你要整理的內容，再提出 create_artifact action 等待確認。payload 必須是 {kind:'pdf'|'handwritten_note'|'mind_map',title,body}；body 只放本次對話已確認的重點，不可杜撰。確認後系統會直接在對話顯示可開啟的產物；只有 Nova Pro 可以下載檔案，免費使用者只能預覽並被引導到學習中心產物專區。\n" +
+            "產物規則：當學生要求把本次重點做成 PDF、手寫風格圖片、手繪重點或心智圖時，先在 reply 說明你要整理的內容，再提出 create_artifact action 等待確認。payload 必須是 {kind:'pdf'|'handwritten_note'|'mind_map',title,body}；body 只放本次對話已確認的重點，不可杜撰。body 規則：每句話都要寫完整，不可中途截斷；一次只整理一篇文章或一個主題，不要把兩個不同主題併成一篇；單字要附出處例句；數字標準要註明適用對象，不知道就寫「待補」，不要編造。確認後系統會直接在對話顯示可開啟的產物；只有 Nova Pro 可以下載檔案，免費使用者只能預覽並被引導到學習中心產物專區。\n" +
             "create_task payload：{title, detail}；create_note payload：{title, subject, body}；create_material payload：{title, subject, content, summary}；create_quiz payload：{subject, topic, count, difficulty, sourceText}；create_vocabulary_folder payload：{name, vocabularyIds?:string[]}；update_plan payload：{blocks:[{subject,minutes,focus}]}。使用者說加入教材或保存教材重點時，提出 create_material；使用者說保存重點、整理筆記時，提出 create_note；使用者說把單字整理成資料夾時，提出 create_vocabulary_folder。\n" +
             "繁體中文回答。不得杜撰使用者資料。若本次訊息附有圖片，必須實際查看圖片；圖片是主要證據，OCR 文字只是輔助。不要回答使用者沒有傳圖片。",
           parts: [
@@ -513,9 +391,8 @@ export const routes: RouteDef[] = [
         },
         {},
       );
-
       const rawProviderText = meta.text.trim();
-      const reply = normalizeChatReply(data as Record<string, unknown>, rawProviderText);
+      let reply = normalizeChatReply(data as Record<string, unknown>, rawProviderText);
       if (!reply) {
         const diagnostic = { stage: "chat.reply", feature: "ai_chat", provider: meta.provider, model: meta.model, outputTokens: meta.outputTokens, responsePreview: rawProviderText.slice(0, 240) };
         console.error("[ai/chat] provider returned no usable reply", diagnostic);
@@ -526,12 +403,15 @@ export const routes: RouteDef[] = [
         }
         throw fail("AI_EMPTY_RESULT", { message: "AI 這次沒有回傳可用答案，系統已記錄診斷資訊，請重新送出；若持續發生請提供錯誤代碼。", details: diagnostic });
       }
+      const aiTruncated = meta.truncated === true;
+      if (aiTruncated) {
+        reply += "\n\n（提醒：本次回覆因字數上限被截斷，內容可能沒寫完，請說「繼續」讓我寫完，寫完後再做成檔案。）";
+      }
       const actionTypes = ["create_task", "create_note", "create_material", "create_quiz", "create_vocabulary_folder", "update_plan", "create_artifact", "save_memory"];
       const actionAliases: Record<string, string> = { add_material: "create_material", add_to_materials: "create_material", save_note: "create_note", add_note: "create_note", save_highlight: "create_note" };
       const rawAction = data.action;
       const normalizedActionType = rawAction?.type ? (actionAliases[String(rawAction.type)] ?? String(rawAction.type)) : "";
-      const action = rawAction && actionTypes.includes(normalizedActionType) ? { ...rawAction, type: normalizedActionType } : null;
-
+      const action = rawAction && actionTypes.includes(normalizedActionType) && !(aiTruncated && normalizedActionType === "create_artifact") ? { ...rawAction, type: normalizedActionType } : null;
       const inserted = await db
         .insert(aiMessages)
         .values({
@@ -545,14 +425,11 @@ export const routes: RouteDef[] = [
           actionStatus: action ? "pending" : "none",
         })
         .returning();
-
-
       if (history.length <= 2) {
         await db.update(aiConversations).set({ title: body.content.slice(0, 30), updatedAt: new Date() }).where(eq(aiConversations.id, conv.id));
       } else {
         await db.update(aiConversations).set({ updatedAt: new Date() }).where(eq(aiConversations.id, conv.id));
       }
-
       const message = inserted[0];
       return {
         message: {
@@ -568,7 +445,6 @@ export const routes: RouteDef[] = [
       };
     },
   }),
-
   route({
     method: "POST",
     path: "/ai/messages/:id/action",
@@ -581,16 +457,13 @@ export const routes: RouteDef[] = [
       const conv = (await db.select().from(aiConversations).where(eq(aiConversations.id, msg.conversationId)).limit(1))[0];
       if (!conv || conv.userId !== user.userId) throw forbidden();
       if (msg.actionStatus !== "pending" || !msg.action) throw fail("AI_ACTION_INVALID");
-
       if (!body.confirm) {
         await db.update(aiMessages).set({ actionStatus: "rejected" }).where(eq(aiMessages.id, msg.id));
         return { status: "rejected" };
       }
-
       const action = msg.action as { type: string; payload?: Record<string, unknown> };
       const payload = action.payload ?? {};
       let result: Record<string, unknown> = {};
-
       if (action.type === "save_memory") {
         const parsed = z.object({ key: z.enum(["preferred_name", "learning_style", "explanation_preference", "reminder_preference"]), value: z.string().trim().min(1).max(400) }).parse(payload);
         const rows = await db.insert(aiMemory).values({ userId: user.userId, key: parsed.key, value: parsed.value, scope: "profile", sourceType: "user", sourceId: conv.id, confidence: 90, consentStatus: "active", lastUsedAt: new Date() }).onConflictDoUpdate({ target: [aiMemory.userId, aiMemory.key], set: { value: parsed.value, scope: "profile", sourceType: "user", sourceId: conv.id, confidence: 90, consentStatus: "active", deletedAt: null, lastUsedAt: new Date(), updatedAt: new Date() } }).returning({ id: aiMemory.id, key: aiMemory.key, value: aiMemory.value });
@@ -719,7 +592,6 @@ export const routes: RouteDef[] = [
       } else {
         throw fail("AI_ACTION_UNSUPPORTED");
       }
-
       try {
         await db.update(aiMessages).set({ actionStatus: "applied" }).where(eq(aiMessages.id, msg.id));
       } catch (error) {
@@ -729,7 +601,6 @@ export const routes: RouteDef[] = [
       return { status: "applied", result };
     },
   }),
-
   route({
     method: "GET",
     path: "/ai/usage",
@@ -742,7 +613,6 @@ export const routes: RouteDef[] = [
       return { budget, daily };
     },
   }),
-
   route({
     method: "GET",
     path: "/ai/memory",
@@ -758,7 +628,6 @@ export const routes: RouteDef[] = [
       }
     },
   }),
-
   route({
     method: "POST",
     path: "/ai/memory",
@@ -786,7 +655,6 @@ export const routes: RouteDef[] = [
       return { memory: rows[0] };
     },
   }),
-
   route({
     method: "PATCH",
     path: "/ai/memory/:id",
@@ -804,7 +672,6 @@ export const routes: RouteDef[] = [
       return { memory: rows[0] };
     },
   }),
-
   route({
     method: "GET",
     path: "/ai/memory/export",
@@ -815,7 +682,6 @@ export const routes: RouteDef[] = [
       return { exportedAt: new Date().toISOString(), memory };
     },
   }),
-
   route({
     method: "POST",
     path: "/ai/memory/settings",
@@ -827,7 +693,6 @@ export const routes: RouteDef[] = [
       return { enabled: body.enabled };
     },
   }),
-
   route({
     method: "DELETE",
     path: "/ai/memory/:id",
@@ -839,7 +704,6 @@ export const routes: RouteDef[] = [
       return { deleted: true };
     },
   }),
-
   route({
     method: "POST",
     path: "/ai/quick",
@@ -854,7 +718,6 @@ export const routes: RouteDef[] = [
         .select({ c: sql<number>`count(*)::int` })
         .from(wrongQuestions)
         .where(and(eq(wrongQuestions.userId, user.userId), isNull(wrongQuestions.resolvedAt)));
-
       if (!aiConfigured()) {
         const weakest = [...stats].sort((a, b) => a.average - b.average)[0];
         return {
@@ -879,7 +742,6 @@ export const routes: RouteDef[] = [
       return { text: data.text ?? "目前無法整理建議，請稍後重試。", aiUsed: true };
     },
   }),
-
   route({
     method: "POST",
     path: "/ai/solution/upload",
@@ -926,7 +788,6 @@ export const routes: RouteDef[] = [
       return { batch, results, newCount: results.filter((r) => !r.duplicate).length, duplicateCount: results.filter((r) => r.duplicate).length };
     },
   }),
-
   route({
     method: "POST",
     path: "/ai/solution/upload/complete",
@@ -1025,7 +886,6 @@ export const routes: RouteDef[] = [
       return { batch, results, newCount: results.filter((r) => r.context && !r.duplicate).length, duplicateCount: results.filter((r) => r.duplicate).length };
     },
   }),
-
   route({
     method: "GET",
     path: "/ai/solution/contexts",
@@ -1036,7 +896,6 @@ export const routes: RouteDef[] = [
       return { contexts: rows };
     },
   }),
-
   route({
     method: "POST",
     path: "/ai/solution/analyze",
@@ -1047,7 +906,6 @@ export const routes: RouteDef[] = [
       return analyzeSolution({ userId: user.userId, contextIds: body.contextIds, question: body.question, subject: body.subject, requestedMode: body.mode, idempotencyKey: body.idempotencyKey, scope: body.scope });
     },
   }),
-
   route({
     method: "PATCH",
     path: "/ai/solution/contexts/:id/scope",
