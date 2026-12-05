@@ -1,7 +1,7 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { englishReadingDocuments, englishReadingItems } from "@/db/schema";
+import { englishReadingDocuments, englishReadingItems, jobQueue } from "@/db/schema";
 import { sanitizeText } from "./core";
 import { readObject } from "./storage";
 import { runAiJson } from "./ai";
@@ -47,6 +47,59 @@ export async function processEnglishReaderDocument(documentId: string) {
   await consumeFeature(document.userId, "english_reader", 1, `english-reader:${document.id}`);
   await db.update(englishReadingDocuments).set({ originalText: sourceText, summary: analysis.summary, status: "ready", progress: 100, progressStage: "分析完成", errorMessage: "", updatedAt: new Date() }).where(eq(englishReadingDocuments.id, document.id));
   return { vocabulary: vocabulary.length, sentences: sentences.length };
+}
+
+/* ------------------------------------------- stuck-job timeout (30 min) */
+
+/** A document that has not made any progress for this long is treated as stuck. */
+export const ENGLISH_READER_STUCK_TIMEOUT_MS = 30 * 60_000;
+
+export const ENGLISH_READER_STUCK_MESSAGE =
+  "背景分析超過 30 分鐘沒有進度，背景工作排程可能沒有執行；請按「重試」重新加入佇列，若再次失敗請刪除後重新上傳。";
+
+export type EnglishReaderQueueJobState = { status: string; runAt: Date | null };
+
+/**
+ * Pure decision: is this document's queue work stuck?
+ * A job is still alive only when one is pending with a future runAt (a scheduled retry).
+ * A running job that has not updated the document for the whole timeout is hung, not alive.
+ */
+export function isEnglishReaderStuck(jobs: EnglishReaderQueueJobState[], now: Date): boolean {
+  return !jobs.some((job) => job.status === "pending" && job.runAt !== null && job.runAt.getTime() > now.getTime());
+}
+
+/**
+ * Fail loudly any of the user's documents that have sat in an active state
+ * (queued / extracting / analyzing / saving) without a progress update for
+ * longer than the timeout. Called from the documents list endpoint, which the
+ * page polls every few seconds, so a stuck job surfaces as 分析失敗 + a retry
+ * button instead of 0% forever. A single analysis (OCR + AI + save) takes a
+ * few minutes and the queue estimates ~45s per job, so 30 分鐘 is safely
+ * beyond normal waiting while far below "stuck for hours".
+ */
+export async function sweepStuckEnglishReaderDocuments(userId: string, now = new Date()): Promise<{ checked: number; failed: string[] }> {
+  const staleBefore = new Date(now.getTime() - ENGLISH_READER_STUCK_TIMEOUT_MS);
+  const stuck = await db
+    .select({ id: englishReadingDocuments.id })
+    .from(englishReadingDocuments)
+    .where(
+      and(
+        eq(englishReadingDocuments.userId, userId),
+        sql`${englishReadingDocuments.status} in ('queued', 'extracting', 'analyzing', 'saving')`,
+        lte(englishReadingDocuments.updatedAt, staleBefore),
+      ),
+    );
+  const failed: string[] = [];
+  for (const document of stuck) {
+    const jobs = await db
+      .select({ status: jobQueue.status, runAt: jobQueue.runAt })
+      .from(jobQueue)
+      .where(and(eq(jobQueue.name, "english_reader_analyze"), sql`${jobQueue.uniqueKey} like ${`english-reader:${document.id}%`}`));
+    if (!isEnglishReaderStuck(jobs, now)) continue;
+    await markEnglishReaderFailed(document.id, ENGLISH_READER_STUCK_MESSAGE);
+    failed.push(document.id);
+  }
+  return { checked: stuck.length, failed };
 }
 
 export async function markEnglishReaderFailed(documentId: string, message: string) {

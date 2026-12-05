@@ -9,6 +9,7 @@ import { putObject, deleteObject } from "../storage";
 import { runAiJson, aiConfigured } from "../ai";
 import { extractText } from "./content-routes";
 import { ensureEnglishReaderSchema } from "../db-compat";
+import { sweepStuckEnglishReaderDocuments } from "../english-reader-worker";
 import { queue } from "../queue";
 
 const allowedMime = new Set(["application/pdf", "text/plain", "text/markdown", "application/json", "image/png", "image/jpeg", "image/webp"]);
@@ -51,6 +52,8 @@ export const routes: RouteDef[] = [
     const user = ctx.requireUser();
     await ensureEnglishReaderSchema();
     await requireEnglishReaderAccess(user.userId);
+    // 逾時未動的工作在這裡翻成失敗（頁面每 3 秒輪詢此 API），而不是永遠 0%。
+    await sweepStuckEnglishReaderDocuments(user.userId);
     // 列表只需要摘要欄位；originalText 可能接近 36,000 字，完整內容由單筆 detail API 延遲載入。
     const documents = await db.select({
       id: englishReadingDocuments.id,
@@ -64,6 +67,9 @@ export const routes: RouteDef[] = [
       updatedAt: englishReadingDocuments.updatedAt,
     }).from(englishReadingDocuments).where(eq(englishReadingDocuments.userId, user.userId)).orderBy(desc(englishReadingDocuments.updatedAt)).limit(30);
     const queueSize = await pendingEnglishReaderJobs();
+    // 外部 cron 是主要的背景工作觸發器；頁面開啟時順手推一下佇列，
+    // 讓等待中的工作在 cron 沒跑時也有機會被執行（與其他上傳流程相同做法）。
+    if (documents.some((document) => ["queued", "extracting", "analyzing", "saving"].includes(document.status))) void queue().drain(1);
     return { documents: documents.map((document) => ({ ...document, queueSize })) };
   }}),
   route({ method: "GET", path: "/english-reader/documents/:id", auth: "user", handler: async (ctx) => {
@@ -86,6 +92,8 @@ export const routes: RouteDef[] = [
     const pro = await isProUser(user.userId);
     const document = (await db.insert(englishReadingDocuments).values({ userId: user.userId, title: body.title || "英文閱讀文章", sourceKind, sourceObjectId: object.id, originalText: "", status: "queued", progress: 0, progressStage: pro ? "Pro 優先佇列" : "等待背景工作", errorMessage: "" }).returning())[0];
     await queue().enqueue({ name: "english_reader_analyze", payload: { documentId: document.id, priority: pro ? "pro" : "standard" }, uniqueKey: `english-reader:${document.id}`, runAt: new Date(Date.now() - (pro ? 60_000 : 0)) });
+    // 上傳當下就推一下佇列，不要只靠外部 cron 才開始工作。
+    void queue().drain(1);
     return { document: { ...document, queueSize: (await pendingEnglishReaderJobs()) }, queued: true, queue: await queueMetrics(pro ? "pro" : "standard"), priority: pro ? "pro" : "standard", message: pro ? "已加入 Pro 優先分析佇列。" : "已上傳，背景分析中；目前會依序排隊處理。" };
   }}),
   route({ method: "POST", path: "/english-reader/documents/:id/retry", auth: "user", rate: { limit: 10, windowSec: 3600, key: "english-reader-retry" }, handler: async (ctx) => {
@@ -98,6 +106,7 @@ export const routes: RouteDef[] = [
     const pro = await isProUser(user.userId);
     const updated = (await db.update(englishReadingDocuments).set({ status: "queued", progress: 0, progressStage: pro ? "Pro 優先佇列" : "等待背景工作", errorMessage: "", updatedAt: new Date() }).where(eq(englishReadingDocuments.id, document.id)).returning())[0];
     await queue().enqueue({ name: "english_reader_analyze", payload: { documentId: document.id, priority: pro ? "pro" : "standard", retry: true }, uniqueKey: `english-reader:${document.id}:retry:${Date.now()}`, runAt: new Date(Date.now() - (pro ? 60_000 : 0)) });
+    void queue().drain(1);
     return { document: { ...updated, queueSize: await pendingEnglishReaderJobs() }, queued: true, queue: await queueMetrics(pro ? "pro" : "standard"), priority: pro ? "pro" : "standard" };
   }}),
   route({ method: "POST", path: "/english-reader/documents", auth: "user", rate: { limit: 12, windowSec: 3600, key: "english-reader" }, handler: async (ctx) => {
@@ -156,6 +165,12 @@ export const routes: RouteDef[] = [
     await ensureEnglishReaderSchema();
     await requireEnglishReaderAccess(user.userId);
     const document = await ownDocument(ctx.params.id, user.userId);
+    // 一併取消這份內容還在佇列裡的工作，避免刪除後背景工作還空轉重試。
+    try {
+      await db.delete(jobQueue).where(and(eq(jobQueue.name, "english_reader_analyze"), sql`${jobQueue.uniqueKey} like ${`english-reader:${document.id}%`}`));
+    } catch {
+      // 佇列清理失敗不影響刪除本身；殘留工作執行時會因找不到文件而失敗。
+    }
     if (document.sourceObjectId) await deleteObject(document.sourceObjectId, user.userId, false).catch(() => undefined);
     await db.delete(englishReadingDocuments).where(eq(englishReadingDocuments.id, document.id));
     return { deleted: true };
