@@ -111,6 +111,7 @@ async function loadRoutes(): Promise<Compiled[]> {
     import("./routes/ai-question-converter-routes"),
     import("./routes/social-routes"),
     import("./routes/economy-routes"),
+    import("./routes/giftbox-routes"),
     import("./routes/weekly-routes"),
     import("./routes/admin-routes"),
     import("./routes/system-routes"),

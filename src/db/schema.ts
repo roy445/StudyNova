@@ -2140,6 +2140,22 @@ export const proClaimGrants = pgTable(
   (t) => [index("pro_claim_user_status_idx").on(t.userId, t.status, t.grantedAt), index("pro_claim_status_idx").on(t.status, t.grantedAt)],
 );
 
+/* My-page gift box: one free lottery open per user per Asia/Taipei day.
+   The prize table itself lives in platformSettings KV (giftbox_prizes);
+   this table is only the winner record. */
+export const giftboxClaims = pgTable(
+  "giftbox_claims",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.userId, { onDelete: "cascade" }),
+    claimDate: text("claim_date").notNull(), // YYYY-MM-DD Asia/Taipei
+    prizeId: text("prize_id").notNull(),
+    prizeLabel: text("prize_label").notNull(),
+    grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("giftbox_claim_user_date_uq").on(t.userId, t.claimDate), index("giftbox_claim_date_idx").on(t.claimDate)],
+);
+
 export const proRenewalRequests = pgTable(
   "pro_renewal_requests",
   {

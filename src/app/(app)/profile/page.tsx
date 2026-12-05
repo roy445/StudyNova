@@ -7,6 +7,7 @@ import { NoviAvatar, NoviStyleToggle } from "@/components/brand";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Progress, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "@/components/ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useApi } from "@/lib/api";
+import type { GiftPrize } from "@/server/giftbox";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
 
 type Novi = {
@@ -39,6 +40,13 @@ async function prepareAvatarImage(file: File): Promise<{ blob: Blob; filename: s
   return { blob, filename: `avatar.${ext}` }
 }
 
+type GiftboxStatus = {
+  prizes: GiftPrize[];
+  canOpen: boolean;
+  todayClaim: { prizeId: string; prizeLabel: string; claimDate: string; grantedAt: string } | null;
+  history: Array<{ id: string; claimDate: string; prizeId: string; prizeLabel: string; grantedAt: string }>;
+};
+
 function ProfileInner() {
   const toast = useToast();
   const params = useSearchParams();
@@ -56,6 +64,9 @@ function ProfileInner() {
   const timeline = useApi<{ items: Array<{ id: string; type: string; kind: string; subject: string; title: string; detail: Record<string, unknown>; minutes: number; occurredAt: string; source: string }>; filter: string }>("/learning/timeline?limit=60");
 
   const [displayName, setDisplayName] = useState("");
+  const giftbox = useApi<GiftboxStatus>("/giftbox/status");
+  const [opening, setOpening] = useState(false);
+  const [openedPrize, setOpenedPrize] = useState<GiftPrize | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const avatarInput = useRef<HTMLInputElement>(null);
   const [coupon, setCoupon] = useState("");
@@ -187,6 +198,7 @@ function ProfileInner() {
           { key: "novi", label: "Novi 養成", icon: "✦" },
           ...(novi.data?.shopEnabled ? [{ key: "shop", label: "商店", icon: "▧" }] : []),
           { key: "nova", label: "Nova 紀錄", icon: "✦" },
+          { key: "giftbox", label: "禮物盒", icon: "🎁" },
           { key: "achievements", label: "成就", icon: "◇" },
           { key: "pass", label: "我的通行證", icon: "▤" },
         ]}
@@ -566,6 +578,73 @@ function ProfileInner() {
                   <span className="tabular-nums text-[#7dd3fc]">+{t.amount}</span>
                 </div>
               ))}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {tab === "giftbox" && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card title="🎁 每日禮物盒" subtitle="每天免費開啟一次（台灣時間每日 0 點重置），獎品真的會發到你的帳號。">
+            <div className="flex flex-col items-center gap-3 py-2 text-center">
+              <span className="text-6xl" aria-hidden="true">🎁</span>
+              {openedPrize ? (
+                <div>
+                  <p className="text-base font-black text-[#ffd98a]">恭喜！你抽到「{openedPrize.label}」</p>
+                  <p className="mt-1 text-xs text-muted">獎勵已經發到你的帳號，可以到「Nova 紀錄」查看。</p>
+                </div>
+              ) : giftbox.data?.todayClaim ? (
+                <div>
+                  <p className="text-sm font-bold">今天已經開過了，得到「{giftbox.data.todayClaim.prizeLabel}」</p>
+                  <p className="mt-1 text-xs text-muted">明天台灣時間 0 點後可以再開一次。</p>
+                </div>
+              ) : (
+                <div>
+                  <p className="text-sm font-bold">今天還沒開，今天的禮物盒在等你。</p>
+                  <p className="mt-1 text-xs text-muted">每人每天限開一次，中獎機率全部公開在下方。</p>
+                </div>
+              )}
+              <Button
+                loading={opening}
+                disabled={!giftbox.data?.canOpen || opening}
+                onClick={async () => {
+                  setOpening(true);
+                  try {
+                    const result = await apiPost<{ opened: boolean; prize: GiftPrize; claimDate: string }>("/giftbox/open", {});
+                    setOpenedPrize(result.prize);
+                    await giftbox.reload();
+                    toast.push("success", `抽到「${result.prize.label}」，獎勵已發送！`);
+                  } catch (err) {
+                    toast.push("error", errorMessage(err));
+                  } finally {
+                    setOpening(false);
+                  }
+                }}
+              >
+                {!giftbox.data ? "載入中…" : giftbox.data.canOpen ? "開啟禮物盒" : "今天已經開過了"}
+              </Button>
+            </div>
+          </Card>
+          <Card title="中獎機率（公開）" subtitle="全部獎品與機率，合計 100%。">
+            <div className="space-y-1">
+              {giftbox.data?.prizes.map((prize) => (
+                <div key={prize.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-1.5 text-xs">
+                  <span className="min-w-0 truncate">{prize.label}</span>
+                  <span className="tabular-nums text-[#ffd98a]">{prize.probability}%</span>
+                </div>
+              ))}
+              {!giftbox.data?.prizes.length && <EmptyState icon="🎁" title="獎品表載入中" />}
+            </div>
+          </Card>
+          <Card className="lg:col-span-2" title="我的中獎紀錄" subtitle="你開禮物盒中過的獎。">
+            <div className="max-h-80 space-y-1 overflow-y-auto scroll-thin">
+              {giftbox.data?.history.map((item) => (
+                <div key={item.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-1.5 text-xs">
+                  <span className="min-w-0 truncate">{item.prizeLabel}</span>
+                  <span className="tabular-nums text-muted">{item.claimDate}</span>
+                </div>
+              ))}
+              {!giftbox.data?.history.length && <EmptyState icon="🎁" title="還沒有中獎紀錄" />}
             </div>
           </Card>
         </div>

@@ -54,6 +54,7 @@ const NAV_GROUPS: AdminNavGroup[] = [
     { href: "/admin/exam-prep", label: "段考衝刺活動", description: "活動、匯入與發布", icon: "weekly" },
     { href: "/admin/exam-prep/analytics", label: "段考衝刺分析", description: "參與與學習成效", icon: "grades" },
     { href: "/admin/economy", label: "獎勵與促銷", description: "Nova、兌換碼與獎勵", icon: "shop" },
+    { href: "/admin/giftbox", label: "禮物盒管理", description: "獎品機率與中獎紀錄", icon: "shop" },
     { href: "/admin/announcements", label: "公告管理", description: "首頁與站內公告", icon: "bell" },
   ] },
   { label: "監控與稽核", description: "效能、錯誤、資料與操作紀錄", items: [
