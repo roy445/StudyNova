@@ -77,9 +77,9 @@ export const routes: RouteDef[] = [
           reindeer: true,
           reindeerNova: 8,
           reindeerXp: 12,
-          primary: "#66e0ff",
+          primary: "#2ecc71",
           accent: "#ffc857",
-          red: "#c83b4b",
+          red: "#e0393e",
         },
       };
     },

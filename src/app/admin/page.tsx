@@ -180,7 +180,7 @@ export default function AdminOverviewPage() {
           { key: "competition", label: "競賽中心（挑戰／PK）", icon: "🏆" },
           { key: "challenges", label: "挑戰管理", icon: "⚔️" },
           { key: "online-pk", label: "線上 PK", icon: "⚡" },
-          { key: "appearance", label: "外觀・NOVA", icon: "✦" },
+          { key: "compression", label: "檔案壓縮", icon: "▣" },
         ]}
         active={tab}
         onChange={setTab}
@@ -399,14 +399,8 @@ export default function AdminOverviewPage() {
         </div>
       )}
 
-      {tab === "appearance" && (
+      {tab === "compression" && (
         <>
-        <Card title="✦ 節慶主題專區" subtitle="節慶主題、切換模式與排程已移到獨立專區管理。">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="max-w-xl text-xs leading-5 text-muted">在主題專區可以查看目前生效的主題、切換自動／手動模式、編輯各節慶的顏色與橫幅文案，以及設定開始與結束日期排程。</p>
-            <Link href="/admin/themes" className="rounded-xl bg-cyan-300/15 px-4 py-2 text-xs font-bold text-cyan-100 transition hover:bg-cyan-300/25">前往主題專區 →</Link>
-          </div>
-        </Card>
         <Card title="▣ 智慧檔案壓縮設定" subtitle="控制檔案大小、品質下限、PDF 限制與每日使用額度。">
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

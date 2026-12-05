@@ -93,9 +93,9 @@ export const FESTIVAL_LABELS: Record<FestivalKey, string> = {
 export const FESTIVAL_META: Record<FestivalKey, { primary: string; accent: string; red: string; title: string; subtitle: string }> = {
   default: { primary: "#37d3ff", accent: "#ffc857", red: "#e0526e", title: "", subtitle: "" },
   christmas: {
-    primary: "#66e0ff",
+    primary: "#2ecc71",
     accent: "#ffc857",
-    red: "#c83b4b",
+    red: "#e0393e",
     title: "StudyNova Winter Festival",
     subtitle: "今年冬天，一起把知識裝進聖誕禮物裡。",
   },
