@@ -201,7 +201,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const notif = useApi<{ notifications: Array<{ id: string; title: string; body: string; link: string; readAt: string | null; createdAt: string }>; unread: number }>(
     "/notifications",
   );
-  const summary = useApi<{ nova: number; novi: { level: number; xp: number; skin: string; core: string; effect: string; float: string } | null; greeting: string; dueWrong: number; tasks: Array<{ id: string; title: string; progress: number; target: number }>; announcements?: Array<{ id: string; title: string; body: string; link: string; pinned: boolean; targetFeature?: string; category?: string; image?: string }> }>(
+  const summary = useApi<{ nova: number; novi: { level: number; xp: number; skin: string; core: string; effect: string; float: string } | null; greeting: string; dueWrong: number; tasks: Array<{ id: string; title: string; progress: number; target: number }> }>(
     "/dashboard",
   );
   const examPrep = useApi<{ activities: Array<{ id: string; closeAt: string | null; effectiveStatus: string }>; profile: { schoolLevel: string | null; grade: number | null } | null }>("/exam-prep/available");
@@ -552,7 +552,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const unread = notif.data?.unread ?? 0;
   const nova = summary.data?.nova ?? 0;
   const level = summary.data?.novi?.level ?? 1;
-  const featureNotices = Array.from(new Map((summary.data?.announcements ?? []).filter((item) => item.pinned && (item.targetFeature === "all" || item.targetFeature === featureKey)).map((item) => [`${item.title}|${item.body}`, item])).values()).slice(0, 3);
 
   const kindLabel = useMemo(
     () => ({ material: "教材", note: "筆記", quiz: "測驗", question: "題目", activity: "活動" }) as Record<string, string>,
@@ -758,7 +757,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         <GiftRain />
 
         <main className="app-main mx-auto min-w-0 max-w-6xl overflow-x-clip px-3 py-4 sm:px-5 sm:py-6 print:p-0 print:m-0 print:max-w-none">
-          {featureNotices.length > 0 && <section aria-label="功能公告" className="print:hidden mb-3 space-y-2">{featureNotices.map((notice) => <div key={notice.id} className="rounded-2xl border-2 border-[#ffc857]/70 bg-gradient-to-r from-[#ffc857]/20 via-[#7c5cff]/10 to-[#37d3ff]/10 p-4 shadow-[0_0_24px_rgba(255,200,87,0.12)]"><div className="flex items-start gap-3"><span className="mt-0.5 text-lg text-[#ffd98a]" aria-hidden="true">⚠</span><div className="min-w-0 flex-1"><p className="text-sm font-black text-[#ffe7ad]">{notice.title}</p>{notice.image ? <img src={notice.image} alt="英文雜誌閱讀器主視覺" className="mt-3 max-h-72 w-full rounded-2xl border border-cyan-200/30 object-cover object-top shadow-[0_0_28px_rgba(55,211,255,.22)]" /> : null}<p className="mt-1 whitespace-pre-wrap text-xs font-semibold leading-5 text-[var(--text)]">{notice.body}</p>{notice.link ? <Link href={notice.link} className="mt-2 inline-block text-xs font-bold text-[#7dd3fc] underline">查看詳細說明 →</Link> : null}</div></div></div>)}</section>}
           {FEATURE_GUIDANCE[featureKey] && <div className="print:hidden mb-4 rounded-xl border border-[#37d3ff]/35 bg-[#37d3ff]/8 px-3 py-2.5 text-xs leading-5"><span className="font-black text-[#7dd3fc]">{FEATURE_GUIDANCE[featureKey].title}：</span><span className="text-muted"> {FEATURE_GUIDANCE[featureKey].text}</span></div>}
           {children}
           <footer aria-label="網站資訊" className="print:hidden mt-8 flex flex-wrap items-center justify-center gap-3 border-t border-[var(--line)] pt-4 text-[11px] text-muted">
