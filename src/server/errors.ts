@@ -64,6 +64,7 @@ export const ERROR_CATALOG = {
   AUTH_REGISTRATION_INVALID_TERMS: def("SN-AUTH-1015", 400, "AUTH", "註冊條款確認資料無效", "請重新閱讀目前版本的註冊條款並勾選同意後再送出。"),
   AUTH_REGISTRATION_NAME_INVALID: def("SN-AUTH-1016", 400, "AUTH", "顯示名稱不符合規範", "請移除不雅文字、聯絡方式或過長內容後再試。"),
   AUTH_REGISTRATION_CREATE_FAILED: def("SN-AUTH-1017", 500, "AUTH", "建立帳號失敗", "請稍後再試；若重試仍失敗，請提供錯誤代碼與追蹤編號。"),
+  AUTH_LOGIN_LOCKED: def("SN-AUTH-1018", 429, "AUTH", "登入失敗次數過多，帳號已暫時鎖定", "請稍後再試；若忘記密碼，請使用「忘記密碼」重設。"),
 
   /* ---------------------------------------------------------- ACCT 12xx */
   ACCT_NOT_FOUND: def("SN-ACCT-1201", 404, "ACCT", "找不到這個 NOVA ID", "請確認 NOVA ID 是否輸入正確（格式：NV-XXXX-XXXX）。"),
@@ -153,6 +154,7 @@ export const ERROR_CATALOG = {
   FILE_READ_FAILED: def("SN-FILE-7006", 502, "FILE", "檔案讀取失敗", "儲存服務可能暫時異常，請稍後再試。"),
   FILE_STORAGE_MISCONFIG: def("SN-FILE-7007", 500, "FILE", "檔案服務設定不完整", "請管理員確認 SESSION_SECRET 與 S3 設定。"),
   FILE_UPLOAD_INCOMPLETE: def("SN-FILE-7008", 400, "FILE", "檔案尚未完成上傳", "請等待檔案上傳完成後再試。"),
+  FILE_TYPE_MISMATCH: def("SN-FILE-7009", 400, "FILE", "檔案內容與宣稱的類型不符", "檔案實際內容與副檔名／類型不一致，請重新選擇正確的檔案。"),
 
   /* ---------------------------------------------------------- WEEK 8xxx */
   WEEK_NOT_FOUND: def("SN-WEEK-8001", 404, "WEEK", "找不到這個週次", "週次可能尚未發布或已被封存。"),

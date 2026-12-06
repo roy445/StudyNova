@@ -18,7 +18,7 @@ import {
   unauthorized,
   verifyPassword,
 } from "../core";
-import { createSession, destroySession, getSession, isAdminRole, SESSION_COOKIE } from "../auth";
+import { clearLoginFailures, createSession, destroySession, getAccountLockout, getSession, isAdminRole, recordLoginFailure, SESSION_COOKIE } from "../auth";
 import { ensureDailyTasks, ensureUserEconomy, allFeatureStates, novaBalance } from "../economy";
 import { notify, resolveAudience } from "../notify";
 import { sendPasswordResetEmail } from "../email";
@@ -147,6 +147,14 @@ export const routes: RouteDef[] = [
       );
       const identifier = body.identifier.trim();
       const isEmail = identifier.includes("@");
+      // 帳號級鎖定：同一帳號 15 分鐘內連續失敗 5 次就暫時鎖定（不論攻擊來自多少 IP）。
+      const lockout = await getAccountLockout(identifier);
+      if (lockout) {
+        throw fail("AUTH_LOGIN_LOCKED", {
+          message: `登入失敗次數過多，帳號已暫時鎖定，請於 ${Math.max(1, Math.ceil(lockout.remainingMs / 60000))} 分鐘後再試`,
+          details: { lockedUntil: lockout.lockedUntil.toISOString() },
+        });
+      }
       const rows = await db
         .select()
         .from(users)
@@ -161,7 +169,10 @@ export const routes: RouteDef[] = [
         hashPassword("timing-equalizer");
         throw generic;
       }
-      if (!verifyPassword(body.password, user.passwordHash)) throw generic;
+      if (!verifyPassword(body.password, user.passwordHash)) {
+        await recordLoginFailure(identifier);
+        throw generic;
+      }
       const loginNameCheck = checkDisplayName(user.displayName);
       if (!loginNameCheck.ok) {
         await db.update(users).set({ status: "blocked", blockedReason: `名稱審查違規：${loginNameCheck.reason}`, blockedAt: new Date(), blockedUntil: null, nameModerationStatus: "blocked", nameModerationReason: loginNameCheck.reason, nameLastCheckedAt: new Date(), updatedAt: new Date() }).where(eq(users.userId, user.userId));
@@ -181,6 +192,7 @@ export const routes: RouteDef[] = [
       await ensureUserEconomy(user.userId);
       const firstLogin = !user.lastLoginAt;
       await db.update(users).set({ lastLoginAt: new Date(), inactiveReminderCount: 0, inactiveFirstNotifiedAt: null, inactiveSecondNotifiedAt: null, deletionScheduledAt: null, updatedAt: new Date() }).where(eq(users.userId, user.userId));
+      await clearLoginFailures(identifier);
       await createSession(user.userId, { ip: ctx.ip, userAgent: ctx.req.headers.get("user-agent") ?? "" });
       return { userId: user.userId, novaId: user.novaId, displayName: user.displayName, role: user.role, onboarded: user.onboarded, firstLogin };
     },
@@ -205,12 +217,24 @@ export const routes: RouteDef[] = [
       const body = await ctx.json(z.object({ identifier: z.string().min(3).max(180), password: z.string().min(1).max(128) }));
       const identifier = body.identifier.trim();
       const isEmail = identifier.includes("@");
+      const lockout = await getAccountLockout(identifier);
+      if (lockout) {
+        throw fail("AUTH_LOGIN_LOCKED", {
+          message: `登入失敗次數過多，帳號已暫時鎖定，請於 ${Math.max(1, Math.ceil(lockout.remainingMs / 60000))} 分鐘後再試`,
+          details: { lockedUntil: lockout.lockedUntil.toISOString() },
+        });
+      }
       const user = (await db.select().from(users).where(isEmail ? eq(users.email, identifier.toLowerCase()) : eq(users.novaId, identifier.toUpperCase())).limit(1))[0];
       const generic = fail("AUTH_INVALID_CREDENTIALS");
-      if (!user || !verifyPassword(body.password, user.passwordHash)) throw generic;
+      if (!user) throw generic;
+      if (!verifyPassword(body.password, user.passwordHash)) {
+        await recordLoginFailure(identifier);
+        throw generic;
+      }
       if (!isAdminRole(user.role)) throw forbidden("此入口只允許管理員使用");
       if (user.status !== "active") throw fail("AUTH_ACCOUNT_BLOCKED", { message: "此管理員帳號目前無法登入。" });
       await db.update(users).set({ lastLoginAt: new Date(), inactiveReminderCount: 0, inactiveFirstNotifiedAt: null, inactiveSecondNotifiedAt: null, deletionScheduledAt: null, updatedAt: new Date() }).where(eq(users.userId, user.userId));
+      await clearLoginFailures(identifier);
       await createSession(user.userId, { ip: ctx.ip, userAgent: ctx.req.headers.get("user-agent") ?? "" });
       return { displayName: user.displayName, role: user.role, redirectTo: "/admin" };
     },

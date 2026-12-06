@@ -33,6 +33,44 @@ const securityHeaders = [
   },
 ];
 
+/**
+ * Content-Security-Policy（Report-Only，先回報不強制執行）。
+ * 站台實際用到的外部來源：
+ * - Google Fonts（NoviStickers 的 @import）：fonts.googleapis.com（CSS）、fonts.gstatic.com（字型檔）
+ * - 使用者上傳的圖片／音訊／影片與外部圖片連結：img-src / media-src 允許 https:
+ * - 直接上傳到 Vercel Blob／S3 相容儲存：connect-src 允許 Blob 與 S3_ENDPOINT 的 origin
+ * - 背景工作（Whisper Web Worker 等）：worker-src 允許 blob:
+ * 違規回報送到 /api/csp-report（只記錄，不寫資料庫）。強制執行前要先看回報、收緊政策。
+ */
+function buildCspReportOnly(): string {
+  const connectSources = ["'self'", "https://*.blob.vercel-storage.com"];
+  const s3Endpoint = process.env.S3_ENDPOINT?.trim();
+  if (s3Endpoint) {
+    try {
+      connectSources.push(new URL(s3Endpoint).origin);
+    } catch {
+      // 無效的環境變數值，忽略。
+    }
+  }
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' blob: https:",
+    `connect-src ${connectSources.join(" ")}`,
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "worker-src 'self' blob:",
+    "upgrade-insecure-requests",
+    "report-uri /api/csp-report",
+  ].join("; ");
+}
+
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@napi-rs/canvas"],
   // 每週小考可能一次上傳多頁 PDF／圖片；避免 Next proxy 直接回應 413。
@@ -46,7 +84,11 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/:path*",
-        headers: securityHeaders,
+        headers: [
+          ...securityHeaders,
+          // 7. CSP（Report-Only）：先回報違規、不強制執行，確認不誤傷再收緊。
+          { key: "Content-Security-Policy-Report-Only", value: buildCspReportOnly() },
+        ],
       },
     ];
   },

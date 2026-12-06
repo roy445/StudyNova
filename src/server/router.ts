@@ -10,6 +10,7 @@ import { APP_VERSION } from "@/lib/app-version";
 import { compareSemVer, isValidSemVer } from "@/lib/semver";
 import { featureKeyForApiPath, isFeatureGateLive } from "@/lib/feature-version";
 import { classifyAuditPath, writeAudit } from "./audit";
+import { assertCsrfSafe } from "./csrf";
 import { classifyDatabaseError, databaseErrorMessage, databaseTarget, extractDatabaseDiagnostics } from "./db-diagnostics";
 import { requireTesterBeta } from "./tester";
 
@@ -240,6 +241,10 @@ export async function handleApiRequest(req: Request, pathSegments: string[]): Pr
     if (user && def.auth !== "admin" && !def.path.startsWith("/auth") && !def.path.startsWith("/support/legal") && def.path !== "/analytics/events" && def.path !== "/health" && !(await hasCurrentUsageConsent(user.userId))) {
       throw fail("AUTH_USAGE_RULES_REQUIRED");
     }
+
+    // CSRF Origin 檢查：只擋瀏覽器帶著本站以外來源的狀態改變請求；
+    // 沒有 Origin / Referer 的非瀏覽器呼叫與 secret 驗證的端點不受影響。
+    assertCsrfSafe(req, def.path);
 
     if (def.rate) {
       const bucket = `${def.rate.key ?? def.path}:${user?.userId ?? ip}`;

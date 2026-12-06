@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { storageObjects } from "@/db/schema";
 import { fail, randomToken } from "./core";
+import { assertRealFileType } from "./file-type-check";
 import { del as deleteBlob, get as getBlob } from "@vercel/blob";
 
 export type StorageDriver = "db" | "s3";
@@ -74,6 +75,12 @@ export async function verifyPresignedUpload(objectId: string, expectedSize: numb
   const size = Number(res.ContentLength ?? 0);
   const mime = String(res.ContentType ?? "").split(";")[0].toLowerCase();
   if (size !== expectedSize || mime !== expectedMime.toLowerCase()) throw fail("FILE_UPLOAD_INCOMPLETE", { message: "檔案尚未完整上傳，或檔案大小／格式與原本不一致" });
+  // 以 magic bytes 驗證真實類型：只抓檔頭 8KB 就夠 file-type 判斷（真實檔案的檔頭一定在這裡）。
+  const { GetObjectCommand } = await import("@aws-sdk/client-s3");
+  const ranged = await (await s3Client()).send(new GetObjectCommand({ Bucket: row.bucket, Key: row.storageKey, Range: "bytes=0-8191" }));
+  const head = await ranged.Body?.transformToByteArray();
+  if (!head) throw fail("FILE_READ_FAILED");
+  await assertRealFileType(Buffer.from(head), mime);
   return row;
 }
 
@@ -92,6 +99,8 @@ export async function putObject(params: {
   if (!allowedMimes.includes(baseMime)) throw fail("FILE_MIME_UNSUPPORTED", { message: `不支援的檔案類型：${baseMime}` });
   const ext = extensionOf(filename);
   if (ext && !EXT_WHITELIST.has(ext)) throw fail("FILE_EXT_UNSUPPORTED", { message: `不支援的副檔名：.${ext}` });
+  // 以 magic bytes 驗證真實類型，不只相信客戶端宣稱的 MIME 與副檔名。
+  await assertRealFileType(data, baseMime);
 
   const driver = activeDriver();
   const storageKey = `${userId ?? "system"}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}${ext ? `.${ext}` : ""}`;

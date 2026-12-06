@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { and, eq, gt, lt, sql } from "drizzle-orm";
+import { and, eq, gt, gte, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions, users, memberships, rateLimits } from "@/db/schema";
 import { AppError, forbidden, randomToken, sha256, tooMany, unauthorized } from "./core";
@@ -179,11 +179,98 @@ export async function rateLimit(bucketKey: string, limit: number, windowSec: num
 
 export function clientIp(req: Request): string {
   const h = req.headers;
-  return (
-    h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    h.get("x-real-ip") ||
-    "0.0.0.0"
+  // Vercel 會把真實 IP 寫進 x-real-ip，並附加在 X-Forwarded-For 的最後一個值；
+  // 客戶端只能偽造 XFF 前面的值，所以絕對不取第一個。
+  const realIp = h.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  const forwarded = (h.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (forwarded.length) return forwarded[forwarded.length - 1];
+  return "0.0.0.0";
+}
+
+/* --------------------------------------------------------- 登入鎖定 */
+
+/**
+ * 帳號級登入鎖定：同一帳號連續登入失敗達 5 次，鎖定 15 分鐘（時間到自動解鎖）。
+ * 沿用現有的 rate_limits 表（不新增資料表、不需要 migration），以帳號為 bucket；
+ * 失敗時間用精確時間戳記（而非 rateLimit() 的對齊視窗），所以 15 分鐘是真正的
+ * 滑動視窗——對齊視窗會讓橫跨邊界的失敗逃過鎖定。
+ */
+export const LOGIN_LOCKOUT_MAX_FAILURES = 5;
+export const LOGIN_LOCKOUT_WINDOW_SEC = 900;
+
+export function normalizeLoginIdentifier(identifier: string): string {
+  const trimmed = identifier.trim();
+  return trimmed.includes("@") ? trimmed.toLowerCase() : trimmed.toUpperCase();
+}
+
+function loginFailureBucket(identifier: string): string {
+  return `login-fail:${normalizeLoginIdentifier(identifier)}`;
+}
+
+/** 失敗記錄的存取介面（預設走 DB；測試可傳入記憶體假實作）。 */
+export type LoginFailureStore = {
+  recordFailure(bucket: string, at: Date): Promise<void>;
+  failureTimes(bucket: string, since: Date): Promise<Date[]>;
+  clearBucket(bucket: string): Promise<void>;
+};
+
+export const dbLoginFailureStore: LoginFailureStore = {
+  async recordFailure(bucket, at) {
+    await db.insert(rateLimits).values({ bucket, windowStart: at, count: 1 });
+  },
+  async failureTimes(bucket, since) {
+    const rows = await db
+      .select({ windowStart: rateLimits.windowStart })
+      .from(rateLimits)
+      .where(and(eq(rateLimits.bucket, bucket), gte(rateLimits.windowStart, since)))
+      .orderBy(rateLimits.windowStart);
+    return rows.map((row) => new Date(row.windowStart));
+  },
+  async clearBucket(bucket) {
+    await db.delete(rateLimits).where(eq(rateLimits.bucket, bucket));
+  },
+};
+
+/** 登入失敗時記一次；回傳 15 分鐘內的累計失敗次數。 */
+export async function recordLoginFailure(
+  identifier: string,
+  store: LoginFailureStore = dbLoginFailureStore,
+  now = new Date(),
+): Promise<number> {
+  const bucket = loginFailureBucket(identifier);
+  await store.recordFailure(bucket, now);
+  const times = await store.failureTimes(bucket, new Date(now.getTime() - LOGIN_LOCKOUT_WINDOW_SEC * 1000));
+  return times.length;
+}
+
+/** 帳號是否正在鎖定期內；回傳鎖定到期的時間（未鎖定回傳 null）。 */
+export async function getAccountLockout(
+  identifier: string,
+  store: LoginFailureStore = dbLoginFailureStore,
+  now = new Date(),
+): Promise<{ lockedUntil: Date; remainingMs: number } | null> {
+  const times = await store.failureTimes(
+    loginFailureBucket(identifier),
+    new Date(now.getTime() - LOGIN_LOCKOUT_WINDOW_SEC * 1000),
   );
+  if (times.length < LOGIN_LOCKOUT_MAX_FAILURES) return null;
+  const sorted = [...times].sort((a, b) => b.getTime() - a.getTime());
+  const fifthNewest = sorted[LOGIN_LOCKOUT_MAX_FAILURES - 1];
+  const lockedUntil = new Date(fifthNewest.getTime() + LOGIN_LOCKOUT_WINDOW_SEC * 1000);
+  if (lockedUntil.getTime() <= now.getTime()) return null;
+  return { lockedUntil, remainingMs: lockedUntil.getTime() - now.getTime() };
+}
+
+/** 登入成功後清除該帳號的失敗計數。 */
+export async function clearLoginFailures(
+  identifier: string,
+  store: LoginFailureStore = dbLoginFailureStore,
+): Promise<void> {
+  await store.clearBucket(loginFailureBucket(identifier));
 }
 
 export { AppError };
