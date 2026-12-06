@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-export type SymbolName = "home" | "study" | "nova" | "challenge" | "duel" | "profile" | "grades" | "weekly" | "report" | "admin" | "search" | "bell" | "settings" | "pen" | "camera" | "question" | "book" | "shop" | "badge" | "audio" | "math" | "science" | "social" | "spark" | "archive";
+export type SymbolName = "home" | "study" | "nova" | "challenge" | "duel" | "profile" | "grades" | "weekly" | "report" | "admin" | "search" | "bell" | "settings" | "pen" | "camera" | "question" | "book" | "shop" | "badge" | "audio" | "math" | "science" | "social" | "spark" | "archive" | "tag" | "wrench" | "palette" | "flag" | "megaphone" | "toolbox" | "users" | "crown" | "vial" | "chat" | "shield" | "cpu" | "clock" | "gauge" | "clipboard" | "target" | "database" | "file" | "translate" | "school" | "timer" | "inbox" | "zap" | "pie" | "gift" | "activity" | "alert" | "history" | "reader" | "play" | "convert" | "check";
 
 type Props = SVGProps<SVGSVGElement> & { name: SymbolName; size?: number; active?: boolean };
 
@@ -30,6 +30,38 @@ const paths: Record<SymbolName, string> = {
   social: "M4 5h16v14H4zM4 9h16M8 5v14M16 5v14",
   spark: "M12 3l1.2 6.8L20 12l-6.8 1.2L12 20l-1.2-6.8L4 12l6.8-2.2L12 3Z",
   archive: "M4 7h16v13H4zM3 4h18v3H3zM9 11h6",
+  tag: "M3 3h8l9 9-8 8-9-9V3Z M7.5 7.5h.01",
+  wrench: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z",
+  palette: "M12 22a10 10 0 1 1 10-10c0 4.99-3.657 6-6.5 6a2.5 2.5 0 0 0-2.5 2.5c0 .5-.5 1-1 1s-1-.5-1-1a5 5 0 0 1 1-3Z M7.5 10.5h.01 M12 7.5h.01 M16.5 10.5h.01",
+  flag: "M5 21V3 M5 4h12l-2.5 4L17 12H5",
+  megaphone: "M4 10v4h3l5 4V6L7 10H4Z M16 9a4 4 0 0 1 0 6 M18.5 6.5a8 8 0 0 1 0 11",
+  toolbox: "M4 8h16v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8Z M9 8V6a3 3 0 0 1 6 0v2 M4 13h16",
+  users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75",
+  crown: "M3 7l4.5 3.5L12 4l4.5 6.5L21 7l-1.5 11h-15L3 7Z M5 21h14",
+  vial: "M9 3h6 M10 3v6l-4.5 8A2.5 2.5 0 0 0 7.8 21h8.4a2.5 2.5 0 0 0 2.3-4L14 9V3 M7.5 14.5h9",
+  chat: "M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V5a1 1 0 0 1 1-1Z M8 9h8 M8 13h5",
+  shield: "M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3Z M9 12l2 2 4-4",
+  cpu: "M7 7h10v10H7Z M10 2v3 M14 2v3 M10 19v3 M14 19v3 M2 10h3 M2 14h3 M19 10h3 M19 14h3",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7v5l3 2",
+  gauge: "M5 19a9 9 0 1 1 14 0 M12 14l3.5-5 M12 14h.01",
+  clipboard: "M9 4h6v3H9Z M7 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-1 M9 12l2 2 4-4",
+  target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z M12 12h.01",
+  database: "M12 8c4.4 0 8-1.1 8-2.5S16.4 3 12 3 4 4.1 4 5.5 7.6 8 12 8Z M4 5.5v13C4 19.9 7.6 21 12 21s8-1.1 8-2.5v-13 M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5",
+  file: "M6 2h8l4 4v16H6V2Z M14 2v4h4 M9 12h6 M9 16h6",
+  translate: "M4 6h8 M8 4v2c0 3.5-2 6.5-4.5 8 M5.5 9.5c1 2 2.8 3.8 5 4.8 M13 20l4.5-10L22 20 M14.8 16.5h5.4",
+  school: "M3 21h18 M5 21v-8l7-5 7 5v8 M9 21v-5h6v5",
+  timer: "M10 2h4 M12 4v3 M12 9a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z M12 12v4l2.5 2",
+  inbox: "M4 13l2.5-8h11L20 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-6Z M4 13h5a3 3 0 0 0 6 0h5",
+  zap: "M13 2 4.5 13.5H11l-1 8.5L18.5 10H12l1-8Z",
+  pie: "M21 12a9 9 0 1 1-9-9 M12 3v9h9",
+  gift: "M4 9h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9Z M12 9v12 M4 13h16 M12 9C9 9 8 7 9 5.5 10 4 12 6 12 9Z M12 9c3 0 4-2 3-3.5C14 4 12 6 12 9Z",
+  activity: "M3 12h4l2.5-7 4 14 2.5-7h5",
+  alert: "M12 3 2.5 20h19L12 3Z M12 10v4 M12 17.5h.01",
+  history: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M12 7v5l4 2",
+  reader: "M4 5h13v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5Z M17 8h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2 M8 9h5 M8 13h5 M8 17h3",
+  play: "M8 5l11 7-11 7V5Z",
+  convert: "M4 7h13l-3-3 M20 17H7l3 3",
+  check: "M4 12.5l5 5L20 6.5",
 };
 
 export function SymbolIcon({ name, size = 20, active, className, ...props }: Props) {

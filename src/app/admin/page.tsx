@@ -2,10 +2,12 @@
 
 import { formatTaipeiDateTime, parseTaipeiDateTimeInput } from "@/lib/date-time";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, Stat, Tabs, useToast } from "@/components/ui";
 import { BarChart } from "@/components/charts";
 import { apiGet, apiPatch, apiPost, apiPut, errorMessage, useApi } from "@/lib/api";
+import { SymbolIcon } from "@/components/Symbol";
+import { NAV_GROUPS, filterAdminSections } from "./nav-sections";
 
 type AdminUser = {
   userId: string;
@@ -59,6 +61,10 @@ export default function AdminOverviewPage() {
   const toast = useToast();
   const [tab, setTab] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "online-pk" ? "online-pk" : "overview");
   const [q, setQ] = useState("");
+  const [sectionQuery, setSectionQuery] = useState("");
+  const filteredSections = useMemo(() => filterAdminSections(NAV_GROUPS, sectionQuery), [sectionQuery]);
+  const filteredSectionCount = filteredSections.reduce((sum, group) => sum + group.items.length, 0);
+  const totalSectionCount = NAV_GROUPS.reduce((sum, group) => sum + group.items.length, 0);
   const [userPage, setUserPage] = useState(1);
   const overview = useApi<{ users: number; pro: number; novaCirculating: number; aiCallsThisMonth: number; totalMinutes: number; weeks: number; newUsers: Array<{ day: string; c: number }> }>("/admin/overview");
   const databaseUsage = useApi<DatabaseUsage>("/admin/database-usage");
@@ -134,7 +140,7 @@ export default function AdminOverviewPage() {
     try {
       await apiPatch("/admin/service-control", { enabled: true, category: serviceControl.data?.category ?? "maintenance", title: serviceControl.data?.title ?? "系統施工中", description: serviceControl.data?.description ?? "", badgeText: serviceControl.data?.badgeText ?? "", estimatedRecoveryAt: null, message: serviceControl.data?.message ?? "" });
       await serviceControl.reload();
-      toast.push("success", "🚀 網站已立即恢復");
+      toast.push("success", "網站已立即恢復");
     } catch (err) { toast.push("error", errorMessage(err)); }
   }
 
@@ -174,13 +180,13 @@ export default function AdminOverviewPage() {
     <div className="space-y-4">
       <Tabs
         tabs={[
-          { key: "overview", label: "總覽", icon: "◒" },
-          { key: "users", label: "使用者管理", icon: "◎" },
-          { key: "logs", label: "Audit Log", icon: "▤" },
-          { key: "competition", label: "競賽中心（挑戰／PK）", icon: "🏆" },
-          { key: "challenges", label: "挑戰管理", icon: "⚔️" },
-          { key: "online-pk", label: "線上 PK", icon: "⚡" },
-          { key: "compression", label: "檔案壓縮", icon: "▣" },
+          { key: "overview", label: "功能總覽", icon: <SymbolIcon name="home" size={15} /> },
+          { key: "users", label: "使用者管理", icon: <SymbolIcon name="profile" size={15} /> },
+          { key: "logs", label: "操作紀錄", icon: <SymbolIcon name="history" size={15} /> },
+          { key: "competition", label: "競賽中心（挑戰／PK）", icon: <SymbolIcon name="badge" size={15} /> },
+          { key: "challenges", label: "挑戰管理", icon: <SymbolIcon name="challenge" size={15} /> },
+          { key: "online-pk", label: "線上 PK", icon: <SymbolIcon name="duel" size={15} /> },
+          { key: "compression", label: "檔案壓縮", icon: <SymbolIcon name="archive" size={15} /> },
         ]}
         active={tab}
         onChange={setTab}
@@ -188,6 +194,17 @@ export default function AdminOverviewPage() {
 
       {tab === "overview" && (
         <>
+          <Card>
+            <div className="flex items-center gap-2">
+              <SymbolIcon name="search" size={18} className="shrink-0 text-cyan-200" />
+              <Input value={sectionQuery} onChange={(e) => setSectionQuery(e.target.value)} placeholder="找功能：輸入名稱或說明，例如「段考」「公告」「用量」" className="flex-1" />
+              {sectionQuery && <Button size="sm" variant="ghost" onClick={() => setSectionQuery("")}>清除</Button>}
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              共 {totalSectionCount} 個管理功能
+              {sectionQuery ? `，符合「${sectionQuery.trim()}」的有 ${filteredSectionCount} 個` : "，點卡片直接進入"}。
+            </p>
+          </Card>
           {overview.loading && <Card><Skeleton lines={4} /></Card>}
           {overview.error && <ErrorState message={overview.error} onRetry={overview.reload} />}
           {overview.data && (
@@ -200,34 +217,51 @@ export default function AdminOverviewPage() {
                 <Stat label="總學習分鐘" value={overview.data.totalMinutes} />
                 <Stat label="週次數" value={overview.data.weeks} />
               </div>
-              <Card title="⚙️ 網站維護" subtitle="維護模式不會清除任何 session 或 cookie；管理員可從 /admin-access 返回此處恢復網站。" action={<Badge tone={serviceControl.data?.enabled === false ? "gold" : "green"}>{serviceControl.data?.enabled === false ? "🟠 維護模式" : "🟢 正常運作"}</Badge>}>
-                <div className="flex flex-wrap items-center gap-2"><Button size="sm" onClick={() => void restoreService()} disabled={serviceControl.data?.enabled !== false}>🚀 立即恢復網站</Button><a href="/admin/features" className="rounded-xl border border-[var(--line)] px-3 py-2 text-xs text-white/85 hover:bg-white/10">開啟完整維護設定</a></div>
+              <Card title={<span className="flex items-center gap-2"><SymbolIcon name="settings" size={18} className="text-cyan-200" />網站維護</span>} subtitle="維護模式不會清除任何 session 或 cookie；管理員可從 /admin-access 返回此處恢復網站。" action={<Badge tone={serviceControl.data?.enabled === false ? "gold" : "green"}>{serviceControl.data?.enabled === false ? "維護模式" : "正常運作"}</Badge>}>
+                <div className="flex flex-wrap items-center gap-2"><Button size="sm" onClick={() => void restoreService()} disabled={serviceControl.data?.enabled !== false}>立即恢復網站</Button><a href="/admin/features" className="rounded-xl border border-[var(--line)] px-3 py-2 text-xs text-white/85 hover:bg-white/10">開啟完整維護設定</a></div>
                 {serviceControl.data?.enabled === false && <p className="mt-3 text-xs text-amber-100/80">目前顯示：{serviceControl.data.message || serviceControl.data.description}</p>}
               </Card>
-              <Card title="▣ Neon 資料庫使用量（真實資料）" subtitle={databaseUsage.data?.note ?? "讀取 Neon PostgreSQL 目前連線中的資料庫統計。"} action={<Button size="sm" variant="ghost" onClick={() => void databaseUsage.reload()}>重新整理</Button>}>
+              <Card title={<span className="flex items-center gap-2"><SymbolIcon name="archive" size={18} className="text-cyan-200" />Neon 資料庫使用量（真實資料）</span>} subtitle={databaseUsage.data?.note ?? "讀取 Neon PostgreSQL 目前連線中的資料庫統計。"} action={<Button size="sm" variant="ghost" onClick={() => void databaseUsage.reload()}>重新整理</Button>}>
                 {databaseUsage.loading && <Skeleton lines={2} />}
                 {databaseUsage.error && <ErrorState message={databaseUsage.error} onRetry={databaseUsage.reload} />}
                 {databaseUsage.data && <div className="grid grid-cols-2 gap-2 sm:grid-cols-5"><Stat label="資料庫總大小" value={formatBytes(databaseUsage.data.databaseBytes)} tone="cyan" /><Stat label="公開資料表" value={formatBytes(databaseUsage.data.publicTablesBytes)} /><Stat label="其他／索引" value={formatBytes(databaseUsage.data.freeBytes)} /><Stat label="目前連線" value={databaseUsage.data.activeConnections} tone="violet" /><Stat label="資料表數" value={databaseUsage.data.publicTableCount} /></div>}
               </Card>
-              <Card title="近 14 天新註冊">
+              <Card title={<span className="flex items-center gap-2"><SymbolIcon name="grades" size={18} className="text-cyan-200" />近 14 天新註冊</span>}>
                 {overview.data.newUsers.length ? (
                   <BarChart series={overview.data.newUsers.map((d) => ({ label: d.day.slice(5), value: d.c }))} suffix=" 人" />
                 ) : (
-                  <EmptyState icon="⌁" title="近期沒有新註冊" />
+                  <EmptyState icon={<SymbolIcon name="search" size={28} />} title="近期沒有新註冊" />
                 )}
               </Card>
             </>
+          )}
+          {filteredSections.map((group) => (
+            <section key={group.label} aria-label={group.label} className="mt-1">
+              <div className="mb-2 flex flex-wrap items-baseline gap-x-2"><h3 className="text-sm font-bold">{group.label}</h3><span className="text-xs text-muted">{group.description}</span></div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {group.items.map((item) => (
+                  <Link key={item.href} href={item.href} className="group flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-white/[.02] p-3 transition hover:border-cyan-300/40 hover:bg-cyan-300/[.06]">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-cyan-300/10 text-cyan-200"><SymbolIcon name={item.icon} size={20} /></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{item.label}</span><span className="mt-0.5 block truncate text-xs text-muted">{item.description}</span></span>
+                    <span className="text-white/30 transition group-hover:translate-x-0.5 group-hover:text-white/70">→</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ))}
+          {sectionQuery.trim() && filteredSections.length === 0 && (
+            <EmptyState icon={<SymbolIcon name="search" size={28} />} title={`找不到「${sectionQuery.trim()}」`} hint="換個關鍵字試試，例如功能名稱或說明裡的字。" />
           )}
         </>
       )}
 
       {tab === "users" && (
         <>
-        <Card title="▣ 使用者分類・Neon 使用量" subtitle="這是同一個 Neon PostgreSQL 的即時資料庫大小與連線統計，不是估算值。" action={<Button size="sm" variant="ghost" onClick={() => void databaseUsage.reload()}>重新整理</Button>}>
+        <Card title={<span className="flex items-center gap-2"><SymbolIcon name="archive" size={18} className="text-cyan-200" />使用者分類・Neon 使用量</span>} subtitle="這是同一個 Neon PostgreSQL 的即時資料庫大小與連線統計，不是估算值。" action={<Button size="sm" variant="ghost" onClick={() => void databaseUsage.reload()}>重新整理</Button>}>
           {databaseUsage.data ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-4"><Stat label="資料庫" value={formatBytes(databaseUsage.data.databaseBytes)} tone="cyan" /><Stat label="公開資料表" value={formatBytes(databaseUsage.data.publicTablesBytes)} /><Stat label="目前連線" value={databaseUsage.data.activeConnections} tone="violet" /><Stat label="資料表" value={databaseUsage.data.publicTableCount} /></div> : <p className="text-sm text-muted">{databaseUsage.loading ? "讀取中…" : databaseUsage.error ?? "尚無資料"}</p>}
         </Card>
         <Card
-          title="◎ 使用者管理"
+          title={<span className="flex items-center gap-2"><SymbolIcon name="profile" size={18} className="text-cyan-200" />使用者管理</span>}
           subtitle={`已選取 ${selected.length} 位・所有操作都會記錄 Audit Log`}
           action={
             <div className="flex flex-wrap gap-1.5">
@@ -315,7 +349,7 @@ export default function AdminOverviewPage() {
       )}
 
       {tab === "logs" && (
-        <Card title="▤ Audit Log">
+        <Card title={<span className="flex items-center gap-2"><SymbolIcon name="history" size={18} className="text-cyan-200" />操作紀錄</span>}>
           {logs.loading && <Skeleton lines={5} />}
           <div className="max-h-[70vh] space-y-1 overflow-y-auto scroll-thin">
             {logs.data?.logs.map((l) => (
@@ -330,24 +364,24 @@ export default function AdminOverviewPage() {
                 </p>
               </div>
             ))}
-            {!logs.loading && !logs.data?.logs.length && <EmptyState icon="▤" title="尚無管理紀錄" />}
+            {!logs.loading && !logs.data?.logs.length && <EmptyState icon={<SymbolIcon name="history" size={28} />} title="尚無管理紀錄" />}
           </div>
         </Card>
       )}
 
       {tab === "competition" && (
-        <Card title="🏆 競賽中心" subtitle="好友挑戰、挑戰題庫、Online PK、PK 活動、匯入與錯誤追蹤集中管理；與一般學習題庫分開。">
+        <Card title={<span className="flex items-center gap-2"><SymbolIcon name="badge" size={18} className="text-cyan-200" />競賽中心</span>} subtitle="好友挑戰、挑戰題庫、Online PK、PK 活動、匯入與錯誤追蹤集中管理；與一般學習題庫分開。">
           <div className="grid gap-3 sm:grid-cols-3">
-            <Link href="/admin/ops?tab=bank" className="glass-soft rounded-2xl border border-[#37d3ff]/25 p-4 transition hover:border-[#37d3ff]/60"><p className="font-semibold">▦ 挑戰題庫與匯入</p><p className="mt-1 text-xs text-muted">建立 challenge 類題庫、匯入題目、查看 100 題分頁與實際總數。</p></Link>
-            <button type="button" onClick={() => setTab("challenges")} className="glass-soft rounded-2xl border border-[#fbbf24]/25 p-4 text-left transition hover:border-[#fbbf24]/60"><p className="font-semibold">⚔️ 好友挑戰</p><p className="mt-1 text-xs text-muted">管理挑戰狀態、參與者、到期時間與異常操作。</p></button>
-            <button type="button" onClick={() => setTab("online-pk")} className="glass-soft rounded-2xl border border-[#a78bfa]/25 p-4 text-left transition hover:border-[#a78bfa]/60"><p className="font-semibold">⚡ Online PK</p><p className="mt-1 text-xs text-muted">PK 開放題庫、賽場控制、活動、規則與異常事件。</p></button>
+            <Link href="/admin/ops?tab=bank" className="glass-soft rounded-2xl border border-[#37d3ff]/25 p-4 transition hover:border-[#37d3ff]/60"><p className="flex items-center gap-2 font-semibold"><SymbolIcon name="question" size={16} className="text-cyan-200" />挑戰題庫與匯入</p><p className="mt-1 text-xs text-muted">建立 challenge 類題庫、匯入題目、查看 100 題分頁與實際總數。</p></Link>
+            <button type="button" onClick={() => setTab("challenges")} className="glass-soft rounded-2xl border border-[#fbbf24]/25 p-4 text-left transition hover:border-[#fbbf24]/60"><p className="flex items-center gap-2 font-semibold"><SymbolIcon name="challenge" size={16} className="text-amber-200" />好友挑戰</p><p className="mt-1 text-xs text-muted">管理挑戰狀態、參與者、到期時間與異常操作。</p></button>
+            <button type="button" onClick={() => setTab("online-pk")} className="glass-soft rounded-2xl border border-[#a78bfa]/25 p-4 text-left transition hover:border-[#a78bfa]/60"><p className="flex items-center gap-2 font-semibold"><SymbolIcon name="duel" size={16} className="text-violet-200" />Online PK</p><p className="mt-1 text-xs text-muted">PK 開放題庫、賽場控制、活動、規則與異常事件。</p></button>
           </div>
           <div className="mt-4 rounded-xl border border-amber-300/25 bg-amber-300/5 p-3 text-xs text-muted">挑戰相關錯誤會帶有 <span className="font-mono text-amber-200">SN-CHAL-xxxx</span> 或 <span className="font-mono text-amber-200">SN-PK-xxxx</span> 代碼，可直接複製回報。</div>
         </Card>
       )}
 
       {tab === "challenges" && (
-        <Card title="⚔️ 挑戰管理" subtitle="查看目前挑戰、暫停或關閉；關閉只停止作答，參與紀錄會保留。">
+        <Card title={<span className="flex items-center gap-2"><SymbolIcon name="challenge" size={18} className="text-cyan-200" />挑戰管理</span>} subtitle="查看目前挑戰、暫停或關閉；關閉只停止作答，參與紀錄會保留。">
           {challengeAdmin.loading && <Skeleton lines={5} />}
           {challengeAdmin.error && <ErrorState message={challengeAdmin.error} onRetry={challengeAdmin.reload} />}
           <div className="space-y-2">
@@ -357,7 +391,7 @@ export default function AdminOverviewPage() {
                 <div className="flex gap-1.5"><Badge tone={c.status === "open" ? "green" : "muted"}>{c.status}</Badge><Button size="sm" variant="ghost" onClick={async () => { await apiPatch(`/admin/challenges/${c.id}`, { status: "paused" }); await challengeAdmin.reload(); }}>暫停</Button><Button size="sm" variant="ghost" onClick={async () => { if (!confirm("關閉這個挑戰？參與紀錄會保留。")) return; await fetch(`/api/v1/admin/challenges/${c.id}`, { method: "DELETE", credentials: "same-origin" }); await challengeAdmin.reload(); }}>關閉</Button></div>
               </div>
             ))}
-            {!challengeAdmin.loading && !challengeAdmin.data?.challenges.length && <EmptyState icon="⚔️" title="目前沒有挑戰" />}
+            {!challengeAdmin.loading && !challengeAdmin.data?.challenges.length && <EmptyState icon={<SymbolIcon name="challenge" size={28} />} title="目前沒有挑戰" />}
           </div>
         </Card>
       )}
@@ -374,34 +408,34 @@ export default function AdminOverviewPage() {
               <Stat label="等候房" value={pkOverview.data.stats.waitingRooms} />
               <Stat label="進行中" value={pkOverview.data.stats.liveMatches} tone="cyan" />
             </div>
-            <Card title="⚡ PK 總開關與規則" subtitle="設定由伺服器作為唯一來源；所有變更會寫入一般 Admin Log 與 PK Audit Log。" action={<Badge tone={pkOverview.data.config.enabled ? "green" : "rose"}>{pkOverview.data.config.enabled ? "啟用" : "已暫停"}</Badge>}>
+            <Card title={<span className="flex items-center gap-2"><SymbolIcon name="duel" size={18} className="text-cyan-200" />PK 總開關與規則</span>} subtitle="設定由伺服器作為唯一來源；所有變更會寫入一般 Admin Log 與 PK Audit Log。" action={<Badge tone={pkOverview.data.config.enabled ? "green" : "rose"}>{pkOverview.data.config.enabled ? "啟用" : "已暫停"}</Badge>}>
               {pkConfigForm && <div className="space-y-4">
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">{([["enabled", "啟用線上 PK"], ["quickMatchEnabled", "快速配對"], ["friendMatchEnabled", "好友 PK"], ["customRoomEnabled", "自訂房間"], ["publicArenaEnabled", "公開競技場"]] as Array<[keyof PkAdminConfig, string]>).map(([key, label]) => <label key={key} className="flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-sm"><span>{label}</span><input type="checkbox" checked={Boolean(pkConfigForm[key])} onChange={(event) => setPkConfigForm({ ...pkConfigForm, [key]: event.target.checked })} className="accent-[#37d3ff]" /></label>)}</div>
-                <div className="rounded-xl border border-[#ffc857]/25 bg-[#ffc857]/5 p-3"><div className="mb-2"><p className="text-sm font-semibold">🤖 Nova Bot 對戰控制</p><p className="text-xs leading-5 text-muted">只影響快速配對；自訂房間與好友房間仍必須有至少 2 位真人才能開始。Bot 不會取得 Nova、XP 或錯題獎勵。</p></div><div className="grid gap-2 sm:grid-cols-3"><label className="flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-sm"><span>啟用機器人</span><input type="checkbox" checked={pkConfigForm.botEnabled} onChange={(event) => setPkConfigForm({ ...pkConfigForm, botEnabled: event.target.checked })} className="accent-[#ffc857]" /></label><label className="flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-sm"><span>真人不足自動補位</span><input type="checkbox" checked={pkConfigForm.botFillQuickMatch} onChange={(event) => setPkConfigForm({ ...pkConfigForm, botFillQuickMatch: event.target.checked })} className="accent-[#ffc857]" /></label><Field label="Bot 強度"><Select value={pkConfigForm.botSkill} onChange={(event) => setPkConfigForm({ ...pkConfigForm, botSkill: event.target.value as PkAdminConfig["botSkill"] })}><option value="easy">簡單（約 42% 答對）</option><option value="normal">標準（約 60% 答對）</option><option value="hard">困難（約 78% 答對）</option></Select></Field></div></div>
+                <div className="rounded-xl border border-[#ffc857]/25 bg-[#ffc857]/5 p-3"><div className="mb-2"><p className="flex items-center gap-2 text-sm font-semibold"><SymbolIcon name="nova" size={16} className="text-[#ffc857]" />Nova Bot 對戰控制</p><p className="text-xs leading-5 text-muted">只影響快速配對；自訂房間與好友房間仍必須有至少 2 位真人才能開始。Bot 不會取得 Nova、XP 或錯題獎勵。</p></div><div className="grid gap-2 sm:grid-cols-3"><label className="flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-sm"><span>啟用機器人</span><input type="checkbox" checked={pkConfigForm.botEnabled} onChange={(event) => setPkConfigForm({ ...pkConfigForm, botEnabled: event.target.checked })} className="accent-[#ffc857]" /></label><label className="flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-sm"><span>真人不足自動補位</span><input type="checkbox" checked={pkConfigForm.botFillQuickMatch} onChange={(event) => setPkConfigForm({ ...pkConfigForm, botFillQuickMatch: event.target.checked })} className="accent-[#ffc857]" /></label><Field label="Bot 強度"><Select value={pkConfigForm.botSkill} onChange={(event) => setPkConfigForm({ ...pkConfigForm, botSkill: event.target.value as PkAdminConfig["botSkill"] })}><option value="easy">簡單（約 42% 答對）</option><option value="normal">標準（約 60% 答對）</option><option value="hard">困難（約 78% 答對）</option></Select></Field></div></div>
                 <div className="rounded-xl border border-[#a78bfa]/25 bg-[#a78bfa]/5 p-3"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold">開放給使用者的 PK 題庫</p><p className="text-xs text-muted">使用者端只會顯示勾選且至少有 5 題的非封存題庫；未限制時代表全部開放。</p></div><div className="flex gap-2"><Button size="sm" variant="ghost" onClick={() => setPkConfigForm({ ...pkConfigForm, allowedBankIds: pkQuestionBanks.data?.banks.map(({ bank }) => bank.id) ?? [] })}>全選</Button><Button size="sm" variant="ghost" onClick={() => setPkConfigForm({ ...pkConfigForm, allowedBankIds: [] })}>全部開放</Button></div></div><div className="grid gap-2 sm:grid-cols-2">{pkQuestionBanks.data?.banks.map(({ bank, questionCount }) => { const allIds = pkQuestionBanks.data?.banks.map(({ bank: item }) => item.id) ?? []; const selected = pkConfigForm.allowedBankIds.length === 0 || pkConfigForm.allowedBankIds.includes(bank.id); return <label key={bank.id} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${selected ? "border-[#37d3ff]/50 bg-[#37d3ff]/10" : "border-[var(--line)]"}`}><input type="checkbox" checked={selected} onChange={(event) => { const next = event.target.checked ? [...new Set([...allIds.filter((id) => pkConfigForm.allowedBankIds.includes(id)), bank.id])] : allIds.filter((id) => id !== bank.id && (pkConfigForm.allowedBankIds.length === 0 || pkConfigForm.allowedBankIds.includes(id))); setPkConfigForm({ ...pkConfigForm, allowedBankIds: next }); }} className="accent-[#37d3ff]" /><span className="min-w-0 flex-1 truncate">{bank.name}・{bank.subject}・{bank.bankKind === "challenge" ? "挑戰／PK" : "一般"}</span><span className="shrink-0 text-muted">{questionCount} 題</span></label>; })}</div>{!pkQuestionBanks.data?.banks.length && <p className="text-xs text-muted">目前沒有可設定的專屬題庫，請先建立並匯入題目。</p>}</div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6"><Field label="最大人數"><Input type="number" min={2} max={12} value={pkConfigForm.maxPlayers} onChange={(event) => setPkConfigForm({ ...pkConfigForm, maxPlayers: Number(event.target.value) })} /></Field><Field label="最少題數"><Input type="number" min={5} max={50} value={pkConfigForm.minQuestions} onChange={(event) => setPkConfigForm({ ...pkConfigForm, minQuestions: Number(event.target.value) })} /></Field><Field label="最多題數"><Input type="number" min={5} max={50} value={pkConfigForm.maxQuestions} onChange={(event) => setPkConfigForm({ ...pkConfigForm, maxQuestions: Number(event.target.value) })} /></Field><Field label="最短秒數"><Input type="number" min={5} max={120} value={pkConfigForm.minTimeSec} onChange={(event) => setPkConfigForm({ ...pkConfigForm, minTimeSec: Number(event.target.value) })} /></Field><Field label="最長秒數"><Input type="number" min={5} max={120} value={pkConfigForm.maxTimeSec} onChange={(event) => setPkConfigForm({ ...pkConfigForm, maxTimeSec: Number(event.target.value) })} /></Field><Field label="冠軍加成 Nova"><Input type="number" min={0} max={1000} value={pkConfigForm.defaultRewardNova} onChange={(event) => setPkConfigForm({ ...pkConfigForm, defaultRewardNova: Number(event.target.value) })} /></Field></div>
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#37d3ff]/20 bg-[#37d3ff]/5 p-3 text-xs text-muted"><span>允許模式：{pkConfigForm.allowedModes.join("、")} · 基本 XP {pkConfigForm.defaultRewardXp}</span><Button onClick={() => void savePkConfig()}>儲存 PK 設定</Button></div>
               </div>}
             </Card>
-            <Card title="▣ 進行中的賽場" subtitle="可暫停、恢復、結算、關閉加入或鎖定房間；每項操作都需要原因。">
-              <div className="space-y-2">{pkOverview.data.matches.map((item) => <div key={item.id} className="glass-soft flex flex-wrap items-center justify-between gap-3 p-3 text-xs"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Badge tone={item.status === "in_progress" ? "green" : item.status === "completed" ? "gold" : "muted"}>{item.status}</Badge><span className="font-mono text-muted">{item.id.slice(0, 8)}</span><span className="font-semibold">{item.subject}・{item.mode}</span>{item.botCount > 0 && <Badge tone="gold">🤖 Bot 補位</Badge>}</div><p className="mt-1 text-muted">{item.roomName || "快速配對"}・真人 {item.playerCount} 人{item.botCount > 0 ? `・Bot ${item.botCount} 個` : ""}・{item.questionCount} 題・{formatTaipeiDateTime(item.createdAt)}</p></div><div className="flex flex-wrap gap-1.5">{item.status === "in_progress" && <Button size="sm" variant="ghost" onClick={() => void controlPkMatch(item.id, "pause")}>暫停</Button>}{item.status === "paused" && <Button size="sm" variant="ghost" onClick={() => void controlPkMatch(item.id, "resume")}>恢復</Button>}{["in_progress", "paused", "countdown"].includes(item.status) && <Button size="sm" onClick={() => void controlPkMatch(item.id, "end")}>結算</Button>}{["waiting", "matching"].includes(item.status) && <Button size="sm" variant="ghost" onClick={() => void controlPkMatch(item.id, "close_join")}>關閉加入</Button>}{!["completed", "cancelled"].includes(item.status) && <Button size="sm" variant="ghost" onClick={() => void controlPkMatch(item.id, "cancel")}>取消</Button>}</div></div>)}{!pkOverview.data.matches.length && <EmptyState icon="⚡" title="目前沒有 PK 賽場" hint="真人玩家建立房間或進入配對後會顯示在這裡。" />}</div>
+            <Card title={<span className="flex items-center gap-2"><SymbolIcon name="duel" size={18} className="text-cyan-200" />進行中的賽場</span>} subtitle="可暫停、恢復、結算、關閉加入或鎖定房間；每項操作都需要原因。">
+              <div className="space-y-2">{pkOverview.data.matches.map((item) => <div key={item.id} className="glass-soft flex flex-wrap items-center justify-between gap-3 p-3 text-xs"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Badge tone={item.status === "in_progress" ? "green" : item.status === "completed" ? "gold" : "muted"}>{item.status}</Badge><span className="font-mono text-muted">{item.id.slice(0, 8)}</span><span className="font-semibold">{item.subject}・{item.mode}</span>{item.botCount > 0 && <Badge tone="gold">🤖 Bot 補位</Badge>}</div><p className="mt-1 text-muted">{item.roomName || "快速配對"}・真人 {item.playerCount} 人{item.botCount > 0 ? `・Bot ${item.botCount} 個` : ""}・{item.questionCount} 題・{formatTaipeiDateTime(item.createdAt)}</p></div><div className="flex flex-wrap gap-1.5">{item.status === "in_progress" && <Button size="sm" variant="ghost" onClick={() => void controlPkMatch(item.id, "pause")}>暫停</Button>}{item.status === "paused" && <Button size="sm" variant="ghost" onClick={() => void controlPkMatch(item.id, "resume")}>恢復</Button>}{["in_progress", "paused", "countdown"].includes(item.status) && <Button size="sm" onClick={() => void controlPkMatch(item.id, "end")}>結算</Button>}{["waiting", "matching"].includes(item.status) && <Button size="sm" variant="ghost" onClick={() => void controlPkMatch(item.id, "close_join")}>關閉加入</Button>}{!["completed", "cancelled"].includes(item.status) && <Button size="sm" variant="ghost" onClick={() => void controlPkMatch(item.id, "cancel")}>取消</Button>}</div></div>)}{!pkOverview.data.matches.length && <EmptyState icon={<SymbolIcon name="duel" size={28} />} title="目前沒有 PK 賽場" hint="真人玩家建立房間或進入配對後會顯示在這裡。" />}</div>
             </Card>
-            <Card title="🚨 異常事件" subtitle="顯示伺服器觀察到的極短作答等異常訊號，不自動判定作弊。">
-              <div className="max-h-56 space-y-2 overflow-y-auto scroll-thin">{pkOverview.data.anomalies.map((event) => <div key={event.id} className="glass-soft px-3 py-2 text-xs"><div className="flex justify-between gap-2"><span className="font-semibold">{event.eventType}</span><span className="text-muted">{formatTaipeiDateTime(event.createdAt)}</span></div><p className="mt-1 text-muted">Match {event.matchId.slice(0, 8)} · {JSON.stringify(event.payload)}</p></div>)}{!pkOverview.data.anomalies.length && <EmptyState icon="✓" title="目前沒有異常事件" />}</div>
+            <Card title={<span className="flex items-center gap-2"><SymbolIcon name="alert" size={18} className="text-rose-200" />異常事件</span>} subtitle="顯示伺服器觀察到的極短作答等異常訊號，不自動判定作弊。">
+              <div className="max-h-56 space-y-2 overflow-y-auto scroll-thin">{pkOverview.data.anomalies.map((event) => <div key={event.id} className="glass-soft px-3 py-2 text-xs"><div className="flex justify-between gap-2"><span className="font-semibold">{event.eventType}</span><span className="text-muted">{formatTaipeiDateTime(event.createdAt)}</span></div><p className="mt-1 text-muted">Match {event.matchId.slice(0, 8)} · {JSON.stringify(event.payload)}</p></div>)}{!pkOverview.data.anomalies.length && <EmptyState icon={<SymbolIcon name="check" size={28} />} title="目前沒有異常事件" />}</div>
             </Card>
           </>}
-          <Card title="✦ PK 活動管理" subtitle="建立活動時只儲存規則與時段；題目仍由每場 PK 的伺服器題庫選擇。">
+          <Card title={<span className="flex items-center gap-2"><SymbolIcon name="spark" size={18} className="text-cyan-200" />PK 活動管理</span>} subtitle="建立活動時只儲存規則與時段；題目仍由每場 PK 的伺服器題庫選擇。">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Field label="活動名稱"><Input value={pkActivityForm.name} onChange={(event) => setPkActivityForm({ ...pkActivityForm, name: event.target.value })} placeholder="例：週末英文閃電戰" /></Field><Field label="科目"><Input value={pkActivityForm.subject} onChange={(event) => setPkActivityForm({ ...pkActivityForm, subject: event.target.value })} /></Field><Field label="開始（台灣）"><Input type="datetime-local" value={pkActivityForm.startsAt} onChange={(event) => setPkActivityForm({ ...pkActivityForm, startsAt: event.target.value })} /></Field><Field label="結束（台灣）"><Input type="datetime-local" value={pkActivityForm.endsAt} onChange={(event) => setPkActivityForm({ ...pkActivityForm, endsAt: event.target.value })} /></Field></div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"><Field label="範圍"><Input value={pkActivityForm.scope} onChange={(event) => setPkActivityForm({ ...pkActivityForm, scope: event.target.value })} /></Field><Field label="題數"><Input type="number" min={5} max={50} value={pkActivityForm.questionCount} onChange={(event) => setPkActivityForm({ ...pkActivityForm, questionCount: Number(event.target.value) })} /></Field><Field label="難度"><Select value={pkActivityForm.difficulty} onChange={(event) => setPkActivityForm({ ...pkActivityForm, difficulty: event.target.value })}><option value="easy">基礎</option><option value="normal">標準</option><option value="hard">進階</option></Select></Field><Field label="Nova 獎勵"><Input type="number" min={0} max={1000} value={pkActivityForm.rewardNova} onChange={(event) => setPkActivityForm({ ...pkActivityForm, rewardNova: Number(event.target.value) })} /></Field><Field label="狀態"><Select value={pkActivityForm.status} onChange={(event) => setPkActivityForm({ ...pkActivityForm, status: event.target.value })}><option value="draft">草稿</option><option value="published">發布</option><option value="closed">關閉</option></Select></Field></div>
             <div className="mt-3 flex flex-wrap items-end justify-between gap-3"><Field label="活動說明"><Input value={pkActivityForm.description} onChange={(event) => setPkActivityForm({ ...pkActivityForm, description: event.target.value })} placeholder="活動規則與參加說明" /></Field><Button onClick={() => void createPkActivity()}>建立活動</Button></div>
-            <div className="mt-4 space-y-2 border-t border-[var(--line)] pt-4">{pkActivities.loading && <Skeleton lines={3} />}{pkActivities.data?.activities.map((activity) => <div key={activity.id} className="glass-soft flex flex-wrap items-center justify-between gap-3 p-3 text-xs"><div><p className="font-semibold">{activity.cover} {activity.name} <Badge tone={activity.status === "published" ? "green" : activity.status === "closed" ? "rose" : "muted"}>{activity.status}</Badge></p><p className="mt-1 text-muted">{activity.subject}・{activity.questionCount} 題・{formatTaipeiDateTime(activity.startsAt)} ～ {formatTaipeiDateTime(activity.endsAt)}・{activity.rewardNova} Nova</p></div><Button size="sm" variant="ghost" onClick={async () => { try { await apiPatch(`/admin/pk/activities/${activity.id}`, { status: activity.status === "published" ? "closed" : "published" }); await pkActivities.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>{activity.status === "published" ? "關閉" : "發布"}</Button></div>)}{pkActivities.data && !pkActivities.data.activities.length && <EmptyState icon="✦" title="尚未建立 PK 活動" />}</div>
+            <div className="mt-4 space-y-2 border-t border-[var(--line)] pt-4">{pkActivities.loading && <Skeleton lines={3} />}{pkActivities.data?.activities.map((activity) => <div key={activity.id} className="glass-soft flex flex-wrap items-center justify-between gap-3 p-3 text-xs"><div><p className="font-semibold">{activity.cover} {activity.name} <Badge tone={activity.status === "published" ? "green" : activity.status === "closed" ? "rose" : "muted"}>{activity.status}</Badge></p><p className="mt-1 text-muted">{activity.subject}・{activity.questionCount} 題・{formatTaipeiDateTime(activity.startsAt)} ～ {formatTaipeiDateTime(activity.endsAt)}・{activity.rewardNova} Nova</p></div><Button size="sm" variant="ghost" onClick={async () => { try { await apiPatch(`/admin/pk/activities/${activity.id}`, { status: activity.status === "published" ? "closed" : "published" }); await pkActivities.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>{activity.status === "published" ? "關閉" : "發布"}</Button></div>)}{pkActivities.data && !pkActivities.data.activities.length && <EmptyState icon={<SymbolIcon name="spark" size={28} />} title="尚未建立 PK 活動" />}</div>
           </Card>
         </div>
       )}
 
       {tab === "compression" && (
         <>
-        <Card title="▣ 智慧檔案壓縮設定" subtitle="控制檔案大小、品質下限、PDF 限制與每日使用額度。">
+        <Card title={<span className="flex items-center gap-2"><SymbolIcon name="archive" size={18} className="text-cyan-200" />智慧檔案壓縮設定</span>} subtitle="控制檔案大小、品質下限、PDF 限制與每日使用額度。">
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[["enabled", "啟用智慧壓縮"], ["allowImages", "允許圖片壓縮"], ["allowPdf", "允許 PDF 壓縮"], ["allowBatch", "允許批次壓縮"], ["proOnly", "僅限 Nova Pro"]].map(([key, label]) => <label key={key} className="flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-sm"><span>{label}</span><input type="checkbox" checked={compressionForm[key as keyof CompressionSettings] as boolean} onChange={(e) => setCompressionForm({ ...compressionForm, [key]: e.target.checked })} className="accent-[#37d3ff]" /></label>)}
@@ -491,8 +525,8 @@ export default function AdminOverviewPage() {
       <Modal open={Boolean(detail)} onClose={() => setDetail(null)} title="使用者詳細" wide>
         {Boolean(detail?.user) && <div className="mb-3 grid gap-2 sm:grid-cols-3"><div className="rounded-xl border border-[var(--line)] p-3 text-xs"><p className="text-muted">帳號註冊日期</p><strong>{detail?.user && (detail.user as { createdAt?: string }).createdAt ? formatTaipeiDateTime((detail.user as { createdAt: string }).createdAt) : "—"}</strong></div><div className="rounded-xl border border-[var(--line)] p-3 text-xs"><p className="text-muted">最後登入時間</p><strong>{detail?.user && (detail.user as { lastLoginAt?: string | null }).lastLoginAt ? formatTaipeiDateTime((detail.user as { lastLoginAt: string }).lastLoginAt) : "尚未登入"}</strong></div><div className="rounded-xl border border-[var(--line)] p-3 text-xs"><p className="text-muted">目前有效 Session</p><strong>{Array.isArray(detail?.loginSessions) ? detail.loginSessions.length : 0} 筆</strong></div></div>}
         {Boolean(detail?.user) && <div className="mb-3 space-y-2 rounded-xl border border-cyan-300/20 bg-cyan-300/5 p-3"><p className="text-xs font-semibold text-[#b9f2ff]">管理員代改名稱</p><div className="flex flex-wrap gap-2"><Input value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} placeholder="新的顯示名稱" className="flex-1" /><Input value={renameReason} onChange={(e) => setRenameReason(e.target.value)} placeholder="修改原因（必填）" className="flex-1" /><Button size="sm" onClick={async () => { const user = detail?.user as { userId?: string } | undefined; if (!user?.userId || !renameReason.trim()) { toast.push("error", "請填寫名稱與修改原因"); return; } try { await apiPatch(`/admin/users/${user.userId}/profile`, { displayName: nameDraft, reason: renameReason }); toast.push("success", "名稱已更新並通知使用者"); setDetail(null); await users.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存名稱</Button></div></div>}
-        {Boolean(detail?.user) && <div className="mb-3 space-y-3 rounded-xl border border-[#ffc857]/25 bg-[#ffc857]/5 p-3"><div><p className="text-xs font-semibold text-[#ffe09a]">◇ 成績分析目標分數</p><p className="mt-1 text-xs text-muted">這裡設定的是該使用者在學生端「成績分析」看到的科目目標，不是段考專區的預設分數。</p></div><div className="space-y-1 text-xs">{((detail?.gradeGoals as GradeGoal[] | undefined) ?? []).map((goal) => <p key={goal.id}>{goal.subject}：<strong>{goal.targetScore ?? "—"} 分</strong>{goal.achievedAt ? "・已達成" : ""}</p>)}{!((detail?.gradeGoals as GradeGoal[] | undefined) ?? []).length && <p className="text-muted">尚未設定任何科目目標。</p>}</div><div className="grid gap-2 sm:grid-cols-4"><Field label="科目"><Input value={goalForm.subject} onChange={(e) => setGoalForm({ ...goalForm, subject: e.target.value })} placeholder="例如：數學" /></Field><Field label="目標分數"><Input type="number" min={1} max={100} value={goalForm.targetScore} onChange={(e) => setGoalForm({ ...goalForm, targetScore: Number(e.target.value) })} /></Field><Field label="基準分數（選填）"><Input type="number" min={0} max={100} value={goalForm.baselineScore} onChange={(e) => setGoalForm({ ...goalForm, baselineScore: e.target.value })} /></Field><Field label="設定原因"><Input value={goalForm.reason} onChange={(e) => setGoalForm({ ...goalForm, reason: e.target.value })} placeholder="必填，會寫入 Audit Log" /></Field></div><Button size="sm" onClick={async () => { const user = detail?.user as { userId?: string } | undefined; if (!user?.userId || !goalForm.subject.trim() || !goalForm.reason.trim()) { toast.push("error", "請填寫科目與設定原因"); return; } try { const result = await apiPut<{ goal: GradeGoal }>(`/admin/users/${user.userId}/grade-goals`, { subject: goalForm.subject.trim(), targetScore: goalForm.targetScore, baselineScore: goalForm.baselineScore === "" ? null : Number(goalForm.baselineScore), reason: goalForm.reason.trim() }); setDetail((current) => current ? { ...current, gradeGoals: [...(((current.gradeGoals as GradeGoal[] | undefined) ?? []).filter((goal) => goal.subject !== result.goal.subject)), result.goal] } : current); setGoalForm({ ...goalForm, reason: "" }); toast.push("success", "學生端目標分數已更新"); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存目標分數</Button></div>}
-        {Boolean(detail?.user) && <div className="mb-3 rounded-xl border border-[#37d3ff]/20 bg-[#37d3ff]/5 p-3"><p className="mb-2 text-xs font-semibold text-[#b9f2ff]">▤ 使用者詳細操作日誌</p><div className="max-h-56 space-y-1 overflow-auto text-[11px]">{((detail?.activityLogs as Array<{ id: string; action: string; module: string; outcome: string; occurredAt: string; errorCategory?: string | null }> | undefined) ?? []).map((log) => <div key={log.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)]/50 py-1"><span><b>{log.action}</b>・{log.module}・{log.outcome}{log.errorCategory ? `・${log.errorCategory}` : ""}</span><time className="text-muted">{formatTaipeiDateTime(log.occurredAt)}</time></div>)}{!((detail?.activityLogs as unknown[] | undefined) ?? []).length && <p className="text-muted">尚無操作紀錄。</p>}</div></div>}
+        {Boolean(detail?.user) && <div className="mb-3 space-y-3 rounded-xl border border-[#ffc857]/25 bg-[#ffc857]/5 p-3"><div><p className="flex items-center gap-1.5 text-xs font-semibold text-[#ffe09a]"><SymbolIcon name="grades" size={14} />成績分析目標分數</p><p className="mt-1 text-xs text-muted">這裡設定的是該使用者在學生端「成績分析」看到的科目目標，不是段考專區的預設分數。</p></div><div className="space-y-1 text-xs">{((detail?.gradeGoals as GradeGoal[] | undefined) ?? []).map((goal) => <p key={goal.id}>{goal.subject}：<strong>{goal.targetScore ?? "—"} 分</strong>{goal.achievedAt ? "・已達成" : ""}</p>)}{!((detail?.gradeGoals as GradeGoal[] | undefined) ?? []).length && <p className="text-muted">尚未設定任何科目目標。</p>}</div><div className="grid gap-2 sm:grid-cols-4"><Field label="科目"><Input value={goalForm.subject} onChange={(e) => setGoalForm({ ...goalForm, subject: e.target.value })} placeholder="例如：數學" /></Field><Field label="目標分數"><Input type="number" min={1} max={100} value={goalForm.targetScore} onChange={(e) => setGoalForm({ ...goalForm, targetScore: Number(e.target.value) })} /></Field><Field label="基準分數（選填）"><Input type="number" min={0} max={100} value={goalForm.baselineScore} onChange={(e) => setGoalForm({ ...goalForm, baselineScore: e.target.value })} /></Field><Field label="設定原因"><Input value={goalForm.reason} onChange={(e) => setGoalForm({ ...goalForm, reason: e.target.value })} placeholder="必填，會寫入 Audit Log" /></Field></div><Button size="sm" onClick={async () => { const user = detail?.user as { userId?: string } | undefined; if (!user?.userId || !goalForm.subject.trim() || !goalForm.reason.trim()) { toast.push("error", "請填寫科目與設定原因"); return; } try { const result = await apiPut<{ goal: GradeGoal }>(`/admin/users/${user.userId}/grade-goals`, { subject: goalForm.subject.trim(), targetScore: goalForm.targetScore, baselineScore: goalForm.baselineScore === "" ? null : Number(goalForm.baselineScore), reason: goalForm.reason.trim() }); setDetail((current) => current ? { ...current, gradeGoals: [...(((current.gradeGoals as GradeGoal[] | undefined) ?? []).filter((goal) => goal.subject !== result.goal.subject)), result.goal] } : current); setGoalForm({ ...goalForm, reason: "" }); toast.push("success", "學生端目標分數已更新"); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存目標分數</Button></div>}
+        {Boolean(detail?.user) && <div className="mb-3 rounded-xl border border-[#37d3ff]/20 bg-[#37d3ff]/5 p-3"><p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#b9f2ff]"><SymbolIcon name="report" size={14} />使用者詳細操作日誌</p><div className="max-h-56 space-y-1 overflow-auto text-[11px]">{((detail?.activityLogs as Array<{ id: string; action: string; module: string; outcome: string; occurredAt: string; errorCategory?: string | null }> | undefined) ?? []).map((log) => <div key={log.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)]/50 py-1"><span><b>{log.action}</b>・{log.module}・{log.outcome}{log.errorCategory ? `・${log.errorCategory}` : ""}</span><time className="text-muted">{formatTaipeiDateTime(log.occurredAt)}</time></div>)}{!((detail?.activityLogs as unknown[] | undefined) ?? []).length && <p className="text-muted">尚無操作紀錄。</p>}</div></div>}
         <pre className="max-h-[60vh] overflow-auto scroll-thin whitespace-pre-wrap rounded-xl bg-black/30 p-3 text-[11px]">{JSON.stringify(detail, null, 2)}</pre>
       </Modal>
     </div>

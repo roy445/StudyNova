@@ -214,7 +214,7 @@ export function Skeleton({ lines = 3, className = "" }: { lines?: number; classN
   );
 }
 
-export function EmptyState({ icon = "◇", title, hint, action }: { icon?: string; title: string; hint?: string; action?: ReactNode }) {
+export function EmptyState({ icon = "◇", title, hint, action }: { icon?: ReactNode; title: string; hint?: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--line)] px-4 py-8 text-center">
       <span className="text-3xl">{icon}</span>

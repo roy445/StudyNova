@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { NAV_GROUPS, filterAdminSections } from "@/app/admin/nav-sections";
+
+const repoRoot = process.cwd();
+
+function extractSymbolNames(source: string): string[] {
+  const match = source.match(/const paths: Record<SymbolName, string> = \{([\s\S]*?)\n\};/);
+  if (!match) throw new Error("could not find Symbol paths record");
+  return [...match[1].matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]);
+}
+
+function extractFeatureIcons(source: string): string[] {
+  return [...source.matchAll(/icon: "(\w+)"/g)].map((m) => m[1]);
+}
+
+describe("admin navigation", () => {
+  it("has 7 plain-language groups and every item has a label, description and icon", () => {
+    expect(NAV_GROUPS).toHaveLength(7);
+    for (const group of NAV_GROUPS) {
+      expect(group.label.trim().length).toBeGreaterThan(0);
+      expect(group.description.trim().length).toBeGreaterThan(0);
+      expect(group.items.length).toBeGreaterThan(0);
+      for (const item of group.items) {
+        expect(item.href.startsWith("/admin")).toBe(true);
+        expect(item.label.trim().length).toBeGreaterThan(0);
+        expect(item.description?.trim().length).toBeGreaterThan(0);
+        expect(item.icon.trim().length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("has no duplicate hrefs", () => {
+    const hrefs = NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href));
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+  });
+
+  it("gives every admin section a dedicated icon (no icon reused)", () => {
+    const icons = NAV_GROUPS.flatMap((group) => group.items.map((item) => item.icon));
+    expect(new Set(icons).size).toBe(icons.length);
+  });
+
+  it("links only to admin pages that exist on disk", () => {
+    for (const group of NAV_GROUPS) {
+      for (const item of group.items) {
+        const relative = item.href.replace(/^\/admin\/?/, "");
+        const pagePath = join(repoRoot, "src", "app", "admin", relative, "page.tsx");
+        expect(existsSync(pagePath), `${item.href} should have ${pagePath}`).toBe(true);
+      }
+    }
+  });
+
+  it("uses only icons that exist in the Symbol system", () => {
+    const symbolSource = readFileSync(join(repoRoot, "src", "components", "Symbol.tsx"), "utf8");
+    const known = new Set(extractSymbolNames(symbolSource));
+    for (const group of NAV_GROUPS) {
+      for (const item of group.items) {
+        expect(known.has(item.icon), `unknown symbol "${item.icon}" for ${item.href}`).toBe(true);
+      }
+    }
+  });
+
+  it("gives every user-facing feature on 功能總覽 a dedicated existing icon", () => {
+    const symbolSource = readFileSync(join(repoRoot, "src", "components", "Symbol.tsx"), "utf8");
+    const known = new Set(extractSymbolNames(symbolSource));
+    const featuresSource = readFileSync(join(repoRoot, "src", "app", "(app)", "features", "page.tsx"), "utf8");
+    const icons = extractFeatureIcons(featuresSource);
+    expect(icons.length).toBeGreaterThan(0);
+    expect(new Set(icons).size).toBe(icons.length);
+    for (const icon of icons) {
+      expect(known.has(icon), `unknown symbol "${icon}" on features page`).toBe(true);
+    }
+  });
+});
+
+describe("filterAdminSections", () => {
+  it("returns everything for an empty query", () => {
+    expect(filterAdminSections(NAV_GROUPS, "")).toEqual(NAV_GROUPS);
+    expect(filterAdminSections(NAV_GROUPS, "   ")).toEqual(NAV_GROUPS);
+  });
+
+  it("matches by section name, description, or group name", () => {
+    const byName = filterAdminSections(NAV_GROUPS, "段考");
+    expect(byName.flatMap((g) => g.items.map((i) => i.label))).toContain("段考專區");
+    const byDescription = filterAdminSections(NAV_GROUPS, "用量");
+    expect(byDescription.flatMap((g) => g.items.map((i) => i.label))).toContain("用量限制");
+    const byGroup = filterAdminSections(NAV_GROUPS, "考試與段考");
+    expect(byGroup).toHaveLength(1);
+    expect(byGroup[0].items.length).toBeGreaterThan(0);
+  });
+
+  it("returns no groups when nothing matches", () => {
+    expect(filterAdminSections(NAV_GROUPS, "不存在的功能zzz")).toEqual([]);
+  });
+});
