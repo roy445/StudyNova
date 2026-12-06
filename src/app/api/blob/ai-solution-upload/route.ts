@@ -3,6 +3,7 @@ import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { storageObjects } from "@/db/schema";
+import { verifyBlobFileType } from "@/server/storage";
 import { AI_SOLUTION_UPLOAD_FEATURE } from "@/server/quota-policy";
 import { AppError, safeErrorMessage } from "@/server/errors";
 
@@ -74,6 +75,14 @@ export async function POST(request: Request) {
         if (!allowedSet.has(mimeType)) {
           await del(blob.pathname).catch(() => undefined);
           throw new Error(`不支援的檔案類型：${mimeType || "unknown"}`);
+        }
+        // 直傳路徑也要驗真實類型：瀏覽器直接上傳到 Blob，宣稱的 Content-Type 不可信。
+        // 驗不過就刪除該 Blob 再拒絕，不讓假檔案留在儲存空間。
+        try {
+          await verifyBlobFileType(blob.pathname, mimeType);
+        } catch (error) {
+          await del(blob.pathname).catch(() => undefined);
+          throw error;
         }
 
         let storageObjectId: string | undefined;

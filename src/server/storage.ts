@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { storageObjects } from "@/db/schema";
 import { fail, randomToken } from "./core";
 import { assertRealFileType } from "./file-type-check";
-import { del as deleteBlob, get as getBlob } from "@vercel/blob";
+import { del as deleteBlob, get as getBlob, head as headBlob } from "@vercel/blob";
 
 export type StorageDriver = "db" | "s3";
 
@@ -134,9 +134,69 @@ export async function putObject(params: {
   return rows[0];
 }
 
+const BLOB_HEAD_BYTES = 8192;
+
+/** 讀取 Response body 最多 maxBytes；超過就取消串流，避免 Range 被忽略時下載整個檔案。 */
+async function readResponseHead(response: Response, maxBytes: number): Promise<Buffer> {
+  const reader = response.body?.getReader();
+  if (!reader) return Buffer.from(await response.arrayBuffer()).subarray(0, maxBytes);
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const take = Math.min(value.length, maxBytes - total);
+      chunks.push(Buffer.from(value.subarray(0, take)));
+      total += take;
+      if (total >= maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        break;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks);
+}
+
+/**
+ * 以 magic bytes 驗證 Vercel Blob 上檔案的真實類型（給直傳路徑用）。
+ * 只用 ranged fetch 抓檔頭 8KB（與 verifyPresignedUpload 相同做法），不下載整個檔案。
+ * 抓不到／驗不過一律 fail closed：丟 FILE_READ_FAILED 或 FILE_TYPE_MISMATCH。
+ * 呼叫端要在失敗時刪除該 Blob，不要讓未驗證的檔案留在儲存空間。
+ * 回傳 head() 的 size 與 contentType，供呼叫端續用。
+ */
+export async function verifyBlobFileType(pathname: string, claimedMime: string): Promise<{ size: number; contentType: string }> {
+  const metadata = await headBlob(pathname).catch(() => null);
+  if (!metadata) throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });
+  const url = metadata.downloadUrl || metadata.url;
+  if (!url) throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });
+  let response: Response;
+  try {
+    response = await fetch(url, { headers: { Range: `bytes=0-${BLOB_HEAD_BYTES - 1}` } });
+  } catch {
+    throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請檢查網路後重新上傳。" });
+  }
+  if (!response.ok) throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });
+  const headBytes = await readResponseHead(response, BLOB_HEAD_BYTES);
+  if (!headBytes.length) throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });
+  await assertRealFileType(headBytes, claimedMime);
+  return { size: Number(metadata.size), contentType: String(metadata.contentType || claimedMime).split(";")[0].trim().toLowerCase() };
+}
+
 export async function registerBlobObject(params: { userId: string; pathname: string; filename: string; mimeType: string; sizeBytes: number }) {
   if (!process.env.BLOB_READ_WRITE_TOKEN) throw fail("FILE_STORAGE_MISCONFIG", { message: "Vercel Blob 尚未設定 BLOB_READ_WRITE_TOKEN" });
-  const rows = await db.insert(storageObjects).values({ userId: params.userId, driver: "blob", storageKey: params.pathname, bucket: "", mimeType: params.mimeType.split(";")[0].trim().toLowerCase(), sizeBytes: params.sizeBytes, filename: params.filename.slice(0, 180), data: null }).returning({ id: storageObjects.id, storageKey: storageObjects.storageKey, mimeType: storageObjects.mimeType, sizeBytes: storageObjects.sizeBytes });
+  const baseMime = params.mimeType.split(";")[0].trim().toLowerCase();
+  // 直傳路徑：瀏覽器直接上傳到 Blob，伺服器只登記 metadata。登記前先驗真實類型，
+  // 驗不過就刪除該 Blob 再拒絕，不讓假檔案留在儲存空間。
+  try {
+    await verifyBlobFileType(params.pathname, baseMime);
+  } catch (error) {
+    await deleteBlob(params.pathname).catch(() => undefined);
+    throw error;
+  }
+  const rows = await db.insert(storageObjects).values({ userId: params.userId, driver: "blob", storageKey: params.pathname, bucket: "", mimeType: baseMime, sizeBytes: params.sizeBytes, filename: params.filename.slice(0, 180), data: null }).returning({ id: storageObjects.id, storageKey: storageObjects.storageKey, mimeType: storageObjects.mimeType, sizeBytes: storageObjects.sizeBytes });
   return rows[0];
 }
 

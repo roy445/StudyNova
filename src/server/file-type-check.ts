@@ -13,6 +13,15 @@ const MIME_ALIASES: Record<string, string> = {
   "audio/x-wav": "audio/wav",
   "audio/mp3": "audio/mpeg",
   "audio/x-m4a": "audio/mp4",
+  // WebM 容器不分音訊／影片：file-type 一律辨識為 video/webm（已用 ffmpeg 產生的
+  // 音訊／影片 webm 實測，連前 8KB 也一樣）。不加這個別名，合法的音訊 webm 會被誤擋。
+  "audio/webm": "video/webm",
+  // Office 文件是容器格式：.xls 是 OLE2 複合文件（file-type 辨識為 application/x-cfb），
+  // .xlsx／.docx 是 ZIP 容器（file-type 辨識為 application/zip）。不加這個別名，
+  // 題庫直傳的合法試算表／文件會被誤擋（zip 容器本身仍須是真的 zip，HTML 假冒仍會被擋）。
+  "application/vnd.ms-excel": "application/x-cfb",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "application/zip",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "application/zip",
 };
 
 export function normalizeMime(mime: string): string {
@@ -20,8 +29,8 @@ export function normalizeMime(mime: string): string {
   return MIME_ALIASES[base] ?? base;
 }
 
-/** 沒有 magic number 的純文字類型：file-type 無法辨識是正常的。 */
-const TEXT_MIMES = new Set(["text/plain", "text/markdown", "application/json"]);
+/** 沒有 magic number 的純文字類型：file-type 無法辨識是正常的（CSV 也沒有檔頭，是純文字）。 */
+const TEXT_MIMES = new Set(["text/plain", "text/markdown", "application/json", "text/csv"]);
 
 export function isTextMime(mime: string): boolean {
   return TEXT_MIMES.has(normalizeMime(mime));

@@ -1,4 +1,4 @@
-import { head } from "@vercel/blob";
+import { del, head } from "@vercel/blob";
 import { z } from "zod";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -29,7 +29,7 @@ import { subjectStats, buildPlan } from "./learning-routes";
 import { assertArtifactBodyComplete, parseNoteMarkdown, parseWordbankItems, renderArtifactPdf, renderMindMapImageCanvas, renderNoteImageCanvas, resolveArtifactKind } from "../ai-artifact-render";
 import { applyLogoWatermark, isLogoWatermarkEnabled } from "../logo-watermark";
 import { generateQuestions } from "./quiz-routes";
-import { deleteObject, putObject } from "../storage";
+import { deleteObject, putObject, verifyBlobFileType } from "../storage";
 import { analysisScopes, fileContexts, solutionSessions } from "@/db/schema";
 import { analyzeSolution, createFileContext } from "../unified-ai-engine";
 import { AppError } from "../errors";
@@ -896,6 +896,14 @@ export const routes: RouteDef[] = [
             const sizeBytes = Number(metadata?.size ?? 0);
             if (!metadata || !sizeBytes || sizeBytes > AI_SOLUTION_MAX_FILE_BYTES || !AI_SOLUTION_CONTENT_TYPES.has(mimeType)) {
               throw fail("FILE_UPLOAD_INCOMPLETE", { message: "雲端檔案尚未完成登記，請稍候重試。" });
+            }
+            // 直傳補登記也要驗真實類型：瀏覽器可能在 onUploadCompleted 完成前就走到這裡，
+            // 驗不過就刪除該 Blob 再拒絕，不要登記假檔案。
+            try {
+              await verifyBlobFileType(pathname, mimeType);
+            } catch (error) {
+              await del(pathname).catch(() => undefined);
+              throw error;
             }
             const filename = pathname.split("/").pop()?.slice(-180) || "ai-solution-upload";
             const inserted = await db.insert(storageObjects).values({

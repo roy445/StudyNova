@@ -1,10 +1,11 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { head } from "@vercel/blob";
+import { del, head } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { examVocabularyImportJobs, examVocabularySets, examVocabularyUnits, storageObjects } from "@/db/schema";
 import { requireAdmin } from "@/server/auth";
 import { queue } from "@/server/queue";
+import { verifyBlobFileType } from "@/server/storage";
 import { and, eq } from "drizzle-orm";
 
 export const runtime = "nodejs";
@@ -49,6 +50,14 @@ export async function POST(request: Request) {
         const metadata = await head(blob.pathname);
         const mimeType = String(metadata.contentType || blob.contentType || "").split(";")[0].trim().toLowerCase();
         if (!metadata.size || metadata.size > MAX_FILE_BYTES || !ALLOWED.includes(mimeType)) throw new Error("檔案大小或格式不符合限制");
+        // 直傳路徑也要驗真實類型：瀏覽器直接上傳到 Blob，宣稱的 Content-Type 不可信。
+        // 驗不過就刪除該 Blob 再拒絕，不讓假檔案留在儲存空間。
+        try {
+          await verifyBlobFileType(blob.pathname, mimeType);
+        } catch (error) {
+          await del(blob.pathname).catch(() => undefined);
+          throw error;
+        }
         const existing = (await db.select({ id: storageObjects.id }).from(storageObjects).where(eq(storageObjects.storageKey, blob.pathname)).limit(1))[0];
         const storedId = existing?.id ?? (await db.insert(storageObjects).values({ userId: admin.userId, driver: "blob", storageKey: blob.pathname, bucket: "vercel-blob", mimeType, sizeBytes: Number(metadata.size), filename: payload.filename.slice(0, 180), visibility: "private", data: null }).returning({ id: storageObjects.id }))[0].id;
         const unitName = payload.unitTitle || "未分類單元";

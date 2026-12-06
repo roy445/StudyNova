@@ -1,11 +1,12 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { head } from "@vercel/blob";
+import { del, head } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { storageObjects } from "@/db/schema";
 import { requireUser } from "@/server/auth";
 import { isProUser } from "@/server/economy";
+import { verifyBlobFileType } from "@/server/storage";
 
 export const runtime = "nodejs";
 const ALLOWED = ["application/pdf", "text/plain", "text/markdown", "application/json", "image/png", "image/jpeg", "image/webp"];
@@ -29,6 +30,14 @@ export async function POST(request: Request) {
       onUploadCompleted: async ({ blob, tokenPayload }) => {
         const payload = JSON.parse(tokenPayload || "{}") as { userId: string; filename: string };
         const metadata = await head(blob.pathname);
+        // 直傳路徑也要驗真實類型：瀏覽器直接上傳到 Blob，宣稱的 Content-Type 不可信。
+        // 驗不過就刪除該 Blob 再拒絕，不讓假檔案留在儲存空間。
+        try {
+          await verifyBlobFileType(blob.pathname, blob.contentType);
+        } catch (error) {
+          await del(blob.pathname).catch(() => undefined);
+          throw error;
+        }
         await db.insert(storageObjects).values({ userId: payload.userId, driver: "blob", storageKey: blob.pathname, bucket: "vercel-blob", mimeType: blob.contentType, sizeBytes: metadata.size, filename: payload.filename.slice(0, 180), visibility: "private", data: null }).onConflictDoNothing();
       },
     });

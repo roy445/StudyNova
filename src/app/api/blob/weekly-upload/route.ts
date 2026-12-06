@@ -1,8 +1,9 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { head } from "@vercel/blob";
+import { del, head } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { storageObjects, weeklyExamFiles, weeklyExamWeeks } from "@/db/schema";
+import { verifyBlobFileType } from "@/server/storage";
 
 const KINDS = ["paper", "answer", "magazine", "word_source", "sentence_source", "extra"] as const;
 
@@ -39,6 +40,14 @@ export async function POST(request: Request) {
         const payload = JSON.parse(tokenPayload || "{}") as { userId: string; weekId: string; fileKind: (typeof KINDS)[number] };
         const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(weeklyExamFiles).where(and(eq(weeklyExamFiles.weekId, payload.weekId), eq(weeklyExamFiles.fileKind, payload.fileKind)));
         const metadata = await head(blob.pathname);
+        // 直傳路徑也要驗真實類型：瀏覽器直接上傳到 Blob，宣稱的 Content-Type 不可信。
+        // 驗不過就刪除該 Blob 再拒絕，不要登記假檔案。
+        try {
+          await verifyBlobFileType(blob.pathname, blob.contentType);
+        } catch (error) {
+          await del(blob.pathname).catch(() => undefined);
+          throw error;
+        }
         const object = (await db.insert(storageObjects).values({ userId: payload.userId, driver: "blob", storageKey: blob.pathname, bucket: "vercel-blob", mimeType: blob.contentType, sizeBytes: metadata.size, filename: blob.pathname.split("/").pop()?.slice(0, 180) || blob.pathname, visibility: "private", data: null }).returning({ id: storageObjects.id }))[0];
         await db.insert(weeklyExamFiles).values({ weekId: payload.weekId, objectId: object.id, fileKind: payload.fileKind, orderIndex: count, ocrStatus: "pending" });
       },
