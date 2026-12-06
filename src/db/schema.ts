@@ -2143,6 +2143,37 @@ export const proClaimGrants = pgTable(
 /* My-page gift box: one free lottery open per user per Asia/Taipei day.
    The prize table itself lives in platformSettings KV (giftbox_prizes);
    this table is only the winner record. */
+/* ------------------------------------------------- GIFT EVENTS (2026-12-06)
+   Admin-sent gift events (FLUXKIT-style), replacing the daily free draw.
+   The admin announces first, then sends the event at irregular times.
+   During the event dates the box opens every day from dailyOpenTime
+   (default 20:00) until 23:59 Asia/Taipei. No worker: an event whose
+   status is scheduled/live and whose dates cover today opens on its own.
+   Defined before giftboxClaims because claims reference it.
+   announcementId has no Drizzle FK: the announcements table is defined
+   later in this file and the app code owns that row's lifecycle. */
+export const giftEvents = pgTable(
+  "gift_events",
+  {
+    id: id(),
+    title: text("title").notNull(),
+    announcementTitle: text("announcement_title").notNull().default(""),
+    announcementBody: text("announcement_body").notNull().default(""),
+    status: text("status").notNull().default("draft"), // draft | scheduled | live | ended
+    startDate: text("start_date").notNull(), // YYYY-MM-DD, Asia/Taipei, inclusive
+    endDate: text("end_date").notNull(), // YYYY-MM-DD, Asia/Taipei, inclusive
+    dailyOpenTime: text("daily_open_time").notNull().default("20:00"), // "HH:MM", Asia/Taipei
+    prizes: jsonb("prizes").$type<import("../server/giftbox").GiftPrize[]>().notNull().default([]),
+    maxDrawsPerUser: integer("max_draws_per_user").notNull().default(1),
+    // Announcement row published for this event (site-wide banner); null when unpublished.
+    announcementId: uuid("announcement_id"),
+    createdBy: uuid("created_by").references(() => users.userId, { onDelete: "set null" }),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("gift_events_status_idx").on(t.status, t.startDate)],
+);
+
 export const giftboxClaims = pgTable(
   "giftbox_claims",
   {
@@ -2152,8 +2183,22 @@ export const giftboxClaims = pgTable(
     prizeId: text("prize_id").notNull(),
     prizeLabel: text("prize_label").notNull(),
     grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+    // Event draws (2026-12-06): null for the old daily-draw rows.
+    eventId: uuid("event_id").references(() => giftEvents.id, { onDelete: "set null" }),
+    // 0-based draw number within the event (supports maxDrawsPerUser > 1).
+    drawIndex: integer("draw_index").notNull().default(0),
   },
-  (t) => [uniqueIndex("giftbox_claim_user_date_uq").on(t.userId, t.claimDate), index("giftbox_claim_date_idx").on(t.claimDate)],
+  (t) => [
+    // The old daily-draw unique (userId, claimDate) was dropped in 0143:
+    // events let a user draw from different events on the same day, so
+    // one draw per day globally no longer holds. History still keeps
+    // claimDate for display.
+    index("giftbox_claim_date_idx").on(t.claimDate),
+    // One draw per (user, event, drawIndex); NULL eventId rows (legacy
+    // daily draws) never conflict with each other in Postgres.
+    uniqueIndex("giftbox_claim_user_event_draw_uq").on(t.userId, t.eventId, t.drawIndex),
+    index("giftbox_claim_event_idx").on(t.eventId),
+  ],
 );
 
 export const proRenewalRequests = pgTable(

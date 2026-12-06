@@ -29,10 +29,10 @@ describe("gift box prize table", () => {
       "xp-150": 5,
       "pro-1": 3,
       "pro-3": 1.5,
-      "pro-7": 0.5,
+      "pro-permanent": 0.5,
     });
     expect(DEFAULT_GIFT_PRIZES.find((p) => p.id === "nova-100-xp-50")).toMatchObject({ nova: 100, xp: 50 });
-    expect(DEFAULT_GIFT_PRIZES.find((p) => p.id === "pro-7")).toMatchObject({ kind: "membership", days: 7 });
+    expect(DEFAULT_GIFT_PRIZES.find((p) => p.id === "pro-permanent")).toMatchObject({ kind: "membership_permanent" });
   });
 
   it("rejects tables whose probabilities do not sum to 100", () => {
@@ -61,7 +61,7 @@ describe("gift box prize table", () => {
   it("describes each reward honestly from its amounts", () => {
     expect(prizeRewardText(DEFAULT_GIFT_PRIZES[3])).toBe("Nova +100、XP +50");
     expect(prizeRewardText(DEFAULT_GIFT_PRIZES[4])).toBe("XP +150");
-    expect(prizeRewardText(DEFAULT_GIFT_PRIZES[7])).toBe("Nova Pro 7 天");
+    expect(prizeRewardText(DEFAULT_GIFT_PRIZES[7])).toBe("Nova Pro 永久");
   });
 });
 
@@ -76,7 +76,7 @@ describe("gift box weighted roll", () => {
 
   it("reaches every tier, including the 0.5% grand prize", () => {
     // Cumulative hundredths: 0-3999, 4000-6499, 6500-7999, 8000-8999,
-    // 9000-9499, 9500-9799, 9800-9949, 9950-9999.
+    // 9000-9499, 9500-9799, 9800-9949, 9950-9999 (permanent Pro).
     const probes: Array<[number, string]> = [
       [0, "nova-10"],
       [4000, "nova-30"],
@@ -85,8 +85,8 @@ describe("gift box weighted roll", () => {
       [9000, "xp-150"],
       [9500, "pro-1"],
       [9800, "pro-3"],
-      [9950, "pro-7"],
-      [9999, "pro-7"],
+      [9950, "pro-permanent"],
+      [9999, "pro-permanent"],
     ];
     for (const [value, id] of probes) {
       expect(rollGiftPrize(DEFAULT_GIFT_PRIZES, () => value).id).toBe(id);

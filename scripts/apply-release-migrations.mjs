@@ -48,6 +48,7 @@ const releaseMigrations = [
   "0140_feature_permissions_bootstrap_and_essay_quota.sql",
   "0141_learning_video.sql",
   "0142_giftbox_claims.sql",
+  "0143_gift_events.sql",
 ];
 
 if (!process.env.DATABASE_URL) {
