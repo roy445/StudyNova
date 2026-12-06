@@ -3,7 +3,9 @@ import path from "node:path";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { examVocabularyImportJobs, examVocabularyItems, examVocabularySets, examVocabularyUnits, jobQueue } from "@/db/schema";
+import { examVocabularyImportJobs, examVocabularyItems, examVocabularySets, examVocabularyUnits, jobQueue, reviewItems } from "@/db/schema";
+import { recordReviewOutcome } from "../review-service";
+import { ratingForVocabAnswer, type VocabReviewProgress } from "@/lib/vocab-review";
 import { route, type RouteDef } from "../router";
 import { fail, notFound } from "../core";
 import { deleteObject, putObject, readObject } from "../storage";
@@ -162,6 +164,48 @@ export const routes: RouteDef[] = [
     const units = uniqueUnits(rawUnits);
     const items = await db.select().from(examVocabularyItems).where(eq(examVocabularyItems.setId, set.id)).orderBy(asc(examVocabularyItems.sortOrder), asc(examVocabularyItems.word));
     return { set, units, items: items.filter((item) => isDisplayableMeaning(item.meaning)) };
+  }}),
+  route({ method: "GET", path: "/exam-vocabulary/:id/progress", auth: "user", handler: async (ctx) => {
+    const user = ctx.requireUser();
+    const set = await getSet(ctx.params.id, true);
+    const items = await db.select({ id: examVocabularyItems.id }).from(examVocabularyItems).where(eq(examVocabularyItems.setId, set.id));
+    const ids = items.map((item) => item.id);
+    const rows = ids.length
+      ? await db.select().from(reviewItems).where(and(eq(reviewItems.userId, user.userId), eq(reviewItems.contentType, "exam_vocabulary"), inArray(reviewItems.contentId, ids)))
+      : [];
+    const progress: Record<string, VocabReviewProgress> = {};
+    for (const row of rows) {
+      progress[row.contentId] = { dueAt: row.dueAt?.toISOString() ?? null, state: row.state, reps: row.reps, lapses: row.lapses, lastRating: row.lastRating, lastReviewedAt: row.lastReviewedAt?.toISOString() ?? null };
+    }
+    const now = new Date();
+    const byId = new Map(rows.map((row) => [row.contentId, row]));
+    const dueCount = ids.filter((id) => { const row = byId.get(id); return !row || row.dueAt <= now; }).length;
+    return { progress, dueCount };
+  }}),
+  route({ method: "POST", path: "/exam-vocabulary/:id/review", auth: "user", rate: { limit: 120, windowSec: 3600, key: "exam-vocabulary-review" }, handler: async (ctx) => {
+    const user = ctx.requireUser();
+    const set = await getSet(ctx.params.id, true);
+    const body = await ctx.json(z.object({ itemId: z.string().uuid(), correct: z.boolean(), mode: z.string().max(20).default("cards"), selfRating: z.enum(["again", "hard", "good", "easy"]).optional() }));
+    const item = (await db.select().from(examVocabularyItems).where(and(eq(examVocabularyItems.id, body.itemId), eq(examVocabularyItems.setId, set.id))).limit(1))[0];
+    if (!item) throw notFound("找不到這個單字");
+    // Exam-vocabulary items live in exam_vocabulary_items, not daily_words, so
+    // the quiz /words/answer route (which needs a daily-word row plus a daily
+    // unlock) cannot record them. This thin endpoint records the same FSRS
+    // outcome under contentType "exam_vocabulary" instead, so progress survives
+    // closing the page and the card order can be due-first. The later Mistakes
+    // mode can reuse this endpoint plus GET .../progress (lastRating "again").
+    const outcome = await recordReviewOutcome({
+      userId: user.userId,
+      contentType: "exam_vocabulary",
+      contentId: item.id,
+      rating: ratingForVocabAnswer(body.correct, body.selfRating),
+      source: `exam_vocabulary:${body.mode}`,
+      metadata: { word: item.word, mode: body.mode, setId: set.id },
+    });
+    const state: VocabReviewProgress | null = outcome
+      ? { dueAt: outcome.dueAt?.toISOString() ?? null, state: outcome.state, reps: outcome.reps, lapses: outcome.lapses, lastRating: outcome.lastRating, lastReviewedAt: outcome.lastReviewedAt?.toISOString() ?? null }
+      : null;
+    return { item: state, nextReviewAt: state?.dueAt ?? null };
   }}),
   route({ method: "GET", path: "/exam-vocabulary/:id/pdf", auth: "user", handler: async (ctx) => {
     const set = await getSet(ctx.params.id, true);

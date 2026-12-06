@@ -23,6 +23,7 @@ import { consumeFeature, grantLearningReward, progressDailyTask, progressActivit
 import { runAiJson, aiConfigured } from "../ai";
 import { recordStudy } from "../study-record-service";
 import { recordReviewOutcome } from "../review-service";
+import { ratingForVocabAnswer } from "@/lib/vocab-review";
 import { signObjectUrl } from "../storage";
 import { cleanQuestionOptions } from "@/lib/question-options";
 import { examPrepMetadata } from "../exam-prep-question-filter";
@@ -851,6 +852,17 @@ export const routes: RouteDef[] = [
       if (!appeared[0]) throw forbidden("這個單字尚未解鎖，請先完成每日單字安排");
       const now = new Date();
       await db.insert(wordProgress).values({ userId: user.userId, wordId: word.id, firstSeenAt: now }).onConflictDoNothing();
+      // FSRS is the single scheduler: record the outcome first and mirror its
+      // due date into wordProgress.nextReviewAt, instead of a fixed +2d / +0.5d
+      // interval. Daily words and exam vocabulary now share one schedule.
+      const fsrsItem = await recordReviewOutcome({
+        userId: user.userId,
+        contentType: "vocabulary",
+        contentId: word.id,
+        rating: ratingForVocabAnswer(body.correct, body.selfRating),
+        source: `word_answer:${body.mode}`,
+        metadata: { word: word.word, mode: body.mode },
+      });
       const rows = await db
         .update(wordProgress)
         .set({
@@ -860,21 +872,13 @@ export const routes: RouteDef[] = [
           reviewCount: sql`${wordProgress.reviewCount} + 1`,
           lastCorrect: body.correct,
           selfRating: body.selfRating ?? (body.correct ? "good" : "again"),
-          nextReviewAt: new Date(Date.now() + (body.correct ? 2 : 0.5) * 86_400_000),
+          nextReviewAt: fsrsItem?.dueAt ? new Date(fsrsItem.dueAt) : new Date(Date.now() + (body.correct ? 2 : 0.5) * 86_400_000),
           updatedAt: new Date(),
         })
         .where(and(eq(wordProgress.userId, user.userId), eq(wordProgress.wordId, word.id)))
         .returning();
       await progressDailyTask(user.userId, "words", 1);
       await progressActivities(user.userId, "words", 1);
-      await recordReviewOutcome({
-        userId: user.userId,
-        contentType: "vocabulary",
-        contentId: word.id,
-        rating: body.correct ? "good" : "again",
-        source: `word_answer:${body.mode}`,
-        metadata: { word: word.word, mode: body.mode },
-      });
       if (!body.correct && body.addToWrongBook) {
         const qRows = await db.insert(questions).values({
           ownerId: user.userId,
