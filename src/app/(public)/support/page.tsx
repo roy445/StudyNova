@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Badge, Button, Card, EmptyState, Field, Input, Select, Skeleton, Tabs, Textarea, useToast } from "@/components/ui";
 import { NoviAvatar } from "@/components/brand";
 import { apiGet, apiSend, errorMessage, useApi } from "@/lib/api";
+import { formatReportPrefill, resolveReportPageUrl } from "@/lib/report";
 
 type Issue = {
   id: string;
@@ -57,11 +58,19 @@ function SupportInner() {
   const me = useApi<{ user: { displayName: string; novaId: string; email: string } | null }>("/auth/me");
   const mine = useApi<{ issues: Issue[] }>(tab === "mine" && me.data?.user ? "/support/issues" : null, [tab, me.data?.user]);
 
+  // Context passed by ?page= / ?from= / ?details= (see src/lib/report.ts).
+  // Prefilled once on mount, fully editable — the user sees exactly what
+  // will be sent and can add their own words or delete the block.
+  const prefillActive = Boolean(params.get("details") || params.get("page"));
   const [form, setForm] = useState({
     category: "bug",
     severity: "normal",
     title: params.get("topic") ?? "",
-    description: "",
+    description: formatReportPrefill({
+      page: params.get("page"),
+      from: params.get("from"),
+      details: params.get("details"),
+    }),
     errorCode: params.get("code") ?? "",
     requestId: "",
     contactEmail: "",
@@ -95,11 +104,14 @@ function SupportInner() {
     }
     setPending(true);
     try {
+      // When the report was opened from another page (?from=/english-reader),
+      // record that page as the origin instead of this /support URL.
+      const reportFrom = resolveReportPageUrl(params.get("from"));
       const fields = {
         ...form,
         title,
         description,
-        pageUrl: typeof window !== "undefined" ? window.location.href : "",
+        pageUrl: reportFrom && typeof window !== "undefined" ? `${window.location.origin}${reportFrom}` : typeof window !== "undefined" ? window.location.href : "",
       };
       let body: FormData | typeof fields;
       if (file) {
@@ -210,6 +222,13 @@ function SupportInner() {
             <Field label="標題" required hint="用一句話描述問題，例如「上傳 PDF 教材後一直顯示處理中」">
               <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} required minLength={4} />
             </Field>
+
+            {prefillActive && (
+              <div className="rounded-xl border border-[#37d3ff]/40 bg-[#37d3ff]/10 px-3 py-2 text-xs leading-5">
+                <p className="font-medium">系統已自動帶入問題資訊（來源頁面、文件、失敗原因）。</p>
+                <p className="mt-0.5 text-muted">你可以直接送出，或在下方補充你遇到的情況；也可以把帶入的內容刪掉，改寫自己的話。</p>
+              </div>
+            )}
 
             <Field label="詳細描述與重現步驟" required hint="請說明：1) 你做了什麼 2) 預期結果 3) 實際結果 4) 使用的裝置／瀏覽器">
               <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="!min-h-[150px]" required minLength={10} maxLength={4000} />

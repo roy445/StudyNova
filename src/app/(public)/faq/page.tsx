@@ -5,6 +5,7 @@ import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Skeleton, Tabs, useToast } from "@/components/ui";
 import { apiGet, apiPost, useApi } from "@/lib/api";
+import { buildReportLink } from "@/lib/report";
 
 type Faq = { id: string; slug: string; category: string; question: string; answer: string; relatedCodes: string[]; helpfulCount: number };
 type CodeDef = { code: string; status: number; category: string; message: string; hint: string };
@@ -178,7 +179,7 @@ function FaqInner() {
                     </div>
                     <p className="mt-2 text-sm font-medium">{lookup.definition.message}</p>
                     <p className="mt-1 text-sm text-muted">💡 {lookup.definition.hint}</p>
-                    <Link href={`/support?code=${lookup.definition.code}`}>
+                    <Link href={buildReportLink({ code: lookup.definition.code })}>
                       <Button size="sm" variant="ghost" className="mt-3">
                         用這個代碼回報問題
                       </Button>
@@ -192,7 +193,7 @@ function FaqInner() {
                     <p className="mt-1 text-muted">
                       這組代碼仍然唯一且可追蹤，但尚未收錄於說明文件。請直接使用「回報問題」附上這組代碼與追蹤編號，管理員即可在系統日誌中找到該次請求。
                     </p>
-                    <Link href={`/support?code=${lookup.code}`}>
+                    <Link href={buildReportLink({ code: lookup.code })}>
                       <Button size="sm" className="mt-3">
                         回報這個問題
                       </Button>

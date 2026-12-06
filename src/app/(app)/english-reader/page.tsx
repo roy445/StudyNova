@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { Badge, Button, Card, EmptyState, Field, Input, Skeleton, Textarea, useToast } from "@/components/ui";
 import { apiDelete, apiGet, apiPost, errorMessage } from "@/lib/api";
 import { inferSpeechLanguage, stripPronunciationAnnotations } from "@/lib/browser-speech";
+import { buildReportLink } from "@/lib/report";
 
 type DocumentRow = { id: string; title: string; sourceKind: string; summary: string; status: string; progress: number; progressStage: string; errorMessage: string; queueSize?: number; createdAt: string; updatedAt: string };
 type Item = { id: string; itemType: "vocabulary" | "sentence"; orderIndex: number; word: string; meaning: string; partOfSpeech: string; phonetic: string; sentence: string; sentenceZh: string };
@@ -21,6 +23,23 @@ function speak(text: string, onEnd?: () => void, rate = 0.9) {
   utterance.onend = () => onEnd?.();
   window.speechSynthesis.speak(utterance);
   return true;
+}
+
+/** Prefilled report link for one failed document: id, title, kind, stage, error and time are carried over so the user never retypes them. */
+function reportLinkForDocument(row: DocumentRow): string {
+  return buildReportLink({
+    title: `英文閱讀器分析失敗：${row.title}`,
+    page: "英文閱讀器",
+    from: "/english-reader",
+    details: [
+      `文件：${row.title}`,
+      `文件編號：${row.id}`,
+      `類型：${row.sourceKind.toUpperCase()}`,
+      `狀態：分析失敗（${row.progressStage || row.status}）`,
+      `失敗原因：${row.errorMessage || row.summary || "分析工作未完成"}`,
+      `發生時間：${new Date(row.updatedAt).toLocaleString("zh-TW")}`,
+    ],
+  });
 }
 
 export default function EnglishReaderPage() {
@@ -140,6 +159,7 @@ export default function EnglishReaderPage() {
     <header className="overflow-hidden rounded-[2rem] border-2 border-cyan-300/35 bg-[radial-gradient(circle_at_85%_10%,rgba(55,211,255,.3),transparent_35%),linear-gradient(135deg,rgba(8,28,58,.98),rgba(38,22,72,.95))] p-5 shadow-[0_0_38px_rgba(55,211,255,.12)] sm:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4"><div><div className="flex flex-wrap gap-2"><Badge tone="gold">NOVA PRO</Badge><Badge tone="cyan">ENGLISH READER</Badge></div><h1 className="mt-3 text-3xl font-black text-white sm:text-4xl">英文閱讀分析室</h1><p className="mt-3 max-w-2xl text-sm leading-7 text-slate-200">上傳英文雜誌圖片、PDF 或文字檔，AI 會整理單字、中文意思與值得朗讀的完整句子。閱讀時可逐句播放，播放中的句子會自動反白。</p></div><span className="select-none text-7xl opacity-30">🔊</span></div>
       <div className="mt-4 grid gap-2 text-xs text-slate-200 sm:grid-cols-3"><div className="rounded-xl bg-white/[.06] p-3">① 上傳英文內容</div><div className="rounded-xl bg-white/[.06] p-3">② AI 條列分析</div><div className="rounded-xl bg-white/[.06] p-3">③ 逐句朗讀高亮</div></div>
+      <p className="mt-4 text-xs text-slate-200">遇到問題嗎？<Link href={buildReportLink({ page: "英文閱讀器", from: "/english-reader", title: "英文閱讀器問題" })} className="text-cyan-200 underline">點這裡回報</Link>，系統會自動帶入頁面資訊，不用自己輸入。</p>
     </header>
     {activeQueued > 0 && <section className="english-reader-queue-banner rounded-2xl border border-cyan-300/25 bg-cyan-300/[.06] p-4 shadow-[0_0_28px_rgba(55,211,255,.08)]" aria-live="polite"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cyan-300/15 text-xl english-reader-queue-orb">⌛</span><div><p className="font-bold text-cyan-100">AI 分析佇列運作中</p><p className="mt-1 text-xs text-cyan-100/75">目前有 {activeQueued} 份內容處理中{queueTotal > activeQueued ? `，全站約 ${queueTotal} 份工作排隊` : ""}。畫面會靜默更新，不會打斷你的閱讀。</p></div></div><Badge tone="gold">Nova Pro 優先插隊</Badge></div><div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="english-reader-queue-flow h-full w-2/5 rounded-full bg-gradient-to-r from-cyan-300 via-violet-400 to-fuchsia-400" /></div></section>}
     <div className="grid gap-5 lg:grid-cols-[minmax(300px,.78fr)_minmax(0,1.5fr)]">
@@ -147,7 +167,7 @@ export default function EnglishReaderPage() {
         <div className="space-y-3"><Field label="文章名稱"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如：The future of clean energy" /></Field><Field label="上傳檔案" hint="Vercel Blob 直傳，最大 100MB；上傳後背景分析，可連續處理多份"><Input id="english-reader-file" type="file" accept=".pdf,.txt,.md,.json,image/png,image/jpeg,image/webp,application/pdf,text/plain" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field><Field label="或直接貼上英文"><Textarea rows={8} value={content} onChange={(e) => setContent(e.target.value)} placeholder="Paste an English article, dialogue, or study passage here…" /></Field><p className="rounded-xl border border-amber-300/25 bg-amber-300/[.06] p-3 text-xs leading-5 text-amber-100">這是 Nova Pro 專屬功能。檔案會先直接上傳到雲端，再由背景工作分析；你可以同時建立多份閱讀工作。</p><Button full loading={busy} onClick={analyze}>{file ? "上傳並開始背景分析" : "分析英文內容"}</Button></div>
       </Card>
       <Card title="我的英文閱讀紀錄" subtitle="點選左側紀錄即可重新開啟分析結果。">
-        {loading ? <Skeleton lines={5} /> : !documents.length ? <EmptyState icon="▤" title="還沒有英文閱讀內容" hint="上傳一份英文文章開始建立你的閱讀資料庫。" /> : <div className="space-y-2">{documents.map((row) => <div key={row.id} className={`flex items-center gap-3 rounded-2xl border p-3 transition ${detail?.document.id === row.id ? "border-cyan-300/60 bg-cyan-300/10" : "border-[var(--line)] bg-white/[.03]"}`}><button type="button" className="min-w-0 flex-1 text-left" onClick={() => void openDocument(row.id)}><p className="truncate font-semibold text-cyan-100">{row.title}</p><p className="mt-1 text-xs text-muted">{row.sourceKind.toUpperCase()}・{row.status === "queued" ? `等待背景工作${row.queueSize && row.queueSize > 1 ? `・前面約 ${row.queueSize - 1} 份工作排隊` : ""}…` : ["extracting", "analyzing", "saving"].includes(row.status) ? "背景分析中…" : row.status === "failed" ? "分析失敗" : "已完成"}・{new Date(row.updatedAt).toLocaleString("zh-TW")}</p>{["queued", "extracting", "analyzing", "saving"].includes(row.status) ? <div className="mt-2 space-y-1.5"><div className="h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-cyan-300 via-violet-400 to-fuchsia-400 transition-[width] duration-500" style={{ width: `${Math.max(2, Math.min(100, row.progress ?? 0))}%` }} /></div><p className="text-[11px] font-semibold text-cyan-200">{row.progress ?? 0}%・{row.progressStage || "處理中"}{row.progressStage?.includes("Pro") ? "・Pro 優先" : ""}</p></div> : row.status === "failed" ? <p className="mt-2 rounded-lg border border-rose-300/25 bg-rose-300/10 p-2 text-xs leading-5 text-rose-200">失敗原因：{row.errorMessage || row.summary || "分析工作未完成"}</p> : null}</button>{row.status === "failed" && <Button size="sm" variant="outline" loading={retryBusy === row.id} disabled={Boolean(retryBusy)} onClick={() => void retry(row.id)}>重試</Button>}<Button size="sm" variant="ghost" onClick={() => void remove(row.id)}>刪除</Button></div>)}</div>}
+        {loading ? <Skeleton lines={5} /> : !documents.length ? <EmptyState icon="▤" title="還沒有英文閱讀內容" hint="上傳一份英文文章開始建立你的閱讀資料庫。" /> : <div className="space-y-2">{documents.map((row) => <div key={row.id} className={`flex items-center gap-3 rounded-2xl border p-3 transition ${detail?.document.id === row.id ? "border-cyan-300/60 bg-cyan-300/10" : "border-[var(--line)] bg-white/[.03]"}`}><button type="button" className="min-w-0 flex-1 text-left" onClick={() => void openDocument(row.id)}><p className="truncate font-semibold text-cyan-100">{row.title}</p><p className="mt-1 text-xs text-muted">{row.sourceKind.toUpperCase()}・{row.status === "queued" ? `等待背景工作${row.queueSize && row.queueSize > 1 ? `・前面約 ${row.queueSize - 1} 份工作排隊` : ""}…` : ["extracting", "analyzing", "saving"].includes(row.status) ? "背景分析中…" : row.status === "failed" ? "分析失敗" : "已完成"}・{new Date(row.updatedAt).toLocaleString("zh-TW")}</p>{["queued", "extracting", "analyzing", "saving"].includes(row.status) ? <div className="mt-2 space-y-1.5"><div className="h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-cyan-300 via-violet-400 to-fuchsia-400 transition-[width] duration-500" style={{ width: `${Math.max(2, Math.min(100, row.progress ?? 0))}%` }} /></div><p className="text-[11px] font-semibold text-cyan-200">{row.progress ?? 0}%・{row.progressStage || "處理中"}{row.progressStage?.includes("Pro") ? "・Pro 優先" : ""}</p></div> : row.status === "failed" ? <p className="mt-2 rounded-lg border border-rose-300/25 bg-rose-300/10 p-2 text-xs leading-5 text-rose-200">失敗原因：{row.errorMessage || row.summary || "分析工作未完成"}</p> : null}</button>{row.status === "failed" && <Button size="sm" variant="outline" loading={retryBusy === row.id} disabled={Boolean(retryBusy)} onClick={() => void retry(row.id)}>重試</Button>}{row.status === "failed" && (<Link href={reportLinkForDocument(row)}><Button size="sm" variant="ghost">回報問題</Button></Link>)}<Button size="sm" variant="ghost" onClick={() => void remove(row.id)}>刪除</Button></div>)}</div>}
       </Card>
     </div>
     {detail && <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,.8fr)]">
