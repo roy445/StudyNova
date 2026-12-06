@@ -76,8 +76,10 @@ const FEATURES = [
   { feature: "multi_image_ocr", label: "多圖片辨識", freeDailyLimit: 2, proDailyLimit: 6 },
   { feature: "ai_solution", label: "AI 解題初次分析", freeDailyLimit: 3, proDailyLimit: 15 },
   { feature: "ai_solution_upload", label: "AI 解題圖片／檔案上傳", freeDailyLimit: 8, proDailyLimit: 25 },
-  { feature: "english_reader", label: "英文雜誌閱讀器", freeDailyLimit: 0, proDailyLimit: -1, proOnly: true },
+  { feature: "english_reader", label: "英文雜誌閱讀器", freeDailyLimit: 0, proDailyLimit: 10, proOnly: true },
   { feature: "essay_grading", label: "英文作文批改", freeDailyLimit: 1, proDailyLimit: 5, monthlyLimit: -1, novaCost: 50 },
+  { feature: "learning_ai_chat", label: "線上學習 AI 問答", freeDailyLimit: 10, proDailyLimit: 40 },
+  { feature: "learning_ai_question_generation", label: "線上學習 AI 出題", freeDailyLimit: 2, proDailyLimit: 8, novaCost: 5 },
 ];
 
 const WORDS = [

@@ -21,6 +21,7 @@ import {
   platformSettings,
 } from "@/db/schema";
 import { route, type RouteDef } from "../router";
+import { isAdminRole } from "../auth";
 import { badRequest, conflict, fail, notFound, randomToken } from "../core";
 import { allFeatureStates, exchangeNovaForPro, getCommerceAccess, grantLearningReward, grantMembership, grantNova, grantXp, isProUser, requireCommerceAccess } from "../economy";
 import { notify } from "../notify";
@@ -328,7 +329,27 @@ export const routes: RouteDef[] = [
     auth: "user",
     handler: async (ctx) => {
       const user = ctx.requireUser();
-      return { quotas: await allFeatureStates(user.userId), isPro: user.isPro };
+      const quotas = await allFeatureStates(user.userId);
+      if (!isAdminRole(user.role)) return { quotas, isPro: user.isPro };
+      // 管理員帳號本身不受用量限制（featureState 直接回 unlimited），選單會是一整排「不限量」；
+      // 另外回傳 DB 裡設定的學生方案額度，讓選單顯示學生實際看到的數字。查詢失敗時不擋住額度本身。
+      let planLimits: Array<{ feature: string; label: string; enabled: boolean; proOnly: boolean; freeDailyLimit: number; proDailyLimit: number }> = [];
+      try {
+        planLimits = await db
+          .select({
+            feature: featurePermissions.feature,
+            label: featurePermissions.label,
+            enabled: featurePermissions.enabled,
+            proOnly: featurePermissions.proOnly,
+            freeDailyLimit: featurePermissions.freeDailyLimit,
+            proDailyLimit: featurePermissions.proDailyLimit,
+          })
+          .from(featurePermissions)
+          .orderBy(asc(featurePermissions.feature));
+      } catch (error) {
+        console.error("[StudyNova][quotas-plan-limits] fallback", error);
+      }
+      return { quotas, isPro: user.isPro, isAdmin: true, planLimits };
     },
   }),
 ];
