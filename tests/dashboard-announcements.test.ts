@@ -38,23 +38,42 @@ describe("dashboard feed: all live announcements, no showHome filter", () => {
   });
 });
 
-describe("dashboard page: carousel is THE announcement display", () => {
-  it("renders AnnouncementCarousel with direct links and no marquee / hero / list", () => {
+describe("dashboard page: the big hero is THE announcement display", () => {
+  it("renders the big hero with announcement slides and no compact carousel", () => {
     const source = readFileSync("src/app/(app)/dashboard/page.tsx", "utf8");
-    expect(source).toContain('import AnnouncementCarousel from "@/components/AnnouncementCarousel";');
-    expect(source).toContain("<AnnouncementCarousel items={data.announcements} directLinks />");
-    expect(source).toContain("data.announcements.length > 0");
+    // The compact carousel is gone from the dashboard.
+    expect(source).not.toContain("AnnouncementCarousel");
+    expect(source).not.toContain("directLinks");
+    expect(source).not.toContain('aria-label="最新公告"');
+    // The big hero is back, exactly as it was in 4dd9b04.
+    expect(source).toContain('aria-label="StudyNova 主打公告"');
+    expect(source).toContain("heroSlides");
+    expect(source).toContain("heroIndex");
+    expect(source).toContain("heroTouchX");
+    expect(source).toContain("setInterval(() => setHeroIndex((value) => value + 1), 7000)");
+    expect(source).toContain('import { useEffect, useRef, useState } from "react";');
+    expect(source).toContain("formatTaipeiDateTime");
+    // Hero slide kinds: announcements + exam hub/prep/vocab/features/reader.
+    expect(source).toContain('kind: "announcement"');
+    expect(source).toContain('kind: "hub"');
+    expect(source).toContain('kind: "prep"');
+    expect(source).toContain('kind: "vocab"');
+    expect(source).toContain('kind: "feature"');
+    expect(source).toContain('kind: "reader"');
+    // Prev/next buttons + dots.
+    expect(source).toContain('aria-label="上一則公告"');
+    expect(source).toContain('aria-label="下一則公告"');
+    expect(source).toContain("第 ${dotIndex + 1} 則公告");
+    // The marquee stays gone, and the old announcements list stays gone.
     expect(source).not.toContain("marquee-shell");
-    expect(source).not.toContain("StudyNova 主打公告");
     expect(source).not.toContain("data.announcements.slice(0, 4)");
-    expect(source).not.toContain("heroIndex");
     expect(source).not.toContain("目前沒有公告");
     // The weekly-exam card keeps its entry point, retitled.
     expect(source).toContain('title="▤ 每週小考"');
     expect(source).not.toContain('title="▤ 公告與每週小考"');
   });
 
-  it("the carousel links straight to the announcement for logged-in users", () => {
+  it("the AnnouncementCarousel component is untouched (still used on the landing page)", () => {
     const source = readFileSync("src/components/AnnouncementCarousel.tsx", "utf8");
     expect(source).toContain("directLinks");
     expect(source).toContain("`/announcements/${active.id}`");
@@ -93,70 +112,58 @@ describe("new announcements default to NOT showing on the visitor page", () => {
 });
 
 /**
- * Visual harness: builds a standalone HTML page from the REAL carousel CSS
- * (extracted from src/app/globals.css) and dashboard-style markup mirroring
- * the new dashboard section (heading + 查看全部 + carousel with DIRECT links),
- * so a real browser screenshot proves the logged-in carousel renders at 390px
- * and 1440px with no overflow. The sample set includes one announcement with
- * showHome off — it still appears here, because the dashboard feed has no
- * showHome filter. Tailwind utilities inside the slide are approximated with
- * plain CSS (no Tailwind build here); the carousel CSS is the real one.
+ * Visual harness: builds a standalone HTML page mirroring the restored big
+ * dashboard hero (the announcement slide, exactly as in 4dd9b04: big rounded
+ * card, gradient background, text-2xl/3xl title, body, CTA, prev/next
+ * buttons + dots), so a real browser screenshot proves the hero renders at
+ * 390px and 1280px with no overflow. Tailwind utilities are approximated
+ * with plain CSS (no Tailwind build here); the markup, text and aria labels
+ * are the real ones.
  */
-describe("dashboard carousel visual harness", () => {
-  it("generates a dashboard harness page from the real carousel CSS and markup", () => {
-    const css = readFileSync("src/app/globals.css", "utf8");
-    const start = css.indexOf(".landing-carousel { position: relative; }");
-    expect(start).toBeGreaterThan(-1);
-    const keyframes =
-      "@keyframes landing-carousel-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }";
-    const keyframesAt = css.indexOf(keyframes);
-    expect(keyframesAt).toBeGreaterThan(start);
-    const carouselCss = css.slice(start, keyframesAt + keyframes.length);
-    expect(carouselCss).toContain(".landing-carousel-dot-active");
-
-    const slide = (id: string, pinned: boolean, title: string, body: string, date: string) => `
-      <a href="/announcements/${id}" class="landing-carousel-slide focus-ring" role="group" aria-roledescription="slide">
-        <div class="h-flex">${pinned ? '<span class="h-badge">置頂</span>' : ""}<span class="h-date">${date}</span></div>
-        <h3 class="h-title">${title}</h3>
-        <p class="h-body">${body}</p>
-        <p class="h-more">查看完整詳情 →</p>
-      </a>`;
-
+describe("dashboard hero visual harness", () => {
+  it("generates a dashboard hero harness page from the real hero markup", () => {
     const html = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
 html{background:#07101f} body{margin:0;background:#07101f;color:#e9f2ff;font-family:sans-serif}
-${carouselCss}
-/* Tailwind utilities used inside the slide, approximated for the harness */
-.h-flex{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.h-badge{border-radius:999px;background:rgba(55,211,255,.15);padding:2px 8px;font-size:11px;font-weight:700;color:#7dd3fc}
-.h-date{font-size:11px;color:#8197b1}
-.h-title{margin:8px 0 0;font-size:16px;font-weight:700;color:#edf5ff}
-.h-body{margin:4px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:24px;color:#8197b1}
-.h-more{margin:8px 0 0;font-size:12px;font-weight:700;color:#7dd3fc}
-.h-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
-.h-heading h2{margin:0;color:#fff;font-size:18px;font-weight:900}
-.h-all{color:#7dd3fc;font-size:14px;font-weight:700}
+.hero{position:relative}
+.hero-card-wrap{position:relative;overflow:hidden;border-radius:2rem}
+.hero-card{display:block;overflow:hidden;border-radius:2rem;border:2px solid rgba(55,211,255,.6);background:radial-gradient(circle at 88% 12%,rgba(55,211,255,.28),transparent 35%),linear-gradient(135deg,rgba(16,45,78,.98),rgba(29,20,67,.98));padding:20px;box-shadow:0 0 42px rgba(55,211,255,.2);color:#fff;text-decoration:none}
+.hero-inner{display:flex;min-height:164px;flex-direction:column;justify-content:space-between;gap:16px}
+.hero-badges{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.hero-badge{border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.hero-badge-cyan{background:rgba(55,211,255,.15);color:#7dd3fc}
+.hero-badge-violet{background:rgba(139,92,246,.25);color:#c4b5fd}
+.hero-title{margin:8px 0 0;font-size:24px;font-weight:900;line-height:1.25;color:#fff}
+.hero-body{margin:8px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:24px;color:#e2e8f0}
+.hero-cta{display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;border-radius:12px;background:linear-gradient(to right,#67e8f9,#c4b5fd);padding:12px 20px;font-size:14px;font-weight:900;color:#0f172a;box-shadow:0 0 28px rgba(55,211,255,.4)}
+.hero-arrow{position:absolute;top:50%;z-index:10;transform:translateY(-50%);border-radius:999px;border:1px solid rgba(255,255,255,.1);background:rgba(0,0,0,.1);padding:6px 10px;font-size:20px;color:rgba(255,255,255,.85);opacity:.75}
+.hero-arrow-left{left:4px}
+.hero-arrow-right{right:4px}
+.hero-dots{margin-top:12px;display:flex;justify-content:center;gap:8px}
+.hero-dot{height:10px;width:10px;border-radius:999px;background:rgba(255,255,255,.25);border:0;padding:0}
+.hero-dot-active{width:28px;background:#67e8f9;box-shadow:0 0 12px rgba(55,211,255,.7)}
+@media (min-width:640px){.hero-card{padding:28px}.hero-inner{flex-direction:row;align-items:center}.hero-title{font-size:30px}.hero-arrow-left{left:8px}.hero-arrow-right{right:8px}}
 #overflow-check{position:fixed;left:8px;bottom:8px;background:#000;color:#fff;font:12px monospace;padding:4px 8px;z-index:99}
 </style></head><body>
 <div style="max-width:1100px;margin:0 auto;padding:16px">
-<section aria-label="最新公告">
-  <div class="h-heading"><h2>最新公告</h2><a class="h-all" href="/announcements">查看全部 →</a></div>
-  <div class="landing-carousel" role="region" aria-roledescription="carousel" aria-label="最新公告輪播">
-    <div class="landing-carousel-viewport" aria-live="off">
-      ${slide("1", true, "新用量機制上路", "StudyNova 新用量機制正式上路！每項功能都有免費與 Pro 每日額度，用了多少、剩下多少，都可以在頭像選單「方案額度」和個人設定「今日額度使用」看到進度條與百分比。", "2026/12/6")}
-    </div>
-    <div class="landing-carousel-controls">
-      <button type="button" class="landing-carousel-arrow" aria-label="上一則公告">‹</button>
-      <div class="landing-carousel-dots" aria-label="選擇公告">
-        <button type="button" class="landing-carousel-dot landing-carousel-dot-active" aria-label="第 1 則公告"></button>
-        <button type="button" class="landing-carousel-dot" aria-label="第 2 則公告"></button>
-        <button type="button" class="landing-carousel-dot" aria-label="第 3 則公告"></button>
-        <button type="button" class="landing-carousel-dot" aria-label="第 4 則公告"></button>
-      </div>
-      <button type="button" class="landing-carousel-arrow" aria-label="下一則公告">›</button>
-    </div>
+<section aria-label="StudyNova 主打公告" class="hero">
+  <div class="hero-card-wrap">
+    <a href="/announcements/854c8a83-6f6a-4b2e-8270-f1caa234d448" class="hero-card">
+      <div class="hero-inner"><div style="min-width:0">
+        <div class="hero-badges"><span class="hero-badge hero-badge-cyan">重要更新</span><span class="hero-badge hero-badge-violet">v1.2.0</span></div>
+        <h2 class="hero-title">新用量機制上路</h2>
+        <p class="hero-body">StudyNova 新用量機制正式上路！每項功能都有免費與 Pro 每日額度，用了多少、剩下多少，都可以在頭像選單「方案額度」和個人設定「今日額度使用」看到進度條與百分比。額度每日重置，升級 Pro 享有更高額度。</p>
+      </div><span class="hero-cta">查看詳情 →</span></div>
+    </a>
+  </div>
+  <button type="button" class="hero-arrow hero-arrow-left" aria-label="上一則公告">‹</button>
+  <button type="button" class="hero-arrow hero-arrow-right" aria-label="下一則公告">›</button>
+  <div class="hero-dots">
+    <button type="button" class="hero-dot hero-dot-active" aria-label="第 1 則公告"></button>
+    <button type="button" class="hero-dot" aria-label="第 2 則公告"></button>
+    <button type="button" class="hero-dot" aria-label="第 3 則公告"></button>
   </div>
 </section>
-<p style="color:#8197b1;font-size:12px">第 4 則為 showHome 未勾選的公告：訪客頁看不到，登入後的儀表板輪播會顯示。</p>
+<p style="color:#8197b1;font-size:12px">大大的公告輪播已恢復：儀表板上方的大卡片，7 秒自動輪播，可左右滑動切換。</p>
 </div>
 <div id="overflow-check">measuring…</div>
 <script>
@@ -165,12 +172,14 @@ el.textContent = "innerWidth=" + window.innerWidth + " scrollWidth=" + document.
 </script>
 </body></html>`;
 
-    const outDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "proactivity", "dashboard-announcements-check");
+    const outDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "proactivity", "dashboard-hero-check");
     mkdirSync(outDir, { recursive: true });
-    writeFileSync(join(outDir, "dashboard-harness.html"), html);
-    expect(html).toContain("landing-carousel-slide");
-    expect(html).toContain("landing-carousel-dot-active");
+    writeFileSync(join(outDir, "dashboard-hero-harness.html"), html);
+    expect(html).toContain("StudyNova 主打公告");
     expect(html).toContain("新用量機制上路");
-    expect(html).toContain('href="/announcements/1"');
+    expect(html).toContain("上一則公告");
+    expect(html).toContain("下一則公告");
+    expect(html).toContain("第 1 則公告");
+    expect(html).toContain("hero-dot-active");
   });
 });
