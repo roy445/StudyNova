@@ -11,6 +11,7 @@ import { computeTotalUsage } from "@/lib/plan-limit-text";
 import { APP_VERSION } from "@/lib/app-version";
 import { MaintenanceNotice } from "@/components/MaintenanceNotice";
 import FestivalBanner from "@/components/FestivalBanner";
+import GiftEventPopup from "@/components/GiftEventPopup";
 import GiftRain from "@/components/GiftRain";
 import type { MaintenanceState } from "@/server/maintenance";
 
@@ -630,6 +631,9 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             <Link href="/profile?tab=nova" className="focus-ring hidden items-center gap-1 rounded-xl border border-[#ffc857]/30 px-2.5 py-2 text-xs text-[#ffd98a] sm:flex">
               <SymbolIcon name="nova" size={15} /> {nova}
             </Link>
+            <Link href="/invite" aria-label="分享給好友" className="focus-ring hidden items-center gap-1 rounded-xl border border-[#37d3ff]/30 px-2.5 py-2 text-xs text-[#b9f2ff] hover:bg-[#37d3ff]/10 sm:flex">
+              <SymbolIcon name="share" size={15} /> 分享
+            </Link>
             <button onClick={() => setNotifOpen(true)} aria-label="通知" className="focus-ring relative rounded-xl border border-[var(--line)] px-2.5 py-2 text-sm hover:bg-white/5">
               <SymbolIcon name="bell" size={18} />
               {unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">{unread > 9 ? "9+" : unread}</span>}
@@ -755,6 +759,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
 
         <FestivalBanner />
         <GiftRain />
+        <GiftEventPopup />
 
         <main className="app-main mx-auto min-w-0 max-w-6xl overflow-x-clip px-3 py-4 sm:px-5 sm:py-6 print:p-0 print:m-0 print:max-w-none">
           {FEATURE_GUIDANCE[featureKey] && <div className="print:hidden mb-4 rounded-xl border border-[#37d3ff]/35 bg-[#37d3ff]/8 px-3 py-2.5 text-xs leading-5"><span className="font-black text-[#7dd3fc]">{FEATURE_GUIDANCE[featureKey].title}：</span><span className="text-muted"> {FEATURE_GUIDANCE[featureKey].text}</span></div>}

@@ -66,6 +66,7 @@ export const NAV_GROUPS: AdminNavGroup[] = [
     { href: "/admin/exam-prep/analytics", label: "段考衝刺分析", description: "參與與學習成效", icon: "pie" },
     { href: "/admin/economy", label: "獎勵與促銷", description: "Nova、兌換碼與獎勵", icon: "shop" },
     { href: "/admin/giftbox", label: "禮物盒管理", description: "獎品機率與中獎紀錄", icon: "gift" },
+    { href: "/admin/referrals", label: "分享與邀請分析", description: "邀請連結、等級獎勵與轉換率", icon: "social" },
   ] },
 ];
 

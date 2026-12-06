@@ -1,9 +1,11 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { membershipHistory, platformSettings, referralEvents, referrals, users } from "@/db/schema";
+import { featureUsage, membershipHistory, platformSettings, referralEvents, referrals, shareAnalytics, shares, users } from "@/db/schema";
+import { todayStr } from "./core";
 import { grantMembership, grantNova } from "./economy";
 import { notify } from "./notify";
+import { getUserQuotaBonusMap, grantQuotaBonus } from "./quota-bonus";
 
 /**
  * Invite-a-friend referrals.
@@ -55,6 +57,8 @@ export type ReferralRewards = {
   inviterNova: number;
   inviterProDays: number;
   inviteeNova: number;
+  /** Max inviter rewards granted per day (Taipei day); 0 = no cap. */
+  maxRewardsPerDay: number;
 };
 
 /** Defaults follow existing precedents: gift-box headline prize 100 pts + PRO 3 days; check-in scale 10/20/50. */
@@ -62,6 +66,7 @@ export const DEFAULT_REFERRAL_REWARDS: ReferralRewards = {
   inviterNova: 100,
   inviterProDays: 3,
   inviteeNova: 30,
+  maxRewardsPerDay: 10,
 };
 
 export const REFERRAL_INVITER_REASON = "邀請好友加入獎勵";
@@ -118,6 +123,7 @@ export function parseReferralRewards(value: unknown): ReferralRewards {
     inviterNova: asNonNegativeInt(v.inviterNova, DEFAULT_REFERRAL_REWARDS.inviterNova),
     inviterProDays: asNonNegativeInt(v.inviterProDays, DEFAULT_REFERRAL_REWARDS.inviterProDays),
     inviteeNova: asNonNegativeInt(v.inviteeNova, DEFAULT_REFERRAL_REWARDS.inviteeNova),
+    maxRewardsPerDay: asNonNegativeInt(v.maxRewardsPerDay, DEFAULT_REFERRAL_REWARDS.maxRewardsPerDay),
   };
 }
 
@@ -134,6 +140,98 @@ export async function getReferralRewards(): Promise<ReferralRewards> {
   } catch {
     return DEFAULT_REFERRAL_REWARDS;
   }
+}
+
+/* ------------------------------------------------------- referral tiers */
+
+export const REFERRAL_TIERS_KEY = "referral_tiers";
+
+/**
+ * One tier of the invite progress ladder. `friends` is how many
+ * rewarded (qualified) referrals it takes to reach the tier. A tier's
+ * reward may be Nova, Pro days, AND/OR a daily quota bonus — the quota
+ * bonus is extra daily uses applied to every limited feature (see
+ * quota-bonus.ts); it is the practical reward the owner asked for
+ * ("分享獎勵要可以給用量和額度").
+ */
+export type ReferralTier = {
+  id: string;
+  friends: number;
+  nova: number;
+  proDays: number;
+  quotaBonus: number;
+};
+
+/** Defaults: the more friends join, the more (and better) the reward. */
+export const DEFAULT_REFERRAL_TIERS: ReferralTier[] = [
+  { id: "t1", friends: 1, nova: 50, proDays: 0, quotaBonus: 0 },
+  { id: "t2", friends: 3, nova: 150, proDays: 0, quotaBonus: 0 },
+  { id: "t3", friends: 5, nova: 300, proDays: 3, quotaBonus: 5 },
+  { id: "t4", friends: 10, nova: 500, proDays: 7, quotaBonus: 10 },
+  { id: "t5", friends: 20, nova: 1000, proDays: 30, quotaBonus: 20 },
+];
+
+export const REFERRAL_TIER_REASON_PREFIX = "邀請等級獎勵";
+
+/** membershipHistory / Nova reason for a tier grant (unique per tier). */
+export function referralTierReason(tierId: string): string {
+  return `${REFERRAL_TIER_REASON_PREFIX} ${tierId}`;
+}
+
+/** Parse the admin-adjustable KV value; anything invalid falls back to defaults. */
+export function parseReferralTiers(value: unknown): ReferralTier[] {
+  if (!Array.isArray(value)) return DEFAULT_REFERRAL_TIERS;
+  const parsed: ReferralTier[] = [];
+  for (const item of value) {
+    const v = item as Partial<ReferralTier> | null;
+    if (typeof v !== "object" || v === null) continue;
+    const id = typeof v.id === "string" && v.id.trim() ? v.id.trim() : "";
+    const friends = asNonNegativeInt(v.friends, 0);
+    if (!id || friends < 1) continue;
+    parsed.push({
+      id,
+      friends,
+      nova: asNonNegativeInt(v.nova, 0),
+      proDays: asNonNegativeInt(v.proDays, 0),
+      quotaBonus: asNonNegativeInt(v.quotaBonus, 0),
+    });
+  }
+  if (parsed.length === 0) return DEFAULT_REFERRAL_TIERS;
+  const seen = new Set<string>();
+  const deduped = parsed.filter((t) => {
+    if (seen.has(t.id)) return false;
+    seen.add(t.id);
+    return true;
+  });
+  return deduped.sort((a, b) => a.friends - b.friends);
+}
+
+export async function getReferralTiers(): Promise<ReferralTier[]> {
+  try {
+    const row = (
+      await db
+        .select({ value: platformSettings.value })
+        .from(platformSettings)
+        .where(eq(platformSettings.key, REFERRAL_TIERS_KEY))
+        .limit(1)
+    )[0];
+    return parseReferralTiers(row?.value);
+  } catch {
+    return DEFAULT_REFERRAL_TIERS;
+  }
+}
+
+/** Pure: tier progress from the rewarded referral count (for the progress bar). */
+export function referralTierProgress(
+  rewardedCount: number,
+  tiers: readonly ReferralTier[],
+): { currentTier: ReferralTier | null; nextTier: ReferralTier | null; nextTarget: number; pct: number } {
+  const reached = tiers.filter((t) => rewardedCount >= t.friends);
+  const currentTier = reached.length ? reached[reached.length - 1] : null;
+  const nextTier = tiers.find((t) => rewardedCount < t.friends) ?? null;
+  const nextTarget = nextTier ? nextTier.friends : currentTier ? currentTier.friends : 0;
+  const pct = nextTier ? Math.min(100, Math.round((rewardedCount / nextTier.friends) * 100)) : 100;
+  return { currentTier, nextTier, nextTarget, pct };
 }
 
 export async function getOrCreateReferralCode(userId: string): Promise<string> {
@@ -182,6 +280,13 @@ export type ReferralRegistrationResult =
  * per invitee; a pre-existing "rewarded" row short-circuits, and the grants
  * themselves are idempotent (keys derived from the referral row id). A
  * "clicked" row left by the share flow is upgraded, not duplicated.
+ *
+ * Qualified gating (anti-abuse): the INVITEE welcome bonus is granted
+ * immediately, but the INVITER reward is only granted once the invitee
+ * has actually used the product (at least one feature_usage row). Until
+ * then the row stays "registered" and qualifiedAt stays null;
+ * maybeQualifyReferral (called on login) grants it. qualifiedAt is the
+ * time the invitee qualified, not the registration time.
  */
 export async function handleReferralRegistration(params: {
   inviteeId: string;
@@ -204,7 +309,7 @@ export async function handleReferralRegistration(params: {
       const updated = (
         await tx
           .update(referrals)
-          .set({ inviterId, status: "registered", qualifiedAt: new Date() })
+          .set({ inviterId, status: "registered", qualifiedAt: null })
           .where(eq(referrals.id, existing.id))
           .returning()
       )[0];
@@ -213,7 +318,7 @@ export async function handleReferralRegistration(params: {
     const inserted = (
       await tx
         .insert(referrals)
-        .values({ inviterId, inviteeId, status: "registered", qualifiedAt: new Date() })
+        .values({ inviterId, inviteeId, status: "registered" })
         .onConflictDoNothing()
         .returning()
     )[0];
@@ -226,6 +331,7 @@ export async function handleReferralRegistration(params: {
   const row = referral.row;
   const keys = referralGrantKeys(row.id);
 
+  // Invitee welcome bonus: granted immediately (unchanged).
   if (rewards.inviteeNova > 0) {
     await grantNova({
       userId: inviteeId,
@@ -235,49 +341,13 @@ export async function handleReferralRegistration(params: {
       idempotencyKey: keys.inviteeNova,
     });
   }
-  if (rewards.inviterNova > 0) {
-    await grantNova({
-      userId: inviterId,
-      amount: rewards.inviterNova,
-      reason: REFERRAL_INVITER_REASON,
-      source: "referral",
-      idempotencyKey: keys.inviterNova,
-    });
-  }
-  if (rewards.inviterProDays > 0) {
-    await grantMembership({
-      userId: inviterId,
-      days: rewards.inviterProDays,
-      actorId: inviterId,
-      reason: REFERRAL_INVITER_REASON,
-      action: "extend",
-    });
-  }
-  await db
-    .update(referrals)
-    .set({ status: "rewarded", rewardedAt: new Date(), rewardNova: rewards.inviterNova })
-    .where(eq(referrals.id, row.id));
+  // Inviter reward: DEFERRED until the invitee qualifies (has used the
+  // product at least once). maybeQualifyReferral (called on login) grants
+  // it; until then the row stays "registered" and qualifiedAt stays null.
   await db
     .insert(referralEvents)
-    .values([
-      { referralId: row.id, eventType: "registered", metadata: {} },
-      {
-        referralId: row.id,
-        eventType: "rewarded",
-        metadata: { inviterNova: rewards.inviterNova, inviterProDays: rewards.inviterProDays, inviteeNova: rewards.inviteeNova },
-      },
-    ])
+    .values([{ referralId: row.id, eventType: "registered", metadata: {} }])
     .onConflictDoNothing();
-
-  const proText = rewards.inviterProDays > 0 ? `＋ Pro ${rewards.inviterProDays} 天` : "";
-  await notify({
-    userId: inviterId,
-    kind: "referral",
-    title: "🎉 好友透過你的邀請加入了！",
-    body: `${params.inviteeDisplayName} 剛完成註冊，你獲得 ${rewards.inviterNova} Nova${proText}。`,
-    link: "/invite",
-    dedupeKey: keys.inviterNova,
-  }).catch(() => undefined);
   if (rewards.inviteeNova > 0) {
     await notify({
       userId: inviteeId,
@@ -289,6 +359,179 @@ export async function handleReferralRegistration(params: {
     }).catch(() => undefined);
   }
   return { applied: true, referralId: row.id };
+}
+
+type ReferralRow = typeof referrals.$inferSelect;
+
+/** How many referrals this inviter has already been rewarded for today (Taipei day). */
+async function countRewardedToday(inviterId: string): Promise<number> {
+  const today = todayStr();
+  const start = new Date(`${today}T00:00:00+08:00`);
+  const end = new Date(start.getTime() + 86_400_000);
+  const rows = await db
+    .select({ c: sql<number>`count(*)::int` })
+    .from(referrals)
+    .where(
+      and(
+        eq(referrals.inviterId, inviterId),
+        eq(referrals.status, "rewarded"),
+        sql`${referrals.rewardedAt} >= ${start}`,
+        sql`${referrals.rewardedAt} < ${end}`,
+      ),
+    );
+  return rows[0]?.c ?? 0;
+}
+
+/**
+ * Grant the inviter reward for a qualified referral. The status flip is
+ * atomic (WHERE status = "registered"), so concurrent calls can never
+ * double-grant; if a grant fails after the flip, the row is flipped back
+ * so the reward can be retried on the next login. The daily cap is a soft
+ * control (a race between two simultaneous qualifications can exceed it
+ * by one); the grants themselves are exact-once per row.
+ */
+export async function grantInviterReward(row: ReferralRow): Promise<{ granted: boolean; reason: string }> {
+  const rewards = await getReferralRewards();
+  if (rewards.maxRewardsPerDay > 0) {
+    const todayCount = await countRewardedToday(row.inviterId);
+    if (todayCount >= rewards.maxRewardsPerDay) return { granted: false, reason: "daily_cap" };
+  }
+  const now = new Date();
+  const keys = referralGrantKeys(row.id);
+  const claimed = (
+    await db
+      .update(referrals)
+      .set({ status: "rewarded", qualifiedAt: now, rewardedAt: now, rewardNova: rewards.inviterNova })
+      .where(and(eq(referrals.id, row.id), eq(referrals.status, "registered")))
+      .returning({ id: referrals.id })
+  )[0];
+  if (!claimed) return { granted: false, reason: "already_rewarded" };
+  try {
+    if (rewards.inviterNova > 0) {
+      await grantNova({
+        userId: row.inviterId,
+        amount: rewards.inviterNova,
+        reason: REFERRAL_INVITER_REASON,
+        source: "referral",
+        idempotencyKey: keys.inviterNova,
+      });
+    }
+    if (rewards.inviterProDays > 0) {
+      await grantMembership({
+        userId: row.inviterId,
+        days: rewards.inviterProDays,
+        actorId: row.inviterId,
+        reason: REFERRAL_INVITER_REASON,
+        action: "extend",
+      });
+    }
+  } catch (error) {
+    // Compensating action: the row was ours but a grant failed — flip it
+    // back so the reward can be retried instead of being lost.
+    await db
+      .update(referrals)
+      .set({ status: "registered", qualifiedAt: null, rewardedAt: null, rewardNova: 0 })
+      .where(eq(referrals.id, row.id))
+      .catch(() => undefined);
+    throw error;
+  }
+  await db
+    .insert(referralEvents)
+    .values([
+      {
+        referralId: row.id,
+        eventType: "rewarded",
+        metadata: { inviterNova: rewards.inviterNova, inviterProDays: rewards.inviterProDays, inviteeNova: rewards.inviteeNova },
+      },
+    ])
+    .onConflictDoNothing();
+  const tierGranted = await grantTierRewards(row.inviterId).catch(() => []);
+  const proText = rewards.inviterProDays > 0 ? `＋ Pro ${rewards.inviterProDays} 天` : "";
+  const tierText = tierGranted.length ? `；同時達成邀請等級 ${tierGranted.map((t) => t.id.toUpperCase()).join("、")}，額外獎勵已發放` : "";
+  await notify({
+    userId: row.inviterId,
+    kind: "referral",
+    title: "🎉 好友透過你的邀請加入了！",
+    body: `好友已開始使用 StudyNova，你獲得 ${rewards.inviterNova} Nova${proText}${tierText}。`,
+    link: "/invite",
+    dedupeKey: keys.inviterNova,
+  }).catch(() => undefined);
+  return { granted: true, reason: "granted" };
+}
+
+/**
+ * Called on login (best-effort, never throws): if this user registered via
+ * an invite and has now used the product at least once, grant the inviter
+ * reward. The referral stays "registered" until then, so a delayed login
+ * simply grants it later.
+ */
+export async function maybeQualifyReferral(inviteeId: string): Promise<{ qualified: boolean; granted: boolean; reason: string }> {
+  const row = (
+    await db
+      .select()
+      .from(referrals)
+      .where(and(eq(referrals.inviteeId, inviteeId), eq(referrals.status, "registered")))
+      .limit(1)
+  )[0];
+  if (!row) return { qualified: false, granted: false, reason: "no_pending" };
+  const used = (await db.select({ id: featureUsage.id }).from(featureUsage).where(eq(featureUsage.userId, inviteeId)).limit(1))[0];
+  if (!used) return { qualified: false, granted: false, reason: "not_used_yet" };
+  const result = await grantInviterReward(row);
+  return { qualified: true, granted: result.granted, reason: result.reason };
+}
+
+/**
+ * Grant every tier the user has newly reached. Tier progress counts only
+ * rewarded (qualified) referrals. Each component is idempotent on its own
+ * (Nova via idempotency key, Pro via a membershipHistory reason check,
+ * quota via the unique index), so calling this again after a partial
+ * failure only grants what is still missing. Returns the tiers that
+ * granted something new this call.
+ */
+export async function grantTierRewards(userId: string): Promise<ReferralTier[]> {
+  const [tiers, rewardedCount] = await Promise.all([
+    getReferralTiers(),
+    db
+      .select({ c: sql<number>`count(*)::int` })
+      .from(referrals)
+      .where(and(eq(referrals.inviterId, userId), eq(referrals.status, "rewarded")))
+      .then((r) => r[0]?.c ?? 0),
+  ]);
+  const granted: ReferralTier[] = [];
+  for (const tier of tiers) {
+    if (rewardedCount < tier.friends) continue;
+    let didGrant = false;
+    if (tier.nova > 0) {
+      const res = await grantNova({
+        userId,
+        amount: tier.nova,
+        reason: referralTierReason(tier.id),
+        source: "referral_tier",
+        idempotencyKey: `referral-tier:${userId}:${tier.id}:nova`,
+      });
+      if (res.applied) didGrant = true;
+    }
+    if (tier.proDays > 0) {
+      const reason = referralTierReason(tier.id);
+      const already = (
+        await db
+          .select({ id: membershipHistory.id })
+          .from(membershipHistory)
+          .where(and(eq(membershipHistory.userId, userId), eq(membershipHistory.reason, reason)))
+          .limit(1)
+      )[0];
+      if (!already) {
+        await grantMembership({ userId, days: tier.proDays, actorId: userId, reason, action: "extend" });
+        didGrant = true;
+      }
+    }
+    if (tier.quotaBonus > 0) {
+      const res = await grantQuotaBonus({ userId, feature: "all", bonus: tier.quotaBonus, source: "referral_tier", sourceRef: tier.id });
+      if (res.applied) didGrant = true;
+    }
+    if (didGrant) granted.push(tier);
+  }
+  return granted;
 }
 
 export type ReferralListItem = {
@@ -306,8 +549,16 @@ export async function getReferralSummary(userId: string): Promise<{
   rewards: ReferralRewards;
   stats: { invitedCount: number; rewardedCount: number; novaEarned: number; proDaysEarned: number };
   referrals: ReferralListItem[];
+  tiers: ReferralTier[];
+  tierProgress: { rewardedCount: number; currentTierId: string | null; nextTier: ReferralTier | null; pct: number };
+  quotaBonus: number;
 }> {
-  const [code, rewards] = await Promise.all([getOrCreateReferralCode(userId), getReferralRewards()]);
+  const [code, rewards, tiers, bonusMap] = await Promise.all([
+    getOrCreateReferralCode(userId),
+    getReferralRewards(),
+    getReferralTiers(),
+    getUserQuotaBonusMap(userId).catch(() => new Map<string, number>()),
+  ]);
   const rows = await db
     .select({
       id: referrals.id,
@@ -331,6 +582,7 @@ export async function getReferralSummary(userId: string): Promise<{
     .from(membershipHistory)
     .where(and(eq(membershipHistory.userId, userId), eq(membershipHistory.reason, REFERRAL_INVITER_REASON)));
   const proDaysEarned = proRows.reduce((sum, r) => sum + (r.days ?? 0), 0);
+  const progress = referralTierProgress(rewarded.length, tiers);
   return {
     code,
     rewards,
@@ -344,5 +596,62 @@ export async function getReferralSummary(userId: string): Promise<{
       createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
       rewardedAt: r.rewardedAt ? (r.rewardedAt instanceof Date ? r.rewardedAt.toISOString() : String(r.rewardedAt)) : null,
     })),
+    tiers,
+    tierProgress: {
+      rewardedCount: rewarded.length,
+      currentTierId: progress.currentTier?.id ?? null,
+      nextTier: progress.nextTier,
+      pct: progress.pct,
+    },
+    quotaBonus: (bonusMap.get("all") ?? 0) + [...bonusMap.entries()].filter(([k]) => k !== "all").reduce((a, [, v]) => a + v, 0),
   };
+}
+
+/* ------------------------------------------------------- share events */
+
+/**
+ * Lazily create the one invite `shares` row per user (kind "invite", slug
+ * = the user's referral code) so share actions can be counted in the admin
+ * analytics. slug is unique; onConflictDoNothing + a re-read makes a
+ * concurrent double-create harmless.
+ */
+export async function getOrCreateInviteShare(userId: string): Promise<{ id: string } | null> {
+  const code = await getOrCreateReferralCode(userId);
+  const existing = (await db.select({ id: shares.id }).from(shares).where(eq(shares.slug, code)).limit(1))[0];
+  if (existing) return existing;
+  const inserted = (
+    await db
+      .insert(shares)
+      .values({ kind: "invite", slug: code, title: "邀請好友", userId, payload: {} })
+      .onConflictDoNothing()
+      .returning({ id: shares.id })
+  )[0];
+  if (inserted) return inserted;
+  return (await db.select({ id: shares.id }).from(shares).where(eq(shares.slug, code)).limit(1))[0] ?? null;
+}
+
+/**
+ * Log a share action to share_analytics. The share-event types are
+ * fixed ("shareCreated" | "shareOpened" | "shareCopied" | ...), so a
+ * copy maps to "shareCopied" and an actual share to "shareCreated".
+ * Best-effort: a logging failure never breaks the page that called it.
+ */
+export async function logShareEvent(params: {
+  userId: string;
+  action: "copied" | "shared" | "opened";
+  source?: string;
+}): Promise<void> {
+  try {
+    const share = await getOrCreateInviteShare(params.userId);
+    if (!share) return;
+    const eventType = params.action === "copied" ? "shareCopied" : params.action === "opened" ? "shareOpened" : "shareCreated";
+    await db.insert(shareAnalytics).values({
+      shareId: share.id,
+      eventType,
+      userId: params.userId,
+      metadata: params.source ? { source: params.source } : {},
+    });
+  } catch {
+    // Share analytics must never break the share flow.
+  }
 }

@@ -68,6 +68,7 @@ describe("parseReferralRewards", () => {
       inviterNova: 50,
       inviterProDays: 0,
       inviteeNova: 10,
+      maxRewardsPerDay: 10,
     });
   });
 

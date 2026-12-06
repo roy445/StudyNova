@@ -8,8 +8,6 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Progress, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "@/components/ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useApi } from "@/lib/api";
 import { computeTotalUsage } from "@/lib/plan-limit-text";
-import type { GiftEventWindow } from "@/server/giftbox";
-import GiftEventCard, { type UserGiftEvent } from "@/components/GiftEventCard";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
 
 type Novi = {
@@ -42,19 +40,16 @@ async function prepareAvatarImage(file: File): Promise<{ blob: Blob; filename: s
   return { blob, filename: `avatar.${ext}` }
 }
 
-type GiftboxStatus = {
-  event: UserGiftEvent | null;
-  upcoming: UserGiftEvent | null;
-  window: GiftEventWindow | null;
-  canOpen: boolean;
-  myClaim: { prizeId: string; prizeLabel: string; claimDate: string; grantedAt: string } | null;
-  history: Array<{ id: string; eventId: string | null; claimDate: string; prizeId: string; prizeLabel: string; grantedAt: string }>;
-};
-
 function ProfileInner() {
   const toast = useToast();
   const params = useSearchParams();
-  const [tab, setTab] = useState(params.get("tab") ?? "profile");
+  // The gift box tab was removed (gift events now pop up on login /
+  // online, and a notification is sent at publish time); an old
+  // ?tab=giftbox link falls back to the profile tab.
+  const [tab, setTab] = useState(() => {
+    const t = params.get("tab") ?? "profile";
+    return t === "giftbox" ? "profile" : t;
+  });
   const me = useApi<{ user: { userId: string; novaId: string; displayName: string; avatarSeed: string; email: string; role: string; isPro: boolean; proExpiresAt: string | null }; settings: Record<string, unknown> | null; nova: number }>("/auth/me");
   const novi = useApi<Novi>("/novi");
   const nova = useApi<{ account: { balance: number; lifetimeEarned: number; lifetimeSpent: number }; ledger: Array<{ id: string; amount: number; reason: string; createdAt: string; balanceAfter: number }>; xp: Array<{ id: string; amount: number; reason: string; createdAt: string }> }>("/nova");
@@ -68,7 +63,6 @@ function ProfileInner() {
   const timeline = useApi<{ items: Array<{ id: string; type: string; kind: string; subject: string; title: string; detail: Record<string, unknown>; minutes: number; occurredAt: string; source: string }>; filter: string }>("/learning/timeline?limit=60");
 
   const [displayName, setDisplayName] = useState("");
-  const giftbox = useApi<GiftboxStatus>("/giftbox/status");
   const [avatarBusy, setAvatarBusy] = useState(false);
   const avatarInput = useRef<HTMLInputElement>(null);
   const [coupon, setCoupon] = useState("");
@@ -203,7 +197,6 @@ function ProfileInner() {
           { key: "novi", label: "Novi 養成", icon: "✦" },
           ...(novi.data?.shopEnabled ? [{ key: "shop", label: "商店", icon: "▧" }] : []),
           { key: "nova", label: "Nova 紀錄", icon: "✦" },
-          { key: "giftbox", label: "禮物盒", icon: "🎁" },
           { key: "achievements", label: "成就", icon: "◇" },
           { key: "pass", label: "我的通行證", icon: "▤" },
         ]}
@@ -571,47 +564,6 @@ function ProfileInner() {
                   <span className="tabular-nums text-[#7dd3fc]">+{t.amount}</span>
                 </div>
               ))}
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {tab === "giftbox" && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="🎁 禮物活動" subtitle="管理員不定期發送的禮物活動，活動期間每天 20:00 開放抽獎，獎品真的會發到你的帳號。">
-            <GiftEventCard
-              key={giftbox.data?.event?.id ?? "none"}
-              event={giftbox.data?.event ?? null}
-              upcoming={giftbox.data?.upcoming ?? null}
-              canOpen={giftbox.data?.canOpen ?? false}
-              myClaim={giftbox.data?.myClaim ?? null}
-              onOpened={() => void giftbox.reload()}
-            />
-          </Card>
-          <Card title="中獎機率（公開）" subtitle="全部獎品與機率，合計 100%。">
-            <div className="space-y-1">
-              {(giftbox.data?.event?.prizes ?? giftbox.data?.upcoming?.prizes ?? []).map((prize) => (
-                <div key={prize.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-1.5 text-xs">
-                  <span className="min-w-0 truncate">
-                    {prize.label}
-                    {prize.kind === "membership_permanent" ? <span className="ml-1 font-bold text-[#ffd98a]">永久</span> : null}
-                  </span>
-                  <span className="tabular-nums text-[#ffd98a]">{prize.probability}%</span>
-                </div>
-              ))}
-              {!giftbox.data && <EmptyState icon="🎁" title="獎品表載入中" />}
-              {giftbox.data && !(giftbox.data.event ?? giftbox.data.upcoming) && <EmptyState icon="🎁" title="目前沒有禮物活動" />}
-            </div>
-          </Card>
-          <Card className="lg:col-span-2" title="我的中獎紀錄" subtitle="你開禮物盒中過的獎。">
-            <div className="max-h-80 space-y-1 overflow-y-auto scroll-thin">
-              {giftbox.data?.history.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-1.5 text-xs">
-                  <span className="min-w-0 truncate">{item.prizeLabel}</span>
-                  <span className="tabular-nums text-muted">{item.claimDate}</span>
-                </div>
-              ))}
-              {!giftbox.data?.history.length && <EmptyState icon="🎁" title="還沒有中獎紀錄" />}
             </div>
           </Card>
         </div>

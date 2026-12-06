@@ -24,6 +24,7 @@ import {
 import { fail, todayStr } from "./core";
 import { classifyQuotaDatabaseError, type FeaturePermissionPolicy, serverDefaultForFeature } from "./quota-policy";
 import { computeFeatureLimits, isUsageLimitsActive, USAGE_LIMITS_EFFECTIVE_FROM_KEY } from "./usage-limits";
+import { getUserQuotaBonusMap } from "./quota-bonus";
 
 /* ------------------------------------------------------------ helpers */
 
@@ -263,7 +264,11 @@ export type QuotaState = {
   novaCost: number;
 };
 
-export async function featureState(userId: string, feature: string, opts?: { limitsActive?: boolean }): Promise<QuotaState> {
+export async function featureState(
+  userId: string,
+  feature: string,
+  opts?: { limitsActive?: boolean; bonusMap?: Map<string, number> },
+): Promise<QuotaState> {
   let perm: QuotaPermission | undefined;
   try {
     // `feature` has a unique index; avoid parameterized LIMIT in the production pg path.
@@ -296,7 +301,23 @@ export async function featureState(userId: string, feature: string, opts?: { lim
   const monthlyUsed = Number(monthlyRows[0]?.total ?? 0);
   const computed = computeFeatureLimits(perm, pro, Boolean(usage?.unlimited));
   // 生效日未到：數字限制尚未開始，視為不限量（功能開關與 Pro 限制仍照常執行）。
-  const { limit, monthlyLimit, unlimited } = limitsActive ? computed : { limit: -1, monthlyLimit: -1, unlimited: true };
+  const { limit: baseLimit, monthlyLimit: baseMonthlyLimit, unlimited } = limitsActive ? computed : { limit: -1, monthlyLimit: -1, unlimited: true };
+  // Per-user quota bonuses (e.g. referral tier rewards) are added to the
+  // daily limit of every limited feature, and to the monthly limit by
+  // bonus x 30. A bonus lookup failure fails open to 0 — it must never
+  // block the user from using a feature. Admins return early above, so
+  // the bonus never applies to them.
+  let bonus = 0;
+  if (limitsActive && baseLimit > 0) {
+    try {
+      const bonusMap = opts?.bonusMap ?? (await getUserQuotaBonusMap(userId));
+      bonus = (bonusMap.get(feature) ?? 0) + (bonusMap.get("all") ?? 0);
+    } catch {
+      bonus = 0;
+    }
+  }
+  const limit = baseLimit > 0 ? baseLimit + bonus : baseLimit;
+  const monthlyLimit = baseMonthlyLimit > 0 ? baseMonthlyLimit + bonus * 30 : baseMonthlyLimit;
   const used = usage?.count ?? 0;
   return {
     feature,
@@ -398,8 +419,12 @@ export async function allFeatureStates(userId: string): Promise<QuotaState[]> {
     throwQuotaDatabaseError(error, "feature_permissions.list");
   }
   const limitsActive = isUsageLimitsActive(await readUsageLimitsEffectiveFrom());
+  // Preload the bonus map once so the per-feature loop does not run N+1
+  // bonus queries. A missing table (migration not run yet) fails open to
+  // an empty map, so the menu never breaks.
+  const bonusMap = await getUserQuotaBonusMap(userId).catch(() => new Map<string, number>());
   const out: QuotaState[] = [];
-  for (const feature of features) out.push(await featureState(userId, feature, { limitsActive }));
+  for (const feature of features) out.push(await featureState(userId, feature, { limitsActive, bonusMap }));
   return out;
 }
 

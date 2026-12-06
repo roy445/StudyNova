@@ -60,7 +60,7 @@ function categoryOf(feature: string) {
 
 export default function AdminFeaturesPage() {
   const toast = useToast();
-  const state = useApi<{ features: Feature[]; usage?: FeatureUsageSummary[] }>("/admin/features");
+  const state = useApi<{ features: Feature[]; usage?: FeatureUsageSummary[]; myTotalAsPro?: { used: number; limit: number; pct: number; count: number } | null }>("/admin/features");
   const service = useApi<ServiceControl>("/admin/service-control");
   const settings = useApi<{ settings: Array<{ key: string; value: Record<string, unknown> }> }>("/admin/settings");
   const effectiveFromRaw = (settings.data?.settings.find((s) => s.key === "usage_limits_effective_from")?.value?.effectiveFrom as string | undefined) ?? null;
@@ -156,6 +156,20 @@ export default function AdminFeaturesPage() {
         <Button size="sm" loading={busy} onClick={() => void saveEffectiveFrom()}>儲存生效日</Button>
         <Button size="sm" variant="ghost" loading={busy} onClick={() => void clearEffectiveFrom()}>清除（立即生效）</Button>
       </div>
+      {state.data?.myTotalAsPro ? (
+        <div className="mt-4 rounded-2xl border border-[#37d3ff]/25 bg-[#37d3ff]/[0.06] p-4">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span className="font-semibold">我的總用量（以 Pro 學生額度計算）</span>
+            <span className="shrink-0 tabular-nums">{state.data.myTotalAsPro.used}/{state.data.myTotalAsPro.limit} · {state.data.myTotalAsPro.pct}%</span>
+          </div>
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div className={`h-full rounded-full ${state.data.myTotalAsPro.pct >= 90 ? "bg-rose-400" : state.data.myTotalAsPro.pct >= 70 ? "bg-amber-300" : "bg-gradient-to-r from-[#37d3ff] to-[#7c5cff]"}`} style={{ width: `${state.data.myTotalAsPro.pct}%` }} />
+          </div>
+          <p className="mt-2 text-[11px] leading-4 text-muted">管理員帳號本身不受用量限制，所以選單與個人頁面沒有總用量進度條。這裡是你今天實際用了 {state.data.myTotalAsPro.count} 項有限額功能、對照 Pro 學生方案每日額度的總 %，用來確認總用量進度條有在運作。學生在自己的帳號選單、個人設定與分享頁面看到的就是這個進度條。</p>
+        </div>
+      ) : (
+        <p className="mt-4 text-[11px] leading-4 text-muted">你今天還沒有使用任何有限額功能，所以還沒有總用量 % 可以顯示；使用任一功能後，這裡會出現你的總用量進度條（以 Pro 學生額度計算）。</p>
+      )}
       <p className="mt-2 text-[11px] leading-4 text-muted">例如之前提過的 12/1：在這裡選 2026-12-01，到了那天用量限制自動開始；不用另外開關。想改天數的話直接改下方各功能的數字即可。</p>
     </Card>
     <Card title="全站服務總開關" subtitle="這是唯一的全站服務狀態來源；施工會在 server-side 擋住公開頁與學生端 App，不刪除 session、不清除 cookie，管理員仍可進入後台恢復。維護快捷中心也會同步這個開關。">

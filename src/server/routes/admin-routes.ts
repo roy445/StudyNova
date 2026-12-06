@@ -71,7 +71,8 @@ import {
 import { normalizeQuestionRows, questionDedupeKey } from "../question-import";
 import { route, type RouteDef } from "../router";
 import { badRequest, conflict, fail, fingerprint, notFound, toCsv, monthStart, randomToken, sha256, todayStr } from "../core";
-import { summarizeDailyFeatureUsage } from "../usage-limits";
+import { summarizeDailyFeatureUsage, totalUsageForUserAsPlan } from "../usage-limits";
+import { getUserQuotaBonusMap } from "../quota-bonus";
 import { adminLog, adjustNovaByAdmin, grantMembership, grantNova, grantXp } from "../economy";
 import { notify, resolveAudience, sendPush, pushConfigured } from "../notify";
 import { queue } from "../queue";
@@ -754,12 +755,19 @@ export const routes: RouteDef[] = [
     method: "GET",
     path: "/admin/features",
     auth: "admin",
-    handler: async () => {
+    handler: async (ctx) => {
+      const admin = ctx.requireUser();
       try {
         const features = await db.select().from(featurePermissions).orderBy(asc(featurePermissions.feature));
         // 今日用量彙整（管理員帳號本身不受限制，看不到自己的 %，改看全站學生的實際用量）；
         // 彙整失敗不影響功能清單，只回空陣列。
         let usage: Array<{ feature: string; users: number; total: number; atLimit: number }> = [];
+        // 管理員自己的總用量 %：管理員帳號本身不受限制，所以他自己的選單與
+        // 個人頁面永遠沒有總用量進度條。這裡把管理員「今日實際用量」對照
+        // Pro 學生方案的每日額度（加計邀請獎勵的額度加成）算出總 %，讓他
+        // 在後台看得到總用量進度條實際運作的樣子。只顯示總數，不顯示各
+        // 功能的學生額度（不恢復 643a46e 已撤掉的逐項預覽）。
+        let myTotalAsPro: { used: number; limit: number; pct: number; count: number } | null = null;
         try {
           const today = todayStr();
           const rows = await db.select({ userId: featureUsage.userId, feature: featureUsage.feature, count: featureUsage.count }).from(featureUsage).where(eq(featureUsage.usageDate, today));
@@ -770,10 +778,12 @@ export const routes: RouteDef[] = [
             for (const row of proRows) proUserIds.add(row.userId);
           }
           usage = summarizeDailyFeatureUsage(rows, features, proUserIds);
+          const bonusMap = await getUserQuotaBonusMap(admin.userId).catch(() => new Map<string, number>());
+          myTotalAsPro = totalUsageForUserAsPlan(rows, admin.userId, features, "pro", bonusMap);
         } catch (error) {
           console.error("[StudyNova][admin-features-usage] fallback", error);
         }
-        return { features, usage };
+        return { features, usage, myTotalAsPro };
       } catch {
         const features = await db.select({
           id: featurePermissions.id,
@@ -787,7 +797,7 @@ export const routes: RouteDef[] = [
           novaCost: featurePermissions.novaCost,
           updatedAt: featurePermissions.updatedAt,
         }).from(featurePermissions).orderBy(asc(featurePermissions.feature));
-        return { features: features.map((feature) => ({ ...feature, category: "系統與其他" })), usage: [] };
+        return { features: features.map((feature) => ({ ...feature, category: "系統與其他" })), usage: [], myTotalAsPro: null };
       }
     },
   }),

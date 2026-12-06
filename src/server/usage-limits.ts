@@ -11,6 +11,8 @@
  */
 
 /** platformSettings KV key：用量限制生效日（ISO 字串；null／未設定＝立即生效）。 */
+import { computeTotalUsage, type QuotaUsageRow } from "@/lib/plan-limit-text";
+
 export const USAGE_LIMITS_EFFECTIVE_FROM_KEY = "usage_limits_effective_from";
 
 export type FeatureLimitPolicy = {
@@ -80,4 +82,37 @@ export function summarizeDailyFeatureUsage(
     if (limit > 0 && row.count >= limit) bucket.atLimit.add(row.userId);
   }
   return [...byFeature.entries()].map(([feature, b]) => ({ feature, users: b.users.size, total: b.total, atLimit: b.atLimit.size }));
+}
+
+
+/**
+ * Total usage % for ONE user measured against a plan's daily limits
+ * (pure). The admin's own featureState is always unlimited (admin
+ * bypass), so the owner never sees a total % bar on his own menu or
+ * profile — the bar returns null for him. This helper measures the
+ * admin's OWN today usage against the PRO student plan limits, so the
+ * admin can see the total % bar working in /admin/features without
+ * reintroducing the per-feature plan-limits preview (reverted in
+ * 643a46e): only the total is shown, never each feature's student limit.
+ * Bonus quota is added to the limit so the % reflects earned quota.
+ */
+export function totalUsageForUserAsPlan(
+  usageRows: DailyFeatureUsageRow[],
+  userId: string,
+  features: Array<{ feature: string; freeDailyLimit: number; proDailyLimit: number }>,
+  plan: "free" | "pro",
+  bonusMap: ReadonlyMap<string, number> = new Map(),
+): { used: number; limit: number; pct: number; count: number } | null {
+  const limits = new Map(features.map((f) => [f.feature, f]));
+  const rows: QuotaUsageRow[] = [];
+  for (const row of usageRows) {
+    if (row.userId !== userId) continue;
+    const perm = limits.get(row.feature);
+    if (!perm) continue;
+    const baseLimit = plan === "pro" ? perm.proDailyLimit : perm.freeDailyLimit;
+    if (baseLimit <= 0) continue;
+    const bonus = (bonusMap.get(row.feature) ?? 0) + (bonusMap.get("all") ?? 0);
+    rows.push({ used: row.count, limit: baseLimit + bonus, unlimited: false, enabled: true });
+  }
+  return computeTotalUsage(rows);
 }

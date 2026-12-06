@@ -25,7 +25,15 @@ export default function AdminSystemPage() {
   const examDateWindow = (settings.data?.settings.find((s) => s.key === "exam_date_input_window")?.value ?? {}) as { enabled?: boolean; startsAt?: string; endsAt?: string };
   const countdowns = (settings.data?.settings.find((s) => s.key === "exam_countdowns")?.value ?? {}) as { exam?: { name?: string; date?: string; enabled?: boolean }; gsat?: { name?: string; date?: string; enabled?: boolean } };
   const exportConfig = (settings.data?.settings.find((s) => s.key === "learning_exports")?.value ?? {}) as { enabled?: boolean; proOnly?: boolean; minimumNova?: number; freeUntil?: string; allowedKinds?: string[]; allowedFormats?: string[]; freeFormats?: string[]; costs?: Record<string, number> };
-  const referralRewards = (settings.data?.settings.find((s) => s.key === "referral_rewards")?.value ?? {}) as { inviterNova?: number; inviterProDays?: number; inviteeNova?: number };
+  const referralRewards = (settings.data?.settings.find((s) => s.key === "referral_rewards")?.value ?? {}) as { inviterNova?: number; inviterProDays?: number; inviteeNova?: number; maxRewardsPerDay?: number };
+  const referralTiers = (settings.data?.settings.find((s) => s.key === "referral_tiers")?.value ?? [
+    { id: "t1", friends: 1, nova: 50, proDays: 0, quotaBonus: 0 },
+    { id: "t2", friends: 3, nova: 150, proDays: 0, quotaBonus: 0 },
+    { id: "t3", friends: 5, nova: 300, proDays: 3, quotaBonus: 5 },
+    { id: "t4", friends: 10, nova: 500, proDays: 7, quotaBonus: 10 },
+    { id: "t5", friends: 20, nova: 1000, proDays: 30, quotaBonus: 20 },
+  ]) as Array<{ id: string; friends: number; nova: number; proDays: number; quotaBonus: number }>;
+
   const logs = useApi<{ logs: Array<{ id: string; level: string; scope: string; message: string; createdAt: string }> }>("/admin/logs?kind=system");
   const service = useApi<ServiceControl>("/admin/service-control");
   const learningCenter = useApi<LearningCenterControl>("/admin/learning-center-control");
@@ -262,13 +270,30 @@ export default function AdminSystemPage() {
           </div>
           <div className="mt-6 border-t border-[var(--line)] pt-4">
             <p className="mb-3 text-sm font-semibold">🎁 邀請好友獎勵</p>
-            <p className="mb-3 text-xs leading-5 text-muted">好友透過邀請連結註冊後，邀請人獲得 Nova＋Pro 體驗天數，被邀請的好友獲得迎新 Nova。改完立即生效；填 0 代表不發放該項獎勵。</p>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <p className="mb-3 text-xs leading-5 text-muted">好友透過邀請連結註冊並真的開始使用後，邀請人獲得 Nova＋Pro 體驗天數，被邀請的好友註冊時獲得迎新 Nova。改完立即生效；填 0 代表不發放該項獎勵。每日上限是防刷機制：每位邀請人每天最多發放這麼多位好友的邀請獎勵，超過的部分順延到隔天（填 0 代表不限）。</p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Field label="邀請人獲得 Nova"><Input id="referral-inviter-nova" type="number" min={0} defaultValue={String(referralRewards.inviterNova ?? 100)} /></Field>
               <Field label="邀請人獲得 Pro 天數"><Input id="referral-inviter-pro-days" type="number" min={0} defaultValue={String(referralRewards.inviterProDays ?? 3)} /></Field>
               <Field label="被邀請人獲得 Nova"><Input id="referral-invitee-nova" type="number" min={0} defaultValue={String(referralRewards.inviteeNova ?? 30)} /></Field>
+              <Field label="每日最多發放（位好友）"><Input id="referral-max-rewards-per-day" type="number" min={0} defaultValue={String(referralRewards.maxRewardsPerDay ?? 10)} /></Field>
             </div>
-            <Button className="mt-3" onClick={async () => { try { const inviterNova = Number((document.getElementById("referral-inviter-nova") as HTMLInputElement).value); const inviterProDays = Number((document.getElementById("referral-inviter-pro-days") as HTMLInputElement).value); const inviteeNova = Number((document.getElementById("referral-invitee-nova") as HTMLInputElement).value); if ([inviterNova, inviterProDays, inviteeNova].some((n) => !Number.isInteger(n) || n < 0)) { toast.push("error", "請輸入 0 以上的整數"); return; } await apiPut("/admin/settings/referral_rewards", { value: { inviterNova, inviterProDays, inviteeNova } }); toast.push("success", "邀請獎勵已更新"); await settings.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存邀請獎勵</Button>
+            <Button className="mt-3" onClick={async () => { try { const inviterNova = Number((document.getElementById("referral-inviter-nova") as HTMLInputElement).value); const inviterProDays = Number((document.getElementById("referral-inviter-pro-days") as HTMLInputElement).value); const inviteeNova = Number((document.getElementById("referral-invitee-nova") as HTMLInputElement).value); const maxRewardsPerDay = Number((document.getElementById("referral-max-rewards-per-day") as HTMLInputElement).value); if ([inviterNova, inviterProDays, inviteeNova, maxRewardsPerDay].some((n) => !Number.isInteger(n) || n < 0)) { toast.push("error", "請輸入 0 以上的整數"); return; } await apiPut("/admin/settings/referral_rewards", { value: { inviterNova, inviterProDays, inviteeNova, maxRewardsPerDay } }); toast.push("success", "邀請獎勵已更新"); await settings.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存邀請獎勵</Button>
+          </div>
+          <div className="mt-6 border-t border-[var(--line)] pt-4">
+            <p className="mb-3 text-sm font-semibold">🏆 邀請等級</p>
+            <p className="mb-3 text-xs leading-5 text-muted">分享越多、加入的好友越多，等級越高，獎勵越好。只計算已發放獎勵的好友。獎勵可以是 Nova、Pro 天數與每日額度加成（額度加成是永久的，會直接加到該使用者每個有限額功能的每日上限）。人數必須是 1 以上的整數且遞增；改完立即生效。</p>
+            <div className="space-y-2">
+              {referralTiers.map((tier) => (
+                <div key={tier.id} className="grid items-end gap-2 rounded-xl border border-[var(--line)] p-2 sm:grid-cols-[90px_1fr_1fr_1fr_1fr]">
+                  <p className="pb-2 text-sm font-semibold">{tier.id.toUpperCase()}</p>
+                  <Field label="好友人數"><Input id={`referral-tier-${tier.id}-friends`} type="number" min={1} defaultValue={String(tier.friends)} /></Field>
+                  <Field label="Nova"><Input id={`referral-tier-${tier.id}-nova`} type="number" min={0} defaultValue={String(tier.nova)} /></Field>
+                  <Field label="Pro 天數"><Input id={`referral-tier-${tier.id}-pro`} type="number" min={0} defaultValue={String(tier.proDays)} /></Field>
+                  <Field label="每日額度 ＋"><Input id={`referral-tier-${tier.id}-quota`} type="number" min={0} defaultValue={String(tier.quotaBonus)} /></Field>
+                </div>
+              ))}
+            </div>
+            <Button className="mt-3" onClick={async () => { try { const tiers = referralTiers.map((tier) => { const friends = Number((document.getElementById(`referral-tier-${tier.id}-friends`) as HTMLInputElement).value); const nova = Number((document.getElementById(`referral-tier-${tier.id}-nova`) as HTMLInputElement).value); const proDays = Number((document.getElementById(`referral-tier-${tier.id}-pro`) as HTMLInputElement).value); const quotaBonus = Number((document.getElementById(`referral-tier-${tier.id}-quota`) as HTMLInputElement).value); return { id: tier.id, friends, nova, proDays, quotaBonus }; }); if (tiers.some((t) => !Number.isInteger(t.friends) || t.friends < 1 || [t.nova, t.proDays, t.quotaBonus].some((n) => !Number.isInteger(n) || n < 0))) { toast.push("error", "請檢查輸入：好友人數須為 1 以上的整數，獎勵須為 0 以上的整數"); return; } if (tiers.some((t, i) => i > 0 && t.friends <= tiers[i - 1].friends)) { toast.push("error", "各等級的好友人數必須遞增"); return; } await apiPut("/admin/settings/referral_tiers", { value: tiers }); toast.push("success", "邀請等級已更新"); await settings.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存邀請等級</Button>
           </div>
 
         </Card>

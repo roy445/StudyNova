@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-export type SymbolName = "home" | "study" | "nova" | "challenge" | "duel" | "profile" | "grades" | "weekly" | "report" | "admin" | "search" | "bell" | "settings" | "pen" | "camera" | "question" | "book" | "shop" | "badge" | "audio" | "math" | "science" | "social" | "spark" | "archive" | "tag" | "wrench" | "palette" | "flag" | "megaphone" | "toolbox" | "users" | "crown" | "vial" | "chat" | "shield" | "cpu" | "clock" | "gauge" | "clipboard" | "target" | "database" | "file" | "translate" | "school" | "timer" | "inbox" | "zap" | "pie" | "gift" | "activity" | "alert" | "history" | "reader" | "play" | "convert" | "check";
+export type SymbolName = "home" | "study" | "nova" | "challenge" | "duel" | "profile" | "grades" | "weekly" | "report" | "admin" | "search" | "bell" | "settings" | "pen" | "camera" | "question" | "book" | "shop" | "badge" | "audio" | "math" | "science" | "social" | "share" | "spark" | "archive" | "tag" | "wrench" | "palette" | "flag" | "megaphone" | "toolbox" | "users" | "crown" | "vial" | "chat" | "shield" | "cpu" | "clock" | "gauge" | "clipboard" | "target" | "database" | "file" | "translate" | "school" | "timer" | "inbox" | "zap" | "pie" | "gift" | "activity" | "alert" | "history" | "reader" | "play" | "convert" | "check";
 
 type Props = SVGProps<SVGSVGElement> & { name: SymbolName; size?: number; active?: boolean };
 
@@ -28,6 +28,7 @@ const paths: Record<SymbolName, string> = {
   math: "M4 18 9 6l4 12 3-7 4 7M7 13h4",
   science: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7 16h10",
   social: "M4 5h16v14H4zM4 9h16M8 5v14M16 5v14",
+  share: "M21 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z M9 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z M21 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z M8.59 13.51 15.42 17.49 M15.41 6.51 8.59 10.49",
   spark: "M12 3l1.2 6.8L20 12l-6.8 1.2L12 20l-1.2-6.8L4 12l6.8-2.2L12 3Z",
   archive: "M4 7h16v13H4zM3 4h18v3H3zM9 11h6",
   tag: "M3 3h8l9 9-8 8-9-9V3Z M7.5 7.5h.01",

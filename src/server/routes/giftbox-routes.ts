@@ -2,10 +2,11 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { announcements, giftboxClaims, giftEvents, platformSettings, users } from "@/db/schema";
+import { announcements, giftboxClaims, giftEvents, notifications, platformSettings, users } from "@/db/schema";
 import { route, type RouteDef } from "../router";
 import { badRequest, conflict, notFound, todayStr } from "../core";
 import { grantMembership, grantNova, grantXp } from "../economy";
+import { notify, resolveAudience } from "../notify";
 import {
   DEFAULT_GIFT_PRIZES,
   GIFTBOX_PRIZES_KEY,
@@ -65,11 +66,12 @@ async function pickVisibleEvent(now = new Date()): Promise<{ event: EventRow | n
 
 /**
  * Keep the site-wide announcement in sync with the event. Published
- * (scheduled/live) events get a pinned announcement linking to the gift
- * box tab, visible for the whole event window; drafts and ended events
- * have their announcement removed. Returns the announcement id or null.
- * This only inserts/deletes rows in the existing announcements table —
- * it does not change the announcement system itself.
+ * (scheduled/live) events get a pinned announcement linking to the
+ * dashboard (where the gift popup appears), visible for the whole event
+ * window; drafts and ended events have their announcement removed.
+ * Returns the announcement id or null. This only inserts/deletes rows
+ * in the existing announcements table — it does not change the
+ * announcement system itself.
  */
 async function syncEventAnnouncement(event: EventRow): Promise<string | null> {
   const published = event.status === "scheduled" || event.status === "live";
@@ -84,7 +86,7 @@ async function syncEventAnnouncement(event: EventRow): Promise<string | null> {
     body:
       event.announcementBody.trim() ||
       `${event.title}：活動期間每天 ${event.dailyOpenTime} 開放抽獎，大獎是永久 Nova Pro！`,
-    link: "/profile?tab=giftbox",
+    link: "/dashboard",
     targetFeature: "all",
     status: "published",
     pinned: true,
@@ -105,6 +107,29 @@ async function syncEventAnnouncement(event: EventRow): Promise<string | null> {
     .values({ ...values, createdBy: event.createdBy })
     .returning({ id: announcements.id });
   return inserted[0]?.id ?? null;
+}
+
+/**
+ * Notify every active user when an event is published (status flips into
+ * scheduled/live). One in-app notification per user (dedupeKey
+ * gift-event:<eventId>:<userId>, kind "giftbox", link /dashboard) plus a
+ * push to subscribed users. Best-effort: a failure here never fails the
+ * publish — the admin can re-publish (the dedupe key makes a re-notify
+ * a no-op for users who already got one).
+ */
+async function notifyGiftEventPublished(event: EventRow): Promise<void> {
+  const userIds = await resolveAudience("all", []);
+  for (const userId of userIds) {
+    await notify({
+      userId,
+      kind: "giftbox",
+      title: `🎁 ${event.title}`,
+      body: `禮物活動開始了！每天 ${event.dailyOpenTime} 開放抽獎，大獎是永久 Nova Pro，記得回來抽獎。`,
+      link: "/dashboard",
+      dedupeKey: `gift-event:${event.id}:${userId}`,
+      push: true,
+    }).catch(() => undefined);
+  }
 }
 
 const eventInputSchema = z
@@ -171,14 +196,72 @@ export const routes: RouteDef[] = [
       }
       const history = await db.select().from(giftboxClaims).where(eq(giftboxClaims.userId, user.userId)).orderBy(desc(giftboxClaims.grantedAt)).limit(30);
       const canOpen = Boolean(event && window?.state === "open" && drawsUsed < event.maxDrawsPerUser);
+      // Popup flag: show the gift popup once per visible event per user —
+      // when the event is visible, the user still has draws left, and the
+      // gift notification for this event is unread (or was never sent, for
+      // events published before this feature). Dismissing the popup marks
+      // that notification read (POST /giftbox/popup-dismiss).
+      let popup = { show: false, eventId: null as string | null };
+      if (shown && drawsUsed < shown.maxDrawsPerUser) {
+        const dismissed = (
+          await db
+            .select({ readAt: notifications.readAt })
+            .from(notifications)
+            .where(and(eq(notifications.userId, user.userId), eq(notifications.dedupeKey, `gift-event:${shown.id}:${user.userId}`)))
+            .limit(1)
+        )[0];
+        popup = { show: !dismissed || !dismissed.readAt, eventId: shown.id };
+      }
       return {
         event: shown ? { ...serializeEvent(shown, now), drawsUsed, drawsLeft: Math.max(0, shown.maxDrawsPerUser - drawsUsed) } : null,
         upcoming: upcoming ? serializeEvent(upcoming, now) : null,
         window,
         canOpen,
+        popup,
         myClaim,
         history: history.map((row) => ({ id: row.id, eventId: row.eventId, claimDate: row.claimDate, prizeId: row.prizeId, prizeLabel: row.prizeLabel, grantedAt: row.grantedAt })),
       };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/giftbox/popup-dismiss",
+    auth: "user",
+    rate: { limit: 20, windowSec: 60, key: "giftbox-popup-dismiss" },
+    handler: async (ctx) => {
+      const user = ctx.requireUser();
+      const body = await ctx.json(z.object({ eventId: z.string().uuid() }));
+      const event = await loadEventOrThrow(body.eventId);
+      const dedupeKey = `gift-event:${event.id}:${user.userId}`;
+      const existing = (
+        await db
+          .select({ id: notifications.id })
+          .from(notifications)
+          .where(and(eq(notifications.userId, user.userId), eq(notifications.dedupeKey, dedupeKey)))
+          .limit(1)
+      )[0];
+      if (existing) {
+        await db.update(notifications).set({ readAt: new Date() }).where(eq(notifications.id, existing.id));
+      } else {
+        // No notification row (event published before this feature, or the
+        // user was created after the publish): record the dismissal so the
+        // popup does not show again for this event.
+        await db
+          .insert(notifications)
+          .values({
+            userId: user.userId,
+            kind: "giftbox",
+            title: `🎁 ${event.title}`,
+            body: "",
+            link: "/dashboard",
+            dedupeKey,
+            channel: "in_app",
+            readAt: new Date(),
+          })
+          .onConflictDoNothing();
+      }
+      return { ok: true };
     },
   }),
 
@@ -339,6 +422,13 @@ export const routes: RouteDef[] = [
         announcementId !== updated.announcementId
           ? (await db.update(giftEvents).set({ announcementId }).where(eq(giftEvents.id, event.id)).returning())[0]
           : updated;
+      // Publish transition (draft/ended -> scheduled/live): notify every
+      // active user. Best-effort — a notification failure never fails the
+      // publish.
+      const wasPublished = event.status === "scheduled" || event.status === "live";
+      if (!wasPublished && (finalEvent.status === "scheduled" || finalEvent.status === "live")) {
+        await notifyGiftEventPublished(finalEvent).catch(() => undefined);
+      }
       return { event: serializeEvent(finalEvent) };
     },
   }),
