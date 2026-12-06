@@ -6,6 +6,45 @@ import { apiPatch, apiPost, apiPut, errorMessage, useApi } from "@/lib/api";
 import { formatTaipeiDateTime, formatTaipeiDateTimeInput, parseTaipeiDateTimeInput } from "@/lib/date-time";
 
 type Feature = { id: string; feature: string; label: string; category?: string; enabled: boolean; proOnly: boolean; freeDailyLimit: number; proDailyLimit: number; monthlyLimit: number; novaCost: number };
+type FeatureUsageSummary = { feature: string; users: number; total: number; atLimit: number };
+
+/**
+ * 額度數字輸入：本機草稿，失焦／Enter 才送出一次 PATCH。
+ * 直接 onChange 就 PATCH，會在打字中途送出中間值（清空欄位會先送出 0＝未開放），
+ * 而 PATCH 後的 reload 又會把輸入框重設為伺服器值，打字會被打斷。
+ */
+function LimitNumberInput({ value, min, onCommit }: { value: number; min: number; onCommit: (next: number) => void }) {
+  // draft 為 null 表示未編輯，直接顯示伺服器值；編輯中才用本機草稿，避免打字被 reload 打斷。
+  const [draft, setDraft] = useState<string | null>(null);
+  function commit(text: string | null) {
+    const current = text ?? String(value);
+    setDraft(null);
+    const next = Number(current);
+    if (current.trim() === "" || !Number.isInteger(next) || next < min) return;
+    if (next !== value) onCommit(next);
+  }
+  return (
+    <input
+      type="number"
+      min={min}
+      value={draft ?? String(value)}
+      onChange={(event) => setDraft(event.target.value)}
+      onFocus={() => setDraft(String(value))}
+      onBlur={() => commit(draft)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+      }}
+      className="mt-1 w-full rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1"
+    />
+  );
+}
+
+/** 管理員看不到自己的 %（帳號不受限制），改看該功能今日全站學生的用量與用完額度的人數占比。 */
+function FeatureUsageLine({ summary }: { summary: FeatureUsageSummary | undefined }) {
+  if (!summary || summary.users === 0) return <p className="mt-1 text-[11px] leading-4 text-muted">今日使用：尚無人使用</p>;
+  const pct = Math.round((summary.atLimit / summary.users) * 100);
+  return <p className="mt-1 text-[11px] leading-4 text-muted">今日使用：{summary.users} 人 · 共 {summary.total} 次{summary.atLimit > 0 ? ` · ${summary.atLimit} 人已用完今日額度（${pct}%）` : " · 無人用完額度"}</p>;
+}
 type ServiceControl = { enabled: boolean; category: "maintenance" | "repair" | "major_release"; title: string; reason: string; description: string; badgeText: string; estimatedRecoveryAt: string | null; message: string; startedAt: string | null; updatedByName: string | null; updatedAt: string | null };
 const CATEGORY: Record<string, string[]> = {
   AI: ["ai", "novi", "solution", "ocr", "quiz"],
@@ -21,7 +60,7 @@ function categoryOf(feature: string) {
 
 export default function AdminFeaturesPage() {
   const toast = useToast();
-  const state = useApi<{ features: Feature[] }>("/admin/features");
+  const state = useApi<{ features: Feature[]; usage?: FeatureUsageSummary[] }>("/admin/features");
   const service = useApi<ServiceControl>("/admin/service-control");
   const settings = useApi<{ settings: Array<{ key: string; value: Record<string, unknown> }> }>("/admin/settings");
   const effectiveFromRaw = (settings.data?.settings.find((s) => s.key === "usage_limits_effective_from")?.value?.effectiveFrom as string | undefined) ?? null;
@@ -60,6 +99,7 @@ export default function AdminFeaturesPage() {
     } catch (error) { toast.push("error", errorMessage(error)); } finally { setBusy(false); }
   }
   const allFeatures = state.data?.features ?? [];
+  const usageByFeature = useMemo(() => new Map((state.data?.usage ?? []).map((u) => [u.feature, u])), [state.data]);
   const limitedCount = allFeatures.filter((f) => f.freeDailyLimit >= 0 || f.proDailyLimit >= 0).length;
   const unlimitedCount = allFeatures.filter((f) => f.freeDailyLimit < 0 && f.proDailyLimit < 0).length;
   const proOnlyCount = allFeatures.filter((f) => f.proOnly).length;
@@ -105,7 +145,7 @@ export default function AdminFeaturesPage() {
     } catch (error) { toast.push("error", errorMessage(error)); } finally { setBusy(false); }
   }
   return <div className="space-y-4">
-    <header><h1 className="text-xl font-bold sm:text-2xl">用量限制與功能總覽</h1><p className="text-xs text-muted sm:text-sm">每日額度、Pro 限制與功能開關都在這裡設定；數字儲存後立即寫入，依下方生效日執行。</p></header>
+    <header><h1 className="text-xl font-bold sm:text-2xl">用量限制與功能總覽</h1><p className="text-xs text-muted sm:text-sm">每日額度、Pro 限制與功能開關都在這裡設定；數字改好後點一下其他地方（或按 Enter）就儲存，依下方生效日執行。</p></header>
     <Card title="用量限制狀態" subtitle="額度數字在下方各功能卡片設定；這裡只決定「從什麼時候開始算」。管理員帳號不受用量限制，要用學生帳號測試才會看到額度生效。">
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-full px-3 py-1 text-xs ${limitsActive ? "bg-emerald-400/15 text-emerald-300" : "bg-amber-400/15 text-amber-200"}`}>{limitsActive ? (effectiveFromRaw ? `🟢 生效中（自 ${formatTaipeiDateTime(effectiveFromRaw)} 起）` : "🟢 生效中（未設定生效日，立即生效）") : `🕐 尚未生效，預定自 ${effectiveFromRaw ? formatTaipeiDateTime(effectiveFromRaw) : ""} 起 — 在此之前不限量`}</span>
@@ -137,9 +177,10 @@ export default function AdminFeaturesPage() {
     {state.error && <ErrorState message={state.error} onRetry={state.reload} />}
     <div className="grid gap-3 lg:grid-cols-2">{features.map((feature) => <Card key={feature.id} title={feature.label} subtitle={`${feature.category || categoryOf(feature.feature)} · ${feature.feature}`} action={<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={feature.enabled} onChange={(event) => void update(feature, { enabled: event.target.checked })} /> 啟用</label>}>
       <div className="mb-3 flex items-center gap-2 text-xs"><span className="text-muted">服務分類</span><Select value={feature.category || categoryOf(feature.feature)} onChange={(event) => void update(feature, { category: event.target.value })}>{Object.keys(CATEGORY).map((item) => <option key={item}>{item}</option>)}</Select></div>
-      <div className="grid grid-cols-2 gap-2 text-xs"><label className="rounded-xl bg-white/5 p-2">免費每日<input type="number" min={-1} value={feature.freeDailyLimit} onChange={(event) => void update(feature, { freeDailyLimit: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1" /></label><label className="rounded-xl bg-white/5 p-2">PRO 每日<input type="number" min={-1} value={feature.proDailyLimit} onChange={(event) => void update(feature, { proDailyLimit: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1" /></label><label className="rounded-xl bg-white/5 p-2">每月上限<input type="number" min={0} value={feature.monthlyLimit} onChange={(event) => void update(feature, { monthlyLimit: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1" /></label><label className="rounded-xl bg-white/5 p-2">Nova 成本<input type="number" min={0} value={feature.novaCost} onChange={(event) => void update(feature, { novaCost: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1" /></label></div>
+      <div className="grid grid-cols-2 gap-2 text-xs"><label className="rounded-xl bg-white/5 p-2">免費每日<LimitNumberInput value={feature.freeDailyLimit} min={-1} onCommit={(v) => void update(feature, { freeDailyLimit: v })} /></label><label className="rounded-xl bg-white/5 p-2">PRO 每日<LimitNumberInput value={feature.proDailyLimit} min={-1} onCommit={(v) => void update(feature, { proDailyLimit: v })} /></label><label className="rounded-xl bg-white/5 p-2">每月上限<LimitNumberInput value={feature.monthlyLimit} min={0} onCommit={(v) => void update(feature, { monthlyLimit: v })} /></label><label className="rounded-xl bg-white/5 p-2">Nova 成本<LimitNumberInput value={feature.novaCost} min={0} onCommit={(v) => void update(feature, { novaCost: v })} /></label></div>
       <p className="mt-2 text-[11px] leading-4 text-muted">每日數量填 -1 即不限量；填 0 表示未開放。{feature.feature === "ai_solution_upload" ? "AI 解題每上傳一個圖片／PDF 檔案計 1 個額度，單次最多 30 個。" : "每月上限填 0 時依每日額度推算；每日不限量且月上限為 0 時不設月上限。"}</p>
       <p className="mt-1 text-[11px] leading-4 text-muted">{limitsActive ? `今日生效：免費 ${feature.freeDailyLimit < 0 ? "不限量" : `${feature.freeDailyLimit} 次／日`} · PRO ${feature.proDailyLimit < 0 ? "不限量" : `${feature.proDailyLimit} 次／日`}${feature.monthlyLimit > 0 ? ` · 每月 ${feature.monthlyLimit} 次` : ""}` : `尚未生效：目前不限量（自 ${effectiveFromRaw ? formatTaipeiDateTime(effectiveFromRaw) : ""} 起）`}</p>
+      <FeatureUsageLine summary={usageByFeature.get(feature.feature)} />
       <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={feature.proOnly} onChange={(event) => void update(feature, { proOnly: event.target.checked })} /> 僅開放 PRO</label>
     </Card>)}</div>
   </div>;

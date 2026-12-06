@@ -48,3 +48,36 @@ export function computeFeatureLimits(
   const unlimited = Boolean(usageUnlimited) || limit < 0;
   return { limit, monthlyLimit, unlimited };
 }
+
+export type DailyFeatureUsageRow = { userId: string; feature: string; count: number };
+export type DailyFeatureUsageSummary = { feature: string; users: number; total: number; atLimit: number };
+
+/**
+ * 彙整今日各功能的用量（純函式）：給管理員看的 % 數。
+ * 管理員帳號本身不受用量限制（featureState 直接回 unlimited），所以後台看不到任何 %；
+ * 這裡改看全站學生的實際用量：今日多少人用過、共幾次、其中幾人已用完當日額度。
+ * 額度依方案而定（免費看 freeDailyLimit，Pro 看 proDailyLimit）；不限量（-1）或未開放（0）不計入已用完。
+ * 每位使用者每天每個功能只有一筆 feature_usage，所以 count 就是該使用者當日的總用量。
+ */
+export function summarizeDailyFeatureUsage(
+  rows: DailyFeatureUsageRow[],
+  features: Array<{ feature: string; freeDailyLimit: number; proDailyLimit: number }>,
+  proUserIds: ReadonlySet<string>,
+): DailyFeatureUsageSummary[] {
+  const limits = new Map(features.map((f) => [f.feature, f]));
+  const byFeature = new Map<string, { users: Set<string>; total: number; atLimit: Set<string> }>();
+  for (const row of rows) {
+    const perm = limits.get(row.feature);
+    if (!perm) continue;
+    let bucket = byFeature.get(row.feature);
+    if (!bucket) {
+      bucket = { users: new Set(), total: 0, atLimit: new Set() };
+      byFeature.set(row.feature, bucket);
+    }
+    bucket.users.add(row.userId);
+    bucket.total += row.count;
+    const limit = proUserIds.has(row.userId) ? perm.proDailyLimit : perm.freeDailyLimit;
+    if (limit > 0 && row.count >= limit) bucket.atLimit.add(row.userId);
+  }
+  return [...byFeature.entries()].map(([feature, b]) => ({ feature, users: b.users.size, total: b.total, atLimit: b.atLimit.size }));
+}

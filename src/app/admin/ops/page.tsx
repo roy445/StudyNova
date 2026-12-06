@@ -617,6 +617,11 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
                     >
                       {a.pinned ? "取消置頂" : "置頂"}
                     </button>
+                    {a.status === "draft" && (
+                      <button className="text-xs text-emerald-300 underline" onClick={async () => { await apiPatch(`/admin/announcements/${a.id}`, { status: "published" }); await anns.reload(); }}>
+                        發布
+                      </button>
+                    )}
                     <button className="text-xs text-amber-200 underline" onClick={async () => { await apiPatch(`/admin/announcements/${a.id}`, { endsAt: new Date().toISOString() }); await anns.reload(); }}>撤銷</button>
                     <button
                       className="text-xs text-rose-300 underline"

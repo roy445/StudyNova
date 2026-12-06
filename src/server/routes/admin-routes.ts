@@ -70,7 +70,8 @@ import {
 } from "@/db/schema";
 import { normalizeQuestionRows, questionDedupeKey } from "../question-import";
 import { route, type RouteDef } from "../router";
-import { badRequest, conflict, fail, fingerprint, notFound, toCsv, monthStart, randomToken, sha256 } from "../core";
+import { badRequest, conflict, fail, fingerprint, notFound, toCsv, monthStart, randomToken, sha256, todayStr } from "../core";
+import { summarizeDailyFeatureUsage } from "../usage-limits";
 import { adminLog, adjustNovaByAdmin, grantMembership, grantNova, grantXp } from "../economy";
 import { notify, resolveAudience, sendPush, pushConfigured } from "../notify";
 import { queue } from "../queue";
@@ -755,7 +756,24 @@ export const routes: RouteDef[] = [
     auth: "admin",
     handler: async () => {
       try {
-        return { features: await db.select().from(featurePermissions).orderBy(asc(featurePermissions.feature)) };
+        const features = await db.select().from(featurePermissions).orderBy(asc(featurePermissions.feature));
+        // 今日用量彙整（管理員帳號本身不受限制，看不到自己的 %，改看全站學生的實際用量）；
+        // 彙整失敗不影響功能清單，只回空陣列。
+        let usage: Array<{ feature: string; users: number; total: number; atLimit: number }> = [];
+        try {
+          const today = todayStr();
+          const rows = await db.select({ userId: featureUsage.userId, feature: featureUsage.feature, count: featureUsage.count }).from(featureUsage).where(eq(featureUsage.usageDate, today));
+          const userIds = [...new Set(rows.map((row) => row.userId))];
+          const proUserIds = new Set<string>();
+          if (userIds.length > 0) {
+            const proRows = await db.select({ userId: memberships.userId }).from(memberships).where(and(inArray(memberships.userId, userIds), eq(memberships.tier, "pro"), sql`(${memberships.expiresAt} is null or ${memberships.expiresAt} > now())`));
+            for (const row of proRows) proUserIds.add(row.userId);
+          }
+          usage = summarizeDailyFeatureUsage(rows, features, proUserIds);
+        } catch (error) {
+          console.error("[StudyNova][admin-features-usage] fallback", error);
+        }
+        return { features, usage };
       } catch {
         const features = await db.select({
           id: featurePermissions.id,
@@ -769,7 +787,7 @@ export const routes: RouteDef[] = [
           novaCost: featurePermissions.novaCost,
           updatedAt: featurePermissions.updatedAt,
         }).from(featurePermissions).orderBy(asc(featurePermissions.feature));
-        return { features: features.map((feature) => ({ ...feature, category: "系統與其他" })) };
+        return { features: features.map((feature) => ({ ...feature, category: "系統與其他" })), usage: [] };
       }
     },
   }),

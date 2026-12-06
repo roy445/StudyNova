@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { and, desc, eq, inArray, isNull, ne, or, sql, gte, lte, asc } from "drizzle-orm";
 import { db } from "@/db";
+import { isAnnouncementLive, isHomeAnnouncement } from "../announcement-visibility";
 import {
   users,
   friends,
@@ -876,14 +877,18 @@ export const routes: RouteDef[] = [
     method: "GET",
     path: "/announcements",
     auth: "optional",
-    handler: async () => {
+    handler: async (ctx) => {
       const now = new Date();
+      // ?home=true：首頁（訪客落地頁）只顯示勾選「顯示在首頁」的公告；不帶參數時行為不變（公告列表頁）。
+      const homeOnly = ctx.query.get("home") === "true";
       let rows;
       try {
-        rows = await db.select().from(announcements).where(and(eq(announcements.status, "published"), lte(announcements.startsAt, now), sql`(${announcements.endsAt} is null or ${announcements.endsAt} >= now())`)).orderBy(desc(announcements.pinned), asc(announcements.sortOrder)).limit(20);
+        rows = await db.select().from(announcements).where(and(eq(announcements.status, "published"), ...(homeOnly ? [eq(announcements.showHome, true)] : []), lte(announcements.startsAt, now), sql`(${announcements.endsAt} is null or ${announcements.endsAt} >= now())`)).orderBy(desc(announcements.pinned), asc(announcements.sortOrder)).limit(20);
       } catch (error) {
         console.error("[StudyNova][announcements] fallback query", error);
         rows = await db.select({ id: announcements.id, title: announcements.title, body: announcements.body, link: announcements.link, status: announcements.status, startsAt: announcements.startsAt, endsAt: announcements.endsAt, pinned: announcements.pinned, sortOrder: announcements.sortOrder }).from(announcements).where(and(eq(announcements.status, "published"), lte(announcements.startsAt, now))).orderBy(desc(announcements.pinned), asc(announcements.sortOrder)).limit(20);
+        // fallback 查詢不帶 showHome 欄位：用同一套可見性判斷在記憶體內過濾（showHome 未提供時視為顯示，不讓舊資料消失）。
+        rows = rows.filter((row) => (homeOnly ? isHomeAnnouncement(row, now) : isAnnouncementLive(row, now)));
       }
       return { announcements: rows };
     },

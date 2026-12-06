@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LogoMark, Wordmark } from "@/components/brand";
 import { SymbolIcon, type SymbolName } from "@/components/Symbol";
+import { useApi } from "@/lib/api";
 
 const FEATURES: Array<{ icon: SymbolName; eyebrow: string; title: string; desc: string; href: string; tone: string }> = [
   { icon: "grades", eyebrow: "整理與回顧", title: "成績與學習紀錄", desc: "集中管理段考、小考與學習紀錄，回頭看見自己需要補強的地方。", href: "/login?next=%2Fgrades", tone: "cyan" },
@@ -20,8 +21,13 @@ const STEPS = [
   ["03", "留下你的學習紀錄", "登入後，學習內容與紀錄會保留在自己的 StudyNova 空間。"],
 ] as const;
 
+type HomeAnnouncement = { id: string; title: string; body: string; link: string; startsAt: string; pinned: boolean; importance?: string; category?: string };
+
 export default function LandingPageClient() {
   const [ready, setReady] = useState(false);
+  // 首頁公告：只顯示管理員已發布、排程已到、且勾選「顯示在首頁」的公告；沒有公告時整個區塊不出現，不放假內容。
+  const homeAnnouncements = useApi<{ announcements: HomeAnnouncement[] }>("/announcements?home=true");
+  const homeItems = homeAnnouncements.data?.announcements ?? [];
 
   useEffect(() => {
     const timer = window.setTimeout(() => setReady(true), 60);
@@ -37,6 +43,7 @@ export default function LandingPageClient() {
         <nav className="hidden items-center gap-7 md:flex" aria-label="首頁導覽">
           <a href="#features" className="landing-nav-link focus-ring">學習功能</a>
           <a href="#start" className="landing-nav-link focus-ring">使用方式</a>
+          {homeItems.length > 0 && <a href="#announcements" className="landing-nav-link focus-ring">最新公告</a>}
           <Link href="/login?next=%2Flearning" className="landing-nav-link focus-ring">學習資源</Link>
           <Link href="/faq" className="landing-nav-link focus-ring">常見問題</Link>
         </nav>
@@ -66,6 +73,25 @@ export default function LandingPageClient() {
             <div className="landing-preview-footer"><span className="landing-pulse" />StudyNova learning space <span>可從這裡開始</span></div>
           </div>
         </section>
+
+        {homeItems.length > 0 && (
+          <section id="announcements" className="landing-section" aria-label="最新公告">
+            <div className="landing-section-heading"><div><p className="landing-kicker">ANNOUNCEMENTS</p><h2>最新公告</h2></div><Link href="/login?next=%2Fannouncements" className="landing-nav-link focus-ring">查看全部 →</Link></div>
+            <div className="grid gap-3">
+              {homeItems.slice(0, 4).map((a) => (
+                <Link key={a.id} href={`/login?next=${encodeURIComponent(`/announcements/${a.id}`)}`} className="focus-ring block rounded-2xl border border-white/10 bg-white/[.03] p-4 transition hover:-translate-y-0.5 hover:border-[#37d3ff]/50 sm:p-5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {a.pinned && <span className="rounded-full bg-[#37d3ff]/15 px-2 py-0.5 text-[11px] font-bold text-[#7dd3fc]">置頂</span>}
+                    <span className="text-[11px] text-[#8197b1]">{new Date(a.startsAt).toLocaleDateString("zh-TW")}</span>
+                  </div>
+                  <h3 className="mt-2 text-base font-bold text-[#edf5ff]">{a.title}</h3>
+                  <p className="mt-1 line-clamp-2 text-sm leading-6 text-[#8197b1]">{a.body}</p>
+                  <p className="mt-2 text-xs font-bold text-[#7dd3fc]">查看完整詳情 →</p>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section id="features" className="landing-section">
           <div className="landing-section-heading"><div><p className="landing-kicker">WHAT YOU CAN DO</p><h2>把需要的學習工具，放在同一個地方</h2></div><p>目前已開放的功能會依照登入身分、後台設定與資料內容顯示。</p></div>
