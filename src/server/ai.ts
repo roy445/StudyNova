@@ -89,6 +89,19 @@ export function shouldProbeTransientCooldowns(states: Array<{ enabled?: boolean 
   });
 }
 
+/**
+ * A stored cooldown only means "cooling" while it is still in the future.
+ * The health row is only cleared on a later success (or a manual clear), so
+ * an expired timestamp must read as available — otherwise the admin pages
+ * show a provider as cooling forever after a 2-minute transient cooldown.
+ * The request router already treats expired cooldowns as available; this is
+ * the same comparison, shared so the health display agrees with routing.
+ */
+export function isProviderCooling(cooldownUntil: Date | string | null | undefined, now = new Date()): boolean {
+  if (!cooldownUntil) return false;
+  return new Date(cooldownUntil) > now;
+}
+
 function cleanEnv(value?: string) {
   return value?.trim().replace(/^([\"']).*\1$/, (quoted) => quoted.slice(1, -1)).trim() || undefined;
 }
@@ -370,7 +383,11 @@ async function callGemini(cfg: ProviderConfig, req: AiRequest): Promise<Omit<AiR
   };
 
   const text = (json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
-  if (!text) throw new ProviderError("server_error", "empty completion");
+  if (!text) {
+    const finishReason = json.candidates?.[0]?.finishReason ?? "none";
+    console.warn("[ai] Gemini response had no usable content", { finishReason, candidates: json.candidates?.length ?? 0 });
+    throw new ProviderError("server_error", `empty completion (finishReason=${finishReason}, candidates=${json.candidates?.length ?? 0})`);
+  }
   return {
     text,
     provider: cfg.name,
@@ -380,6 +397,57 @@ async function callGemini(cfg: ProviderConfig, req: AiRequest): Promise<Omit<AiR
     latencyMs: Date.now() - started,
     truncated: json.candidates?.[0]?.finishReason === "MAX_TOKENS",
   };
+}
+
+export type OpenAiCompatibleChoice = {
+  message?: { content?: string | null; reasoning_content?: string | null };
+  finish_reason?: string | null;
+};
+
+export type OpenAiCompatibleResponse = {
+  choices?: OpenAiCompatibleChoice[];
+  error?: unknown;
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
+};
+
+/**
+ * Read the answer out of an OpenAI-compatible chat completion.
+ *
+ * Reasoning models (e.g. NVIDIA Nemotron 3.5 Lightning, whose thinking is on
+ * by default) return their thinking in `reasoning_content`, apart from
+ * `content`. When the reasoning chain uses up the whole max_tokens budget
+ * the model reports empty `content` with `finish_reason: "length"` — that is
+ * a token-budget cutoff, not a dead provider, so the reasoning text is the
+ * usable output. When neither field has text, the thrown error carries the
+ * response shape (finish reason, choice count) so the next failure can be
+ * told apart from a timeout or an auth error instead of all looking like
+ * a bare "empty completion".
+ */
+export function extractOpenAiCompatibleText(json: OpenAiCompatibleResponse): { text: string; truncated: boolean } {
+  const choice = json.choices?.[0];
+  const content = (choice?.message?.content ?? "").trim();
+  if (content) return { text: content, truncated: choice?.finish_reason === "length" };
+  const reasoning = (choice?.message?.reasoning_content ?? "").trim();
+  if (reasoning) {
+    console.warn("[ai] OpenAI-compatible response had empty content; using reasoning_content", {
+      finishReason: choice?.finish_reason ?? null,
+      reasoningChars: reasoning.length,
+    });
+    return { text: reasoning, truncated: choice?.finish_reason === "length" };
+  }
+  const diagnostic = [
+    `finish_reason=${choice?.finish_reason ?? "none"}`,
+    `choices=${json.choices?.length ?? 0}`,
+    `reasoning=0 chars`,
+    `errorField=${json.error ? "yes" : "no"}`,
+  ].join(", ");
+  console.warn("[ai] OpenAI-compatible response had no usable content", {
+    finishReason: choice?.finish_reason ?? null,
+    choices: json.choices?.length ?? 0,
+    hasErrorField: Boolean(json.error),
+    usage: json.usage ?? null,
+  });
+  throw new ProviderError("server_error", `empty completion (${diagnostic})`);
 }
 
 async function callOpenAiCompatible(cfg: ProviderConfig, req: AiRequest, endpoint: string): Promise<Omit<AiResult, "fallbackFrom">> {
@@ -419,13 +487,9 @@ async function callOpenAiCompatible(cfg: ProviderConfig, req: AiRequest, endpoin
       max_tokens: maxOutputTokens,
       ...(req.json ? { response_format: { type: "json_object" } } : {}),
     }),
-  }, providerTimeoutMs(req, cfg.name))) as {
-    choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
-  };
+  }, providerTimeoutMs(req, cfg.name))) as OpenAiCompatibleResponse;
 
-  const text = (json.choices?.[0]?.message?.content ?? "").trim();
-  if (!text) throw new ProviderError("server_error", "empty completion");
+  const { text, truncated } = extractOpenAiCompatibleText(json);
   return {
     text,
     provider: cfg.name,
@@ -433,7 +497,7 @@ async function callOpenAiCompatible(cfg: ProviderConfig, req: AiRequest, endpoin
     inputTokens: json.usage?.prompt_tokens ?? estimate(JSON.stringify(content)),
     outputTokens: json.usage?.completion_tokens ?? estimate(text),
     latencyMs: Date.now() - started,
-    truncated: json.choices?.[0]?.finish_reason === "length",
+    truncated,
   };
 }
 
@@ -872,7 +936,10 @@ export async function providerMetrics() {
       lastSuccessAt: h?.lastSuccessAt ?? null,
       lastFailureAt: h?.lastFailureAt ?? null,
       lastFailureCategory: h?.lastFailureCategory ?? "",
-      cooldownUntil: h?.cooldownUntil ?? null,
+      // Expired cooldowns are reported as cleared: the stored row is only
+      // reset on a later success, so without this the health page shows a
+      // provider as cooling long after its 2-minute transient cooldown ended.
+      cooldownUntil: isProviderCooling(h?.cooldownUntil) ? h?.cooldownUntil ?? null : null,
       estimatedCostUsd: Number(((inputTokens / 1_000_000) * inRate + (outputTokens / 1_000_000) * outRate).toFixed(4)),
       inputRatePerMillion: inRate,
       outputRatePerMillion: outRate,
