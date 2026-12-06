@@ -3,8 +3,10 @@ import path from "node:path";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { examVocabularyImportJobs, examVocabularyItems, examVocabularySets, examVocabularyUnits, jobQueue, reviewItems } from "@/db/schema";
+import { examVocabularyImportJobs, examVocabularyItems, examVocabularySets, examVocabularyUnits, jobQueue, quizAttempts, quizzes, reviewItems } from "@/db/schema";
 import { recordReviewOutcome } from "../review-service";
+import { bumpAchievement, grantLearningReward, progressActivities, progressDailyTask } from "../economy";
+import { recordStudy } from "../study-record-service";
 import { ratingForVocabAnswer, type VocabReviewProgress } from "@/lib/vocab-review";
 import { route, type RouteDef } from "../router";
 import { fail, notFound } from "../core";
@@ -206,6 +208,30 @@ export const routes: RouteDef[] = [
       ? { dueAt: outcome.dueAt?.toISOString() ?? null, state: outcome.state, reps: outcome.reps, lapses: outcome.lapses, lastRating: outcome.lastRating, lastReviewedAt: outcome.lastReviewedAt?.toISOString() ?? null }
       : null;
     return { item: state, nextReviewAt: state?.dueAt ?? null };
+  }}),
+  route({ method: "POST", path: "/exam-vocabulary/:id/mock-exam", auth: "user", rate: { limit: 20, windowSec: 3600, key: "exam-vocabulary-mock-exam" }, handler: async (ctx) => {
+    const user = ctx.requireUser();
+    const set = await getSet(ctx.params.id, true);
+    const body = await ctx.json(z.object({ total: z.number().int().min(1).max(100), correct: z.number().int().min(0).max(100), durationSec: z.number().int().min(0).max(36000).default(0) }));
+    if (body.correct > body.total) throw fail("REQ_VALIDATION", { message: "答對題數不能超過總題數" });
+    // quizAttempts.quizId is NOT NULL, so a mock exam needs a quiz row. One
+    // per user + set is reused across attempts (source marks it as a vocab
+    // mock exam, questionIds stays empty: the cloze questions are generated
+    // client-side per attempt and each answer is already recorded to FSRS
+    // through POST .../review while the exam runs).
+    const title = `段考單字模擬考：${set.title}`;
+    let quiz = (await db.select().from(quizzes).where(and(eq(quizzes.userId, user.userId), eq(quizzes.source, "exam_vocabulary_mock"), eq(quizzes.title, title))).orderBy(desc(quizzes.createdAt)).limit(1))[0];
+    if (!quiz) quiz = (await db.insert(quizzes).values({ userId: user.userId, title, subject: "英文", source: "exam_vocabulary_mock", timeLimitSec: Math.max(body.durationSec, 60), questionIds: [], visibility: "private" }).returning())[0];
+    const score = Math.round((body.correct / body.total) * 1000) / 10;
+    const attempt = (await db.insert(quizAttempts).values({ quizId: quiz.id, userId: user.userId, status: "submitted", score, total: body.total, correctCount: body.correct, durationSec: body.durationSec, submittedAt: new Date() }).returning())[0];
+    // Mirror the normal quiz-submit reward path so a mock exam counts like a quiz.
+    const reward = await grantLearningReward({ userId: user.userId, nova: 10 + Math.round(score / 10), xp: 20 + body.correct * 5, reason: `完成段考單字模擬考：${set.title}`, idempotencyKey: `quiz:${attempt.id}` });
+    await progressDailyTask(user.userId, "quiz", 1);
+    await progressActivities(user.userId, "quiz", 1);
+    await recordStudy({ userId: user.userId, kind: "quiz", subject: "英文", minutes: Math.max(1, Math.round(body.durationSec / 60)), detail: { score, setId: set.id } });
+    const totalAttempts = await db.select({ c: sql<number>`count(*)::int` }).from(quizAttempts).where(and(eq(quizAttempts.userId, user.userId), eq(quizAttempts.status, "submitted")));
+    await bumpAchievement(user.userId, "quiz_count", totalAttempts[0]?.c ?? 1);
+    return { attempt, score, correct: body.correct, total: body.total, reward };
   }}),
   route({ method: "GET", path: "/exam-vocabulary/:id/pdf", auth: "user", handler: async (ctx) => {
     const set = await getSet(ctx.params.id, true);
