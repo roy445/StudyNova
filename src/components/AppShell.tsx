@@ -7,7 +7,7 @@ import { LogoMark, NoviAvatar, Wordmark, type NoviState } from "./brand";
 import { SymbolIcon, type SymbolName } from "./Symbol";
 import { Badge, Button, Field, Input, Modal, Skeleton, useToast } from "./ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, trackAnalytics, useApi } from "@/lib/api";
-import { formatPlanLimits } from "@/lib/plan-limit-text";
+import { computeTotalUsage } from "@/lib/plan-limit-text";
 import { APP_VERSION } from "@/lib/app-version";
 import { MaintenanceNotice } from "@/components/MaintenanceNotice";
 import FestivalBanner from "@/components/FestivalBanner";
@@ -208,18 +208,15 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const examVocabulary = useApi<ExamVocabularyCatalog>("/exam-vocabulary/catalog");
   const account = useApi<{ membership: { tier: string; expiresAt: string | null } | null }>("/account/overview");
   // 方案額度只在帳號選單打開時才抓，選單關著不浪費請求。
-  const quotas = useApi<{ quotas: Array<{ feature: string; label: string; enabled: boolean; proOnly: boolean; limit: number; used: number; remaining: number; unlimited: boolean; novaCost: number }>; isPro: boolean; isAdmin?: boolean; planLimits?: Array<{ feature: string; label: string; enabled: boolean; proOnly: boolean; freeDailyLimit: number; proDailyLimit: number }> }>(accountMenuOpen ? "/quotas" : null);
+  const quotas = useApi<{ quotas: Array<{ feature: string; label: string; enabled: boolean; proOnly: boolean; limit: number; used: number; remaining: number; unlimited: boolean; novaCost: number }>; isPro: boolean }>(accountMenuOpen ? "/quotas" : null);
   // 額度列：只顯示有每日上限或不限量的啟用項目，用量最高的排前面，最多 5 項。
   const quotaRows = (quotas.data?.quotas ?? [])
     .filter((q) => q.enabled && (q.unlimited || q.limit > 0))
     .map((q) => ({ ...q, pct: q.unlimited ? 0 : q.limit > 0 ? Math.min(100, Math.round((q.used / q.limit) * 100)) : 0 }))
     .sort((a, b) => b.pct - a.pct || a.label.localeCompare(b.label, "zh-TW"));
-  // 管理員預覽：管理員帳號本身不受限制，自己的額度永遠是「不限量」；改顯示 DB 裡設定的學生方案額度。
-  const planLimitRows = (quotas.data?.planLimits ?? [])
-    .filter((p) => p.enabled)
-    .map((p) => ({ ...p, text: formatPlanLimits(p.freeDailyLimit, p.proDailyLimit, p.proOnly) }))
-    .sort((a, b) => a.label.localeCompare(b.label, "zh-TW"));
-  const showAdminPlanLimits = Boolean(quotas.data?.isAdmin && planLimitRows.length > 0);
+  // 今日總用量：有限額功能的已用 / 上限合計；不限量與未開放不計入。
+  // 管理員帳號本身不受限制、全部不限量，所以不顯示總用量列。
+  const totalUsage = computeTotalUsage(quotaRows);
   const proClaims = useApi<{ claims: Array<{ id: string; title: string; days: number; reason: string; status: string; grantedAt: string; claimedAt: string | null }> }>("/pro/claims/pending");
   const presence = useApi<{ online: number; asOf: string }>("/pk/presence/summary");
   const proDays = account.data?.membership?.expiresAt ? Math.max(0, Math.ceil((new Date(account.data.membership.expiresAt).getTime() - now) / 86400000)) : null;
@@ -704,28 +701,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                     </button>
 
                     <Link href="/export?dataset=vocabulary" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm text-muted transition hover:bg-white/5 hover:text-[var(--text)]"><span>我的單字匯出（選格式）</span><span aria-hidden="true">↓</span></Link>
-                    {showAdminPlanLimits && (
-                      <>
-                        <div className="my-1.5 border-t border-[var(--line)]" />
-                        <div className="px-3 py-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-semibold">方案額度 · {quotas.data?.isPro ? "Nova Pro" : "免費方案"}</p>
-                            <Link href="/admin/features" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="shrink-0 text-[11px] text-[#8be9fd] underline">用量限制</Link>
-                          </div>
-                          <p className="mt-1 text-[11px] text-muted">管理員帳號本身不限量，以下是學生的方案額度</p>
-                          {planLimitRows.slice(0, 5).map((p) => (
-                            <div key={p.feature} className="mt-2.5">
-                              <div className="flex items-center justify-between gap-2 text-[11px]">
-                                <span className="min-w-0 truncate text-muted">{p.label}{p.proOnly ? " · Pro" : ""}</span>
-                                <span className="shrink-0 tabular-nums">{p.text}</span>
-                              </div>
-                            </div>
-                          ))}
-                          {planLimitRows.length > 5 && <p className="mt-2 text-[10px] text-muted">共 {planLimitRows.length} 項額度，其餘請到用量限制調整</p>}
-                        </div>
-                      </>
-                    )}
-                    {!showAdminPlanLimits && quotaRows.length > 0 && (
+                    {quotaRows.length > 0 && (
                       <>
                         <div className="my-1.5 border-t border-[var(--line)]" />
                         <div className="px-3 py-2">
@@ -733,6 +709,17 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                             <p className="text-xs font-semibold">方案額度 · {quotas.data?.isPro ? "Nova Pro" : "免費方案"}</p>
                             <Link href="/profile" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="shrink-0 text-[11px] text-[#8be9fd] underline">查看全部</Link>
                           </div>
+                          {totalUsage && (
+                            <div className="mt-2.5">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="font-semibold text-[var(--text)]">今日總用量</span>
+                                <span className="shrink-0 tabular-nums">{totalUsage.used}/{totalUsage.limit} · {totalUsage.pct}%</span>
+                              </div>
+                              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+                                <div className={`h-full rounded-full ${totalUsage.pct >= 90 ? "bg-rose-400" : totalUsage.pct >= 70 ? "bg-amber-300" : "bg-gradient-to-r from-[#37d3ff] to-[#7c5cff]"}`} style={{ width: `${totalUsage.pct}%` }} />
+                              </div>
+                            </div>
+                          )}
                           {quotaRows.slice(0, 5).map((q) => (
                             <div key={q.feature} className="mt-2.5">
                               <div className="flex items-center justify-between gap-2 text-[11px]">

@@ -1,19 +1,30 @@
 /**
- * 方案額度文字（管理員預覽用）：把 DB 裡設定的學生方案每日上限寫成人話。
+ * 今日總用量：有限額功能的已用 / 上限合計。
+ * 只計入「已啟用且有每日上限」的功能；不限量（unlimited）、未開放（limit <= 0）
+ * 與停用的功能不計入。
+ * 沒有任何有限額功能時回傳 null（例如管理員帳號全部不限量，或用量限制尚未生效），
+ * 呼叫端不顯示總用量列。
+ * 和 featureState / computeFeatureLimits (src/server/usage-limits.ts) 用同一套語義：
  * -1 = 不限量，0 = 未開放，其餘為每日次數。
- * 和 featureState / computeFeatureLimits (src/server/usage-limits.ts) 用同一套語義。
  */
-export function formatPlanLimitSide(limit: number): string {
-  if (limit < 0) return "不限量";
-  if (limit === 0) return "未開放";
-  return `${limit}/日`;
+export type QuotaUsageRow = {
+  used: number;
+  limit: number;
+  unlimited: boolean;
+  enabled?: boolean;
+};
+
+export function computeTotalUsage(
+  rows: readonly QuotaUsageRow[],
+): { used: number; limit: number; pct: number; count: number } | null {
+  const limited = rows.filter((q) => q.enabled !== false && !q.unlimited && q.limit > 0);
+  if (limited.length === 0) return null;
+  const used = limited.reduce((sum, q) => sum + q.used, 0);
+  const limit = limited.reduce((sum, q) => sum + q.limit, 0);
+  return { used, limit, pct: Math.min(100, Math.round((used / Math.max(1, limit)) * 100)), count: limited.length };
 }
 
-/** 免費 X/日 · Pro Y/日；Pro-only 功能只顯示 Pro 那一邊；兩邊相同且都是不限量/未開放時合併為一個詞。 */
-export function formatPlanLimits(freeDailyLimit: number, proDailyLimit: number, proOnly: boolean): string {
-  const free = formatPlanLimitSide(freeDailyLimit);
-  const pro = formatPlanLimitSide(proDailyLimit);
-  if (proOnly) return `Pro ${pro} · 僅 Pro`;
-  if (free === pro && (freeDailyLimit < 0 || freeDailyLimit === 0)) return free;
-  return `免費 ${free} · Pro ${pro}`;
+/** 總用量文字：「已用/上限 · X%」。 */
+export function formatTotalUsage(total: { used: number; limit: number; pct: number }): string {
+  return `${total.used}/${total.limit} · ${total.pct}%`;
 }

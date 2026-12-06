@@ -7,6 +7,7 @@ import { NoviAvatar, NoviStyleToggle } from "@/components/brand";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Progress, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "@/components/ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useApi } from "@/lib/api";
+import { computeTotalUsage } from "@/lib/plan-limit-text";
 import type { GiftEventWindow } from "@/server/giftbox";
 import GiftEventCard, { type UserGiftEvent } from "@/components/GiftEventCard";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
@@ -141,6 +142,9 @@ function ProfileInner() {
       toast.push("error", errorMessage(err));
     }
   }
+
+  // 今日總用量：有限額功能的已用 / 上限合計；管理員全部不限量所以不顯示。
+  const totalUsage = computeTotalUsage(membership.data?.quotas ?? []);
 
   return (
     <div className="space-y-4">
@@ -742,6 +746,15 @@ function ProfileInner() {
           </Card>
 
           <Card title="◒ 今日額度使用">
+            {totalUsage && (
+              <div className="mb-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold">今日總用量</span>
+                  <span className="tabular-nums text-muted">{totalUsage.used}/{totalUsage.limit} · {totalUsage.pct}%</span>
+                </div>
+                <Progress value={totalUsage.used} max={totalUsage.limit} tone={totalUsage.pct >= 70 ? "gold" : "cyan"} />
+              </div>
+            )}
             <div className="space-y-2">
               {membership.data?.quotas.map((q) => (
                 <div key={q.feature}>

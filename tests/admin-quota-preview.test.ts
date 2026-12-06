@@ -9,36 +9,33 @@ vi.mock("@/server/auth", () => ({ isAdminRole: (role: string | null | undefined)
 
 import { routes } from "@/server/routes/economy-routes";
 import { SERVER_FEATURE_DEFAULTS } from "@/server/quota-policy";
-import { formatPlanLimits, formatPlanLimitSide } from "@/lib/plan-limit-text";
+import { computeTotalUsage, formatTotalUsage } from "@/lib/plan-limit-text";
 
 const quotasRoute = routes.find((item) => item.path === "/quotas" && item.method === "GET") as any;
 
+// 管理員自己的額度：featureState 直接回 unlimited（bypass），選單顯示他自己的「不限量」。
 const adminQuotas = [
   { feature: "essay_grading", label: "英文作文批改", enabled: true, proOnly: false, limit: -1, used: 0, remaining: Number.MAX_SAFE_INTEGER, monthlyLimit: -1, monthlyUsed: 0, monthlyRemaining: Number.MAX_SAFE_INTEGER, unlimited: true, novaCost: 50 },
+  { feature: "ai_context", label: "情境 AI", enabled: true, proOnly: false, limit: -1, used: 0, remaining: Number.MAX_SAFE_INTEGER, monthlyLimit: -1, monthlyUsed: 0, monthlyRemaining: Number.MAX_SAFE_INTEGER, unlimited: true, novaCost: 0 },
 ];
 const studentQuotas = [
   { feature: "essay_grading", label: "英文作文批改", enabled: true, proOnly: false, limit: 5, used: 2, remaining: 3, monthlyLimit: -1, monthlyUsed: 2, monthlyRemaining: Number.MAX_SAFE_INTEGER, unlimited: false, novaCost: 50 },
-];
-const configuredRows = [
-  { feature: "ai_context", label: "情境 AI", enabled: true, proOnly: false, freeDailyLimit: 12, proDailyLimit: 40 },
-  { feature: "english_reader", label: "英文雜誌閱讀器", enabled: true, proOnly: true, freeDailyLimit: 0, proDailyLimit: 10 },
-  { feature: "essay_grading", label: "英文作文批改", enabled: true, proOnly: false, freeDailyLimit: 1, proDailyLimit: 5 },
+  { feature: "ai_context", label: "情境 AI", enabled: true, proOnly: false, limit: 40, used: 10, remaining: 30, monthlyLimit: -1, monthlyUsed: 10, monthlyRemaining: Number.MAX_SAFE_INTEGER, unlimited: false, novaCost: 0 },
 ];
 
-describe("GET /quotas admin preview", () => {
+describe("GET /quotas (admin preview reverted)", () => {
   beforeEach(() => {
     allFeatureStates.mockReset();
     dbSelect.mockReset();
   });
 
-  it("carries the configured student plan limits for an admin", async () => {
+  it("returns the admin's own unlimited quotas with no planLimits", async () => {
     allFeatureStates.mockResolvedValue(adminQuotas);
-    dbSelect.mockReturnValue({ from: () => ({ orderBy: () => Promise.resolve(configuredRows) }) });
     const response = await quotasRoute.handler({ requireUser: () => ({ userId: "admin-1", role: "owner", isPro: true }) });
-    expect(response.isAdmin).toBe(true);
-    expect(response.quotas).toEqual(adminQuotas);
-    expect(response.planLimits).toEqual(configuredRows);
-    expect(dbSelect).toHaveBeenCalledTimes(1);
+    expect(response).toEqual({ quotas: adminQuotas, isPro: true });
+    expect("planLimits" in response).toBe(false);
+    expect("isAdmin" in response).toBe(false);
+    expect(dbSelect).not.toHaveBeenCalled();
   });
 
   it("leaves the student response unchanged and does not query plan limits", async () => {
@@ -49,39 +46,51 @@ describe("GET /quotas admin preview", () => {
     expect("isAdmin" in response).toBe(false);
     expect(dbSelect).not.toHaveBeenCalled();
   });
+});
 
-  it("still returns quotas when the plan-limits query fails", async () => {
-    allFeatureStates.mockResolvedValue(adminQuotas);
-    dbSelect.mockReturnValue({ from: () => ({ orderBy: () => Promise.reject(new Error("db down")) }) });
-    const response = await quotasRoute.handler({ requireUser: () => ({ userId: "admin-1", role: "admin", isPro: true }) });
-    expect(response.quotas).toEqual(adminQuotas);
-    expect(response.isAdmin).toBe(true);
-    expect(response.planLimits).toEqual([]);
+describe("computeTotalUsage", () => {
+  it("sums only limited, enabled features", () => {
+    const total = computeTotalUsage([
+      { feature: "a", used: 2, limit: 5, unlimited: false, enabled: true },
+      { feature: "b", used: 10, limit: 40, unlimited: false, enabled: true },
+      { feature: "c", used: 0, limit: -1, unlimited: true, enabled: true },
+      { feature: "d", used: 3, limit: 0, unlimited: false, enabled: true },
+      { feature: "e", used: 9, limit: 10, unlimited: false, enabled: false },
+    ] as any);
+    expect(total).toEqual({ used: 12, limit: 45, pct: 27, count: 2 });
+  });
+
+  it("returns null when nothing is limited (admin: all unlimited)", () => {
+    expect(
+      computeTotalUsage([
+        { used: 0, limit: -1, unlimited: true, enabled: true },
+        { used: 0, limit: -1, unlimited: true, enabled: true },
+      ]),
+    ).toBeNull();
+  });
+
+  it("returns null for an empty list", () => {
+    expect(computeTotalUsage([])).toBeNull();
+  });
+
+  it("caps the percent at 100 when usage exceeds the limit", () => {
+    expect(computeTotalUsage([{ used: 8, limit: 5, unlimited: false, enabled: true }])).toEqual({
+      used: 8,
+      limit: 5,
+      pct: 100,
+      count: 1,
+    });
+  });
+
+  it("treats a missing enabled flag as enabled", () => {
+    expect(computeTotalUsage([{ used: 1, limit: 4, unlimited: false }])).toEqual({ used: 1, limit: 4, pct: 25, count: 1 });
   });
 });
 
-describe("formatPlanLimits", () => {
-  it("formats free/Pro numbers", () => {
-    expect(formatPlanLimits(3, 15, false)).toBe("免費 3/日 · Pro 15/日");
-    expect(formatPlanLimits(1, 5, false)).toBe("免費 1/日 · Pro 5/日");
-    expect(formatPlanLimits(5, 5, false)).toBe("免費 5/日 · Pro 5/日");
-  });
-
-  it("formats Pro-only features with only the Pro side", () => {
-    expect(formatPlanLimits(0, 10, true)).toBe("Pro 10/日 · 僅 Pro");
-    expect(formatPlanLimits(0, -1, true)).toBe("Pro 不限量 · 僅 Pro");
-  });
-
-  it("collapses matching unlimited / not-open sides", () => {
-    expect(formatPlanLimits(-1, -1, false)).toBe("不限量");
-    expect(formatPlanLimits(0, 0, false)).toBe("未開放");
-    expect(formatPlanLimits(0, -1, false)).toBe("免費 未開放 · Pro 不限量");
-  });
-
-  it("formats a single side", () => {
-    expect(formatPlanLimitSide(-1)).toBe("不限量");
-    expect(formatPlanLimitSide(0)).toBe("未開放");
-    expect(formatPlanLimitSide(10)).toBe("10/日");
+describe("formatTotalUsage", () => {
+  it("formats used/limit and percent", () => {
+    expect(formatTotalUsage({ used: 12, limit: 45, pct: 27 })).toBe("12/45 · 27%");
+    expect(formatTotalUsage({ used: 0, limit: 10, pct: 0 })).toBe("0/10 · 0%");
   });
 });
 
