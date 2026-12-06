@@ -217,7 +217,10 @@ export function findIncompleteFinalLine(body: string): string | null {
 }
 
 /** 匯出前檢查：殘句就直接拒絕，不要把沒寫完的筆記存成檔案。 */
-export function assertArtifactBodyComplete(body: string): void {
+export function assertArtifactBodyComplete(
+  body: string,
+  options: { isTranslationArtifact?: boolean; sourceText?: string } = {},
+): void {
   const bad = findIncompleteFinalLine(body);
   if (bad) {
     throw new Error(
@@ -230,43 +233,294 @@ export function assertArtifactBodyComplete(body: string): void {
       `AI 產物單字缺少出處例句（例如「${vocabWithoutExample[0].slice(0, 40)}」）。單字一律要寫成「· word：中文意思（例句：出處原文句子）」，請 AI 補上例句後再匯出，不要匯出沒有例句的單字表。`,
     );
   }
+  const placeholderExample = findVocabItemsWithPlaceholderExample(body);
+  if (placeholderExample.length) {
+    throw new Error(
+      `AI 產物單字的例句不可以寫「待補」（例如「${placeholderExample[0].slice(0, 40)}」）。「待補」只准用在數字標準的適用對象，例句一定要是文章裡的真實句子，請 AI 從文章裡找真實例句後再匯出。`,
+    );
+  }
+  const invalidExample = findVocabItemsWithInvalidExample(body);
+  if (invalidExample.length) {
+    throw new Error(
+      `AI 產物單字的例句不是文章裡的真實句子（例如「${invalidExample[0].slice(0, 40)}」）。例句一定要是文章裡出現過的英文句子，而且句子裡要有這個單字，請 AI 換成真實例句後再匯出。`,
+    );
+  }
+  if (findWordbankWithoutHeading(body)) {
+    throw new Error(
+      `AI 產物有單字表，卻沒有單字區標題。請在單字區前面加上「## 單字與片語 Wordbank」標題後再匯出。`,
+    );
+  }
   const standardsWithoutPopulation = findNumberStandardsWithoutPopulation(body);
   if (standardsWithoutPopulation.length) {
     throw new Error(
       `AI 產物數字標準沒有註明適用對象（例如「${standardsWithoutPopulation[0].slice(0, 40)}」）。請註明適用對象（男性／女性／青少年等），不知道就寫「待補」，不要編造數字標準。`,
     );
   }
+  if (options.isTranslationArtifact) {
+    if (findMissingHighlights(body)) {
+      throw new Error(
+        `AI 產物是翻譯檔案，卻沒有任何螢光筆標記。請把重點單字、片語和重點用 ==...== 包起來後再匯出。`,
+      );
+    }
+    if (findMissingGrammarSection(body)) {
+      throw new Error(
+        `AI 產物是翻譯檔案，卻沒有文法結構。請加上「## 文法結構」，從文章裡挑 2 到 4 個重點文法再匯出。`,
+      );
+    }
+    if (findMissingConfusedSection(body)) {
+      throw new Error(
+        `AI 產物是翻譯檔案，卻沒有易混淆提醒。請加上「## 易混淆」，列出文章裡容易混淆的單字或片語再匯出。`,
+      );
+    }
+    if (options.sourceText?.trim()) {
+      const notInSource = findWordsNotInSource(body, options.sourceText);
+      if (notInSource.length) {
+        throw new Error(
+          `AI 產物單字「${notInSource.slice(0, 3).join("、")}」沒有出現在文章裡，卻混在文章的單字區。請把文章以外的單字移到「### 補充單字」小節並註明來源，或直接刪掉。`,
+        );
+      }
+    }
+  }
 }
 
-const VOCAB_SECTION_RE = /單字|片語|詞彙|vocabulary/i;
-/** 有冒號的格式：word：中文意思（例句：出處原文句子） */
-const VOCAB_ITEM_COLON_RE = /^(?:[A-Za-z][A-Za-z'’\- ]{0,28}|[\u4e00-\u9fff]{1,6})(?:\s*（[^）]{1,12}）)?\s*[：:]/;
-/** 沒冒號但有詞性括號的舊格式：word（形容詞）中文意思——詞性括號是必要條件，否則一般句子也會被誤認。 */
-const VOCAB_ITEM_PAREN_RE = /^(?:[A-Za-z][A-Za-z'’\- ]{0,28}|[\u4e00-\u9fff]{1,6})\s*（[^）]{1,12}）\s*[\u4e00-\u9fff]/;
-const isVocabItem = (text: string): boolean => VOCAB_ITEM_COLON_RE.test(text) || VOCAB_ITEM_PAREN_RE.test(text);
+const VOCAB_SECTION_RE = /單字|片語|詞彙|vocabulary|wordbank/i;
+/** 單字區的標題：含單字／片語／詞彙／Wordbank 的標題行，或以 ： 結尾的同類行。 */
+const isVocabSectionHeading = (line: NoteLine): boolean =>
+  (line.kind === "h" || /[：:]\s*$/.test(line.text)) && VOCAB_SECTION_RE.test(line.text);
+/** 補充單字區的標題：文章以外的單字只能放在這裡。 */
+const SUPPLEMENT_HEADING_RE = /補充單字|額外單字|延伸單字|補充詞彙/;
+/** 不是單字條目的行（文法、易混淆說明等），就算長得像「詞：解釋」也不算單字。 */
+const NON_VOCAB_LINE_RE = /^(易混淆|文法|句型|語法|注意|提醒|補充單字|重點|小結)/;
+/** 英文字開頭的單字條目：word：中文意思（例句：…）或 word（詞性）中文意思。冒號後面一定要有中文（意思），英文引言不會被誤認。 */
+function isLatinVocabItem(text: string): boolean {
+  if (NON_VOCAB_LINE_RE.test(text)) return false;
+  const colon = text.match(/^([A-Za-z][A-Za-z'’\- ]{0,28})(?:\s*（[^）]{1,12}）)?\s*[：:]\s*(.*)$/);
+  if (colon) {
+    if (/ vs |／|、/.test(colon[1])) return false;
+    return /[\u4e00-\u9fff]/.test(colon[2]);
+  }
+  const paren = text.match(/^([A-Za-z][A-Za-z'’\- ]{0,28})\s*（[^）]{1,12}）\s*([\u4e00-\u9fff])/);
+  return Boolean(paren && !/ vs |／|、/.test(paren[1]));
+}
+/** 中文字開頭的單字條目：只在單字區裡才算（避免「運動科學家：…」這種小標被誤認）。 */
+function isCjkVocabItem(text: string): boolean {
+  if (NON_VOCAB_LINE_RE.test(text)) return false;
+  return (
+    /^[\u4e00-\u9fff]{1,6}(?:\s*（[^）]{1,12}）)?\s*[：:]\s*[\u4e00-\u9fff]/.test(text) ||
+    /^[\u4e00-\u9fff]{1,6}\s*（[^）]{1,12}）\s*[\u4e00-\u9fff]/.test(text)
+  );
+}
+
+export type FoundVocabItem = { text: string; index: number; section: string };
+
+/**
+ * 找出內文裡所有的單字條目（回傳文字、行號、所在區段標題）。
+ * 英文字開頭的條目在全文都認得出來；中文字開頭的條目只在單字區裡認；
+ * 遇到第一行不符合格式的行就結束該單字區。2026-12-06 上傳的 PDF 單字表
+ * 沒有標題，舊版「只在標題下找」永遠找不到，才讓沒例句的單字表溜出去。
+ */
+export function findVocabItems(body: string): FoundVocabItem[] {
+  const lines = parseNoteMarkdown(body);
+  const items: FoundVocabItem[] = [];
+  let inSection = false;
+  let section = "";
+  // 數字標準段落（例如「檢測標準（男性）」下的 Front Plank：60 秒）長得像
+  // 「word：中文」，但那是標準不是單字：不要把標準行誤認成沒有例句的單字條目。
+  let inStandardsSection = false;
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    if (isVocabSectionHeading(line)) {
+      inSection = true;
+      section = line.text;
+      inStandardsSection = false;
+      continue;
+    }
+    if (line.kind === "h") {
+      inSection = false;
+      section = line.text;
+      inStandardsSection = /標準|檢測/.test(line.text);
+      continue;
+    }
+    if (!inStandardsSection && isLatinVocabItem(line.text)) {
+      items.push({ text: line.text, index, section });
+      continue;
+    }
+    if (inSection && isCjkVocabItem(line.text)) {
+      items.push({ text: line.text, index, section });
+      continue;
+    }
+    if (inSection) inSection = false;
+  }
+  return items;
+}
+
 const VOCAB_EXAMPLE_RE = /例句|出處/;
 
 /**
- * 找出單字區裡沒有出處例句的項目（回傳違規的項目文字，最多 3 條）。
- * 單字區 = 標題或行尾含「單字／片語／詞彙」的行，往下連續符合「詞：解釋」格式的行；
- * 遇到第一行不符合格式的行就結束該區。沒有單字區時回傳空陣列。
+ * 找出單字條目裡沒有出處例句的項目（回傳違規的項目文字，最多 3 條）。
  * 規則來源：產物規則「單字要附出處例句」——2026-12-06 上傳的 PDF 單字表 5 項全都
  * 沒有例句，這個檢查就是為了擋下這種成品。
  */
 export function findVocabItemsWithoutExample(body: string): string[] {
-  const lines = parseNoteMarkdown(body);
   const bad: string[] = [];
-  let inSection = false;
-  for (const line of lines) {
-    if (!inSection) {
-      if (VOCAB_SECTION_RE.test(line.text) && (line.kind === "h" || /[：:]\s*$/.test(line.text))) {
-        inSection = true;
-      }
-      continue;
-    }
-    if (!isVocabItem(line.text)) break;
-    if (!VOCAB_EXAMPLE_RE.test(line.text)) bad.push(line.text);
+  for (const item of findVocabItems(body)) {
+    if (!VOCAB_EXAMPLE_RE.test(item.text)) bad.push(item.text);
     if (bad.length >= 3) break;
+  }
+  return bad;
+}
+
+/** 從單字條目裡抽出（例句：…）的內容；沒有例句標記就回傳 null。 */
+export function extractVocabExample(itemText: string): string | null {
+  const paren = itemText.match(/[（(]\s*(?:例句|出處)[：:]\s*([^）)]*)[）)]/);
+  if (paren) return paren[1].trim();
+  const bare = itemText.match(/(?:例句|出處)[：:]\s*(.+)$/);
+  return bare ? bare[1].trim() : null;
+}
+
+/** 從單字條目裡抽出（易混淆：…）的內容；沒有就回傳 null。 */
+export function extractVocabConfused(itemText: string): string | null {
+  const match = itemText.match(/[（(]\s*易混淆[：:]\s*([^）)]*)[）)]/);
+  return match ? match[1].trim() : null;
+}
+
+const PLACEHOLDER_EXAMPLE_RE = /待補|待定|TBD|未提供|暫無|待填|尚待補充/;
+/** 例句是不是占位文字（待補、未提供這類），而不是真實句子。 */
+export function isPlaceholderExample(example: string): boolean {
+  return PLACEHOLDER_EXAMPLE_RE.test(example ?? "");
+}
+
+/**
+ * 例句裡有沒有這個單字（不分大小寫，允許常見詞形變化：加 s/es/ed/ing/d/e）。
+ * 片語先比整句，再比其中每個長度 >= 4 的詞。
+ */
+export function exampleContainsWord(example: string, word: string): boolean {
+  const lower = (example ?? "").toLowerCase();
+  const target = (word ?? "").toLowerCase().trim();
+  if (!target) return false;
+  if (lower.includes(target)) return true;
+  const parts = target.split(/[\s\-]+/).filter((part) => part.length >= 4);
+  for (const part of parts) {
+    if (lower.includes(part)) return true;
+    const stem = part.replace(/(ing|ed|es|s|e)$/, "");
+    if (stem.length >= 4 && lower.includes(stem)) return true;
+  }
+  return false;
+}
+
+/** 單字條目開頭的英文單字或片語（「· specific：…」→ "specific"）。 */
+export function vocabItemWord(itemText: string): string {
+  const match = itemText.match(/^([A-Za-z][A-Za-z'’\- ]{0,28})(?:\s*（[^）]{1,12}）)?\s*[：:]/);
+  if (match) return match[1].trim();
+  const paren = itemText.match(/^([A-Za-z][A-Za-z'’\- ]{0,28})\s*（[^）]{1,12}）/);
+  return paren ? paren[1].trim() : "";
+}
+
+/** 例句是不是文章裡的真實英文句子：夠長、有英文字母、而且句子裡有這個單字。 */
+export function isRealEnglishExample(example: string, word: string): boolean {
+  const text = (example ?? "").trim();
+  if (text.length < 8) return false;
+  if (!/[A-Za-z]/.test(text)) return false;
+  return exampleContainsWord(text, word);
+}
+
+/**
+ * 找出例句寫了占位文字的單字條目（回傳違規的項目文字，最多 3 條）。
+ * 根因：2026-12-06 上傳的 PDF 裡 funeral、ankle 等 7 個單字全寫「（例句：待補，青少年）」——
+ * 「不知道就寫待補」這條規則本來只准用在數字標準的適用對象，AI 卻把它套到例句上。
+ */
+export function findVocabItemsWithPlaceholderExample(body: string): string[] {
+  const bad: string[] = [];
+  for (const item of findVocabItems(body)) {
+    const example = extractVocabExample(item.text);
+    if (example !== null && isPlaceholderExample(example)) bad.push(item.text);
+    if (bad.length >= 3) break;
+  }
+  return bad;
+}
+
+/**
+ * 找出例句不是真實句子的單字條目（回傳違規的項目文字，最多 3 條）：
+ * 例句太短、沒有英文字母（例如只寫「青少年」）、或句子裡根本沒有這個單字。
+ */
+export function findVocabItemsWithInvalidExample(body: string): string[] {
+  const bad: string[] = [];
+  for (const item of findVocabItems(body)) {
+    const example = extractVocabExample(item.text);
+    if (example === null) continue;
+    if (isPlaceholderExample(example)) continue;
+    if (!isRealEnglishExample(example, vocabItemWord(item.text))) bad.push(item.text);
+    if (bad.length >= 3) break;
+  }
+  return bad;
+}
+
+/** 有單字條目，卻沒有任何單字區標題（Wordbank 標題）——2026-12-06 上傳的 PDF 就是這樣。 */
+export function findWordbankWithoutHeading(body: string): boolean {
+  const items = findVocabItems(body);
+  if (!items.length) return false;
+  const lines = parseNoteMarkdown(body);
+  for (let i = 0; i < items[0].index; i++) {
+    if (isVocabSectionHeading(lines[i])) return false;
+  }
+  return true;
+}
+
+/** 產物裡完全沒有 ==...== 螢光標記。 */
+export function findMissingHighlights(body: string): boolean {
+  return parseNoteMarkdown(body).every((line) => line.highlights.length === 0);
+}
+
+/** 產物裡沒有文法結構小節（文法／句型／語法／時態）。 */
+export function findMissingGrammarSection(body: string): boolean {
+  return !parseNoteMarkdown(body).some((line) => /文法|句型|語法|時態|grammar/i.test(line.text));
+}
+
+/** 產物裡沒有易混淆小節。 */
+export function findMissingConfusedSection(body: string): boolean {
+  return !parseNoteMarkdown(body).some((line) => /易混淆|易混|混淆|confus/i.test(line.text));
+}
+
+export type WordbankItem = { word: string; meaning: string; example: string; confused?: string };
+
+/**
+ * 把單字區解析成結構化資料（給手寫筆記渲染用：單字／片語要能畫成筆記，
+ * 不能只是一串沒有結構的文字）。
+ */
+export function parseWordbankItems(body: string): WordbankItem[] {
+  const items: WordbankItem[] = [];
+  for (const found of findVocabItems(body)) {
+    const text = found.text;
+    const match = text.match(/^([A-Za-z][A-Za-z'’\- ]{0,28})(?:\s*（[^）]{1,12}）)?\s*[：:]\s*(.*)$/);
+    if (!match) continue;
+    const word = match[1].trim();
+    const rest = match[2] ?? "";
+    const example = extractVocabExample(text) ?? "";
+    const confused = extractVocabConfused(text) ?? undefined;
+    const meaning = rest
+      .replace(/[（(]\s*(?:例句|出處|易混淆)[：:][^）)]*[）)]/g, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    items.push({ word, meaning, example, ...(confused ? { confused } : {}) });
+  }
+  return items;
+}
+
+/**
+ * 找出沒有出現在原文裡、卻混在文章單字區的單字（回傳單字，最多 5 個）。
+ * 放在「補充單字／額外單字／延伸單字」小節的單字不檢查；沒有原文可對照時
+ * 回傳空陣列（不擋），只靠提示詞要求 AI 只列文章裡的單字。
+ */
+export function findWordsNotInSource(body: string, sourceText: string): string[] {
+  const source = (sourceText ?? "").toLowerCase();
+  if (!source.trim()) return [];
+  const bad: string[] = [];
+  for (const found of findVocabItems(body)) {
+    if (SUPPLEMENT_HEADING_RE.test(found.section)) continue;
+    const word = vocabItemWord(found.text);
+    if (!word) continue;
+    if (!exampleContainsWord(source, word) && !bad.includes(word)) bad.push(word);
+    if (bad.length >= 5) break;
   }
   return bad;
 }

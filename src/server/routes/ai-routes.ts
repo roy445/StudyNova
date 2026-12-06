@@ -26,7 +26,7 @@ import { badRequest, fail, forbidden, notFound, todayStr } from "../core";
 import { consumeFeature, isProUser } from "../economy";
 import { extractJson, getAiTokenBudget, runAiJson, aiConfigured } from "../ai";
 import { subjectStats, buildPlan } from "./learning-routes";
-import { assertArtifactBodyComplete, parseNoteMarkdown, renderArtifactPdf, renderMindMapImageCanvas, renderNoteImageCanvas, resolveArtifactKind } from "../ai-artifact-render";
+import { assertArtifactBodyComplete, parseNoteMarkdown, parseWordbankItems, renderArtifactPdf, renderMindMapImageCanvas, renderNoteImageCanvas, resolveArtifactKind } from "../ai-artifact-render";
 import { applyLogoWatermark, isLogoWatermarkEnabled } from "../logo-watermark";
 import { generateQuestions } from "./quiz-routes";
 import { deleteObject, putObject } from "../storage";
@@ -37,7 +37,8 @@ import { moderationFooter, moderateUserContent } from "../content-moderation";
 import { readObject } from "../storage";
 import { AI_SOLUTION_UPLOAD_FEATURE } from "../quota-policy";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
-import { artifactBodyRules, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, isLongFormChatRequest } from "../ai-chat-rules";
+import { parseStickerKinds } from "../novi-sticker-catalog";
+import { artifactBodyRules, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, isLongFormChatRequest, isTranslationArtifactRequest } from "../ai-chat-rules";
 const MODES = {
   teacher: "學習教練模式：像一位有耐心的台灣國高中學習教練，先確認學生理解程度，再一步步教學。",
   solve: "解題模式：完整寫出解題步驟與最後答案，指出常見錯誤。",
@@ -144,21 +145,65 @@ async function buildContext(userId: string, allow: string[], materialId: string 
   if (mem.length) parts.push(`【長期記憶】${mem.map((m) => `${m.key}: ${m.value}`).join("；")}`);
   return parts.join("\n\n");
 }
-async function createAiArtifact(params: { userId: string; conversationId: string; messageId: string; kind: string; title: string; body: string }) {
+/** 收集產物要對照的原文：最近 3 則學生訊息＋對話附件的辨識文字（用來檢查單字是不是真的出現在文章裡）。 */
+async function collectArtifactSourceText(conversationId: string, userId: string): Promise<string> {
+  const parts: string[] = [];
+  const userMessages = await db
+    .select({ content: aiMessages.content })
+    .from(aiMessages)
+    .where(and(eq(aiMessages.conversationId, conversationId), eq(aiMessages.role, "user")))
+    .orderBy(desc(aiMessages.createdAt))
+    .limit(3);
+  for (const message of userMessages) parts.push(message.content);
+  const linked = await db
+    .select({ detected: fileContexts.detected })
+    .from(aiConversationFileContexts)
+    .innerJoin(fileContexts, eq(fileContexts.id, aiConversationFileContexts.fileContextId))
+    .where(and(eq(aiConversationFileContexts.conversationId, conversationId), eq(fileContexts.userId, userId)))
+    .orderBy(asc(aiConversationFileContexts.createdAt))
+    .limit(8);
+  for (const item of linked) {
+    const detected = item.detected as Array<{ kind?: unknown; text?: unknown }> | null;
+    if (!Array.isArray(detected)) continue;
+    for (const entry of detected) {
+      if (entry && typeof entry.text === "string") parts.push(entry.text);
+    }
+  }
+  return parts.join("\n").slice(0, 12000);
+}
+
+async function createAiArtifact(params: { userId: string; conversationId: string; messageId: string; kind: string; title: string; body: string; stickers?: string[]; isTranslationArtifact?: boolean; sourceText?: string }) {
   const title = params.title.slice(0, 120);
   const body = params.body.slice(0, 20000);
+  const stickers = parseStickerKinds(params.stickers);
   // 匯出前擋下被截斷的殘句：寧可請 AI 繼續寫完，也不要存一份沒寫完的筆記。
-  assertArtifactBodyComplete(body);
+  assertArtifactBodyComplete(body, { isTranslationArtifact: params.isTranslationArtifact, sourceText: params.sourceText });
   let data: Buffer;
   let mimeType: string;
   let filename: string;
+  let watermarked = false;
   const safeFilename = title.replace(/[^a-zA-Z0-9\u4e00-\u9fff-]/g, "-").slice(0, 80);
   if (params.kind === "pdf") {
-    data = await renderArtifactPdf(title, body);
+    // 浮水印：非 Pro 才打（Pro 一律乾淨），而且要管理員沒有關掉 PDF 浮水印。
+    // 浮水印是畫進檔案裡的，預覽和下載都會看到；下載權限本身不變（仍是 Pro 才能下載）。
+    watermarked = (await isLogoWatermarkEnabled(params.userId, "pdf-exports")) && !(await isProUser(params.userId));
+    data = await renderArtifactPdf(title, body, { isTranslationArtifact: params.isTranslationArtifact, sourceText: params.sourceText, watermark: watermarked, stickers });
     mimeType = "application/pdf";
     filename = `${safeFilename}.pdf`;
   } else {
-    const items = parseNoteMarkdown(body).map((line) => line.text).filter(Boolean).slice(0, 14);
+    // 單字表要能畫成手寫筆記：有 Wordbank 就用結構化的單字條目當筆記內容，
+    // 而不是只取內文前 14 行。
+    const wordbank = parseWordbankItems(body);
+    const items = wordbank.length
+      ? wordbank
+          .flatMap((item) => {
+            const lines = [`${item.word}：${item.meaning}`];
+            if (item.example) lines.push(`例句：${item.example}`);
+            if (item.confused) lines.push(`易混淆：${item.confused}`);
+            return lines;
+          })
+          .slice(0, 14)
+      : parseNoteMarkdown(body).map((line) => line.text).filter(Boolean).slice(0, 14);
     const image =
       params.kind === "mind_map"
         ? renderMindMapImageCanvas(title, items)
@@ -168,7 +213,7 @@ async function createAiArtifact(params: { userId: string; conversationId: string
     filename = `${safeFilename}.png`;
   }
   const stored = await putObject({ userId: params.userId, filename, mimeType, data, allow: params.kind === "pdf" ? ["pdf"] : ["image"] });
-  const rows = await db.insert(aiArtifacts).values({ userId: params.userId, conversationId: params.conversationId, messageId: params.messageId, kind: params.kind, title: params.title, objectId: stored.id, preview: body.slice(0, 500), metadata: { mimeType, filename } }).returning();
+  const rows = await db.insert(aiArtifacts).values({ userId: params.userId, conversationId: params.conversationId, messageId: params.messageId, kind: params.kind, title: params.title, objectId: stored.id, preview: body.slice(0, 500), metadata: { mimeType, filename, stickers, watermarked } }).returning();
   return rows[0];
 }
 
@@ -373,16 +418,16 @@ export const routes: RouteDef[] = [
           system:
             `你是 StudyNova 的 AI 學習助理 Novi，服務台灣國高中學生。${MODES[conv.mode as keyof typeof MODES] ?? MODES.teacher}\n` +
             policyInstructions(policy, { examMode: conv.mode === "exam" || conv.mode === "hint" }) + "\n" +
-            "你不能自行修改使用者資料。若需要建立任務／筆記／測驗或修改讀書計畫，請在 action 欄位提出建議，等使用者確認。\n" +
+            "你不能自行修改使用者資料。當學生的要求明確時，直接在 action 欄位提出要做的事，系統會立即執行，不需要學生再確認；回覆只寫「好，我現在就做。」（可以加上要做的事，例如：好，我現在就做，把這篇文章翻成 PDF。）。當要求不清楚時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好）；可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才直接生成。\n" +
             '回傳 JSON：{"reply":"回覆內容（markdown）","importance":"normal|important|critical","action":{"type":"create_task|create_note|create_material|create_quiz|create_vocabulary_folder|update_plan|create_artifact|save_memory","payload":{...},"preview":"一句話說明將要做什麼"}|null}\n' +
-            "記憶規則：本次對話內容只能透過對話紀錄暫存，不能自行寫入全站記憶。若某個使用者明確表達、且未來其他對話也確實需要的學習偏好，才提出 save_memory action 詢問使用者確認；key 只能是 preferred_name、learning_style、explanation_preference、reminder_preference，payload 為 {key,value}。不得保存身分證、地址、聯絡方式、健康、財務或其他不必要私人資訊。\n" +
+            "記憶規則：本次對話內容只能透過對話紀錄暫存，不能自行寫入全站記憶。若某個使用者明確表達、且未來其他對話也確實需要的學習偏好，才提出 save_memory action，系統會直接儲存；key 只能是 preferred_name、learning_style、explanation_preference、reminder_preference，payload 為 {key,value}。不得保存身分證、地址、聯絡方式、健康、財務或其他不必要私人資訊。\n" +
             "importance 規則：normal 是一般說明；important 是考試重點、常見錯誤或需要特別注意的內容；critical 是安全、截止時間、明確答案或不可忽略的關鍵提醒。回答中可用 markdown 條列整理內容。\n" +
             CHAT_TRANSLATION_RULE + "\n" +
             CHAT_HIGHLIGHT_RULE + "\n" +
-            "朋友聊天語氣規則：像一位真誠、懂學習的朋友陪學生聊天，不要像制式客服或教科書。可以自然使用『欸、其實、你可以先、沒事、我們一起看』等口語，但不要過度裝熟或使用粗俗語言。每次回覆至少補充一點有用的解釋或下一步，不要只回一句空泛鼓勵。依情境加入 1 到 3 個自然的符號或表情，例如 🙂、👍、✨、💡、📌；不要每句都放，也不要讓表情取代內容。可以使用『哈哈』『懂你』等朋友式反應，但遇到錯誤、考試重點或重要提醒仍要清楚、準確、尊重。不要輸出貼圖網址、圖片 Markdown 或虛構貼圖代碼；若需要可用文字搭配表情呈現。\n" +
+            "語氣規則：用平實、專業的語氣回答，像一位認真的學習助理。不要用口語裝熟，不要說「哈哈」「懂你」「加油」「幫妳生成了」「請確認」「囉」這類話；不要加表情符號；不要用感嘆號堆疊。每次回覆至少補充一點有用的解釋或下一步，不要只回一句空泛鼓勵。遇到錯誤、考試重點或重要提醒仍要清楚、準確、尊重。不要輸出貼圖網址、圖片 Markdown 或虛構貼圖代碼。\n" +
             "化學與數學公式規則：優先直接輸出 Unicode 化學式，例如 H₂O、CO₂、HCl、O₃、SO₄²⁻，不要輸出美元符號、LaTeX 分隔符或程式碼標記；元素名稱與元素符號要同時清楚顯示，例如 氫（H）、氧（O）、氯（Cl）。\n" +
             artifactBodyRules(body.content) + "\n" +
-            "create_task payload：{title, detail}；create_note payload：{title, subject, body}；create_material payload：{title, subject, content, summary}；create_quiz payload：{subject, topic, count, difficulty, sourceText}；create_vocabulary_folder payload：{name, vocabularyIds?:string[]}；update_plan payload：{blocks:[{subject,minutes,focus}]}。使用者說加入教材或保存教材重點時，提出 create_material；使用者說保存重點、整理筆記時，提出 create_note；使用者說把單字整理成資料夾時，提出 create_vocabulary_folder。\n" +
+            "create_task payload：{title, detail}；create_note payload：{title, subject, body}；create_material payload：{title, subject, content, summary}；create_quiz payload：{subject, topic, count, difficulty, sourceText}；create_vocabulary_folder payload：{name, vocabularyIds?:string[]}；create_artifact payload：{kind, title, body, stickers?: string[]}，stickers 是從貼圖目錄挑的最多 2 種（見貼圖規則）；update_plan payload：{blocks:[{subject,minutes,focus}]}。使用者說加入教材或保存教材重點時，提出 create_material；使用者說保存重點、整理筆記時，提出 create_note；使用者說把單字整理成資料夾時，提出 create_vocabulary_folder。\n" +
             "繁體中文回答。不得杜撰使用者資料。若本次訊息附有圖片，必須實際查看圖片；圖片是主要證據，OCR 文字只是輔助。不要回答使用者沒有傳圖片。",
           parts: [
             { kind: "text", text: context ? `使用者已授權的學習資料：\n${context}` : "使用者未授權任何個人資料，只能根據對話內容回答。" },
@@ -564,14 +609,16 @@ export const routes: RouteDef[] = [
           .returning();
         result = { plan: rows[0] };
       } else if (action.type === "create_artifact") {
-        const parsed = z.object({ kind: z.enum(["pdf", "handwritten_note", "mind_map", "image"]), title: z.string().min(1).max(120), body: z.string().min(1).max(20000) }).parse(payload);
+        const parsed = z.object({ kind: z.enum(["pdf", "handwritten_note", "mind_map", "image"]), title: z.string().min(1).max(120), body: z.string().min(1).max(20000), stickers: z.array(z.string()).max(2).optional() }).parse(payload);
         // 產物種類以學生的話為準：AI 選錯（例如學生要圖片卻給 pdf）時，
         // 以學生最近一句話糾正，不直接照 AI 的 kind 生產。
         const lastUser = (await db.select({ content: aiMessages.content }).from(aiMessages).where(and(eq(aiMessages.conversationId, conv.id), eq(aiMessages.role, "user"))).orderBy(desc(aiMessages.createdAt)).limit(1))[0];
         const kind = resolveArtifactKind(parsed.kind, lastUser?.content ?? "");
+        const isTranslationArtifact = isTranslationArtifactRequest(lastUser?.content ?? "");
+        const sourceText = await collectArtifactSourceText(conv.id, user.userId);
         let artifact;
         try {
-          artifact = await createAiArtifact({ userId: user.userId, conversationId: conv.id, messageId: msg.id, kind, title: parsed.title, body: parsed.body });
+          artifact = await createAiArtifact({ userId: user.userId, conversationId: conv.id, messageId: msg.id, kind, title: parsed.title, body: parsed.body, stickers: parsed.stickers, isTranslationArtifact, sourceText });
         } catch (error) {
           console.error("[ai/artifact] generation failed", {
             actionType: action.type,
@@ -595,7 +642,8 @@ export const routes: RouteDef[] = [
             },
           });
         }
-        result = { artifact, preview: artifact.preview, downloadable: await isProUser(user.userId), openUrl: artifact.objectId ? `/api/files/${artifact.objectId}` : null, studyCenterUrl: "/study?tab=visual-notes" };
+        const artifactMeta = (artifact.metadata ?? {}) as { stickers?: string[]; watermarked?: boolean };
+        result = { artifact, preview: artifact.preview, downloadable: await isProUser(user.userId), openUrl: artifact.objectId ? `/api/files/${artifact.objectId}` : null, studyCenterUrl: "/study?tab=visual-notes", stickers: artifactMeta.stickers ?? [], watermarked: artifactMeta.watermarked ?? false };
       } else {
         throw fail("AI_ACTION_UNSUPPORTED");
       }

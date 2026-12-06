@@ -7,8 +7,16 @@ import {
   collapseSplitDigits,
   extractHighlights,
   findIncompleteFinalLine,
+  findMissingConfusedSection,
+  findMissingGrammarSection,
+  findMissingHighlights,
   findNumberStandardsWithoutPopulation,
+  findVocabItemsWithInvalidExample,
+  findVocabItemsWithPlaceholderExample,
   findVocabItemsWithoutExample,
+  findWordbankWithoutHeading,
+  findWordsNotInSource,
+  parseWordbankItems,
   parseNoteMarkdown,
   renderArtifactPdf,
   renderMindMapImageCanvas,
@@ -285,5 +293,207 @@ describe("artifact body validators (2026-12-06 uploaded PDF)", () => {
     // 螢光黃底 #fff3a6 = rgb(1, 0.953, 0.651)；pdf-lib 不用 re 運算子，而是用
     // m/l/h/f 畫填滿路徑：顏色之後就是一個封閉填滿路徑。
     expect(content).toMatch(/1 0\.95\d* 0\.65\d* rg[\s\S]{0,300}?\nh\nf/);
+  });
+});
+
+describe("artifact quality validators (2026-12-06 demands B–H)", () => {
+  // 2026-12-06 上傳的 PDF 的單字表原文：funeral 等 7 個單字全寫「（例句：待補，青少年）」。
+  const placeholderVocab = [
+    "## 單字與片語 Wordbank",
+    "- specific：具體的、明確的（例句：The report gives a specific example.）",
+    "- funeral：葬禮（例句：待補，青少年）",
+    "- ankle：腳踝（例句：待補，青少年）",
+  ].join("\n");
+
+  it("rejects 待補 as an example sentence — the 待補 rule was only ever for number standards", () => {
+    const bad = findVocabItemsWithPlaceholderExample(placeholderVocab);
+    expect(bad.length).toBe(2);
+    expect(bad[0]).toContain("funeral");
+    expect(bad[1]).toContain("ankle");
+    expect(() => assertArtifactBodyComplete(placeholderVocab)).toThrow(/不可以寫「待補」/);
+  });
+
+  it("rejects an example that is not a real English sentence containing the word", () => {
+    const bad = [
+      "## 單字與片語 Wordbank",
+      "- funeral：葬禮（例句：這是中文句子，沒有英文。）",
+      "- nasty：討厭的（例句：short）",
+    ].join("\n");
+    expect(findVocabItemsWithInvalidExample(bad).length).toBe(2);
+    expect(() => assertArtifactBodyComplete(bad)).toThrow(/不是文章裡的真實句子/);
+  });
+
+  it("passes a vocab item whose example is a real source sentence containing the word", () => {
+    const good = [
+      "## 單字與片語 Wordbank",
+      "- specific：具體的、明確的（例句：The report gives a specific example.）",
+      "- jobless：失業的（例句：Many young people are jobless after graduation.）",
+    ].join("\n");
+    expect(findVocabItemsWithPlaceholderExample(good)).toEqual([]);
+    expect(findVocabItemsWithInvalidExample(good)).toEqual([]);
+    expect(() => assertArtifactBodyComplete(good)).not.toThrow();
+  });
+
+  it("requires a Wordbank heading above the vocab list", () => {
+    const noHeading = [
+      "- specific：具體的、明確的（例句：The report gives a specific example.）",
+      "- jobless：失業的（例句：Many young people are jobless after graduation.）",
+    ].join("\n");
+    expect(findWordbankWithoutHeading(noHeading)).toBe(true);
+    expect(() => assertArtifactBodyComplete(noHeading)).toThrow(/單字區標題/);
+    const withHeading = `## 單字與片語 Wordbank\n${noHeading}`;
+    expect(findWordbankWithoutHeading(withHeading)).toBe(false);
+  });
+
+  it("parses the wordbank into structured items usable as a handwritten note", () => {
+    const body = [
+      "## 單字與片語 Wordbank",
+      "- specific：具體的、明確的（例句：The report gives a specific example.）（易混淆：special 是「特別的」，specific 是「具體的」）",
+      "- jobless：失業的（例句：Many young people are jobless after graduation.）",
+    ].join("\n");
+    const items = parseWordbankItems(body);
+    expect(items).toHaveLength(2);
+    expect(items[0].word).toBe("specific");
+    expect(items[0].meaning).toBe("具體的、明確的");
+    expect(items[0].example).toBe("The report gives a specific example.");
+    expect(items[0].confused).toContain("special");
+    expect(items[1].word).toBe("jobless");
+    expect(items[1].example).toBe("Many young people are jobless after graduation.");
+  });
+
+  const translationBody = (extra: string[]) =>
+    [
+      "英國有許多年輕人既不工作、也不上學，政府正在研擬更強硬的福利改革。",
+      "批評者認為，單靠削減福利無法解決問題，還需要提供真正的就業機會。",
+      "",
+      "## 單字與片語 Wordbank",
+      "- ==specific==：具體的、明確的（例句：The report gives a specific example.）",
+      "- ==jobless==：失業的（例句：Many young people are jobless after graduation.）",
+      "",
+      ...extra,
+    ].join("\n");
+
+  it("translation artifacts must carry == highlights, a grammar section and confused notes", () => {
+    const noHighlights = translationBody([]).replaceAll("==", "");
+    expect(findMissingHighlights(noHighlights)).toBe(true);
+    expect(() => assertArtifactBodyComplete(noHighlights, { isTranslationArtifact: true })).toThrow(/螢光筆標記/);
+
+    const noGrammar = translationBody(["## 易混淆", "- affect vs effect：affect 是動詞「影響」，effect 是名詞「效果」。"]);
+    expect(findMissingGrammarSection(noGrammar)).toBe(true);
+    expect(() => assertArtifactBodyComplete(noGrammar, { isTranslationArtifact: true })).toThrow(/文法結構/);
+
+    const noConfused = translationBody(["## 文法結構", "- 現在完成式：表示到目前為止的經驗（例句：The government has introduced tougher reforms.）"]);
+    expect(findMissingConfusedSection(noConfused)).toBe(true);
+    expect(() => assertArtifactBodyComplete(noConfused, { isTranslationArtifact: true })).toThrow(/易混淆/);
+
+    const complete = translationBody([
+      "## 文法結構",
+      "- 現在完成式：表示到目前為止的經驗（例句：The government has introduced tougher reforms.）",
+      "",
+      "## 易混淆",
+      "- affect vs effect：affect 是動詞「影響」，effect 是名詞「效果」。",
+    ]);
+    expect(findMissingHighlights(complete)).toBe(false);
+    expect(findMissingGrammarSection(complete)).toBe(false);
+    expect(findMissingConfusedSection(complete)).toBe(false);
+    expect(() => assertArtifactBodyComplete(complete, { isTranslationArtifact: true })).not.toThrow();
+  });
+
+  it("flags words that are not in the article and lets supplement words pass with a label", () => {
+    const sourceText = "The report gives a specific example. Many young people are jobless after graduation.";
+    // 注意：assert 會先檢查螢光標記、文法、易混淆，所以這裡的單字表要先滿足那些檢查，
+    // 否則還沒走到「單字不在文章裡」就先拋別的錯誤。
+    const tail = [
+      "",
+      "## 文法結構",
+      "- 現在完成式：表示到目前為止的經驗（例句：The government has introduced tougher reforms.）",
+      "",
+      "## 易混淆",
+      "- affect vs effect：affect 是動詞「影響」，effect 是名詞「效果」。",
+    ];
+    const mixed = [
+      "## 單字與片語 Wordbank",
+      "- ==specific==：具體的、明確的（例句：The report gives a specific example.）",
+      "- ==funeral==：葬禮（例句：The funeral was held on Monday.）",
+      ...tail,
+    ].join("\n");
+    expect(findWordsNotInSource(mixed, sourceText)).toEqual(["funeral"]);
+    expect(() =>
+      assertArtifactBodyComplete(mixed, { isTranslationArtifact: true, sourceText }),
+    ).toThrow(/沒有出現在文章裡/);
+
+    const labelled = [
+      "## 單字與片語 Wordbank",
+      "- ==specific==：具體的、明確的（例句：The report gives a specific example.）",
+      "",
+      "### 補充單字（課外補充，非本文）",
+      "- ==funeral==：葬禮（例句：The funeral was held on Monday.）",
+      ...tail,
+    ].join("\n");
+    expect(findWordsNotInSource(labelled, sourceText)).toEqual([]);
+    expect(() =>
+      assertArtifactBodyComplete(labelled, { isTranslationArtifact: true, sourceText }),
+    ).not.toThrow();
+  });
+});
+
+describe("renderArtifactPdf: spacing, watermark and stickers (2026-12-06 demands A, E, L)", () => {
+  /** 從內容串流讀出所有 drawText 的 y 座標（按繪製順序）。 */
+  function tmYValues(content: string): number[] {
+    const out: number[] = [];
+    for (const match of content.matchAll(/1 0 0 1 (-?[\d.]+) (-?[\d.]+) Tm/g)) {
+      out.push(Number(match[2]));
+    }
+    return out;
+  }
+
+  it("leaves a real paragraph gap: body lines are 28pt apart (20 line height + 8 gap), not a dense wall", async () => {
+    const body = [
+      "第一段：英國有許多年輕人既不工作、也不上學。",
+      "第二段：政府正在研擬更強硬的福利改革。",
+      "第三段：批評者認為還需要提供真正的就業機會。",
+    ].join("\n");
+    const bytes = await renderArtifactPdf("間距測試", body);
+    const doc = await PDFDocument.load(bytes);
+    const ys = tmYValues(extractPageContent(doc, 0));
+    // 標題 1 行 + 內文 3 行；內文行與行之間是 20 行高 + 8 段落間距 = 28。
+    expect(ys.length).toBeGreaterThanOrEqual(4);
+    const gaps: number[] = [];
+    for (let i = 0; i + 1 < ys.length; i++) gaps.push(ys[i] - ys[i + 1]);
+    const paragraphGaps = gaps.filter((gap) => Math.abs(gap - 28) < 0.01);
+    expect(paragraphGaps.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("draws the faint StudyNova logo watermark for non-Pro and leaves Pro clean", async () => {
+    const body = "英國有許多年輕人既不工作、也不上學，政府正在研擬更強硬的福利改革。";
+    const watermarked = await renderArtifactPdf("浮水印測試", body, { watermark: true });
+    const watermarkedDoc = await PDFDocument.load(watermarked);
+    const watermarkedContent = extractPageContent(watermarkedDoc, 0);
+    // 浮水印是畫進檔案的圖片（Do 運算子）；沒有貼圖時，出現 Do 就代表浮水印畫了。
+    expect(watermarkedContent).toMatch(/\/[\w-]+ Do/);
+
+    const clean = await renderArtifactPdf("浮水印測試", body, { watermark: false });
+    const cleanDoc = await PDFDocument.load(clean);
+    expect(extractPageContent(cleanDoc, 0)).not.toMatch(/\/[\w-]+ Do/);
+  });
+
+  it("places the AI-picked stickers in the header area and keeps the file valid", async () => {
+    const body = [
+      "英國有許多年輕人既不工作、也不上學，政府正在研擬更強硬的福利改革。",
+      "",
+      "## 單字與片語 Wordbank",
+      "- ==specific==：具體的、明確的（例句：The report gives a specific example.）",
+    ].join("\n");
+    const bytes = await renderArtifactPdf("貼圖測試", body, { stickers: ["hello", "great"] });
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(1);
+    const content = extractPageContent(doc, 0);
+    // 兩張貼圖 = 兩次圖片繪製（Do）；貼圖在標題區（y 接近頁頂 800 - 72）。
+    const draws = content.match(/\/[\w-]+ Do/g) ?? [];
+    expect(draws.length).toBeGreaterThanOrEqual(2);
+
+    const noStickers = await renderArtifactPdf("貼圖測試", body);
+    const noStickerDoc = await PDFDocument.load(noStickers);
+    expect(extractPageContent(noStickerDoc, 0)).not.toMatch(/\/[\w-]+ Do/);
   });
 });

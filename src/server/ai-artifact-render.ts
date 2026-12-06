@@ -10,7 +10,10 @@
  * 3. 內容被 token 上限截斷時，舊流程會把殘缺句子當成完整筆記匯出。
  *    findIncompleteFinalLine 會在匯出前擋下這種情況。
  */
-import { PDFDocument, rgb, type PDFFont } from "pdf-lib";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import sharp from "sharp";
+import { PDFDocument, degrees, rgb, type PDFImage, type PDFFont } from "pdf-lib";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import {
   assertCjkPdfGlyphCoverage,
@@ -27,34 +30,96 @@ import {
   assertArtifactBodyComplete,
   collapseSplitDigits,
   drawWrappedText,
-  extractHighlights,
-  findIncompleteFinalLine,
-  findNumberStandardsWithoutPopulation,
-  findVocabItemsWithoutExample,
   parseNoteMarkdown,
   stripEmoji,
   wrapLine,
   wrapMeasuredText,
   type NoteLine,
 } from "./note-text";
+import { NOVI_STICKER_CATALOG, type NoviStickerKind } from "./novi-sticker-catalog";
 
 export {
   assertArtifactBodyComplete,
   collapseSplitDigits,
+  exampleContainsWord,
   extractHighlights,
+  extractVocabExample,
   findIncompleteFinalLine,
+  findMissingConfusedSection,
+  findMissingGrammarSection,
+  findMissingHighlights,
   findNumberStandardsWithoutPopulation,
+  findVocabItemsWithInvalidExample,
+  findVocabItemsWithPlaceholderExample,
   findVocabItemsWithoutExample,
+  findVocabItems,
+  findWordbankWithoutHeading,
+  findWordsNotInSource,
+  isPlaceholderExample,
+  isRealEnglishExample,
   parseNoteMarkdown,
+  parseWordbankItems,
   stripEmoji,
+  vocabItemWord,
   wrapLine,
   wrapMeasuredText,
   resolveArtifactKind,
 } from "./note-text";
-export type { ArtifactKind, NoteLine } from "./note-text";
+export type { ArtifactKind, FoundVocabItem, NoteLine, WordbankItem } from "./note-text";
+export { NOVI_STICKER_CATALOG, isNoviStickerKind, parseStickerKinds } from "./novi-sticker-catalog";
+export type { NoviStickerKind } from "./novi-sticker-catalog";
 
-export async function renderArtifactPdf(title: string, body: string): Promise<Buffer> {
-  assertArtifactBodyComplete(body);
+const LOGO_PATH = join(process.cwd(), "public", "brand", "studynova-logo-square-192.png");
+const STICKER_PNG_PATH = join(process.cwd(), "public", "brand", "novi-stellar-avatar.png");
+
+let cachedLogoBytes: Buffer | null | undefined;
+async function loadLogoBytes(): Promise<Buffer | null> {
+  if (cachedLogoBytes !== undefined) return cachedLogoBytes;
+  try {
+    cachedLogoBytes = await readFile(LOGO_PATH);
+  } catch {
+    cachedLogoBytes = null;
+  }
+  return cachedLogoBytes;
+}
+
+let cachedStickerBytes: Buffer | null | undefined;
+/**
+ * 星旅貼圖 PNG（方形、深色底）：用 sharp 切成圓形（透明角），跟聊天室的
+ * 圓形貼圖長一樣。檔案讀不到時回傳 null，檔案照常產生、只是沒有貼圖，
+ * 不要為了裝飾擋下整份檔案。
+ */
+async function loadCircularStickerPng(): Promise<Buffer | null> {
+  if (cachedStickerBytes !== undefined) return cachedStickerBytes;
+  try {
+    const raw = await readFile(STICKER_PNG_PATH);
+    const mask = `<svg width="512" height="512"><circle cx="256" cy="256" r="256" fill="#fff"/></svg>`;
+    cachedStickerBytes = await sharp(raw)
+      .composite([{ input: Buffer.from(mask), blend: "dest-in" }])
+      .png()
+      .toBuffer();
+  } catch {
+    cachedStickerBytes = null;
+  }
+  return cachedStickerBytes;
+}
+
+export type RenderArtifactPdfOptions = {
+  /** 是不是翻譯檔案（是的話，驗證器會要求螢光標記、文法結構、易混淆、Wordbank 標題）。 */
+  isTranslationArtifact?: boolean;
+  /** 原文文字（用來檢查單字是不是真的出現在文章裡）；沒有就跳過這項檢查。 */
+  sourceText?: string;
+  /** 非 Pro 要不要打浮水印（由呼叫端依使用者資格決定；Pro 一律不打）。 */
+  watermark?: boolean;
+  /** AI 從貼圖目錄挑的貼圖（最多 2 張），放在第一頁標題區。 */
+  stickers?: NoviStickerKind[];
+};
+
+export async function renderArtifactPdf(title: string, body: string, options: RenderArtifactPdfOptions = {}): Promise<Buffer> {
+  assertArtifactBodyComplete(body, {
+    isTranslationArtifact: options.isTranslationArtifact,
+    sourceText: options.sourceText,
+  });
   assertMathGlyphCoverage();
   const cleanTitle = collapseSplitDigits(stripEmoji(title)).slice(0, 120);
   const lines = parseNoteMarkdown(collapseSplitDigits(normalizeMathMarkup(body)));
@@ -68,12 +133,35 @@ export async function renderArtifactPdf(title: string, body: string): Promise<Bu
   const mathFont = await embedMathFont(pdf);
   const margin = 42;
   const contentWidth = 595 - margin * 2;
+  const stickerKinds = (options.stickers ?? []).filter((kind) => kind in NOVI_STICKER_CATALOG);
+  const stickerSize = 72;
+  const stickerGap = 8;
+  const stickerAreaWidth = stickerKinds.length
+    ? stickerKinds.length * stickerSize + (stickerKinds.length - 1) * stickerGap + 12
+    : 0;
+  const titleWidth = contentWidth - stickerAreaWidth;
+  let stickerImage: PDFImage | null = null;
+  if (stickerKinds.length) {
+    const png = await loadCircularStickerPng();
+    if (png) stickerImage = await pdf.embedPng(png);
+  }
+  let logoImage: PDFImage | null = null;
+  if (options.watermark) {
+    const logoBytes = await loadLogoBytes();
+    if (logoBytes) logoImage = await pdf.embedPng(logoBytes);
+  }
   let page = pdf.addPage([595, 842]);
   let y = 800;
 
+  /** 每頁右下角的淡淡 StudyNova 標誌浮水印（跟資料匯出 PDF 同一套做法）。 */
+  const stampWatermark = (target: ReturnType<PDFDocument["addPage"]>) => {
+    if (logoImage) target.drawImage(logoImage, { x: 485, y: 34, width: 72, height: 72, opacity: 0.2 });
+  };
+  stampWatermark(page);
   const newPage = () => {
     page = pdf.addPage([595, 842]);
     y = 800;
+    stampWatermark(page);
   };
   const drawRun = (text: string, size: number, xStart: number) => {
     let x = xStart;
@@ -149,24 +237,131 @@ export async function renderArtifactPdf(title: string, body: string): Promise<Bu
     }
   };
 
-  // 標題行：太長會自動換到第二行，不再被頁面右緣切掉。
-  y = drawWrappedText(page, font, `StudyNova · ${safeTitle}`, margin, y, 16, contentWidth, rgb(0.08, 0.12, 0.22), 22, () => {
+  /**
+   * 在第一頁標題區畫一張貼圖：中央是圓形星旅頭像，配件對照
+   * NoviStickers.tsx 的 120x120 座標空間（泡泡／星星／彩帶／月亮）。
+   * (x, yBottom) 是貼圖左下角；SVG 的 y 向下、PDF 的 y 向上，sy 要換算。
+   */
+  const drawSticker = (kind: NoviStickerKind, x: number, yBottom: number) => {
+    if (!stickerImage) return;
+    page.drawImage(stickerImage, { x, y: yBottom, width: stickerSize, height: stickerSize });
+    const info = NOVI_STICKER_CATALOG[kind];
+    const px = (sx: number) => x + (sx / 120) * stickerSize;
+    const py = (sy: number) => yBottom + ((120 - sy) / 120) * stickerSize;
+    const unit = stickerSize / 120;
+    const bubble = (
+      cx: number,
+      cy: number,
+      r: number,
+      text: string,
+      textColor: [number, number, number],
+      stroke: [number, number, number],
+    ) => {
+      page.drawCircle({
+        x: px(cx),
+        y: py(cy),
+        size: r * unit,
+        color: rgb(1, 1, 1),
+        borderColor: rgb(stroke[0], stroke[1], stroke[2]),
+        borderWidth: 1.2,
+      });
+      const textWidth = font.widthOfTextAtSize(text, 9);
+      page.drawText(text, {
+        x: px(cx) - textWidth / 2,
+        y: py(cy) - 3,
+        size: 9,
+        font,
+        color: rgb(textColor[0], textColor[1], textColor[2]),
+      });
+    };
+    const trail = (cx: number, cy: number, r: number, stroke: [number, number, number]) => {
+      page.drawCircle({
+        x: px(cx),
+        y: py(cy),
+        size: r * unit,
+        color: rgb(1, 1, 1),
+        borderColor: rgb(stroke[0], stroke[1], stroke[2]),
+        borderWidth: 1,
+      });
+    };
+    if (info.accessory === "hello-bubble") {
+      trail(34, 38, 2.5, [0.4, 0.88, 1]);
+      trail(40, 44, 1.8, [0.4, 0.88, 1]);
+      bubble(25, 24, 11, "嗨", [0.04, 0.15, 0.25], [0.4, 0.88, 1]);
+    } else if (info.accessory === "thinking-bubble") {
+      trail(84, 40, 3.5, [0.49, 0.36, 1]);
+      trail(77, 48, 2.5, [0.49, 0.36, 1]);
+      bubble(94, 26, 12, "？", [0.49, 0.36, 1], [0.49, 0.36, 1]);
+    } else if (info.accessory === "sparkles") {
+      const star = "M0 -5 L1.5 -1.5 L5 0 L1.5 1.5 L0 5 L-1.5 1.5 L-5 0 L-1.5 -1.5 Z";
+      page.drawSvgPath(star, { x: px(24), y: py(20), scale: unit, color: rgb(1, 0.78, 0.34), borderColor: rgb(1, 1, 1), borderWidth: 0.8 });
+      page.drawSvgPath(star, { x: px(97), y: py(18), scale: unit * 0.8, color: rgb(0.49, 0.83, 0.99), borderColor: rgb(1, 1, 1), borderWidth: 0.8 });
+    } else if (info.accessory === "confetti") {
+      const confetti: Array<{ x: number; y: number; w: number; h: number; rotate: number; color: [number, number, number] }> = [
+        { x: 18, y: 30, w: 6, h: 3, rotate: 30, color: [1, 0.48, 0.72] },
+        { x: 96, y: 34, w: 6, h: 3, rotate: -25, color: [1, 0.78, 0.34] },
+        { x: 90, y: 14, w: 5, h: 3, rotate: 15, color: [0.49, 0.36, 1] },
+      ];
+      for (const piece of confetti) {
+        page.drawRectangle({
+          x: px(piece.x),
+          y: py(piece.y),
+          width: piece.w * unit,
+          height: piece.h * unit,
+          rotate: degrees(piece.rotate),
+          color: rgb(piece.color[0], piece.color[1], piece.color[2]),
+        });
+      }
+      page.drawCircle({ x: px(14), y: py(54), size: 2.5 * unit, color: rgb(0.22, 0.83, 1) });
+      page.drawCircle({ x: px(106), y: py(58), size: 2.5 * unit, color: rgb(0.29, 0.87, 0.5) });
+      page.drawCircle({ x: px(24), y: py(16), size: 2 * unit, color: rgb(1, 0.48, 0.72) });
+    } else if (info.accessory === "confused-bubble") {
+      bubble(94, 28, 10, "？", [0.96, 0.62, 0.04], [0.96, 0.62, 0.04]);
+    } else if (info.accessory === "moon") {
+      page.drawSvgPath("M96 10a9 9 0 1 0 3 17 7.2 7.2 0 1 1 -3 -17Z", {
+        x: px(96),
+        y: py(10),
+        scale: unit,
+        color: rgb(1, 0.78, 0.34),
+        borderColor: rgb(1, 1, 1),
+        borderWidth: 1,
+      });
+      page.drawText("Z", { x: px(18) - 3, y: py(32) - 5, size: 13, font, color: rgb(0.39, 0.45, 0.55) });
+      page.drawText("z", { x: px(29) - 2, y: py(24) - 4, size: 9, font, color: rgb(0.39, 0.45, 0.55) });
+    }
+  };
+
+  // 標題行：太長會自動換到第二行，不再被頁面右緣切掉。有貼圖時標題寬度
+  // 讓出右邊的貼圖區，標題和貼圖不會疊在一起。
+  y = drawWrappedText(page, font, `StudyNova · ${safeTitle}`, margin, y, 16, titleWidth, rgb(0.08, 0.12, 0.22), 26, () => {
     newPage();
     return page;
   });
-  y -= 8;
+  y -= 14;
+  if (stickerImage && stickerKinds.length) {
+    const totalWidth = stickerKinds.length * stickerSize + (stickerKinds.length - 1) * stickerGap;
+    const startX = 595 - margin - totalWidth;
+    stickerKinds.forEach((kind, index) => {
+      drawSticker(kind, startX + index * (stickerSize + stickerGap), 800 - stickerSize);
+    });
+  }
 
+  // 段落間距（2026-12-06 學生抱怨譯文整坨擠在一起）：內文行高 17→20，
+  // 每段結束多留 8pt 段落間距；標題前後、條列之間也都拉開，文字不再是
+  // 一整面牆。
   for (const line of safeLines) {
     if (line.kind === "h") {
-      y -= 8;
-      drawWrapped(line, 14, margin, contentWidth, 20);
-      y -= 4;
+      y -= 12;
+      drawWrapped(line, 14, margin, contentWidth, 24);
+      y -= 6;
     } else if (line.kind === "li") {
       if (y < 48) newPage();
       page.drawText("•", { x: margin, y, size: 11, font, color: rgb(0.08, 0.12, 0.22) });
-      drawWrapped(line, 11, margin + 14, contentWidth - 14, 17);
+      drawWrapped(line, 11, margin + 14, contentWidth - 14, 19);
+      y -= 2;
     } else {
-      drawWrapped(line, 11, margin, contentWidth, 17);
+      drawWrapped(line, 11, margin, contentWidth, 20);
+      y -= 8;
     }
   }
   return Buffer.from(await pdf.save());
@@ -273,7 +468,7 @@ export function renderNoteImageCanvas(title: string, items: string[]): Buffer {
   ctx.font = '24px "StudyNova CJK"';
   ctx.fillStyle = "#7b3456";
   ctx.textAlign = "center";
-  ctx.fillText("加油學習", 990, 78);
+  ctx.fillText("StudyNova", 990, 78);
   ctx.textAlign = "left";
   return canvas.toBuffer("image/png");
 }

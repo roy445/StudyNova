@@ -5,10 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { NoviAvatar, type NoviState } from "@/components/brand";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, useToast } from "@/components/ui";
 import { ApiRequestError, apiDelete, apiGet, apiPatch, apiPost, errorMessage, useApi } from "@/lib/api";
-import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
 import { ChatRichText } from "@/components/ChatRichText";
 import { MAX_AI_SOLUTION_FILES, uploadAiSolutionFiles } from "@/lib/ai-solution-upload";
-import { HandwritingFontLoader, HandwrittenNote, NoviSticker, type NoviStickerKind } from "@/components/NoviStickers";
+import { NoviSticker } from "@/components/NoviStickers";
 
 type Conversation = { id: string; title: string; mode: string; archived: boolean; allowContext: string[]; contextMaterialId: string | null; updatedAt: string; contextIds?: string[]; attachments?: Array<{ id: string; originalName: string; status: string; uploadBatch: number }> };
 type Message = { id: string; conversationId?: string; role: string; content: string; attachment?: { name: string; previewUrl: string }; importance?: "normal" | "important" | "critical" | string; action: { type: string; preview?: string; payload?: Record<string, unknown> } | null; actionStatus: string; createdAt: string };
@@ -34,6 +33,27 @@ const CONTEXT_OPTIONS = [
   { key: "tasks", label: "待辦" },
   { key: "materials", label: "指定教材" },
 ];
+
+const STICKER_LABEL: Record<string, string> = {
+  hello: "打招呼",
+  thinking: "思考中",
+  great: "稱讚",
+  cheer: "加油打氣",
+  confused: "困惑",
+  night: "深夜",
+};
+
+/** 自動執行時的進度狀態文字（對應真實的伺服器請求階段，不是假的計時器）。 */
+const ACTION_STAGE_LABEL: Record<string, string> = {
+  create_task: "正在建立任務",
+  create_note: "正在建立筆記",
+  create_material: "正在加入教材",
+  create_quiz: "正在建立測驗",
+  create_vocabulary_folder: "正在建立單字資料夾",
+  update_plan: "正在修改計畫",
+  create_artifact: "正在生成檔案",
+  save_memory: "正在儲存記憶",
+};
 
 const ACTION_LABEL: Record<string, string> = {
   create_task: "建立任務",
@@ -74,8 +94,6 @@ export default function AiPage() {
   const quotas = useApi<{ quotas: Array<{ feature: string; novaCost: number; used?: number; limit?: number; remaining?: number; unlimited?: boolean }> }>("/quotas");
   const contexts = useApi<{ contexts: FileContext[] }>("/ai/solution/contexts");
   const imageUploadQuota = quotas.data?.quotas.find((item) => item.feature === "ai_solution_upload");
-  const aiContextCost = quotas.data?.quotas.find((item) => item.feature === "ai_context")?.novaCost ?? null;
-  const aiPracticeCost = quotas.data?.quotas.find((item) => item.feature === "ai_practice")?.novaCost ?? null;
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [latestAssistantId, setLatestAssistantId] = useState<string | null>(null);
@@ -94,7 +112,8 @@ export default function AiPage() {
   const [analysisProgress, setAnalysisProgress] = useState<{ value: number; label: string } | null>(null);
   const [attachment, setAttachment] = useState<{ contextId: string; name: string; previewUrl: string } | null>(null);
   const [attachments, setAttachments] = useState<Array<{ contextId: string; name: string; previewUrl?: string; status?: string; detectedSubject?: string }>>([]);
-  const [cheer, setCheer] = useState<{ kind: NoviStickerKind; caption: string } | null>(null);
+  const [actionStage, setActionStage] = useState<{ messageId: string; label: string } | null>(null);
+  const [failedActions, setFailedActions] = useState<Record<string, string>>({});
   const workspaceOpened = useRef(false);
   const [solutionResult, setSolutionResult] = useState<{ reply?: string; hint?: string; steps?: string[]; answer?: string; needsCrop?: boolean; mode?: string } | null>(null);
   const [scope, setScope] = useState({ includeQuestion: true, includeHandwriting: true, includeNote: true, highlightPriority: false });
@@ -166,23 +185,25 @@ export default function AiPage() {
   async function send() {
     if (!activeId || (!input.trim() && !attachments.length)) return;
     const content = input.trim();
-    if (!confirmNovaSpend("Novi 回覆", aiContextCost)) return;
     setInput("");
     const sentAttachment = attachment;
     const sentAttachments = attachments;
     setAttachment(null);
     setSending(true);
-    setChatStage(sentAttachments.length ? "正在分析附件" : "正在處理你的問題");
+    setChatStage(sentAttachments.length ? "正在分析附件" : "正在傳送");
     setNoviState("thinking");
     setError(null);
-    setCheer(null);
     setMessages((m) => [...m, { id: `tmp-${Date.now()}`, role: "user", content: content || "請分析這張圖片。", attachment: sentAttachment ?? undefined, action: null, actionStatus: "none", createdAt: new Date().toISOString() }]);
     try {
+      setChatStage(sentAttachments.length ? "正在分析附件" : "正在回覆");
       const res = await apiPost<{ message: Message }>(`/ai/conversations/${activeId}/messages`, { content: content || "請分析這張圖片。", contextIds: sentAttachments.map((item) => item.contextId), contextId: sentAttachment?.contextId });
       setMessages((m) => [...m, res.message]);
       setLatestAssistantId(res.message.id);
       setNoviState("happy");
       await convs.reload();
+      // 要求明確時直接做，不跳確認框：收到帶 action 的回覆就立即執行，
+      // 執行期間顯示真實進度，完成後直接顯示結果卡片。
+      if (res.message.action) await executeAction(res.message.id, res.message.action);
     } catch (err) {
       setNoviState("error");
       setError(errorMessage(err));
@@ -240,25 +261,32 @@ export default function AiPage() {
     }
   }
 
-async function resolveAction(messageId: string, confirm: boolean) {
-    const action = messages.find((item) => item.id === messageId)?.action;
-    if (confirm && action?.type === "create_quiz" && !confirmNovaSpend("Novi 建立測驗", aiPracticeCost)) return;
+async function executeAction(messageId: string, actionOverride?: Message["action"]) {
+    const action = actionOverride ?? messages.find((item) => item.id === messageId)?.action;
+    if (!action) return;
+    const stageLabel = ACTION_STAGE_LABEL[action.type] ?? "正在執行";
+    setActionStage({ messageId, label: stageLabel });
+    setFailedActions((current) => {
+      const next = { ...current };
+      delete next[messageId];
+      return next;
+    });
     try {
-      const applied = await apiPost<{ result?: { downloadable?: boolean; openUrl?: string | null; studyCenterUrl?: string; preview?: string } }>(`/ai/messages/${messageId}/action`, { confirm });
-      setMessages((m) => m.map((x) => (x.id === messageId ? { ...x, actionStatus: confirm ? "applied" : "rejected", action: confirm && applied.result && x.action ? { ...x.action, payload: { ...(x.action.payload ?? {}), ...applied.result } } : x.action } : x)));
-      if (confirm && (action?.type === "create_material" || action?.type === "create_note")) await materials.reload();
-      if (confirm) {
-        const doneSomething = action?.type === "create_note" || action?.type === "create_quiz" || action?.type === "create_task";
-        setCheer(doneSomething ? { kind: "great", caption: "做得很好，繼續保持！" } : { kind: "cheer", caption: "已經幫你套用囉，加油！" });
-      }
-      toast.push("success", confirm ? "已套用 Novi 的建議" : "已拒絕這個建議");
+      const applied = await apiPost<{ result?: { downloadable?: boolean; openUrl?: string | null; studyCenterUrl?: string; preview?: string; stickers?: string[]; watermarked?: boolean } }>(`/ai/messages/${messageId}/action`, { confirm: true });
+      setMessages((m) => m.map((x) => (x.id === messageId ? { ...x, actionStatus: "applied", action: applied.result && x.action ? { ...x.action, payload: { ...(x.action.payload ?? {}), ...applied.result } } : x.action } : x)));
+      if (action?.type === "create_material" || action?.type === "create_note") await materials.reload();
     } catch (err) {
+      const message = err instanceof ApiRequestError ? err.display : errorMessage(err);
+      setFailedActions((current) => ({ ...current, [messageId]: message }));
       if (err instanceof ApiRequestError) {
         const details = err.details && typeof err.details === "object" ? err.details as { stage?: string; table?: string; payloadKeys?: string[]; cause?: string } : {};
         const diagnostic = [err.display, err.requestId ? `requestId=${err.requestId}` : "", details.stage ? `stage=${details.stage}` : "", details.table ? `table=${details.table}` : "", details.payloadKeys?.length ? `payload=${details.payloadKeys.join(",")}` : "", details.cause ? `cause=${details.cause}` : ""].filter(Boolean).join("｜");
         setError(diagnostic);
+      } else {
+        setError(message);
       }
-      toast.push("error", errorMessage(err));
+    } finally {
+      setActionStage(null);
     }
   }
 
@@ -322,11 +350,10 @@ async function resolveAction(messageId: string, confirm: boolean) {
       <Card className="flex w-full min-w-0 max-w-full min-h-[70dvh] flex-col overflow-x-clip">
         {!activeId ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
-            <HandwritingFontLoader />
             <NoviSticker kind={lateNight ? "night" : "hello"} size={96} />
-            <HandwrittenNote className="text-xl text-[#b9f2ff]">{lateNight ? "夜深了，先好好休息喔" : "嗨，我是 Novi！"}</HandwrittenNote>
+            <p className="text-xl font-semibold text-[#b9f2ff]">{lateNight ? "夜深了，先好好休息。" : "嗨，我是 Novi！"}</p>
             <p className="text-sm font-medium">選擇左側對話，或建立新對話</p>
-            <p className="max-w-sm text-xs text-muted">Novi 支援八種模式，並且只有在你授權後才會讀取成績、錯題、計畫等資料。任何要寫入資料的動作都需要你按下確認。</p>
+            <p className="max-w-sm text-xs text-muted">Novi 支援八種模式，並且只有在你授權後才會讀取成績、錯題、計畫等資料。要求明確時，我會直接幫你完成；不清楚的地方，我會先問清楚再做。</p>
             <Button onClick={createConversation}>開始新對話</Button>
           </div>
         ) : (
@@ -398,7 +425,7 @@ async function resolveAction(messageId: string, confirm: boolean) {
                 <div className="flex items-end gap-2">
                   <NoviSticker kind="hello" size={56} />
                   <div className="glass-soft min-w-0 max-w-[88%] rounded-2xl border border-transparent px-3.5 py-2.5 text-sm leading-relaxed">
-                    <HandwrittenNote className="text-lg text-[#b9f2ff]">嗨！把題目、文章或照片傳給我吧～</HandwrittenNote>
+                    <p className="text-base font-medium text-[#b9f2ff]">嗨！把題目、文章或照片傳給我。</p>
                     <p className="mt-1 text-xs text-muted">想翻譯整篇文章就直接貼上來，我會整篇翻完，不會只翻一半。</p>
                   </div>
                 </div>
@@ -412,39 +439,32 @@ async function resolveAction(messageId: string, confirm: boolean) {
                     <TypewriterChatText content={m.content} animate={m.role !== "user" && m.id === latestAssistantId} />
                     {m.action && (
                       <div className="mt-2 rounded-xl border border-[#ffc857]/40 bg-[#ffc857]/10 p-2.5 text-xs">
-                        <p className="font-medium text-[#ffd98a]">✦ Novi 想要：{ACTION_LABEL[m.action.type] ?? m.action.type} {m.action.type === "create_note" && <Badge tone="gold">Nova Pro 專屬</Badge>}</p>
+                        <p className="font-medium text-[#ffd98a]">{ACTION_LABEL[m.action.type] ?? m.action.type} {m.action.type === "create_note" && <Badge tone="gold">Nova Pro 專屬</Badge>}</p>
                         {m.action.type === "create_note" && <p className="mt-0.5 text-[11px] text-amber-100/80">AI 建立筆記需要有效的 Nova Pro 資格，系統會在執行時再次驗證。</p>}
-                        {m.action.type === "create_quiz" && <NovaCostNotice cost={aiPracticeCost} action="Novi 建立測驗" className="mt-2" />}
                         {m.action.preview && <p className="mt-0.5 text-muted">{m.action.preview}</p>}
-                        <pre className="mt-1 min-w-0 max-w-full max-h-28 overflow-x-auto overflow-y-auto scroll-thin break-all whitespace-pre-wrap rounded-lg bg-black/30 p-2 text-[10px]">{JSON.stringify(m.action.payload ?? {}, null, 2)}</pre>
-                        {m.actionStatus === "pending" ? (
-                          <div className="mt-2 flex gap-1.5">
-                            <Button size="sm" onClick={() => resolveAction(m.id, true)}>
-                              確認執行
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => resolveAction(m.id, false)}>
-                              拒絕
-                            </Button>
+                        {actionStage?.messageId === m.id ? (
+                          <p className="mt-1 flex items-center gap-1.5 text-[#ffd98a]"><span className="h-2 w-2 animate-ping rounded-full bg-[#ffc857]" />{actionStage.label}…</p>
+                        ) : failedActions[m.id] ? (
+                          <div className="mt-1">
+                            <p className="text-rose-200">執行失敗：{failedActions[m.id]}</p>
+                            <Button size="sm" className="mt-1.5" onClick={() => void executeAction(m.id, m.action)}>重新執行</Button>
                           </div>
+                        ) : m.actionStatus === "applied" ? (
+                          <div className="flex flex-wrap items-center gap-2"><Badge tone="green">已完成</Badge>{m.action.type === "create_artifact" && <><p className="basis-full text-xs text-muted">{String(m.action.payload?.preview ?? "已完成產物整理")}</p>{m.action.payload?.downloadable ? <a className="text-xs text-[#7dd3fc] underline" href={String(m.action.payload?.openUrl ?? "#")} target="_blank" rel="noreferrer" download>開啟／下載</a> : <a className="text-xs text-amber-200 underline" href={String(m.action.payload?.studyCenterUrl ?? "/study?tab=visual-notes")}>前往學習中心預覽</a>}{Array.isArray(m.action.payload?.stickers) && m.action.payload.stickers.length > 0 && <p className="basis-full text-xs text-muted">已加入貼圖：{m.action.payload.stickers.map((kind) => STICKER_LABEL[String(kind)] ?? String(kind)).join("、")}</p>}{m.action.payload?.watermarked === true && <p className="basis-full text-xs text-muted">免費預覽版含有 StudyNova 浮水印。</p>}</>}</div>
+                        ) : m.actionStatus === "rejected" ? (
+                          <div className="flex flex-wrap items-center gap-2"><Badge tone="muted">已拒絕</Badge></div>
                         ) : (
-                          <div className="flex flex-wrap items-center gap-2"><Badge tone={m.actionStatus === "applied" ? "green" : "muted"}>{m.actionStatus === "applied" ? "已套用" : "已拒絕"}</Badge>{m.actionStatus === "applied" && m.action.type === "create_artifact" && <><p className="basis-full text-xs text-muted">{String(m.action.payload?.preview ?? "已完成產物整理")}</p>{m.action.payload?.downloadable ? <a className="text-xs text-[#7dd3fc] underline" href={String(m.action.payload?.openUrl ?? "#")} target="_blank" rel="noreferrer" download>開啟／下載（Pro）</a> : <a className="text-xs text-amber-200 underline" href={String(m.action.payload?.studyCenterUrl ?? "/study?tab=visual-notes")}>前往學習中心預覽</a>}</>}</div>
+                          <Button size="sm" className="mt-1.5" onClick={() => void executeAction(m.id, m.action)}>執行</Button>
                         )}
                       </div>
                     )}
                   </div>
                 </div>
               ))}
-              {sending && (
+              {(sending || actionStage) && (
                 <div className="flex items-center gap-2 text-xs text-muted">
                   <NoviSticker kind="thinking" size={36} />
-                  <span className="h-2 w-2 animate-ping rounded-full bg-[#37d3ff]" /> Novi {chatStage}…
-                </div>
-              )}
-              {cheer && (
-                <div className="flex items-center gap-2 rounded-2xl border border-[#ffc857]/30 bg-[#ffc857]/5 px-3 py-2">
-                  <NoviSticker kind={cheer.kind} size={44} />
-                  <HandwrittenNote className="flex-1 text-base text-[#ffd98a]">{cheer.caption}</HandwrittenNote>
-                  <button type="button" className="shrink-0 text-xs text-muted" onClick={() => setCheer(null)} aria-label="關閉">✕</button>
+                  <span className="h-2 w-2 animate-ping rounded-full bg-[#37d3ff]" /> Novi {actionStage?.label ?? chatStage}…
                 </div>
               )}
               {error && (
@@ -468,7 +488,6 @@ async function resolveAction(messageId: string, confirm: boolean) {
                   {!!solutionResult.steps?.length && <ol className="mt-1 list-decimal pl-5">{solutionResult.steps.map((step, index) => <li key={`${step}-${index}`}>{step}</li>)}</ol>}
                 </div>
               )}
-              <NovaCostNotice cost={aiContextCost} action="Novi 回覆" />
               <div className="flex min-w-0 items-center gap-2">
                 <Button className="shrink-0" size="sm" variant="outline" loading={uploading} onClick={() => fileInput.current?.click()} title="加入圖片或檔案（每檔 18 MiB；科目由 AI 自動判斷）" aria-label="加入圖片或檔案">＋</Button>
                 <Input

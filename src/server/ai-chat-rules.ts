@@ -1,11 +1,17 @@
 /**
  * Novi AI 聊天回覆規則（純函式，可單元測試）。
  *
- * 背景：學生抱怨「叫 AI 翻整篇文章，她就要整片翻給我，不要在那裏扯東扯西」，
- * 以及「螢光筆畫記重點是必要時才要」。這裡的規則同時管兩件事：
+ * 背景：學生抱怨「叫 AI 翻整篇文章，她就要整片翻給我，不要在那裏扯東扯西」。
+ * 2026-12-06 學生又說：產物裡的重點單字、片語和重點本來就該畫螢光筆，不用等他
+ * 開口才畫；單字區要有標題；要加文法結構和易混淆提醒；例句一定要是文章裡的
+ * 真實句子，絕對不可以寫「待補」；東西生完再一次給檔案，不要給半成品；
+ * 要求明確時不要再跳確認框，直接做、顯示進度、給結果；要求不清楚時用文字
+ * 問清楚，直到學生說直接生成或不耐煩才直接做。這些規則同時管兩件事：
  * 1) 翻譯請求的偵測與輸出上限（整篇翻譯需要比一般回覆更多的輸出 token）；
- * 2) 寫進系統提示詞的翻譯／重點標示規則文字。
+ * 2) 寫進系統提示詞的翻譯／產物規則文字。
  */
+
+import { STICKER_PICK_RULE } from "./novi-sticker-catalog";
 
 /** 翻譯規則：整篇翻完，不加前言、摘要、解說或分段「未完待續」。 */
 export const CHAT_TRANSLATION_RULE =
@@ -13,7 +19,7 @@ export const CHAT_TRANSLATION_RULE =
   "譯文必須翻完整篇文章，一句都不能漏，也不要只翻開頭或只翻重點；保持原文的段落與順序，一段對一段；" +
   "不要在譯文中夾雜原文、註解或拼音；不要把譯文拆成「上半部／下半部」或寫「未完待續」；若原文很長，也要一次翻完。";
 
-/** 重點標示規則：粗體只給真正關鍵的短詞，最多 2 個，沒必要就完全不用。 */
+/** 重點標示規則：粗體只給真正關鍵的短詞，最多 2 個，沒必要就完全不用。只管聊天回覆，不管產物內文（產物內文的重點一律用螢光標記）。 */
 export const CHAT_HIGHLIGHT_RULE =
   "重點標示規則：粗體只能用在真正關鍵的短詞上，每次回覆最多 2 個，而且只能是詞或短語，不能是整句或整段；" +
   "沒有需要特別標示的內容時就完全不要用粗體，不要為了標示而標示，也不要每段都標。";
@@ -37,6 +43,18 @@ export function isTranslationArtifactRequest(content: string): boolean {
 /** 使用者是不是明確要求用螢光筆畫記重點（不是 AI 自己決定要不要標）。 */
 export function isHighlighterRequest(content: string): boolean {
   return HIGHLIGHTER_PATTERN.test(content ?? "");
+}
+
+const DIRECT_GENERATE_PATTERN = /直接生成|直接做|就這樣做|就這樣生|照這樣做|直接幫我|做吧|生成吧|開始做|馬上做/i;
+/** 使用者是不是在說「不用再問，直接生成」（通常是 AI 問了澄清問題之後的回答）。 */
+export function isDirectGenerateRequest(content: string): boolean {
+  return DIRECT_GENERATE_PATTERN.test(content ?? "");
+}
+
+const IMPATIENT_PATTERN = /快點|趕快|快一點|隨便|你自己決定|不要再問|不要問了/i;
+/** 使用者是不是表現出不耐煩（催促、隨便、叫 AI 自己決定）——這時也該直接生成，不要再追問。 */
+export function isImpatientRequest(content: string): boolean {
+  return IMPATIENT_PATTERN.test(content ?? "");
 }
 
 /**
@@ -72,42 +90,65 @@ export function isLongFormChatRequest(content: string): boolean {
  * 翻譯做成檔案時 body 就是完整譯文（不是摘要），明確要求畫記時 body 一定帶
  * ==...== 螢光標記；沒明確要求時不加標記。單字出處例句、數字標準適用對象、
  * 一次只做一篇文章的規則在兩種模式都適用。
+ *
+ * 2026-12-06 改版：螢光筆改成標準配備（翻譯／單字產物一律標示重點，不用等學生
+ * 開口）；單字區一定要有 Wordbank 標題；翻譯產物一定要加文法結構和易混淆；
+ * 例句絕對不可以寫「待補」（「待補」只准用在數字標準的適用對象）；東西生完
+ * 再一次給檔案；要求明確時直接做、不跳確認框；要求不清楚時用文字問清楚。
  */
 const ARTIFACT_KIND_RULES =
-  "kind 必須跟學生說的格式一致：學生說「圖片」「手寫」「手繪」「做成圖片」時 kind 只能是 handwritten_note，絕對不可以用 pdf；說「心智圖」時 kind 是 mind_map；只有學生明確說「PDF」「檔案」時才用 pdf。確認後系統會直接在對話顯示可開啟的產物；只有 Nova Pro 可以下載檔案，免費使用者只能預覽並被引導到學習中心產物專區。";
+  "kind 必須跟學生說的格式一致：學生說「圖片」「手寫」「手繪」「做成圖片」時 kind 只能是 handwritten_note，絕對不可以用 pdf；說「心智圖」時 kind 是 mind_map；只有學生明確說「PDF」「檔案」時才用 pdf。系統會直接執行並在對話顯示可開啟的產物，不需要學生再確認；只有 Nova Pro 可以下載檔案，免費使用者只能預覽並被引導到學習中心產物專區。";
 
 const ARTIFACT_TRANSLATION_MODE_RULE =
-  "翻譯做成檔案模式（學生明確要求把整篇翻譯做成 PDF／檔案）：body 必須是該篇文章的完整譯文，一段對一段，一句都不能漏；不要寫摘要、不要寫重點整理、不要寫文章主題、不要加前言。譯文只放在 body 裡，reply 只寫一句話說明（例如：已把〈文章名稱〉的完整翻譯做成 PDF，請確認），不要在 reply 裡重複譯文。標題用文章名稱加「翻譯」，不要寫「重點整理」。譯文後面可以加一個單字區（見單字格式）。";
+  "翻譯做成檔案模式（學生明確要求把整篇翻譯做成 PDF／檔案）：body 必須是該篇文章的完整譯文，一段對一段，一句都不能漏；不要寫摘要、不要寫重點整理、不要寫文章主題、不要加前言。譯文只放在 body 裡，reply 只寫「好，我現在就做。」（可以加上要做的事，例如：好，我現在就做，把這篇文章翻成 PDF。），不要在 reply 裡重複譯文，也不要寫「沒問題」「已經幫妳生成了」「請確認」「囉」這類話。標題用文章名稱加「翻譯」，不要寫「重點整理」。譯文後面一定要加單字區、文法結構和易混淆（見下面規則）。";
 
 const ARTIFACT_NOTE_MODE_RULE =
-  "筆記模式：body 只放本次對話已確認的重點，不可杜撰；每句話都要寫完整，不可中途截斷。";
+  "筆記模式：body 只放本次對話已確認的重點，不可杜撰；每句話都要寫完整，不可中途截斷。reply 只寫「好，我現在就做。」（可以加上要做的事），不要寫「沒問題」「已經幫妳生成了」「請確認」「囉」這類話。";
 
 const ARTIFACT_ONE_TOPIC_RULE =
   "一次只做一篇文章或一個主題，不要把兩個不同主題併成一篇：只做學生最新一句話指明的那一篇文章或主題；如果對話裡有兩篇不同文章而學生沒有指明是哪一篇，先在 reply 問清楚是哪一篇，不要直接做成檔案。";
 
-const ARTIFACT_VOCAB_RULE =
-  "單字格式：單字一律寫成「· word：中文意思（例句：出處原文句子）」，每個單字都要有出處例句；找不到出處例句的單字就不要列，不要只寫單字加中文意思。";
+const ARTIFACT_WORDBANK_RULE =
+  "單字區格式：單字區前面一定要有一個標題，寫成「## 單字與片語 Wordbank」。單字一律寫成「· word：中文意思（例句：出處原文句子）」，每個單字都要有出處例句；找不到出處例句的單字就不要列，不要只寫單字加中文意思。只列出現在文章裡的單字；如果要補充文章以外的單字，放在「### 補充單字」小節並註明來源，不要混進文章的單字區。";
+
+const ARTIFACT_EXAMPLE_RULE =
+  "例句規則：例句一定要是文章裡的真實句子，不可以自己編。絕對不可以用「待補」當例句，也不可以寫「待補，青少年」這類占位文字；例句裡一定要出現這個單字本身。先把翻譯、單字、真實例句、文法、螢光標記全部生完，再一次提出檔案；不要先給半成品，也不要在 reply 說「先給你一部分」。";
+
+const ARTIFACT_GRAMMAR_RULE =
+  "文法結構：翻譯做成檔案時，譯文後面一定要加「## 文法結構」：從文章裡挑 2 到 4 個重點文法，每個寫一句話說明，再加一個文章裡的例句。";
+
+const ARTIFACT_CONFUSED_RULE =
+  "易混淆：單字區後面一定要加「## 易混淆」：列出文章裡容易混淆的單字或片語，每組寫一句話說清楚差在哪裡（例如 affect 是動詞「影響」，effect 是名詞「效果」）。";
 
 const ARTIFACT_NUMBER_RULE =
-  "數字標準要註明適用對象（例如男性、女性、青少年），不知道就寫「待補」，不要編造。";
+  "數字標準要註明適用對象（例如男性、女性、青少年），不知道就寫「待補」，不要編造。「待補」只准用在數字標準的適用對象，絕對不可以用「待補」當例句。";
 
 const ARTIFACT_HIGHLIGHTER_RULE =
-  "學生明確要求螢光筆畫記：把重點單字、片語和重點用 ==...== 包起來（每處只包一個詞或短語），這些標記在 PDF 會真的畫成螢光底。不要用粗體 ** 來標示（粗體在 PDF 不會變色）。「重點標示規則（粗體最多 2 個、必要時才用）」只管聊天回覆，不管產物內文；學生明確要求畫記時，該標的都要標，不要只標 2 個。";
+  "螢光筆畫記是標準配備：產物裡的重點單字、片語和重點，一律用 ==...== 包起來（每處只包一個詞或短語），這些標記在 PDF 會真的畫成螢光底，不用等學生開口要求才標。不要用粗體 ** 來標示（粗體在 PDF 不會變色）。「重點標示規則（粗體最多 2 個、必要時才用）」只管聊天回覆，不管產物內文；產物內文該標的都要標，不要只標 2 個。";
 
-const ARTIFACT_NO_HIGHLIGHTER_RULE =
-  "學生沒有明確要求螢光筆時，產物內文不要加 ==...== 螢光標記。";
+const ARTIFACT_NO_CONFIRM_RULE =
+  "不用確認、直接做：當學生的要求明確時，直接提出 action，系統會立即執行，不需要學生再確認，也不要跳出確認框。reply 只寫「好，我現在就做。」（可以加上要做的事）。";
+
+const ARTIFACT_CLARIFY_RULE =
+  "要求不清楚時先問清楚：當不知道要翻哪篇文章、要做成什麼格式、要哪些單字、要不要加什麼時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好，不要跳出確認框）。可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才直接生成。不要為了問而問，也不要因為怕浪費次數而不敢問——問清楚再做，才不會浪費生成次數。建立筆記時如果需要確認，也只用文字問，不要跳出確認框。";
 
 /** 依學生最新一句話，產生本次產物內文的規則文字（取代寫死的產物規則段落）。 */
 export function artifactBodyRules(userText: string): string {
   const text = userText ?? "";
   const parts = [
-    "產物規則：當學生要求把本次內容做成 PDF、手寫風格圖片、手繪重點或心智圖時，先在 reply 說明你要做的內容，再提出 create_artifact action 等待確認。payload 必須是 {kind:'pdf'|'handwritten_note'|'mind_map',title,body}。",
+    "產物規則：當學生要求把本次內容做成 PDF、手寫風格圖片、手繪重點或心智圖時，先確認要求夠不夠清楚，再決定要直接做還是先問清楚。",
     ARTIFACT_KIND_RULES,
     isTranslationArtifactRequest(text) ? ARTIFACT_TRANSLATION_MODE_RULE : ARTIFACT_NOTE_MODE_RULE,
     ARTIFACT_ONE_TOPIC_RULE,
-    ARTIFACT_VOCAB_RULE,
+    ARTIFACT_WORDBANK_RULE,
+    ARTIFACT_EXAMPLE_RULE,
+    ARTIFACT_GRAMMAR_RULE,
+    ARTIFACT_CONFUSED_RULE,
     ARTIFACT_NUMBER_RULE,
-    isHighlighterRequest(text) ? ARTIFACT_HIGHLIGHTER_RULE : ARTIFACT_NO_HIGHLIGHTER_RULE,
+    ARTIFACT_HIGHLIGHTER_RULE,
+    ARTIFACT_NO_CONFIRM_RULE,
+    ARTIFACT_CLARIFY_RULE,
+    STICKER_PICK_RULE,
   ];
   return parts.join("");
 }

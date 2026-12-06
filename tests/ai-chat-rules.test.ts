@@ -6,7 +6,9 @@ import {
   CHAT_TRANSLATION_MAX_OUTPUT_TOKENS,
   CHAT_TRANSLATION_RULE,
   chatReplyMaxOutputTokens,
+  isDirectGenerateRequest,
   isHighlighterRequest,
+  isImpatientRequest,
   isLongFormChatRequest,
   isTranslationArtifactRequest,
   isTranslationRequest,
@@ -99,7 +101,7 @@ describe("ai-chat-rules: translation-to-artifact routing", () => {
     expect(rules).toContain("完整譯文");
     expect(rules).toContain("不要寫摘要");
     expect(rules).toContain("不要寫重點整理");
-    expect(rules).toContain("reply 只寫一句話說明");
+    expect(rules).toContain("好，我現在就做");
     expect(rules).toContain("不要在 reply 裡重複譯文");
     expect(rules).toContain("加「翻譯」");
   });
@@ -111,12 +113,28 @@ describe("ai-chat-rules: translation-to-artifact routing", () => {
     expect(rules).toContain("只管聊天回覆");
   });
 
-  it("note mode keeps key points and forbids unprompted highlighter markers", () => {
+  it("note mode keeps key points and treats the highlighter as standard, not opt-in", () => {
     const rules = artifactBodyRules("幫我把這課的重點做成 PDF");
     expect(rules).toContain("筆記模式");
     expect(rules).toContain("只放本次對話已確認的重點");
-    expect(rules).toContain("不要加 ==...== 螢光標記");
+    // 2026-12-06 改版：螢光筆是標準配備，不用等學生開口；舊的「不要加 ==...==」規則已刪除。
+    expect(rules).toContain("螢光筆畫記是標準配備");
+    expect(rules).not.toContain("不要加 ==...== 螢光標記");
+    expect(rules).toContain("好，我現在就做");
     expect(rules).not.toContain("完整譯文");
+  });
+
+  it("both modes require a Wordbank heading, grammar, confused notes and real examples", () => {
+    for (const request of ["把整篇翻譯用PDF檔案", "幫我把這課的重點做成 PDF"]) {
+      const rules = artifactBodyRules(request);
+      expect(rules).toContain("單字與片語 Wordbank");
+      expect(rules).toContain("文法結構");
+      expect(rules).toContain("易混淆");
+      expect(rules).toContain("絕對不可以用「待補」當例句");
+      expect(rules).toContain("不用確認、直接做");
+      expect(rules).toContain("先問清楚");
+      expect(rules).toContain("直接生成");
+    }
   });
 
   it("both modes forbid merging two articles and require source sentences", () => {
@@ -127,5 +145,49 @@ describe("ai-chat-rules: translation-to-artifact routing", () => {
       expect(rules).toContain("出處例句");
       expect(rules).toContain("待補");
     }
+  });
+});
+
+describe("ai-chat-rules: direct-generate and impatience detection", () => {
+  it("treats an explicit 直接生成 as a go-ahead", () => {
+    expect(isDirectGenerateRequest("直接生成")).toBe(true);
+    expect(isDirectGenerateRequest("就這樣做吧")).toBe(true);
+    expect(isDirectGenerateRequest("開始做")).toBe(true);
+  });
+
+  it("does not treat an ordinary request as a direct-generate signal", () => {
+    expect(isDirectGenerateRequest("幫我整理這課的重點")).toBe(false);
+    expect(isDirectGenerateRequest("請把整篇文章翻譯成中文")).toBe(false);
+  });
+
+  it("treats 催促 and 隨便 as impatience, so the AI stops asking and generates", () => {
+    expect(isImpatientRequest("快點啦")).toBe(true);
+    expect(isImpatientRequest("隨便，你自己決定")).toBe(true);
+    expect(isImpatientRequest("不要再問了")).toBe(true);
+  });
+
+  it("does not treat a polite request as impatience", () => {
+    expect(isImpatientRequest("請幫我整理重點")).toBe(false);
+    expect(isImpatientRequest("可以先問我嗎？")).toBe(false);
+  });
+});
+
+describe("novi-sticker-catalog: the AI picks at most 2 pre-made stickers", () => {
+  it("parses sticker kinds, dedups, drops invalid ones and caps at 2", async () => {
+    const { parseStickerKinds, isNoviStickerKind } = await import("@/server/novi-sticker-catalog");
+    expect(parseStickerKinds(["hello", "great", "hello", "nope"])).toEqual(["hello", "great"]);
+    expect(parseStickerKinds(["hello", "great", "night"])).toEqual(["hello", "great"]);
+    expect(parseStickerKinds(undefined)).toEqual([]);
+    // 只接受陣列：AI 的 payload 本來就是陣列（zod 驗證過），單一字串不算。
+    expect(parseStickerKinds("hello")).toEqual([]);
+    expect(isNoviStickerKind("hello")).toBe(true);
+    expect(isNoviStickerKind("robot")).toBe(false);
+  });
+
+  it("has exactly the 6 pre-made Stellar sticker kinds", async () => {
+    const { NOVI_STICKER_CATALOG } = await import("@/server/novi-sticker-catalog");
+    expect(Object.keys(NOVI_STICKER_CATALOG).sort()).toEqual(
+      ["cheer", "confused", "great", "hello", "night", "thinking"],
+    );
   });
 });
