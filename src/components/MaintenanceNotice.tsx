@@ -16,8 +16,8 @@ export function MaintenanceNotice({ state }: { state: MaintenanceState }) {
         <div className="min-w-0 flex-1"><p className="font-bold">{state.title || "StudyNova 正在進行系統維護"}</p><p className="truncate text-xs text-amber-100/70">{state.notice || state.description || "部分功能可能暫時受到影響；你的帳號與學習資料會保留。"}</p></div>
         <button type="button" onClick={() => setOpen(false)} className="shrink-0 rounded-lg px-2 py-1 text-xs text-amber-100/70 hover:bg-white/10" aria-label="關閉維護提示">關閉</button>
       </div>
-      <div className="fixed inset-0 z-[94] grid place-items-center bg-black/45 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label="系統維護資訊">
-        <section className="w-full max-w-lg rounded-[2rem] border border-amber-300/30 bg-[#0c142a] p-6 text-center shadow-[0_25px_110px_rgba(0,0,0,.65)] sm:p-8">
+      <div className="fixed inset-0 z-[94] grid overflow-y-auto bg-black/45 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label="系統維護資訊">
+        <section className="m-auto w-full max-w-lg rounded-[2rem] border border-amber-300/30 bg-[#0c142a] p-6 text-center shadow-[0_25px_110px_rgba(0,0,0,.65)] sm:p-8">
           <div className="mx-auto grid h-20 w-20 place-items-center rounded-full border border-amber-300/35 bg-amber-300/10 text-5xl" aria-hidden="true">⚠</div>
           <p className="mt-4 text-xs font-black uppercase tracking-[.25em] text-amber-200">{maintenanceCategoryLabel(state.category)} · {state.badgeText}</p>
           <h1 className="mt-2 text-2xl font-black text-white">{state.title || "StudyNova 正在進行系統維護"}</h1>

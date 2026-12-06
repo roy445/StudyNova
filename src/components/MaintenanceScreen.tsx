@@ -1,20 +1,31 @@
 import { maintenanceDateLabel, type MaintenanceState } from "@/server/maintenance";
 import { MaintenanceCountdown } from "@/components/MaintenanceCountdown";
-import { maintenanceCategoryLabel } from "@/lib/maintenance";
+import { maintenanceCategoryLabel, type MaintenanceCategory } from "@/lib/maintenance";
+
+/** Category pill tint, using the site's own amber / cyan / violet accents. */
+const CATEGORY_TONE: Record<MaintenanceCategory, string> = {
+  maintenance: "border-amber-200/30 bg-amber-300/10 text-amber-100",
+  repair: "border-cyan-200/30 bg-cyan-300/10 text-cyan-100",
+  major_release: "border-violet-300/30 bg-violet-400/10 text-violet-100",
+};
+
+/** Repeated so the tape text fills the tape at desktop widths instead of leaving a blank stretch. */
+const TAPE_TOP = "🚧 SYSTEM MAINTENANCE · STUDYNOVA · ";
+const TAPE_BOTTOM = "MAINTENANCE MODE · 暫時維護 · ";
 
 export function MaintenanceScreen({ state }: { state: MaintenanceState }) {
   const recoveryLabel = maintenanceDateLabel(state.estimatedRecoveryAt);
   const startedLabel = maintenanceDateLabel(state.startedAt);
 
   return (
-    <main className="maintenance-screen relative isolate grid min-h-dvh w-full place-items-center overflow-hidden bg-[#060915] px-4 py-10 text-white sm:px-6">
+    <main className="maintenance-screen relative isolate grid min-h-dvh w-full place-items-center overflow-x-hidden bg-[#060915] px-4 py-10 text-white sm:px-6">
       <div className="maintenance-grid pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
-      <div className="maintenance-tape maintenance-tape-top pointer-events-none" aria-hidden="true"><span>🚧 SYSTEM MAINTENANCE · STUDYNOVA · SYSTEM MAINTENANCE · 🚧</span></div>
-      <div className="maintenance-tape maintenance-tape-bottom pointer-events-none" aria-hidden="true"><span>MAINTENANCE MODE · 暫時維護 · MAINTENANCE MODE ·</span></div>
+      <div className="maintenance-tape maintenance-tape-top pointer-events-none" aria-hidden="true"><span>{TAPE_TOP.repeat(6)}</span></div>
+      <div className="maintenance-tape maintenance-tape-bottom pointer-events-none" aria-hidden="true"><span>{TAPE_BOTTOM.repeat(8)}</span></div>
 
       <section className="relative z-10 w-full max-w-2xl rounded-[2rem] border border-amber-200/20 bg-[#0c142a]/95 px-5 py-8 text-center shadow-[0_28px_120px_rgba(0,0,0,0.58)] backdrop-blur-xl sm:px-10 sm:py-11">
         <div className="maintenance-fade-in">
-          <div className="maintenance-warning mx-auto w-[min(48vw,14rem)] sm:w-56" role="img" aria-label="系統維護施工警示">
+          <div className="maintenance-warning mx-auto w-[min(38vw,10rem)] sm:w-44" role="img" aria-label="系統維護施工警示">
             <svg viewBox="0 0 240 210" className="h-auto w-full" aria-hidden="true">
               <defs>
                 <linearGradient id="maintenanceTriangle" x1="0" x2="1" y1="0" y2="1">
@@ -36,19 +47,22 @@ export function MaintenanceScreen({ state }: { state: MaintenanceState }) {
             </svg>
           </div>
 
-          <p className="mt-5 text-[11px] font-black uppercase tracking-[0.3em] text-amber-200/90 sm:text-xs">StudyNova · {maintenanceCategoryLabel(state.category)} · {state.badgeText}</p>
+          <p className="mt-6 flex flex-wrap items-center justify-center gap-2">
+            <span className={`rounded-full border px-3 py-1 text-xs font-black ${CATEGORY_TONE[state.category]}`}>{maintenanceCategoryLabel(state.category)}</span>
+            <span className="text-xs font-bold text-slate-400">{state.badgeText}</span>
+          </p>
           <h1 className="mt-3 text-2xl font-black tracking-tight text-white sm:text-4xl">{state.title || "StudyNova 正在進行系統維護"}</h1>
           {state.reason && <p className="mt-3 text-sm font-semibold text-amber-100">維護原因：{state.reason}</p>}
           <p className="mx-auto mt-4 max-w-xl whitespace-pre-line text-sm leading-7 text-slate-300 sm:text-base">{state.description || "我們正在進行系統維護與更新。"}</p>
 
           {state.notice && <p className="mx-auto mt-5 max-w-xl rounded-2xl border border-amber-200/15 bg-amber-300/[0.07] px-4 py-3 text-sm leading-6 text-amber-50">{state.notice}</p>}
 
-          <div className="mx-auto mt-6 grid max-w-xl gap-3 text-left sm:grid-cols-2">
-            {state.startedAt && <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"><p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">開始時間</p><p className="mt-1 text-sm font-semibold text-slate-200">{startedLabel}</p></div>}
-            {state.estimatedRecoveryAt && <div className="rounded-2xl border border-amber-200/20 bg-amber-300/[0.06] p-4"><p className="text-[11px] font-bold uppercase tracking-wider text-amber-200/75">預計恢復時間（台灣時間）</p><p className="mt-1 text-sm font-semibold text-amber-50">{recoveryLabel}</p></div>}
-          </div>
-
           <MaintenanceCountdown targetAt={state.estimatedRecoveryAt} />
+
+          <div className="mx-auto mt-6 grid max-w-xl gap-3 text-left sm:grid-cols-2">
+            {state.startedAt && <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4"><p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">開始時間</p><p className="mt-1 text-sm font-semibold text-slate-200">{startedLabel}</p></div>}
+            <div className={`rounded-2xl border border-amber-200/20 bg-amber-300/[0.06] p-4${state.startedAt ? "" : " sm:col-span-2"}`}><p className="text-[11px] font-bold uppercase tracking-wider text-amber-200/75">預計恢復時間（台灣時間）</p><p className="mt-1 text-sm font-semibold text-amber-50">{recoveryLabel ?? "尚未公告"}</p>{!recoveryLabel && <p className="mt-1 text-xs leading-5 text-amber-100/70">恢復時間尚未公告，請稍候再回來查看。</p>}</div>
+          </div>
 
           <div className="mx-auto mt-6 max-w-xl rounded-2xl border border-cyan-200/15 bg-cyan-300/[0.045] px-4 py-3 text-sm leading-6 text-cyan-50">
             <p className="font-bold">你的帳號沒有被登出</p>
