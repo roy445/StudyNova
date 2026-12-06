@@ -652,29 +652,35 @@ html[data-festival="christmas"] a:hover { filter: drop-shadow(0 0 9px rgba(46, 2
   pointer-events: none;
   overflow: hidden;
   opacity: 0.66;
-  background-image: radial-gradient(circle at 12% 18%, rgba(255,255,255,.9) 0 1px, transparent 1.8px), radial-gradient(circle at 34% 72%, color-mix(in srgb, var(--christmas-accent) 80%, white) 0 1.4px, transparent 2px), radial-gradient(circle at 78% 38%, rgba(255,255,255,.65) 0 1px, transparent 1.8px), radial-gradient(circle at 92% 82%, color-mix(in srgb, var(--christmas-accent) 55%, white) 0 1.8px, transparent 2.5px);
-  background-size: 220px 260px, 310px 360px, 180px 230px, 420px 480px;
-  animation: christmas-snow-drift 18s linear infinite;
 }
-.christmas-snowfall::before,
-.christmas-snowfall::after {
-  content: "";
+.christmas-snowflake {
   position: absolute;
-  inset: -30%;
-  background-image: radial-gradient(circle, rgba(255,255,255,.76) 0 1.5px, transparent 2.5px);
-  background-size: 170px 190px;
-  filter: blur(1px);
-  opacity: 0.32;
-  animation: christmas-snow-fall 24s linear infinite;
+  top: 0;
+  display: block;
+  will-change: transform;
+  animation: snowflake-fall linear infinite;
 }
-.christmas-snowfall::after { background-size: 280px 340px; opacity: 0.22; filter: blur(2px); animation-duration: 34s; animation-direction: reverse; }
+.christmas-snowflake-sway {
+  display: block;
+  will-change: transform;
+  animation: snowflake-sway ease-in-out infinite alternate;
+}
+.christmas-snowflake-svg {
+  display: block;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.35));
+  animation: snowflake-spin linear infinite;
+}
+@media (max-width: 640px) {
+  .christmas-snowflake:nth-child(3n) { display: none; }
+}
 .christmas-snowfall ~ * { position: relative; z-index: 1; }
 html[data-christmas-snow="off"] .christmas-snowfall,
 html[data-festival="default"] .christmas-snowfall { display: none; }
 html[data-festival-intensity="soft"] .christmas-snowfall { opacity: 0.38; }
 html[data-festival-intensity="festive"] .christmas-snowfall { opacity: 0.82; }
-@keyframes christmas-snow-fall { from { transform: translate3d(-2%, -8%, 0) rotate(0deg); } to { transform: translate3d(4%, 10%, 0) rotate(8deg); } }
-@keyframes christmas-snow-drift { from { background-position: 0 0, 0 0, 0 0, 0 0; } to { background-position: 30px 260px, -40px 360px, 24px 230px, -50px 480px; } }
+@keyframes snowflake-fall { from { transform: translate3d(0, -12vh, 0); } to { transform: translate3d(0, 112vh, 0); } }
+@keyframes snowflake-sway { from { transform: translateX(calc(var(--snow-sway, 24px) * -1)); } to { transform: translateX(var(--snow-sway, 24px)); } }
+@keyframes snowflake-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .christmas-reindeer {
   position: fixed;
   top: 18%;
@@ -704,7 +710,8 @@ html[data-christmas-particles="off"] .novi-festive-particles { display: none; }
 @keyframes christmas-novi-sparkle { 0%, 100% { opacity: .25; transform: translateY(3px) scale(.88); } 50% { opacity: 1; transform: translateY(-4px) scale(1.08); } }
 @keyframes christmas-reindeer-flight { 0% { transform: translate3d(0, 0, 0) rotate(-2deg); opacity: 0; } 8% { opacity: 1; } 48% { transform: translate3d(58vw, -18px, 0) rotate(2deg); } 92% { opacity: 1; } 100% { transform: translate3d(calc(100vw + 260px), 18px, 0) rotate(-1deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .christmas-snowfall, .christmas-snowfall::before, .christmas-snowfall::after, .christmas-reindeer { animation: none; }
+  .christmas-snowfall { display: none; }
+  .christmas-reindeer { animation: none; }
   .christmas-reindeer { left: auto; right: 18px; top: 20%; opacity: 1; }
 }
 

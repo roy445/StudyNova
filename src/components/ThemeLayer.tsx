@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
 import ChristmasEventLayer from "@/components/ChristmasEventLayer";
 import { publishFestivalTheme } from "@/lib/festival-client";
+import { SNOWFLAKES, buildSnowflakePath, type SnowflakeConfig } from "@/lib/snowflakes";
 
 type ChristmasTheme = {
   festival?: string;
@@ -90,9 +91,60 @@ export default function ThemeLayer() {
   }, [theme, source]);
   if (!theme) return null;
   return <>
-    {theme.enabled && theme.snow && <div className="christmas-snowfall" aria-hidden="true" />}
+    {theme.enabled && theme.snow && (
+      <div className="christmas-snowfall" aria-hidden="true">
+        {SNOWFLAKES.map((flake, i) => <Snowflake key={i} flake={flake} />)}
+      </div>
+    )}
     <ChristmasEventLayer enabled={theme.enabled && (theme.festival ?? "christmas") === "christmas"} reindeer={theme.reindeer} sound={theme.sound} />
   </>;
+}
+
+/** One falling snowflake: outer span falls, middle span sways, the SVG spins. */
+function Snowflake({ flake }: { flake: SnowflakeConfig }) {
+  const variant = flake.size >= 16 ? "full" : "simple";
+  return (
+    <span
+      className="christmas-snowflake"
+      style={{
+        left: `${flake.left}%`,
+        animationDuration: `${flake.fallSeconds}s`,
+        animationDelay: `${flake.fallDelaySeconds}s`,
+      }}
+    >
+      <span
+        className="christmas-snowflake-sway"
+        style={{
+          animationDuration: `${flake.swaySeconds}s`,
+          animationDelay: `${flake.swayDelaySeconds}s`,
+          "--snow-sway": `${flake.swayPx}px`,
+        } as React.CSSProperties}
+      >
+        <svg
+          width={flake.size}
+          height={flake.size}
+          viewBox="0 0 100 100"
+          className="christmas-snowflake-svg"
+          style={{
+            color: flake.tone === "gold" ? "#ffc857" : "#ffffff",
+            opacity: flake.opacity,
+            animationDuration: `${flake.spinSeconds}s`,
+            animationDirection: flake.spinReverse ? "reverse" : "normal",
+          }}
+          aria-hidden="true"
+        >
+          <path
+            d={buildSnowflakePath(variant)}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={variant === "full" ? 6 : 7.5}
+            strokeLinecap="round"
+          />
+          <circle cx="50" cy="50" r="5" fill="currentColor" />
+        </svg>
+      </span>
+    </span>
+  );
 }
 
 export type { ChristmasTheme };
