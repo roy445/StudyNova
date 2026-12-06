@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, ErrorState, Field, Input, Select, Skeleton, Textarea, useToast } from "@/components/ui";
-import { apiPatch, apiPost, errorMessage, useApi } from "@/lib/api";
+import { apiPatch, apiPost, apiPut, errorMessage, useApi } from "@/lib/api";
 import { formatTaipeiDateTime, formatTaipeiDateTimeInput, parseTaipeiDateTimeInput } from "@/lib/date-time";
 
 type Feature = { id: string; feature: string; label: string; category?: string; enabled: boolean; proOnly: boolean; freeDailyLimit: number; proDailyLimit: number; monthlyLimit: number; novaCost: number };
@@ -23,6 +23,47 @@ export default function AdminFeaturesPage() {
   const toast = useToast();
   const state = useApi<{ features: Feature[] }>("/admin/features");
   const service = useApi<ServiceControl>("/admin/service-control");
+  const settings = useApi<{ settings: Array<{ key: string; value: Record<string, unknown> }> }>("/admin/settings");
+  const effectiveFromRaw = (settings.data?.settings.find((s) => s.key === "usage_limits_effective_from")?.value?.effectiveFrom as string | undefined) ?? null;
+  const [limitsActive, setLimitsActive] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const at = effectiveFromRaw ? Date.parse(effectiveFromRaw) : NaN;
+      setLimitsActive(!effectiveFromRaw || Number.isNaN(at) || Date.now() >= at);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [effectiveFromRaw]);
+  const [effectiveInput, setEffectiveInput] = useState("");
+  useEffect(() => {
+    if (!effectiveFromRaw) return;
+    const timer = window.setTimeout(() => setEffectiveInput(formatTaipeiDateTimeInput(effectiveFromRaw)), 0);
+    return () => window.clearTimeout(timer);
+  }, [effectiveFromRaw]);
+  async function saveEffectiveFrom() {
+    if (!effectiveInput) { toast.push("error", "請先選擇生效日期與時間"); return; }
+    const at = parseTaipeiDateTimeInput(effectiveInput);
+    if (!at) { toast.push("error", "生效時間格式無效，請重新選擇台灣時間"); return; }
+    setBusy(true);
+    try {
+      await apiPut("/admin/settings/usage_limits_effective_from", { value: { effectiveFrom: at } });
+      await settings.reload();
+      toast.push("success", `用量限制將自 ${formatTaipeiDateTime(at)} 起生效`);
+    } catch (error) { toast.push("error", errorMessage(error)); } finally { setBusy(false); }
+  }
+  async function clearEffectiveFrom() {
+    setBusy(true);
+    try {
+      await apiPut("/admin/settings/usage_limits_effective_from", { value: { effectiveFrom: null } });
+      await settings.reload();
+      setEffectiveInput("");
+      toast.push("success", "已清除生效日，用量限制立即生效");
+    } catch (error) { toast.push("error", errorMessage(error)); } finally { setBusy(false); }
+  }
+  const allFeatures = state.data?.features ?? [];
+  const limitedCount = allFeatures.filter((f) => f.freeDailyLimit >= 0 || f.proDailyLimit >= 0).length;
+  const unlimitedCount = allFeatures.filter((f) => f.freeDailyLimit < 0 && f.proDailyLimit < 0).length;
+  const proOnlyCount = allFeatures.filter((f) => f.proOnly).length;
+  const disabledCount = allFeatures.filter((f) => !f.enabled).length;
   const [category, setCategory] = useState("全部");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,7 +105,19 @@ export default function AdminFeaturesPage() {
     } catch (error) { toast.push("error", errorMessage(error)); } finally { setBusy(false); }
   }
   return <div className="space-y-4">
-    <header><h1 className="text-xl font-bold sm:text-2xl">功能總覽</h1><p className="text-xs text-muted sm:text-sm">所有功能由你控制。可分類查看、即時關閉、設定會員限制與 Nova 成本。</p></header>
+    <header><h1 className="text-xl font-bold sm:text-2xl">用量限制與功能總覽</h1><p className="text-xs text-muted sm:text-sm">每日額度、Pro 限制與功能開關都在這裡設定；數字儲存後立即寫入，依下方生效日執行。</p></header>
+    <Card title="用量限制狀態" subtitle="額度數字在下方各功能卡片設定；這裡只決定「從什麼時候開始算」。管理員帳號不受用量限制，要用學生帳號測試才會看到額度生效。">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`rounded-full px-3 py-1 text-xs ${limitsActive ? "bg-emerald-400/15 text-emerald-300" : "bg-amber-400/15 text-amber-200"}`}>{limitsActive ? (effectiveFromRaw ? `🟢 生效中（自 ${formatTaipeiDateTime(effectiveFromRaw)} 起）` : "🟢 生效中（未設定生效日，立即生效）") : `🕐 尚未生效，預定自 ${effectiveFromRaw ? formatTaipeiDateTime(effectiveFromRaw) : ""} 起 — 在此之前不限量`}</span>
+        <Badge tone="cyan">{limitedCount} 項有限制</Badge><Badge tone="muted">{unlimitedCount} 項不限量</Badge><Badge tone="gold">{proOnlyCount} 項僅 PRO</Badge><Badge tone="rose">{disabledCount} 項已停用</Badge>
+      </div>
+      <div className="mt-4 flex flex-wrap items-end gap-2">
+        <Field label="用量限制生效日（台灣時間）" hint="留空代表不排程；設定未來時間後，在此之前不限量，時間一到自動開始"><Input type="datetime-local" value={effectiveInput} onChange={(event) => setEffectiveInput(event.target.value)} /></Field>
+        <Button size="sm" loading={busy} onClick={() => void saveEffectiveFrom()}>儲存生效日</Button>
+        <Button size="sm" variant="ghost" loading={busy} onClick={() => void clearEffectiveFrom()}>清除（立即生效）</Button>
+      </div>
+      <p className="mt-2 text-[11px] leading-4 text-muted">例如之前提過的 12/1：在這裡選 2026-12-01，到了那天用量限制自動開始；不用另外開關。想改天數的話直接改下方各功能的數字即可。</p>
+    </Card>
     <Card title="全站服務總開關" subtitle="這是唯一的全站服務狀態來源；施工會在 server-side 擋住公開頁與學生端 App，不刪除 session、不清除 cookie，管理員仍可進入後台恢復。維護快捷中心也會同步這個開關。">
       <div className="flex flex-wrap items-center gap-3"><span className={`rounded-full px-3 py-1 text-xs ${service.data?.enabled !== false ? "bg-emerald-400/15 text-emerald-300" : "bg-orange-400/15 text-orange-200"}`}>{service.data?.enabled !== false ? "🟢 正常服務" : "🟠 施工中"}</span><Button size="sm" variant={service.data?.enabled === false ? "primary" : "ghost"} loading={busy} onClick={() => void saveService(true)}>🚀 立即恢復網站</Button><Button size="sm" variant="ghost" loading={busy} onClick={() => void saveService(false)}>開始施工</Button></div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -86,6 +139,7 @@ export default function AdminFeaturesPage() {
       <div className="mb-3 flex items-center gap-2 text-xs"><span className="text-muted">服務分類</span><Select value={feature.category || categoryOf(feature.feature)} onChange={(event) => void update(feature, { category: event.target.value })}>{Object.keys(CATEGORY).map((item) => <option key={item}>{item}</option>)}</Select></div>
       <div className="grid grid-cols-2 gap-2 text-xs"><label className="rounded-xl bg-white/5 p-2">免費每日<input type="number" min={-1} value={feature.freeDailyLimit} onChange={(event) => void update(feature, { freeDailyLimit: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1" /></label><label className="rounded-xl bg-white/5 p-2">PRO 每日<input type="number" min={-1} value={feature.proDailyLimit} onChange={(event) => void update(feature, { proDailyLimit: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1" /></label><label className="rounded-xl bg-white/5 p-2">每月上限<input type="number" min={0} value={feature.monthlyLimit} onChange={(event) => void update(feature, { monthlyLimit: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1" /></label><label className="rounded-xl bg-white/5 p-2">Nova 成本<input type="number" min={0} value={feature.novaCost} onChange={(event) => void update(feature, { novaCost: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1" /></label></div>
       <p className="mt-2 text-[11px] leading-4 text-muted">每日數量填 -1 即不限量；填 0 表示未開放。{feature.feature === "ai_solution_upload" ? "AI 解題每上傳一個圖片／PDF 檔案計 1 個額度，單次最多 30 個。" : "每月上限填 0 時依每日額度推算；每日不限量且月上限為 0 時不設月上限。"}</p>
+      <p className="mt-1 text-[11px] leading-4 text-muted">{limitsActive ? `今日生效：免費 ${feature.freeDailyLimit < 0 ? "不限量" : `${feature.freeDailyLimit} 次／日`} · PRO ${feature.proDailyLimit < 0 ? "不限量" : `${feature.proDailyLimit} 次／日`}${feature.monthlyLimit > 0 ? ` · 每月 ${feature.monthlyLimit} 次` : ""}` : `尚未生效：目前不限量（自 ${effectiveFromRaw ? formatTaipeiDateTime(effectiveFromRaw) : ""} 起）`}</p>
       <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={feature.proOnly} onChange={(event) => void update(feature, { proOnly: event.target.checked })} /> 僅開放 PRO</label>
     </Card>)}</div>
   </div>;

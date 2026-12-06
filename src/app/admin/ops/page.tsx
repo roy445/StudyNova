@@ -96,6 +96,7 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
   const policies = useApi<{ policies: Array<{ id: string; feature: string; strategy: string; allowDirectAnswer: boolean; requireDetailedAnalysis: boolean; allowWebSearch: boolean; maxHintLevel: number; systemPolicy: string; version: number; enabled: boolean; proOnly: boolean }> }>("/admin/ai/policies");
   const features = useApi<{ features: Array<{ id: string; feature: string; label: string; enabled: boolean; proOnly: boolean; freeDailyLimit: number; proDailyLimit: number; monthlyLimit: number; novaCost: number }> }>("/admin/features");
   const anns = useApi<{ announcements: Array<{ id: string; title: string; body: string; link: string; audience: string; pinned: boolean; marquee: boolean; startsAt: string; endsAt: string | null; targetFeature: string; status: string }> }>("/admin/announcements");
+  const liveAnns = useApi<{ announcements: Array<{ id: string; title: string; body: string; link: string; pinned: boolean }> }>("/announcements");
   const announcementTemplates = useApi<{ templates: Array<{ id: string; name: string; title: string; body: string; announcementType: string; icon: string; ctaLabel: string; ctaUrl: string; defaultSettings: Record<string, unknown> }> }>("/admin/announcement-templates");
   const acts = useApi<{ activities: Array<{ id: string; title: string; cover: string; kind: string; goalMetric: string; goalValue: number; rewardNova: number; rewardXp: number; published: boolean; startsAt: string; endsAt: string; participants: number; completed: number }> }>("/admin/activities");
   const coupons = useApi<{ coupons: Array<{ id: string; code: string; kind: string; value: number; maxRedemptions: number; redeemedCount: number; enabled: boolean }> }>("/admin/coupons");
@@ -295,7 +296,7 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
                       <td className="py-2 text-[11px] text-muted">
                         {p.lastSuccessAt && <div><span className="text-[#37d3ff]">●</span> {formatTaipeiDateTime(p.lastSuccessAt)}</div>}
                         {p.lastFailureAt && <div><span className="text-rose-300">●</span> {p.lastFailureCategory}</div>}
-                        {p.cooldownUntil && <div className="text-rose-300">冷卻至 {formatTaipeiDate(p.cooldownUntil)}</div>}
+                        {p.cooldownUntil && new Date(p.cooldownUntil) > new Date() && <div className="text-rose-300">冷卻至 {formatTaipeiDateTime(p.cooldownUntil)}</div>}
                       </td>
                       <td className="py-2 text-right tabular-nums">${p.estimatedCostUsd}</td>
                       <td className="py-2 text-right">
@@ -309,7 +310,7 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
                           >
                             {p.enabled ? "停用" : "啟用"}
                           </button>
-                          {p.cooldownUntil && (
+                          {p.cooldownUntil && new Date(p.cooldownUntil) > new Date() && (
                             <button
                               className="underline"
                               onClick={async () => {
@@ -558,6 +559,10 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
 
       {tab === "ann" && (
         <>
+        <Card title="👀 學生端目前看到的公告" subtitle="這是公開公告列表現在回傳的內容（已發布、在時間內）。首頁大卡片還需要勾選「顯示在首頁」，跑馬燈需要勾選「首頁跑馬燈」；只出現在列表的不代表會出現在首頁。">
+          {liveAnns.loading && <Skeleton lines={2} />}
+          {liveAnns.data?.announcements.length ? <div className="space-y-2">{liveAnns.data.announcements.map((a) => <div key={a.id} className="glass-soft flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span className="min-w-0"><span className="font-medium">{a.pinned ? "• " : ""}{a.title}</span><span className="mt-0.5 block text-xs text-muted">{a.body}</span></span><a className="shrink-0 text-xs text-[#8be9fd] underline" href={`/announcements/${a.id}`} target="_blank" rel="noreferrer">查看學生端頁面 →</a></div>)}</div> : !liveAnns.loading && <EmptyState icon="▤" title="目前沒有正在顯示的公告" />}
+        </Card>
         <Card title="▤ 公告範例｜模板庫" subtitle="預先建立的公告模板，套用後只會填入編輯器，不會直接發布，也不會出現在學生端。">
           {announcementTemplates.loading && <Skeleton lines={3} />}
           <div className="grid gap-2 sm:grid-cols-2">

@@ -23,6 +23,7 @@ import {
 } from "@/db/schema";
 import { fail, todayStr } from "./core";
 import { classifyQuotaDatabaseError, type FeaturePermissionPolicy, serverDefaultForFeature } from "./quota-policy";
+import { computeFeatureLimits, isUsageLimitsActive, USAGE_LIMITS_EFFECTIVE_FROM_KEY } from "./usage-limits";
 
 /* ------------------------------------------------------------ helpers */
 
@@ -33,6 +34,17 @@ export async function getCommerceAccess(): Promise<CommerceAccess> {
   const row = (await db.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, "commerce_access")).limit(1))[0];
   const value = row?.value ?? {};
   return { shopEnabled: value.shopEnabled === true, proPurchaseEnabled: value.proPurchaseEnabled === true };
+}
+
+/** 用量限制生效日（platformSettings KV）。讀不到或格式不對時回傳 null＝立即生效。 */
+export async function readUsageLimitsEffectiveFrom(): Promise<string | null> {
+  try {
+    const row = (await db.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, USAGE_LIMITS_EFFECTIVE_FROM_KEY)).limit(1))[0];
+    const value = row?.value as { effectiveFrom?: unknown } | undefined;
+    return typeof value?.effectiveFrom === "string" && value.effectiveFrom ? value.effectiveFrom : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function requireCommerceAccess(kind: "shop" | "pro_purchase") {
@@ -251,7 +263,7 @@ export type QuotaState = {
   novaCost: number;
 };
 
-export async function featureState(userId: string, feature: string): Promise<QuotaState> {
+export async function featureState(userId: string, feature: string, opts?: { limitsActive?: boolean }): Promise<QuotaState> {
   let perm: QuotaPermission | undefined;
   try {
     // `feature` has a unique index; avoid parameterized LIMIT in the production pg path.
@@ -271,6 +283,7 @@ export async function featureState(userId: string, feature: string): Promise<Quo
     return { feature, label: perm.label, enabled: perm.enabled, proOnly: false, limit: -1, used: 0, remaining: Number.MAX_SAFE_INTEGER, monthlyLimit: -1, monthlyUsed: 0, monthlyRemaining: Number.MAX_SAFE_INTEGER, unlimited: true, novaCost: 0 };
   }
   const pro = await isProUser(userId);
+  const limitsActive = opts?.limitsActive ?? isUsageLimitsActive(await readUsageLimitsEffectiveFrom());
   const today = todayStr();
   const usageRows = await db
     .select()
@@ -281,11 +294,9 @@ export async function featureState(userId: string, feature: string): Promise<Quo
   const month = today.slice(0, 7);
   const monthlyRows = await db.select({ total: sql<number>`coalesce(sum(${featureUsage.count}), 0)` }).from(featureUsage).where(and(eq(featureUsage.userId, userId), eq(featureUsage.feature, feature), sql`${featureUsage.usageDate} like ${month + "%"}`));
   const monthlyUsed = Number(monthlyRows[0]?.total ?? 0);
-  const limit = pro ? Number(perm.proDailyLimit ?? 0) : Number(perm.freeDailyLimit ?? 0);
-  // 舊資料可能尚未填 monthly_limit；對已有每日配額的功能採用 30 天預設，
-  // 管理員若填入明確月度上限則以後台設定為準。
-  const monthlyLimit = perm.monthlyLimit < 0 ? -1 : perm.monthlyLimit > 0 ? perm.monthlyLimit : limit > 0 ? limit * 30 : 0;
-  const unlimited = Boolean(usage?.unlimited) || limit < 0;
+  const computed = computeFeatureLimits(perm, pro, Boolean(usage?.unlimited));
+  // 生效日未到：數字限制尚未開始，視為不限量（功能開關與 Pro 限制仍照常執行）。
+  const { limit, monthlyLimit, unlimited } = limitsActive ? computed : { limit: -1, monthlyLimit: -1, unlimited: true };
   const used = usage?.count ?? 0;
   return {
     feature,
@@ -386,8 +397,9 @@ export async function allFeatureStates(userId: string): Promise<QuotaState[]> {
   } catch (error) {
     throwQuotaDatabaseError(error, "feature_permissions.list");
   }
+  const limitsActive = isUsageLimitsActive(await readUsageLimitsEffectiveFrom());
   const out: QuotaState[] = [];
-  for (const feature of features) out.push(await featureState(userId, feature));
+  for (const feature of features) out.push(await featureState(userId, feature, { limitsActive }));
   return out;
 }
 
@@ -488,17 +500,37 @@ export async function grantMembership(params: {
   actorId: string;
   reason: string;
   action?: "grant" | "extend" | "revoke";
+  /**
+   * Permanent Pro: tier "pro" with expiresAt null (never a huge day
+   * count). Recorded in history as action "grant_permanent".
+   */
+  permanent?: boolean;
 }) {
   const action = params.action ?? "grant";
   await db.insert(memberships).values({ userId: params.userId, tier: "free" }).onConflictDoNothing();
   const current = (await db.select().from(memberships).where(eq(memberships.userId, params.userId)).limit(1))[0];
+  const alreadyPermanent = current?.tier === "pro" && !current.expiresAt;
 
   if (action === "revoke") {
     await db
       .update(memberships)
       .set({ tier: "free", expiresAt: null, grantedBy: params.actorId, updatedAt: new Date() })
       .where(eq(memberships.userId, params.userId));
-  } else {
+  } else if (params.permanent) {
+    await db
+      .update(memberships)
+      .set({ tier: "pro", expiresAt: null, grantedBy: params.actorId, updatedAt: new Date() })
+      .where(eq(memberships.userId, params.userId));
+    await db.insert(notifications).values({
+      userId: params.userId,
+      kind: "membership",
+      title: "🎉 恭喜！你已獲得永久 Nova Pro！",
+      body: "永久有效，沒有到期日，享有雙倍 Nova 與 XP、金色身分與全部進階 AI 額度。",
+      link: "/profile",
+      dedupeKey: `pro-permanent:${params.userId}`,
+    }).onConflictDoNothing();
+  } else if (!alreadyPermanent) {
+    // Never downgrade a permanent Pro back to a dated one.
     const base = action === "extend" && current?.expiresAt && new Date(current.expiresAt) > new Date() ? new Date(current.expiresAt) : new Date();
     const expiresAt = new Date(base.getTime() + params.days * 86_400_000);
     await db
@@ -517,9 +549,9 @@ export async function grantMembership(params: {
 
   await db.insert(membershipHistory).values({
     userId: params.userId,
-    action,
+    action: params.permanent ? "grant_permanent" : action,
     tier: action === "revoke" ? "free" : "pro",
-    days: action === "revoke" ? 0 : params.days,
+    days: params.permanent || action === "revoke" ? 0 : params.days,
     reason: params.reason,
     actorId: params.actorId,
   });

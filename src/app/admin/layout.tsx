@@ -13,10 +13,10 @@ const NAV_GROUPS: AdminNavGroup[] = [
   { label: "工作台", description: "先看整體狀態，再處理待辦事項", items: [
     { href: "/admin", label: "總覽", description: "服務、使用者與待處理數量", icon: "home" },
     { href: "/admin/analytics", label: "網站分析", description: "活躍、使用與版本資料", icon: "grades" },
-    { href: "/admin/releases", label: "版本與公告", description: "發布、排程與更新內容", icon: "admin" },
+    { href: "/admin/releases", label: "版本中心", description: "發布、排程與更新內容", icon: "admin" },
   ] },
   { label: "全站控制", description: "網站開關、功能權限與外觀", items: [
-    { href: "/admin/features", label: "功能權限總表", description: "開關、Pro 限制與額度", icon: "settings" },
+    { href: "/admin/features", label: "用量限制", description: "每日額度、Pro 限制與功能開關", icon: "settings" },
     { href: "/admin/system", label: "系統與維護", description: "維護模式、服務與測試", icon: "admin" },
     { href: "/admin/customization", label: "品牌與介面風格", description: "網站視覺與版本管理", icon: "spark" },
     { href: "/admin/themes", label: "節慶主題專區", description: "節慶主題、排程與橫幅", icon: "spark" },
