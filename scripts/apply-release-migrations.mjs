@@ -50,6 +50,7 @@ const releaseMigrations = [
   "0142_giftbox_claims.sql",
   "0143_gift_events.sql",
   "0144_learning_paths.sql",
+  "0145_referral_codes.sql",
 ];
 
 if (!process.env.DATABASE_URL) {

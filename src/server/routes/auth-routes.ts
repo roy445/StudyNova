@@ -24,6 +24,7 @@ import { notify, resolveAudience } from "../notify";
 import { sendPasswordResetEmail } from "../email";
 import { checkDisplayName } from "../name-moderation";
 import { getRegistrationControl } from "../registration";
+import { handleReferralRegistration } from "../referrals";
 import { deleteObject, objectOwner, putObject, readObject } from "@/server/storage";
 
 const emailSchema = z.string().email("Email 格式不正確").max(180);
@@ -72,6 +73,7 @@ export const routes: RouteDef[] = [
           termsReadComplete: z.literal(true),
           termsAccepted: z.literal(true),
           testerSignup: z.boolean().default(false),
+          referralCode: z.string().trim().max(32).optional(),
         }),
       );
       const registration = await getRegistrationControl();
@@ -124,6 +126,12 @@ export const routes: RouteDef[] = [
       const failedAdminNotifications = adminNotifications.filter((result) => result.status === "rejected");
       if (failedAdminNotifications.length) console.error("[registration] admin notification failed", { userId: user.userId, failed: failedAdminNotifications.length });
       await createSession(user.userId, { ip: ctx.ip, userAgent: ctx.req.headers.get("user-agent") ?? "" });
+      if (body.referralCode) {
+        // Referral rewards must never fail registration; log and move on.
+        await handleReferralRegistration({ inviteeId: user.userId, inviteeDisplayName: user.displayName, code: body.referralCode }).catch((err) =>
+          console.error("[registration] referral failed", { userId: user.userId, err }),
+        );
+      }
       return { userId: user.userId, novaId: user.novaId, displayName: user.displayName, role: user.role, tester, onboarded: false };
     },
   }),

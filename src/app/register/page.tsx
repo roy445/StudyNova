@@ -13,6 +13,9 @@ export default function RegisterPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const testerSignup = searchParams.get("tester") === "1";
+  const refCode = (searchParams.get("ref") ?? "").trim();
+  const [inviterName, setInviterName] = useState<string | null>(null);
+  const [inviteeBonus, setInviteeBonus] = useState(30);
   const toast = useToast();
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -28,6 +31,16 @@ export default function RegisterPage() {
   const [registration, setRegistration] = useState<RegistrationControl | null>(null);
   const termsRef = useRef<HTMLDivElement>(null);
   const registerStartedRef = useRef(false);
+
+  useEffect(() => {
+    if (!refCode) return;
+    void apiGet<{ valid: boolean; inviterDisplayName: string | null; inviteeNova: number }>(`/referrals/resolve?code=${encodeURIComponent(refCode)}`)
+      .then((result) => {
+        if (typeof result.inviteeNova === "number") setInviteeBonus(result.inviteeNova);
+        if (result.valid && result.inviterDisplayName) setInviterName(result.inviterDisplayName);
+      })
+      .catch(() => undefined);
+  }, [refCode]);
 
   useEffect(() => {
     trackAnalytics("register_view", { route: "/register" });
@@ -58,7 +71,7 @@ export default function RegisterPage() {
     }
     setPending(true);
     try {
-      const res = await apiPost<{ novaId: string; displayName: string; tester?: boolean }>("/auth/register", { email, password, displayName, termsVersion: terms.version, termsReadComplete, termsAccepted, testerSignup });
+      const res = await apiPost<{ novaId: string; displayName: string; tester?: boolean }>("/auth/register", { email, password, displayName, termsVersion: terms.version, termsReadComplete, termsAccepted, testerSignup, referralCode: refCode || undefined });
       setCreated(res);
       if (typeof window !== "undefined") sessionStorage.setItem("sn-new-account-notification-pending", "1");
       trackAnalytics("register_success", { route: "/register" });
@@ -143,6 +156,8 @@ export default function RegisterPage() {
           <Wordmark size={44} />
           <p className="text-xs text-muted">建立帳號後系統會自動產生你的 NOVA ID（不需要 Email 驗證）</p>
           {testerSignup && <div className="mt-2 rounded-xl border border-violet-300/30 bg-violet-300/10 px-3 py-2 text-left text-xs leading-5 text-violet-100"><strong>測試員註冊注意事項</strong><br />註冊完成後會自動加入測試員 Beta 身分組；請先閱讀指南、不要上傳含個資的測試圖片，並使用回報中心或心得看板回報問題。</div>}
+          {refCode && inviterName && <div className="mt-2 rounded-xl border border-emerald-300/30 bg-emerald-300/10 px-3 py-2 text-left text-xs leading-5 text-emerald-100"><strong>🎁 好友 {inviterName} 邀請你加入 StudyNova</strong><br />完成註冊即可獲得 {inviteeBonus} Nova 迎新獎勵，邀請你的好友也會獲得獎勵。</div>}
+          {refCode && !inviterName && <div className="mt-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-left text-xs leading-5 text-muted">你是透過好友邀請連結來到這裡的。完成註冊即可獲得迎新獎勵。</div>}
         </div>
 
         <form onSubmit={submit} onFocus={() => { if (!registerStartedRef.current) { registerStartedRef.current = true; trackAnalytics("register_started", { route: "/register" }); } }} className="space-y-3">
