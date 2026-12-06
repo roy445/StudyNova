@@ -25,6 +25,9 @@ ALTER TABLE "giftbox_claims" ADD COLUMN IF NOT EXISTS "event_id" uuid REFERENCES
 ALTER TABLE "giftbox_claims" ADD COLUMN IF NOT EXISTS "draw_index" integer NOT NULL DEFAULT 0;
 -- The old one-draw-per-day unique no longer holds: a user may draw from
 -- different events on the same day. Per-event uniqueness replaces it.
-DROP INDEX IF EXISTS "giftbox_claim_user_date_uq";
+-- NOTE: Drizzle created giftbox_claim_user_date_uq as a UNIQUE CONSTRAINT
+-- (not a standalone index), so DROP INDEX fails with 2BP01. Drop the
+-- constraint instead — that drops its backing index too.
+ALTER TABLE "giftbox_claims" DROP CONSTRAINT IF EXISTS "giftbox_claim_user_date_uq";
 CREATE UNIQUE INDEX IF NOT EXISTS "giftbox_claim_user_event_draw_uq" ON "giftbox_claims" ("user_id", "event_id", "draw_index");
 CREATE INDEX IF NOT EXISTS "giftbox_claim_event_idx" ON "giftbox_claims" ("event_id");

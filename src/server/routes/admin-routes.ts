@@ -1263,7 +1263,7 @@ export const routes: RouteDef[] = [
     handler: async (ctx) => {
       const admin = ctx.requireUser();
       const body = await ctx.json(z.object({ provider: z.enum(["nvidia"]).default("nvidia") }).default({ provider: "nvidia" }));
-      const result = await runAi({ feature: "admin_provider_test", userId: admin.userId, providerOverride: body.provider, bypassProviderHealth: true, system: "你是 StudyNova API 連線測試助手。只回覆簡短確認。", parts: [{ kind: "text", text: "請只回覆：NVIDIA API 測試成功。" }], maxOutputTokens: 40, temperature: 0 });
+      const result = await runAi({ feature: "admin_provider_test", userId: admin.userId, providerOverride: body.provider, bypassProviderHealth: true, system: "你是 StudyNova API 連線測試助手。只回覆簡短確認。", parts: [{ kind: "text", text: "請只回覆：NVIDIA API 測試成功。" }], maxOutputTokens: 256, temperature: 0 });
       await adminLog({ actorId: admin.userId, action: "ai.provider-test", targetType: "provider", targetId: body.provider, after: { provider: result.provider, model: result.model, latencyMs: result.latencyMs }, ip: ctx.ip });
       return { ok: true, provider: result.provider, model: result.model, latencyMs: result.latencyMs, preview: result.text.slice(0, 240) };
     },
