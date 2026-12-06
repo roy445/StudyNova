@@ -5,6 +5,7 @@ import { englishReadingDocuments, englishReadingItems, jobQueue } from "@/db/sch
 import { sanitizeText } from "./core";
 import { readObject } from "./storage";
 import { runAiJson } from "./ai";
+import { formatDbFailureReason, getDbErrorInfo, isTransientDbError } from "./db-errors";
 import { consumeFeature } from "./economy";
 import { extractText } from "./routes/content-routes";
 
@@ -105,4 +106,26 @@ export async function sweepStuckEnglishReaderDocuments(userId: string, now = new
 export async function markEnglishReaderFailed(documentId: string, message: string) {
   const errorMessage = message.slice(0, 4000);
   await db.update(englishReadingDocuments).set({ status: "failed", progressStage: "分析失敗", errorMessage, summary: errorMessage, updatedAt: new Date() }).where(eq(englishReadingDocuments.id, documentId));
+}
+
+/**
+ * Failure reason to store on a document. Database errors get the real
+ * Postgres code + a plain-language line; business errors (missing file,
+ * not enough text) keep their original message unchanged.
+ */
+export function formatReaderFailureReason(error: unknown, options?: { exhausted?: boolean }): string {
+  const looksLikeDbError =
+    getDbErrorInfo(error).code !== undefined ||
+    (error instanceof Error && error.message.startsWith("Failed query")) ||
+    isTransientDbError(error);
+  if (!looksLikeDbError) {
+    const message = error instanceof Error ? error.message : "英文閱讀分析失敗";
+    return options?.exhausted ? `重試多次後仍失敗，${message}` : message;
+  }
+  return formatDbFailureReason(error, options);
+}
+
+/** Only a real (non-transient) failure marks the document failed at once. A transient DB blip is retried by the queue first. */
+export function shouldFailReaderImmediately(error: unknown): boolean {
+  return !isTransientDbError(error);
 }

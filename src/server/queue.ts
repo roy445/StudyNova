@@ -41,7 +41,8 @@ import { processExamPrepDraftAnalysis } from "./exam-prep-draft-analysis";
 import { processConverterJob } from "./ai-question-converter";
 import { processExamVocabularyImport } from "./exam-vocabulary-import";
 import { runMonthlyActiveAccountPromotion } from "./routes/ai-governance-routes";
-import { processEnglishReaderDocument, markEnglishReaderFailed } from "./english-reader-worker";
+import { processEnglishReaderDocument, markEnglishReaderFailed, formatReaderFailureReason, shouldFailReaderImmediately } from "./english-reader-worker";
+import { isTransientDbError } from "./db-errors";
 
 export type JobName =
   | "daily_tasks_refresh"
@@ -135,7 +136,19 @@ const handlers: Record<JobName, (payload: JobPayload) => Promise<string>> = {
       const result = await processEnglishReaderDocument(documentId);
       return `英文閱讀分析完成：${result.vocabulary} 個單字、${result.sentences} 個句子`;
     } catch (error) {
-      await markEnglishReaderFailed(documentId, error instanceof Error ? error.message : "英文閱讀分析失敗");
+      // A transient database blip (Neon waking from suspend, a stale pooled
+      // connection) must not fail the document on the first attempt: the
+      // queue below retries the job, and the document keeps its last
+      // progress until retries run out. Only a real (non-transient) failure
+      // marks the document failed now. Never let the mark itself mask the
+      // original error when the database is the thing that is down.
+      if (shouldFailReaderImmediately(error)) {
+        try {
+          await markEnglishReaderFailed(documentId, formatReaderFailureReason(error));
+        } catch (markError) {
+          console.error("[queue] failed to mark english reader document failed", { documentId, markError: markError instanceof Error ? markError.message : String(markError) });
+        }
+      }
       throw error;
     }
   },
@@ -569,6 +582,12 @@ class PostgresQueue implements QueueAdapter {
         const errorDetails = err && typeof err === "object" ? (err as { details?: { category?: unknown } }).details : undefined;
         const providerCategory = typeof errorDetails?.category === "string" ? errorDetails.category : "";
         const providerTransient = ["timeout", "rate_limited", "quota_exhausted", "server_error", "bad_gateway", "service_unavailable", "gateway_timeout", "network"].includes(providerCategory);
+        // Database connection blips (Neon waking from suspend, a stale pooled
+        // connection) ride the 5-attempt branch below: a short first backoff
+        // suits a wake-up better than the provider branch's 3 attempts. The
+        // handler above already avoids marking the document failed for these,
+        // so the user only sees a failure once retries are exhausted.
+        const dbTransient = isTransientDbError(err);
         const retryableQueue = Boolean(err && typeof err === "object" && (err as { retryableQueue?: unknown }).retryableQueue) || providerTransient;
         const maxAttempts = providerTransient ? 3 : 5;
         if (retryableQueue && attemptNumber < maxAttempts) {
@@ -579,15 +598,31 @@ class PostgresQueue implements QueueAdapter {
           const delayMs = Math.round(baseDelayMs * (0.75 + Math.random() * 0.5));
           await db.update(jobQueue).set({ status: "pending", lastError: message, runAt: new Date(Date.now() + delayMs), startedAt: null, finishedAt: null }).where(eq(jobQueue.id, job.id));
           results.push({ name: job.name, ok: false, detail: `暫時忙碌，已排隊重試（${Math.ceil(delayMs / 60000)} 分鐘後）` });
-          console.warn("[queue] job retry scheduled", { jobId: job.id, name: job.name, attempts: attemptNumber, maxAttempts, retryableQueue: true, retryAt: new Date(Date.now() + delayMs).toISOString(), error: message });
+          console.warn("[queue] job retry scheduled", { jobId: job.id, name: job.name, attempts: attemptNumber, maxAttempts, retryableQueue: true, dbTransient, retryAt: new Date(Date.now() + delayMs).toISOString(), error: message });
         } else if (!retryableQueue && attemptNumber < maxAttempts) {
           const baseDelayMs = Math.min(15 * 60_000, 30_000 * 2 ** (attemptNumber - 1));
           const delayMs = Math.round(baseDelayMs * (0.75 + Math.random() * 0.5));
           await db.update(jobQueue).set({ status: "pending", lastError: message, runAt: new Date(Date.now() + delayMs), startedAt: null, finishedAt: null }).where(eq(jobQueue.id, job.id));
           results.push({ name: job.name, ok: false, detail: `retry ${attemptNumber + 1}/${maxAttempts} scheduled in ${Math.ceil(delayMs / 1000)}s: ${message}` });
-          console.warn("[queue] job retry scheduled", { jobId: job.id, name: job.name, attempts: attemptNumber, maxAttempts, retryableQueue: false, retryAt: new Date(Date.now() + delayMs).toISOString(), error: message });
+          console.warn("[queue] job retry scheduled", { jobId: job.id, name: job.name, attempts: attemptNumber, maxAttempts, retryableQueue: false, dbTransient, retryAt: new Date(Date.now() + delayMs).toISOString(), error: message });
         } else {
           await db.update(jobQueue).set({ status: "failed", lastError: message, finishedAt: new Date() }).where(eq(jobQueue.id, job.id));
+          // Retries are exhausted: a reader document left in a progress state
+          // would otherwise sit there until the 30-minute stuck sweeper flips
+          // it. Fail it now with the real reason so the user sees it and can
+          // press 重試. Never let this mark break the drain when the
+          // database itself is down.
+          if (job.name === "english_reader_analyze") {
+            const payload = (job.payload ?? {}) as { documentId?: unknown };
+            const documentId = typeof payload.documentId === "string" ? payload.documentId : "";
+            if (documentId) {
+              try {
+                await markEnglishReaderFailed(documentId, formatReaderFailureReason(err, { exhausted: true }));
+              } catch (markError) {
+                console.error("[queue] failed to mark english reader document failed after retries", { jobId: job.id, documentId, markError: markError instanceof Error ? markError.message : String(markError) });
+              }
+            }
+          }
           results.push({ name: job.name, ok: false, detail: `failed after ${maxAttempts} attempts: ${message}` });
           console.error("[queue] job failed permanently", { jobId: job.id, name: job.name, attempts: attemptNumber, maxAttempts, error: message });
           failed += 1;

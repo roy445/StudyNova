@@ -43,7 +43,11 @@ export const pool =
   new Pool({
     connectionString: secureDatabaseUrl(databaseUrl),
     max: poolMax,
-    connectionTimeoutMillis: 8_000,
+    // Neon free-tier compute suspends after ~5 min idle; the first checkout
+    // after a suspend pays the wake-up (TLS + auth + resume), which can
+    // exceed the old 8s. 15s only affects how long a checkout waits — pool
+    // size (2 on Vercel) and idle release (10s) are unchanged on purpose.
+    connectionTimeoutMillis: 15_000,
     idleTimeoutMillis: 10_000,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10_000,
