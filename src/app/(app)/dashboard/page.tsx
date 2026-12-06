@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Progress, Skeleton, Stat, Textarea, useToast } from "@/components/ui";
 import { LineChart } from "@/components/charts";
 import { NoviAvatar } from "@/components/brand";
+import AnnouncementCarousel from "@/components/AnnouncementCarousel";
 import { apiPost, useApi } from "@/lib/api";
 import { NovaCostNotice } from "@/components/NovaCostNotice";
 import { WordsPanel } from "@/features/study/panels-c";
-import { formatTaipeiDate, formatTaipeiDateTime } from "@/lib/date-time";
+import { formatTaipeiDate } from "@/lib/date-time";
 
 type SubjectStat = {
   subject: string;
@@ -66,7 +67,7 @@ type Dashboard = {
   nova: number;
   novi: { level: number; xp: number } | null;
   activities: Array<{ id: string; title: string; cover: string; goalValue: number; progress: number; rewardNova: number; endsAt: string }>;
-  announcements: Array<{ id: string; title: string; body: string; link: string; pinned: boolean; importance?: string }>;
+  announcements: Array<{ id: string; title: string; body: string; link: string; pinned: boolean; startsAt: string; importance?: string }>;
   marquee: Array<{ id: string; title: string; body?: string; link?: string }>;
   openWeek: { id: string; weekCode: string; title: string; novaCost: number } | null;
   isPro: boolean;
@@ -84,16 +85,11 @@ export default function DashboardPage() {
   const conceptMastery = useApi<ConceptMasteryResponse>("/learning/concept-mastery");
   const alerts = useApi<{ alerts: Array<{ id: string; title: string; body: string; evidence: Record<string, unknown> }>; enabled: boolean }>("/ai/alerts");
   const patterns = useApi<{ patterns: Array<{ subject: string; reason: string; count: number; questionCount: number; evidence: string }>; enoughData: boolean }>("/learning/error-patterns");
-  const examHubs = useApi<{ hubs: Array<{ id: string; name: string; examNumber: string; closeAt: string | null }> }>("/exam-hubs/available");
-  const examPrep = useApi<{ activities: Array<{ id: string; name: string; closeAt: string | null; effectiveStatus: string; subjects: Array<{ subject: string }> }> }>("/exam-prep/available");
-  const examVocabulary = useApi<{ enabled: boolean; totalItems: number }>("/exam-vocabulary/catalog");
   const examPolicies = useApi<{ policies: Array<{ id: string; schoolName: string; educationLevel: string; grade: number; term: string; examName: string; examDate: string; daysLeft: number }> }>("/exam-date-policies");
   const [appealExam, setAppealExam] = useState<Dashboard["upcomingExams"][number] | null>(null);
   const [appealDate, setAppealDate] = useState("");
   const [appealReason, setAppealReason] = useState("");
   const [appealSending, setAppealSending] = useState(false);
-  const [heroIndex, setHeroIndex] = useState(0);
-  const heroTouchX = useRef<number | null>(null);
 
   async function submitExamAppeal() {
     if (!appealExam || !appealDate || appealReason.trim().length < 5) return toast.push("error", "請填寫正確日期與至少 5 個字的申請理由");
@@ -105,7 +101,6 @@ export default function DashboardPage() {
     } catch (err) { toast.push("error", err instanceof Error ? err.message : "申請失敗"); } finally { setAppealSending(false); }
   }
 
-  useEffect(() => { const timer = window.setInterval(() => setHeroIndex((value) => value + 1), 7000); return () => window.clearInterval(timer); }, []);
 
   if (loading) {
     return (
@@ -120,49 +115,19 @@ export default function DashboardPage() {
     );
   }
   if (error || !data) return <ErrorState message={error ?? "載入失敗"} onRetry={reload} />;
-  const marqueeCopies = Math.max(2, Math.ceil(8 / Math.max(1, data.marquee.length)));
-  const marqueeSegment = Array.from({ length: marqueeCopies }, () => data.marquee).flat();
 
 
   return (
     <div className="space-y-4">
-      {data.marquee.length > 0 && (
-        <div className="glass marquee-shell overflow-hidden px-0 py-2" aria-label="公告跑馬燈">
-          <div className="marquee-track flex w-max items-center gap-3 whitespace-nowrap px-3 text-xs text-[#7dd3fc]">
-            {[...marqueeSegment, ...marqueeSegment].map((m, i) => (
-              <Link href={`/announcements/${m.id}`} key={`${m.id}-${i}`} aria-hidden={i >= marqueeSegment.length} className="marquee-item inline-flex items-center gap-2 rounded-full border border-[#37d3ff]/20 bg-[#0b1226]/75 px-3 py-1.5 hover:border-cyan-200/60"><strong className="shrink-0 text-[#b9f2ff]">📣 {m.title}</strong>{m.body ? <span className="whitespace-nowrap text-[#dbeafe]">{m.body}</span> : null}</Link>
-            ))}
+      {data.announcements.length > 0 && (
+        <section aria-label="最新公告">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="text-lg font-black">最新公告</h2>
+            <Link href="/announcements" className="text-sm font-bold text-[#7dd3fc] underline">查看全部 →</Link>
           </div>
-        </div>
+          <AnnouncementCarousel items={data.announcements} directLinks />
+        </section>
       )}
-
-      {(() => {
-        const heroSlides = [
-          ...data.announcements.filter((announcement) => announcement.importance === "high" || announcement.importance === "critical" || announcement.pinned).slice(0, 5).map((announcement) => ({ kind: "announcement" as const, id: announcement.id, announcement })),
-          ...(examHubs.data?.hubs.length ? [{ kind: "hub" as const, id: examHubs.data.hubs[0].id }] : []),
-          ...(examPrep.data?.activities.filter((activity) => activity.effectiveStatus === "open").slice(0, 1).map((activity) => ({ kind: "prep" as const, id: activity.id, activity })) ?? []),
-          ...(examVocabulary.data?.enabled ? [{ kind: "vocab" as const, id: "exam-vocabulary" }] : []),
-          { kind: "feature" as const, id: "video-learning" },
-          { kind: "feature" as const, id: "essay-v1-2" },
-          { kind: "reader" as const, id: "english-reader" },
-        ];
-        if (!heroSlides.length) return null;
-        const activeIndex = ((heroIndex % heroSlides.length) + heroSlides.length) % heroSlides.length;
-        const active = heroSlides[activeIndex];
-        const go = (direction: number) => setHeroIndex((value) => (value + direction + heroSlides.length) % heroSlides.length);
-        return <section aria-label="StudyNova 主打公告" className="relative" onTouchStart={(event) => { heroTouchX.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const startX = heroTouchX.current; const endX = event.changedTouches[0]?.clientX ?? startX; heroTouchX.current = null; if (startX !== null && endX !== null && Math.abs(endX - startX) > 45) go(endX < startX ? 1 : -1); }}>
-          <div className="relative overflow-hidden rounded-[2rem]">
-            {active.kind === "hub" && <Link href={`/exam-hubs/${active.id}`} className="group block overflow-hidden rounded-[2rem] border-2 border-[#ffc857]/70 bg-[radial-gradient(circle_at_88%_15%,rgba(255,200,87,.34),transparent_34%),linear-gradient(135deg,rgba(52,27,72,.98),rgba(8,28,58,.98))] p-5 shadow-[0_0_38px_rgba(255,200,87,.2)] transition hover:-translate-y-0.5 hover:shadow-[0_0_55px_rgba(255,200,87,.32)] sm:p-7"><div className="flex min-h-[164px] flex-col justify-between gap-4 sm:flex-row sm:items-center"><div><div className="flex flex-wrap items-center gap-2"><Badge tone="gold">限時段考考題專區</Badge><Badge tone="rose">現在開放</Badge></div><h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">{examHubs.data!.hubs[0].name}</h2><p className="mt-1 text-sm text-slate-200">{examHubs.data!.hubs[0].examNumber}・直接開始計時作答，完成後保存成績與使用紀錄。</p></div><span className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-[#ffc857] to-[#ff9f43] px-5 py-3 text-sm font-black text-slate-950 shadow-[0_0_24px_rgba(255,200,87,.42)]">快速進入 →</span></div></Link>}
-            {active.kind === "prep" && <Link href={`/exam-prep/${active.id}`} className="group block overflow-hidden rounded-[2rem] border-2 border-cyan-300/70 bg-[radial-gradient(circle_at_88%_15%,rgba(124,92,255,.42),transparent_34%),linear-gradient(135deg,rgba(12,43,76,.98),rgba(24,18,58,.98))] p-5 shadow-[0_0_42px_rgba(55,211,255,.22)] transition hover:-translate-y-0.5 hover:shadow-[0_0_65px_rgba(124,92,255,.38)] sm:p-7"><div className="flex min-h-[164px] flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="flex items-center gap-3"><img src="/brand/exam-prep-icon.png" alt="段考衝刺中心" className="h-16 w-16 rounded-2xl object-contain shadow-[0_0_24px_rgba(55,211,255,.42)] sm:h-20 sm:w-20" /><div><div className="flex flex-wrap items-center gap-2"><Badge tone="cyan">段考衝刺中心</Badge><Badge tone="rose">現在開放</Badge></div><h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">段考衝刺中心</h2><p className="mt-1 text-sm text-slate-200">集中複習段考範圍，靈活選擇作答模式，保存進度並掌握學習成果。</p><p className="mt-2 text-sm font-black text-rose-200">作答截止：{examPrep.data!.activities.find((item) => item.id === active.id)?.closeAt ? formatTaipeiDateTime(examPrep.data!.activities.find((item) => item.id === active.id)!.closeAt!) : "依活動公告"}（台灣時間）</p><div className="mt-3 flex flex-wrap gap-2 text-xs text-cyan-100"><span className="rounded-full bg-white/10 px-2.5 py-1">多科段考範圍</span><span className="rounded-full bg-white/10 px-2.5 py-1">每題精熟</span><span className="rounded-full bg-white/10 px-2.5 py-1">一氣呵成</span><span className="rounded-full bg-white/10 px-2.5 py-1">成績與排行榜</span></div></div></div><span className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-cyan-300 to-violet-400 px-5 py-3 text-sm font-black text-slate-950 shadow-[0_0_28px_rgba(55,211,255,.5)]">開始刷題 →</span></div></Link>}
-            {active.kind === "vocab" && <Link href="/exam-vocabulary" className="group block overflow-hidden rounded-[2rem] border-2 border-cyan-300/60 bg-[radial-gradient(circle_at_90%_10%,rgba(55,211,255,.3),transparent_35%),linear-gradient(135deg,rgba(14,44,73,.98),rgba(20,20,64,.98))] p-5 shadow-[0_0_35px_rgba(55,211,255,.18)] transition hover:-translate-y-0.5 hover:shadow-[0_0_52px_rgba(55,211,255,.3)] sm:p-7"><div className="flex min-h-[164px] flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="flex items-center gap-3"><img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-16 w-16 rounded-2xl object-contain shadow-[0_0_24px_rgba(55,211,255,.4)] sm:h-20 sm:w-20" /><div><div className="flex flex-wrap items-center gap-2"><Badge tone="cyan">英文段考總單字</Badge><Badge tone="violet">新功能</Badge></div><h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">單字卡・記憶卡・AI 助教</h2><p className="mt-1 text-sm text-slate-200">目前已開放 {examVocabulary.data!.totalItems} 個單字；可分單元複習，也能直接看完整段考範圍並下載 PDF。</p><p className="mt-2 text-sm font-black text-cyan-200">開放期限：目前無期限</p></div></div><span className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-cyan-300 to-violet-300 px-5 py-3 text-sm font-black text-slate-950 shadow-[0_0_24px_rgba(55,211,255,.35)]">立即開始 →</span></div></Link>}
-            {active.kind === "announcement" && <Link href={`/announcements/${active.id}`} className="group block overflow-hidden rounded-[2rem] border-2 border-cyan-300/60 bg-[radial-gradient(circle_at_88%_12%,rgba(55,211,255,.28),transparent_35%),linear-gradient(135deg,rgba(16,45,78,.98),rgba(29,20,67,.98))] p-5 shadow-[0_0_42px_rgba(55,211,255,.2)] transition hover:-translate-y-0.5 hover:shadow-[0_0_65px_rgba(55,211,255,.34)] sm:p-7"><div className="flex min-h-[164px] flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Badge tone="cyan">重要更新</Badge><Badge tone={active.announcement.importance === "critical" ? "rose" : "violet"}>v1.2.0</Badge></div><h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">{active.announcement.title}</h2><p className="mt-2 line-clamp-3 text-sm leading-6 text-slate-200">{active.announcement.body}</p></div><span className="inline-flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-cyan-300 to-violet-300 px-5 py-3 text-sm font-black text-slate-950 shadow-[0_0_28px_rgba(55,211,255,.4)]">查看詳情 →</span></div></Link>}
-            {active.kind === "feature" && active.id === "video-learning" && <Link href="/learning" className="group block overflow-hidden rounded-[2rem] border-2 border-cyan-300/60 bg-[linear-gradient(135deg,rgba(9,38,65,.98),rgba(25,15,63,.98))] p-5 shadow-[0_0_42px_rgba(55,211,255,.2)] transition hover:-translate-y-0.5 sm:p-7"><div className="flex min-h-[164px] flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="flex items-center gap-3"><img src="/brand/studynova-logo-square.png" alt="StudyNova" className="h-16 w-16 rounded-2xl object-contain sm:h-20 sm:w-20" /><div><div className="flex flex-wrap items-center gap-2"><Badge tone="cyan">NEW・影片學習</Badge><Badge tone="gold">Nova Pro／試看碼</Badge></div><h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">段考限時重點整理講解影片</h2><p className="mt-1 text-sm text-slate-200">登入後依會員或試看碼觀看；平台不提供下載管道。</p></div></div><span className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-cyan-300 to-violet-300 px-5 py-3 text-sm font-black text-slate-950">前往線上學習 →</span></div></Link>}
-            {active.kind === "feature" && active.id === "essay-v1-2" && <Link href="/essay" className="group block overflow-hidden rounded-[2rem] border-2 border-emerald-300/60 bg-[linear-gradient(135deg,rgba(8,50,55,.98),rgba(25,18,63,.98))] p-5 shadow-[0_0_42px_rgba(52,211,153,.18)] transition hover:-translate-y-0.5 sm:p-7"><div className="flex min-h-[164px] flex-col justify-between gap-4 sm:flex-row sm:items-center"><div><div className="flex flex-wrap items-center gap-2"><Badge tone="green">NEW・v1.2.0</Badge><Badge tone="violet">英文作文 AI 批改</Badge></div><h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">讓每一次寫作練習都有方向</h2><p className="mt-1 text-sm text-slate-200">檢視文法、用字、結構與修改建議；送出前會清楚顯示額度與 Nova 成本。</p></div><span className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-emerald-300 to-cyan-300 px-5 py-3 text-sm font-black text-slate-950">開始練習 →</span></div></Link>}
-            {active.kind === "reader" && <Link href="/english-reader" className="group block overflow-hidden rounded-[2rem] border-2 border-rose-300/65 bg-[radial-gradient(circle_at_88%_12%,rgba(251,113,133,.34),transparent_35%),linear-gradient(135deg,rgba(54,25,65,.98),rgba(9,28,57,.98))] p-5 shadow-[0_0_40px_rgba(251,113,133,.2)] transition hover:-translate-y-0.5 hover:shadow-[0_0_58px_rgba(251,113,133,.34)] sm:p-7"><div className="flex min-h-[164px] flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="flex items-center gap-3"><span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-rose-300/15 text-5xl shadow-[0_0_24px_rgba(251,113,133,.32)] sm:h-20 sm:w-20">📖</span><div><div className="flex flex-wrap items-center gap-2"><Badge tone="rose">英文雜誌閱讀器</Badge><Badge tone="gold">Nova Pro</Badge></div><h2 className="mt-2 text-2xl font-black text-white sm:text-3xl">讓每篇英文文章都變成教材</h2><p className="mt-1 text-sm text-slate-200">上傳雜誌圖片或 PDF，AI 整理單字、中文意思與完整句子，逐句朗讀並同步高亮。</p><p className="mt-2 text-sm font-black text-rose-200">立即建立你的英文閱讀資料庫</p></div></div><span className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-rose-300 to-violet-300 px-5 py-3 text-sm font-black text-slate-950 shadow-[0_0_28px_rgba(251,113,133,.42)]">開始閱讀 →</span></div></Link>}
-          </div>
-          {heroSlides.length > 1 && <><button type="button" aria-label="上一則公告" onClick={() => go(-1)} className="absolute left-1 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/10 bg-black/10 px-2.5 py-1.5 text-xl text-white/85 opacity-75 backdrop-blur-[2px] transition-all duration-300 hover:scale-105 hover:bg-black/20 hover:opacity-100 active:scale-95 sm:left-2">‹</button><button type="button" aria-label="下一則公告" onClick={() => go(1)} className="absolute right-1 top-1/2 z-10 -translate-y-1/2 rounded-full border border-white/10 bg-black/10 px-2.5 py-1.5 text-xl text-white/85 opacity-75 backdrop-blur-[2px] transition-all duration-300 hover:scale-105 hover:bg-black/20 hover:opacity-100 active:scale-95 sm:right-2">›</button><div className="mt-3 flex justify-center gap-2">{heroSlides.map((slide, dotIndex) => <button type="button" key={slide.id} aria-label={`第 ${dotIndex + 1} 則公告`} onClick={() => setHeroIndex(dotIndex)} className={`h-2.5 rounded-full transition-all duration-500 ${dotIndex === activeIndex ? "w-7 bg-cyan-300 shadow-[0_0_12px_rgba(55,211,255,.7)]" : "w-2.5 bg-white/25 hover:bg-white/50"}`} />)}</div></>}
-        </section>;
-      })()}
       <Card className="!overflow-hidden !p-0 border-cyan-300/30 bg-[radial-gradient(circle_at_90%_15%,rgba(55,211,255,.24),transparent_32%),linear-gradient(115deg,rgba(20,25,65,.96),rgba(7,22,42,.96))]">
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div><p className="text-xs font-bold uppercase tracking-[.2em] text-cyan-200">Today’s first step</p><h2 className="mt-1 text-2xl font-black text-white">現在選擇你想做的事</h2><p className="mt-1 text-sm text-muted">從學習中心、錯題、單字或線上課程開始，依你的需要選擇。</p></div>
@@ -369,28 +334,14 @@ export default function DashboardPage() {
           )}
         </Card>
 
-        <Card title="▤ 公告與每週小考">
-          {data.openWeek && (
-            <Link href="/weekly" className="glass-soft focus-ring mb-2 block px-3 py-2.5 text-sm hover:bg-white/5">
+        <Card title="▤ 每週小考">
+          {data.openWeek ? (
+            <Link href="/weekly" className="glass-soft focus-ring block px-3 py-2.5 text-sm hover:bg-white/5">
               <div className="flex items-center justify-between gap-2"><span>▦ {data.openWeek.title} 開放中</span><span className="text-[#37d3ff]">前往 →</span></div>
               <NovaCostNotice cost={data.openWeek.novaCost} action="開始本週小考" className="mt-2" />
             </Link>
-          )}
-          {data.announcements.length ? (
-            <div className="space-y-2">
-              {data.announcements.slice(0, 4).map((a) => (
-                <Link key={a.id} href={a.link || "/dashboard"} className="glass-soft focus-ring block px-3 py-2.5 hover:bg-white/5">
-                  <p className="text-sm font-medium">
-                    {a.pinned && "• "}
-                    {a.title}
-                  </p>
-                  {a.body && <p className="mt-0.5 line-clamp-2 text-xs text-muted">{a.body}</p>}
-                  <span className="mt-1 inline-block text-[11px] text-[#37d3ff]">快速前往 →</span>
-                </Link>
-              ))}
-            </div>
           ) : (
-            <EmptyState icon="▤" title="目前沒有公告" />
+            <EmptyState icon="▦" title="目前沒有開放中的每週小考" />
           )}
         </Card>
       </div>

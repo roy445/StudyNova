@@ -112,7 +112,7 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
 
   const [annOpen, setAnnOpen] = useState(false);
   const [selectedAnnouncementTemplate, setSelectedAnnouncementTemplate] = useState("");
-  const [annForm, setAnnForm] = useState({ title: "", body: "", link: "/dashboard", targetFeature: "all", category: "general", announcementType: "general", importance: "normal", tags: "", audience: "all", pinned: false, marquee: false, notify: true, push: false, email: false, showHome: true, showPwa: false, ctaLabel: "", ctaUrl: "", status: "published", startsAt: "", endsAt: "" });
+  const [annForm, setAnnForm] = useState({ title: "", body: "", link: "/dashboard", targetFeature: "all", category: "general", announcementType: "general", importance: "normal", tags: "", audience: "all", pinned: false, marquee: false, notify: true, push: false, email: false, showHome: false, showPwa: false, ctaLabel: "", ctaUrl: "", status: "published", startsAt: "", endsAt: "" });
   const [pushForm, setPushForm] = useState({ title: "🐦 Novi 測試提醒", message: "你再不來複習，我就要拿望遠鏡找你啦 🔭", link: "/dashboard", audience: "all" });
   const [pushResult, setPushResult] = useState<{ targets: number; subscribedUsers: number; pushAttempted: number; pushFailed: number; notified: number; pushSent: number; configured: boolean } | null>(null);
   const [actOpen, setActOpen] = useState(false);

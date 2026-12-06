@@ -429,12 +429,14 @@ export const routes: RouteDef[] = [
         .limit(5);
       const myActivity = await db.select().from(activityParticipants).where(eq(activityParticipants.userId, user.userId));
 
+      // 儀表板是給已登入使用者的公告：全部已發布、排程內公告都顯示（置頂優先），
+      // 不用 showHome 過濾 —— showHome 現在只是訪客頁（公開首頁）的旗標。
       const anns = await db
         .select()
         .from(announcements)
-        .where(and(eq(announcements.status, "published"), eq(announcements.showHome, true), lte(announcements.startsAt, now), sql`(${announcements.endsAt} is null or ${announcements.endsAt} >= now())`))
+        .where(and(eq(announcements.status, "published"), lte(announcements.startsAt, now), sql`(${announcements.endsAt} is null or ${announcements.endsAt} >= now())`))
         .orderBy(desc(announcements.pinned), asc(announcements.sortOrder), desc(announcements.startsAt))
-        .limit(8);
+        .limit(20);
 
       const publishedWeeks = await db.select().from(weeklyExamWeeks).where(eq(weeklyExamWeeks.status, "published")).orderBy(desc(weeklyExamWeeks.weekCode)).limit(6);
       const openWeek = publishedWeeks.find((w) => isWeekOpen(w)) ?? null;

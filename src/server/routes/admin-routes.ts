@@ -906,7 +906,8 @@ export const routes: RouteDef[] = [
           notify: z.boolean().default(true),
           push: z.boolean().default(false),
           email: z.boolean().default(false),
-          showHome: z.boolean().default(true),
+          // 新公告預設不在訪客頁顯示：訪客頁只有管理員特別勾選「顯示在首頁」才顯示。
+          showHome: z.boolean().default(false),
           showPwa: z.boolean().default(false),
           ctaLabel: z.string().max(80).default(""),
           ctaUrl: z.string().max(400).default(""),

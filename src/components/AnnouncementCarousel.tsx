@@ -20,14 +20,18 @@ export type HomeAnnouncementItem = {
 };
 
 /**
- * Compact one-at-a-time carousel for the public homepage announcements.
+ * Compact one-at-a-time carousel for announcements — the public homepage
+ * and the logged-in dashboard share this one component (公告 = 這個輪播).
  * One slide is visible, so the section takes far less vertical space than
  * the old four-item list. Auto-rotates every ~5s; arrows + dots navigate;
  * hovering, focusing or touching pauses rotation; swiping changes slides.
  * With one announcement it is a static card; with none the parent renders
  * nothing at all. Reduced motion disables auto-rotation (manual only).
+ * Slides link through login on the visitor page (directLinks=false); on the
+ * dashboard the user is already logged in, so directLinks=true links
+ * straight to /announcements/:id.
  */
-export default function AnnouncementCarousel({ items }: { items: HomeAnnouncementItem[] }) {
+export default function AnnouncementCarousel({ items, directLinks = false }: { items: HomeAnnouncementItem[]; directLinks?: boolean }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -105,7 +109,7 @@ export default function AnnouncementCarousel({ items }: { items: HomeAnnouncemen
       <div className="landing-carousel-viewport" aria-live="off">
         <Link
           key={active.id}
-          href={`/login?next=${encodeURIComponent(`/announcements/${active.id}`)}`}
+          href={directLinks ? `/announcements/${active.id}` : `/login?next=${encodeURIComponent(`/announcements/${active.id}`)}`}
           className="landing-carousel-slide focus-ring"
           role="group"
           aria-roledescription="slide"
