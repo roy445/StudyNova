@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { pushSubscriptions, notifications, users, novaTransactions, questions, jobQueue, weeklyExamWeeks, storageObjects, featurePermissions, platformSettings, customizationCategories, customizationVersions } from "@/db/schema";
+import { pushSubscriptions, notifications, users, novaTransactions, questions, jobQueue, weeklyExamWeeks, storageObjects, featurePermissions, customizationCategories, customizationVersions } from "@/db/schema";
 import { route, type Ctx, type RouteDef } from "../router";
 import { badRequest, fail, hashPassword, verifyPassword, generateNovaId, safeErrorMessage, toCsv, todayStr } from "../core";
 import { listNotifications, markRead, unreadCount, pushConfigured, sendPush, notify, resolveAudience } from "../notify";
@@ -11,6 +11,7 @@ import { aiConfigured, providerConfigs, providerMetrics, runAi } from "../ai";
 import { grantNova, allFeatureStates, ensureDailyTasks } from "../economy";
 import { runCjkHealth } from "../cjk-health";
 import { parseFestivalMode, parseFestivalSchedules, resolveActiveFestival } from "../festival";
+import { getCachedSetting } from "../settings-cache";
 
 type TestResult = { name: string; group: string; status: "PASS" | "FAIL" | "SKIP"; durationMs: number; detail: string };
 
@@ -62,9 +63,9 @@ export const routes: RouteDef[] = [
     path: "/theme/christmas",
     auth: "none",
     handler: async () => {
-      const row = (await db.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, "christmas_theme")).limit(1))[0];
+      const value = await getCachedSetting("christmas_theme");
       return {
-        theme: row?.value ?? {
+        theme: value ?? {
           enabled: true,
           snow: true,
           decorations: true,
@@ -89,11 +90,19 @@ export const routes: RouteDef[] = [
     path: "/theme/active",
     auth: "none",
     handler: async () => {
-      const rows = await db
-        .select({ key: platformSettings.key, value: platformSettings.value })
-        .from(platformSettings)
-        .where(inArray(platformSettings.key, ["festival_mode", "festival_schedules", "active_festival"]));
-      const byKey = new Map(rows.map((row) => [row.key, row.value as Record<string, unknown> | null]));
+      // Festival settings change rarely but /theme/active runs on every page
+      // load; serve them from the 60s per-isolate cache (see settings-cache.ts)
+      // instead of spending 2 DB round-trips per load.
+      const [festivalMode, festivalSchedules, activeFestival] = await Promise.all([
+        getCachedSetting("festival_mode"),
+        getCachedSetting("festival_schedules"),
+        getCachedSetting("active_festival"),
+      ]);
+      const byKey = new Map<string, Record<string, unknown> | null>([
+        ["festival_mode", (festivalMode as Record<string, unknown> | null) ?? null],
+        ["festival_schedules", (festivalSchedules as Record<string, unknown> | null) ?? null],
+        ["active_festival", (activeFestival as Record<string, unknown> | null) ?? null],
+      ]);
       const mode = parseFestivalMode(byKey.get("festival_mode") ?? null);
       const schedules = parseFestivalSchedules(byKey.get("festival_schedules") ?? null);
       const legacy = byKey.get("active_festival") ?? {};
@@ -106,11 +115,8 @@ export const routes: RouteDef[] = [
         },
       });
       const festival = resolved.festival;
-      const themeRow =
-        festival === "default"
-          ? undefined
-          : (await db.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, `${festival}_theme`)).limit(1))[0];
-      const theme = (themeRow?.value ?? {}) as Record<string, unknown>;
+      const themeValue = festival === "default" ? undefined : await getCachedSetting(`${festival}_theme`);
+      const theme = (themeValue ?? {}) as Record<string, unknown>;
       // Legacy manual rows used active_festival.enabled as the kill switch;
       // once festival_mode exists, the per-festival theme's own toggle rules.
       const legacyEnabled = mode ? true : legacy.enabled !== false;

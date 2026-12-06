@@ -31,8 +31,11 @@ const globalForDb = globalThis as typeof globalThis & {
 
 // Vercel isolates can receive several requests before the isolate is recycled.
 // One connection made dashboard reads and PK/background writes queue behind one
-// another and can hit connectionTimeoutMillis during short Neon bursts.
-const configuredMax = Number(process.env.PG_POOL_MAX ?? (process.env.VERCEL ? 3 : 5));
+// another and can hit connectionTimeoutMillis during short Neon bursts, so the
+// pool keeps two slots on Vercel. Neon free-tier connections are scarce: every
+// isolate holds up to `max` connections for `idleTimeoutMillis`, so keep both
+// small and let isolates release connections quickly after a burst.
+const configuredMax = Number(process.env.PG_POOL_MAX ?? (process.env.VERCEL ? 2 : 5));
 const poolMax = Number.isFinite(configuredMax) ? Math.min(10, Math.max(1, Math.floor(configuredMax))) : 3;
 
 export const pool =
@@ -41,7 +44,7 @@ export const pool =
     connectionString: secureDatabaseUrl(databaseUrl),
     max: poolMax,
     connectionTimeoutMillis: 8_000,
-    idleTimeoutMillis: 60_000,
+    idleTimeoutMillis: 10_000,
     keepAlive: true,
     keepAliveInitialDelayMillis: 10_000,
     maxUses: 7_500,

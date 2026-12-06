@@ -39,6 +39,7 @@ export default function EnglishReaderPage() {
   const sentences = useMemo(() => detail?.items.filter((item) => item.itemType === "sentence") ?? [], [detail]);
   const vocabulary = useMemo(() => detail?.items.filter((item) => item.itemType === "vocabulary") ?? [], [detail]);
   const activeQueued = useMemo(() => documents.filter((row) => ["queued", "extracting", "analyzing", "saving"].includes(row.status)).length, [documents]);
+  const hasActiveJobs = activeQueued > 0;
   const queueTotal = useMemo(() => Math.max(0, ...documents.map((row) => Number.isFinite(row.queueSize) ? Math.max(0, row.queueSize ?? 0) : 0)), [documents]);
 
   async function loadDocuments(options: { silent?: boolean } = {}) {
@@ -58,7 +59,23 @@ export default function EnglishReaderPage() {
   // This mount effect intentionally performs the initial server load and speech cleanup.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void loadDocuments(); return () => { if (typeof window !== "undefined") window.speechSynthesis?.cancel(); }; }, []);
-  useEffect(() => { const timer = window.setInterval(() => void loadDocuments({ silent: true }), 3_000); return () => window.clearInterval(timer); }, [detail]);
+  // Poll only while a job is actually running (every 12s, never while the tab
+  // is hidden) and stop entirely once everything is done/failed: the list only
+  // changes when the user uploads (handled locally) or a background job
+  // progresses, so an idle page was spending a DB round-trip every 3s for
+  // nothing. A visible tab reloads once immediately when it comes back.
+  // loadDocuments is intentionally not a dependency: it is re-created every
+  // render and including it would reset the timer on every render. The effect
+  // is keyed on [detail, hasActiveJobs], which covers the closure's live values.
+  /* eslint-disable react-hooks/exhaustive-deps */
+  useEffect(() => {
+    if (!hasActiveJobs) return;
+    const reloadIfVisible = () => { if (document.visibilityState === "visible") void loadDocuments({ silent: true }); };
+    const timer = window.setInterval(() => { if (document.visibilityState !== "hidden") void loadDocuments({ silent: true }); }, 12_000);
+    document.addEventListener("visibilitychange", reloadIfVisible);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", reloadIfVisible); };
+  }, [detail, hasActiveJobs]);
+  /* eslint-enable react-hooks/exhaustive-deps */
 
   async function openDocument(id: string) {
     try { setDetail(await apiGet<Detail>(`/english-reader/documents/${id}`, { fresh: true })); setActiveSentence(-1); }

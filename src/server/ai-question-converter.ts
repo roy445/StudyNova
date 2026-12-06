@@ -1,12 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { db } from "@/db";
-import { aiQuestionConverterItems, aiQuestionConverterJobs, fileContexts, platformSettings, questions, quizzes, storageObjects } from "@/db/schema";
+import { aiQuestionConverterItems, aiQuestionConverterJobs, fileContexts, questions, quizzes, storageObjects } from "@/db/schema";
 import { runAiJson } from "./ai";
 import { consumeFeature, featureState, isProUser } from "./economy";
 import { fail } from "./core";
 import { putObject, readObject } from "./storage";
 import { renderPdfImagePages } from "./pdf-question-extract";
+import { getCachedSetting } from "./settings-cache";
 
 export type ConvertedItem = {
   ordinal: number;
@@ -130,7 +131,8 @@ export async function createConverterJob(params: { userId: string; contextId: st
   if (!context) throw fail("FILE_NOT_FOUND", { message: "找不到你上傳的 PDF，請重新上傳。" });
   const object = (await db.select().from(storageObjects).where(eq(storageObjects.id, context.objectId)).limit(1))[0];
   if (!object || object.mimeType !== "application/pdf") throw fail("FILE_MIME_UNSUPPORTED", { message: "AI 題目互動化目前只接受 PDF。" });
-  const config = converterConfig((await db.select().from(platformSettings).where(eq(platformSettings.key, "ai_question_converter")).limit(1))[0]?.value);
+  // Converter config changes rarely; serve it from the 60s settings cache.
+  const config = converterConfig((await getCachedSetting("ai_question_converter")) as Record<string, unknown> | undefined);
   if (!config.enabled) throw fail("QUOTA_FEATURE_DISABLED", { message: "AI 題目互動化目前暫停使用。" });
   const pro = await isProUser(params.userId);
   if (pro ? !config.proEnabled : !config.freeEnabled) throw fail("QUOTA_NOT_IN_PLAN", { message: pro ? "Nova Pro 目前未開放此功能。" : "一般會員目前未開放此功能。" });
@@ -150,8 +152,7 @@ export async function processConverterJob(jobId: string) {
   if (!job) throw new Error("找不到 AI 題目互動化工作");
   if (["completed", "failed", "expired"].includes(job.status)) return job;
   const started = Date.now();
-  const setting = (await db.select().from(platformSettings).where(eq(platformSettings.key, "ai_question_converter")).limit(1))[0];
-  const config = converterConfig(setting?.value);
+  const config = converterConfig((await getCachedSetting("ai_question_converter")) as Record<string, unknown> | undefined);
   try {
     await db.update(aiQuestionConverterJobs).set({ status: "processing", stage: "reading", updatedAt: new Date() }).where(eq(aiQuestionConverterJobs.id, jobId));
     const context = (await db.select().from(fileContexts).where(eq(fileContexts.id, job.sourceContextId)).limit(1))[0];
