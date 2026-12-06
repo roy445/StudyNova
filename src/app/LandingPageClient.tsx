@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LogoMark, Wordmark } from "@/components/brand";
 import { SymbolIcon, type SymbolName } from "@/components/Symbol";
+import AnnouncementCarousel, { type HomeAnnouncementItem } from "@/components/AnnouncementCarousel";
 import { useApi } from "@/lib/api";
 
 const FEATURES: Array<{ icon: SymbolName; eyebrow: string; title: string; desc: string; href: string; tone: string }> = [
@@ -21,12 +22,10 @@ const STEPS = [
   ["03", "留下你的學習紀錄", "登入後，學習內容與紀錄會保留在自己的 StudyNova 空間。"],
 ] as const;
 
-type HomeAnnouncement = { id: string; title: string; body: string; link: string; startsAt: string; pinned: boolean; importance?: string; category?: string };
-
 export default function LandingPageClient() {
   const [ready, setReady] = useState(false);
   // 首頁公告：只顯示管理員已發布、排程已到、且勾選「顯示在首頁」的公告；沒有公告時整個區塊不出現，不放假內容。
-  const homeAnnouncements = useApi<{ announcements: HomeAnnouncement[] }>("/announcements?home=true");
+  const homeAnnouncements = useApi<{ announcements: HomeAnnouncementItem[] }>("/announcements?home=true");
   const homeItems = homeAnnouncements.data?.announcements ?? [];
 
   useEffect(() => {
@@ -77,19 +76,7 @@ export default function LandingPageClient() {
         {homeItems.length > 0 && (
           <section id="announcements" className="landing-section" aria-label="最新公告">
             <div className="landing-section-heading"><div><p className="landing-kicker">ANNOUNCEMENTS</p><h2>最新公告</h2></div><Link href="/login?next=%2Fannouncements" className="landing-nav-link focus-ring">查看全部 →</Link></div>
-            <div className="grid gap-3">
-              {homeItems.slice(0, 4).map((a) => (
-                <Link key={a.id} href={`/login?next=${encodeURIComponent(`/announcements/${a.id}`)}`} className="focus-ring block rounded-2xl border border-white/10 bg-white/[.03] p-4 transition hover:-translate-y-0.5 hover:border-[#37d3ff]/50 sm:p-5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {a.pinned && <span className="rounded-full bg-[#37d3ff]/15 px-2 py-0.5 text-[11px] font-bold text-[#7dd3fc]">置頂</span>}
-                    <span className="text-[11px] text-[#8197b1]">{new Date(a.startsAt).toLocaleDateString("zh-TW")}</span>
-                  </div>
-                  <h3 className="mt-2 text-base font-bold text-[#edf5ff]">{a.title}</h3>
-                  <p className="mt-1 line-clamp-2 text-sm leading-6 text-[#8197b1]">{a.body}</p>
-                  <p className="mt-2 text-xs font-bold text-[#7dd3fc]">查看完整詳情 →</p>
-                </Link>
-              ))}
-            </div>
+            <AnnouncementCarousel items={homeItems} />
           </section>
         )}
 
