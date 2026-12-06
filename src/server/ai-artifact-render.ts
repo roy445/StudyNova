@@ -27,17 +27,24 @@ import {
   assertArtifactBodyComplete,
   collapseSplitDigits,
   drawWrappedText,
+  extractHighlights,
   findIncompleteFinalLine,
+  findNumberStandardsWithoutPopulation,
+  findVocabItemsWithoutExample,
   parseNoteMarkdown,
   stripEmoji,
   wrapLine,
   wrapMeasuredText,
+  type NoteLine,
 } from "./note-text";
 
 export {
   assertArtifactBodyComplete,
   collapseSplitDigits,
+  extractHighlights,
   findIncompleteFinalLine,
+  findNumberStandardsWithoutPopulation,
+  findVocabItemsWithoutExample,
   parseNoteMarkdown,
   stripEmoji,
   wrapLine,
@@ -88,10 +95,56 @@ export async function renderArtifactPdf(title: string, body: string): Promise<Bu
     flush();
   };
 
-  const drawWrapped = (text: string, size: number, xStart: number, maxWidth: number, lineHeight: number) => {
+  /** 量一段文字的寬度（中文字型／數學字型的分段算法與 drawRun 一致，螢光底定位才對得上）。 */
+  const measureRun = (text: string, size: number): number => {
+    let width = 0;
+    let run = "";
+    let runUsesMath = false;
+    const flush = () => {
+      if (!run) return;
+      width += (runUsesMath ? mathFont : font).widthOfTextAtSize(run, size);
+      run = "";
+    };
+    for (const character of Array.from(text)) {
+      const usesMath = !hasCjkGlyph(character) && hasMathGlyph(character);
+      if (run && usesMath !== runUsesMath) flush();
+      runUsesMath = usesMath;
+      run += character;
+    }
+    flush();
+    return width;
+  };
+
+  /**
+   * 畫一行可能換行的文字；==...== 標記的區段先畫螢光底（#fff3a6）再印字。
+   * 換行後的每一段用 indexOf 對回原文座標，標記才不會錯位。
+   */
+  const HIGHLIGHT_FILL = rgb(1, 0.953, 0.651);
+  const drawWrapped = (line: NoteLine, size: number, xStart: number, maxWidth: number, lineHeight: number) => {
+    const text = line.text;
+    let searchFrom = 0;
     for (const wrapped of wrapLine(text, font, size, maxWidth)) {
       if (y < 48) newPage();
+      const start = text.indexOf(wrapped, searchFrom);
+      const offset = start >= 0 ? start : searchFrom;
+      const end = offset + wrapped.length;
+      for (const span of line.highlights) {
+        const segStart = Math.max(span.start, offset);
+        const segEnd = Math.min(span.end, end);
+        if (segStart >= segEnd) continue;
+        const before = wrapped.slice(0, segStart - offset);
+        const segText = wrapped.slice(segStart - offset, segEnd - offset);
+        page.drawRectangle({
+          x: xStart + measureRun(before, size) - 2,
+          y: y - 2,
+          width: measureRun(segText, size) + 4,
+          height: size + 4,
+          color: HIGHLIGHT_FILL,
+          opacity: 0.65,
+        });
+      }
       drawRun(wrapped, size, xStart);
+      searchFrom = end;
       y -= lineHeight;
     }
   };
@@ -106,14 +159,14 @@ export async function renderArtifactPdf(title: string, body: string): Promise<Bu
   for (const line of safeLines) {
     if (line.kind === "h") {
       y -= 8;
-      drawWrapped(line.text, 14, margin, contentWidth, 20);
+      drawWrapped(line, 14, margin, contentWidth, 20);
       y -= 4;
     } else if (line.kind === "li") {
       if (y < 48) newPage();
       page.drawText("•", { x: margin, y, size: 11, font, color: rgb(0.08, 0.12, 0.22) });
-      drawWrapped(line.text, 11, margin + 14, contentWidth - 14, 17);
+      drawWrapped(line, 11, margin + 14, contentWidth - 14, 17);
     } else {
-      drawWrapped(line.text, 11, margin, contentWidth, 17);
+      drawWrapped(line, 11, margin, contentWidth, 17);
     }
   }
   return Buffer.from(await pdf.save());

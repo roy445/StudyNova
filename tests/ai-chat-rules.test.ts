@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  artifactBodyRules,
   CHAT_DEFAULT_MAX_OUTPUT_TOKENS,
   CHAT_HIGHLIGHT_RULE,
   CHAT_TRANSLATION_MAX_OUTPUT_TOKENS,
   CHAT_TRANSLATION_RULE,
   chatReplyMaxOutputTokens,
+  isHighlighterRequest,
   isLongFormChatRequest,
+  isTranslationArtifactRequest,
   isTranslationRequest,
   needsLongTranslationOutput,
 } from "@/server/ai-chat-rules";
@@ -65,5 +68,64 @@ describe("ai-chat-rules: prompt wording", () => {
     expect(CHAT_HIGHLIGHT_RULE).toContain("最多 2 個");
     expect(CHAT_HIGHLIGHT_RULE).toContain("不能是整句或整段");
     expect(CHAT_HIGHLIGHT_RULE).toContain("完全不要用粗體");
+  });
+});
+
+describe("ai-chat-rules: translation-to-artifact routing", () => {
+  it("routes an explicit whole-article translation to a PDF to translation mode", () => {
+    expect(isTranslationArtifactRequest("把整篇翻譯用PDF檔案")).toBe(true);
+    expect(isTranslationArtifactRequest("幫我把這篇文章翻譯成 PDF")).toBe(true);
+    expect(isTranslationArtifactRequest("把這篇翻成中文並做成檔案")).toBe(true);
+  });
+
+  it("does not treat a chat-only translation as an artifact request", () => {
+    expect(isTranslationArtifactRequest("請把整篇文章翻譯成中文")).toBe(false);
+    expect(isTranslationArtifactRequest("幫我翻譯這段英文")).toBe(false);
+  });
+
+  it("detects an explicit highlighter request", () => {
+    expect(isHighlighterRequest("把重點單字和片語用螢光筆畫記")).toBe(true);
+    expect(isHighlighterRequest("幫我用螢光筆標出重點")).toBe(true);
+    expect(isHighlighterRequest("請用 highlight 標記關鍵字")).toBe(true);
+  });
+
+  it("does not treat an ordinary note request as a highlighter request", () => {
+    expect(isHighlighterRequest("幫我整理這課的重點")).toBe(false);
+    expect(isHighlighterRequest("把這篇翻成中文")).toBe(false);
+  });
+
+  it("translation mode puts the full translation in the body, not a summary", () => {
+    const rules = artifactBodyRules("把整篇翻譯用PDF檔案，並且把重點單字用螢光筆畫記");
+    expect(rules).toContain("完整譯文");
+    expect(rules).toContain("不要寫摘要");
+    expect(rules).toContain("不要寫重點整理");
+    expect(rules).toContain("reply 只寫一句話說明");
+    expect(rules).toContain("不要在 reply 裡重複譯文");
+    expect(rules).toContain("加「翻譯」");
+  });
+
+  it("translation mode requires highlighter markers and lifts the max-2 limit", () => {
+    const rules = artifactBodyRules("把整篇翻譯用PDF檔案，並且把重點單字用螢光筆畫記");
+    expect(rules).toContain("==...==");
+    expect(rules).toContain("不要只標 2 個");
+    expect(rules).toContain("只管聊天回覆");
+  });
+
+  it("note mode keeps key points and forbids unprompted highlighter markers", () => {
+    const rules = artifactBodyRules("幫我把這課的重點做成 PDF");
+    expect(rules).toContain("筆記模式");
+    expect(rules).toContain("只放本次對話已確認的重點");
+    expect(rules).toContain("不要加 ==...== 螢光標記");
+    expect(rules).not.toContain("完整譯文");
+  });
+
+  it("both modes forbid merging two articles and require source sentences", () => {
+    for (const request of ["把整篇翻譯用PDF檔案", "幫我把這課的重點做成 PDF"]) {
+      const rules = artifactBodyRules(request);
+      expect(rules).toContain("不要把兩個不同主題併成一篇");
+      expect(rules).toContain("先在 reply 問清楚");
+      expect(rules).toContain("出處例句");
+      expect(rules).toContain("待補");
+    }
   });
 });

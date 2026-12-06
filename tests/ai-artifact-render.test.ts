@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { PDFDocument } from "pdf-lib";
+import { describe, expect, it, vi } from "vitest";
+import { PDFArray, PDFDocument, PDFRawStream } from "pdf-lib";
+import { inflateSync } from "node:zlib";
 import sharp from "sharp";
 import {
   assertArtifactBodyComplete,
   collapseSplitDigits,
+  extractHighlights,
   findIncompleteFinalLine,
+  findNumberStandardsWithoutPopulation,
+  findVocabItemsWithoutExample,
   parseNoteMarkdown,
   renderArtifactPdf,
   renderMindMapImageCanvas,
@@ -14,13 +18,29 @@ import {
 } from "@/server/ai-artifact-render";
 import { embedCjkFont } from "@/server/cjk-font";
 
+// 內嵌中文字型（17MB 子集化）本來就慢，預設 5 秒在負載高時會誤殺這些測試。
+vi.setConfig({ testTimeout: 30_000 });
+
 describe("parseNoteMarkdown", () => {
   it("strips heading and bold markers instead of printing them", () => {
     const lines = parseNoteMarkdown("### 英文文章重點\n**specific**（形容詞）具體的\n- 第一點\n1. 第二點");
     expect(lines.map((l) => l.text).join("|")).not.toContain("###");
     expect(lines.map((l) => l.text).join("|")).not.toContain("**");
-    expect(lines[0]).toEqual({ kind: "h", text: "英文文章重點", level: 3 });
+    expect(lines[0]).toEqual({ kind: "h", text: "英文文章重點", level: 3, highlights: [] });
     expect(lines[2].kind).toBe("li");
+  });
+
+  it("turns ==...== into highlight spans and drops the markers", () => {
+    const lines = parseNoteMarkdown("- ==muscular endurance==：肌肉耐力（例句：Good muscular endurance helps you run longer.）");
+    expect(lines[0].text).toBe("muscular endurance：肌肉耐力（例句：Good muscular endurance helps you run longer.）");
+    expect(lines[0].text).not.toContain("==");
+    expect(lines[0].highlights).toEqual([{ start: 0, end: 18 }]);
+  });
+
+  it("leaves a lone == in a formula alone instead of treating it as a marker", () => {
+    const { text, highlights } = extractHighlights("x == 2 時成立");
+    expect(text).toBe("x == 2 時成立");
+    expect(highlights).toEqual([]);
   });
 });
 
@@ -69,10 +89,10 @@ describe("renderArtifactPdf", () => {
       "探討英國年輕人對福利改革與強硬政策的看法。",
       "",
       "### 重點單字",
-      "- specific（形容詞）具體的、明確的",
-      "- jobless（形容詞）失業的",
+      "- specific：具體的、明確的（例句：The report gives a specific example.）",
+      "- jobless：失業的（例句：Many young people are jobless after graduation.）",
       "",
-      "### 檢測標準",
+      "### 檢測標準（男性）",
       "- Front Plank（前棒式）：60 秒",
       "- Side Plank（側棒式）：45 秒",
       "- Push-ups（伏地挺身）：25 下或更多連續的全幅度動作",
@@ -137,6 +157,19 @@ describe("wrapLine word and punctuation rules", () => {
     expect(wrapped[0].endsWith("。")).toBe(true);
   });
 
+  it("does not split a Chinese word such as 肌肉 across lines", async () => {
+    // 2026-12-06 上傳的 PDF 裡「肌肉」被切成「肌／肉」兩行：這個句子就是當時的
+    // Galpin 句子，行寬用 PDF 內文寬度（A4 595 - 42*2）。
+    const pdf = await PDFDocument.create();
+    const font = await embedCjkFont(pdf);
+    const galpin =
+      "伏地挺身（push-ups）：連續 25 下以上的全幅度動作，中間不可在頂端停留休息；低於 10 下代表肌肉耐力與力量有待加強。";
+    const wrapped = wrapLine(galpin, font, 11, 595 - 42 * 2);
+    expect(wrapped.join("")).toBe(galpin);
+    expect(wrapped.join("\n")).toContain("肌肉");
+    expect(wrapped.join("\n")).not.toMatch(/肌\s*\n\s*肉/);
+  });
+
   it("wraps the real long title from the 2026-12-05 PDF within the page width", async () => {
     const pdf = await PDFDocument.create();
     const font = await embedCjkFont(pdf);
@@ -160,5 +193,97 @@ describe("resolveArtifactKind", () => {
     expect(resolveArtifactKind("pdf", "把這份筆記做成 PDF")).toBe("pdf");
     expect(resolveArtifactKind("mind_map", "幫我生成圖片")).toBe("handwritten_note");
     expect(resolveArtifactKind("pdf", "幫我把圖片做成PDF")).toBe("pdf");
+  });
+});
+
+/** 讀出 PDF 頁面的內容串流文字（畫了什麼字、什麼矩形都在這裡；字型二進位不在這裡）。內容串流是 Flate 壓縮的，要先解開。 */
+function extractPageContent(doc: PDFDocument, pageIndex: number): string {
+  const page = doc.getPage(pageIndex);
+  const contents = page.node.Contents();
+  if (!contents) return "";
+  const refs = contents instanceof PDFArray ? contents.asArray() : [contents];
+  let out = "";
+  for (const ref of refs) {
+    const stream = doc.context.lookup(ref);
+    if (stream instanceof PDFRawStream) {
+      const raw = stream.getContents();
+      let decoded: Uint8Array = raw;
+      try {
+        decoded = inflateSync(raw);
+      } catch {
+        // 不是壓縮串流就直接用原文。
+      }
+      out += new TextDecoder("latin1").decode(decoded);
+    }
+  }
+  return out;
+}
+
+describe("artifact body validators (2026-12-06 uploaded PDF)", () => {
+  // 這就是當天上傳的 PDF 的單字表原文：5 項全都沒有出處例句。
+  const uploadedVocab = [
+    "### 重點單字與片語：",
+    "- specific（形容詞）具體的、明確的",
+    "- jobless（形容詞）失業的",
+    "- Neet（名詞）尼特族",
+    "- tough-love（形容詞）嚴厲的愛",
+    "- muscular endurance（名詞）肌肉耐力",
+  ].join("\n");
+
+  it("flags vocab items that have no source example sentence", () => {
+    // 檢查只回傳前 3 條（findVocabItemsWithoutExample 的上限），所以這裡驗前 3 項。
+    const bad = findVocabItemsWithoutExample(uploadedVocab);
+    expect(bad.length).toBe(3);
+    expect(bad[0]).toContain("specific");
+    expect(bad[1]).toContain("jobless");
+    expect(bad[2]).toContain("Neet");
+  });
+
+  it("passes vocab items that carry a source example sentence", () => {
+    const good = [
+      "### 重點單字",
+      "- specific：具體的、明確的（例句：The report gives a specific example.）",
+      "- jobless：失業的（例句：Many young people are jobless after graduation.）",
+    ].join("\n");
+    expect(findVocabItemsWithoutExample(good)).toEqual([]);
+  });
+
+  it("flags number standards with no population and passes with 男性 or 待補", () => {
+    const noPopulation = [
+      "### 檢測標準",
+      "- 前棒式（front plank）：目標 60 秒",
+      "- 側棒式（side plank）：目標 45 秒",
+      "- 伏地挺身（push-ups）：目標 25 下",
+    ].join("\n");
+    expect(findNumberStandardsWithoutPopulation(noPopulation).length).toBeGreaterThan(0);
+
+    const withPopulation = noPopulation.replace("### 檢測標準", "### 檢測標準（男性）");
+    expect(findNumberStandardsWithoutPopulation(withPopulation)).toEqual([]);
+
+    const pending = noPopulation.replace("### 檢測標準", "### 檢測標準（待補）");
+    expect(findNumberStandardsWithoutPopulation(pending)).toEqual([]);
+  });
+
+  it("rejects the uploaded PDF's body instead of exporting it", () => {
+    expect(() => assertArtifactBodyComplete(uploadedVocab)).toThrow(/出處例句/);
+  });
+
+  it("renders ==highlights== as a visible yellow rectangle, not literal markers", async () => {
+    const body = [
+      "第一段：英國有許多年輕人既不工作、也不上學，政府正在研擬更強硬的福利改革。",
+      "第二段：批評者認為，單靠削減福利無法解決問題，還需要提供真正的就業機會。",
+      "",
+      "### 重點單字",
+      "- ==specific==：具體的、明確的（例句：The report gives a specific example.）",
+      "- ==jobless==：失業的（例句：Many young people are jobless after graduation.）",
+    ].join("\n");
+    const bytes = await renderArtifactPdf("英國年輕人無學無職現象翻譯", body);
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(1);
+    const content = extractPageContent(doc, 0);
+    expect(content).not.toContain("==");
+    // 螢光黃底 #fff3a6 = rgb(1, 0.953, 0.651)；pdf-lib 不用 re 運算子，而是用
+    // m/l/h/f 畫填滿路徑：顏色之後就是一個封閉填滿路徑。
+    expect(content).toMatch(/1 0\.95\d* 0\.65\d* rg[\s\S]{0,300}?\nh\nf/);
   });
 });
