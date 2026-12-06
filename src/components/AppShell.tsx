@@ -806,7 +806,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         {noviOpen && (
           <div className="glass novi-mobile-panel anim-pop w-[min(92vw,340px)] p-3">
             <div className="flex items-start gap-2">
-              <NoviAvatar size={54} state={noviState} level={level} />
+              <NoviAvatar size={54} state={noviState} />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">Novi 小助理</p>
                 <p className="text-[11px] text-muted">Lv.{level}・你的專屬 AI 學習夥伴</p>
@@ -863,7 +863,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 －
               </button>
               <button onClick={() => { touchNovi(); setQuickChatReply((current) => current || "嗨！點下面的輸入框就能直接和我聊天。你不一定要完美，我們先完成下一步。\n\n我會固定在右下角，方便你隨時找到我。 "); }} className="focus-ring rounded-full" aria-label="開啟 Novi 小助理">
-                <NoviAvatar size={58} state={noviOpen ? "happy" : "idle"} level={level} />
+                <NoviAvatar size={58} state={noviOpen ? "happy" : "idle"} />
               </button>
             </>
           )}

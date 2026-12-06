@@ -192,7 +192,7 @@ export default function DashboardPage() {
       <Card className="!p-0 overflow-hidden">
         <div className="flex flex-col gap-3 bg-gradient-to-r from-[#7c5cff]/20 via-transparent to-[#37d3ff]/10 p-4 sm:flex-row sm:items-center sm:p-5">
           {data.countdowns?.[0] && <div className={`order-first rounded-2xl border px-4 py-2 text-center sm:order-last sm:min-w-[150px] ${data.countdowns[0].urgent ? "border-rose-300/70 bg-rose-500/15" : "border-cyan-300/40 bg-cyan-500/10"}`}><p className="text-[10px] font-semibold text-muted">{data.countdowns[0].name}</p><strong className="block text-4xl font-black tabular-nums text-white">{data.countdowns[0].daysLeft}</strong><span className="text-xs text-muted">天倒數</span></div>}
-          <NoviAvatar size={76} state={data.dueWrong > 0 ? "remind" : "happy"} level={data.novi?.level ?? 1} />
+          <NoviAvatar size={76} state={data.dueWrong > 0 ? "remind" : "happy"} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-lg font-bold sm:text-xl">🤖 Novi 今天建議</h1>

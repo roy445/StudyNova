@@ -54,7 +54,7 @@ export default function PublicNoviPage() {
               <div className="flex items-end gap-3">
                 <UserAvatar userId={data.userId} avatarSeed={data.avatarSeed} displayName={data.displayName} size={72} className="ring-2 ring-white/20" />
                 <div className="rounded-3xl border border-white/15 bg-black/20 px-4 pt-2 shadow-[0_0_36px_rgba(55,211,255,0.16)]">
-                  <NoviAvatar size={112} skin={data.skin} core={data.core} effect={data.effect} float={data.float} level={data.level} state="happy" />
+                  <NoviAvatar size={112} float={data.float} state="happy" />
                 </div>
               </div>
               <div className="min-w-0 flex-1">

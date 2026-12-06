@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { NoviAvatar, NoviStyleToggle } from "@/components/brand";
+import { NoviAvatar } from "@/components/brand";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Progress, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "@/components/ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useApi } from "@/lib/api";
@@ -418,7 +418,7 @@ function ProfileInner() {
           {novi.data && (
             <div className="space-y-4">
               <div className="flex flex-col items-center gap-3 sm:flex-row">
-                <NoviAvatar size={110} state="cheer" level={profile?.level ?? 1} />
+                <NoviAvatar size={110} state="cheer" />
                 <div className="min-w-0 flex-1">
                   <p className="text-lg font-bold">
                     {profile?.name} · Lv.{profile?.level} {novi.data.levels.find((l) => l.level === profile?.level)?.name}
@@ -451,18 +451,6 @@ function ProfileInner() {
                     </div>
                   )}
                 </div>
-              </div>
-
-              <div className="rounded-2xl border border-[#526dff]/25 bg-[#526dff]/[.06] p-3">
-                <p className="text-sm font-semibold">Novi 外觀</p>
-                {novi.data.isPro ? (
-                  <>
-                    <p className="mt-1 text-xs text-muted">Nova Pro 專屬設定。變更後會同步套用到全站 Novi。</p>
-                    <div className="mt-2"><NoviStyleToggle /></div>
-                  </>
-                ) : (
-                  <p className="mt-1 text-xs text-muted">目前使用最新版星旅外觀；升級 Nova Pro 後可在這裡調整。</p>
-                )}
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">

@@ -312,7 +312,7 @@ async function resolveAction(messageId: string, confirm: boolean) {
           {!convs.loading && !convs.data?.conversations.length && <EmptyState icon="◌" title="還沒有對話" hint="建立一個對話開始問 Novi。" />}
         </div>
         <div className="mt-3 rounded-xl border border-[#526dff]/25 bg-[#526dff]/[.06] p-2.5">
-          <div className="flex items-center gap-2"><NoviAvatar size={28} state="idle" /><div><p className="text-xs font-semibold">Novi 最新版</p><p className="text-[10px] text-muted">目前全站使用新版星旅外觀；Pro 可在個人中心調整</p></div></div>
+          <div className="flex items-center gap-2"><NoviAvatar size={28} state="idle" /><div><p className="text-xs font-semibold">Novi 最新版</p><p className="text-[10px] text-muted">全站使用新版星旅外觀 Novi</p></div></div>
         </div>
         <Button size="sm" variant="ghost" className="mt-2" full onClick={() => setShowMemory(true)}>
           ✦ Novi 記憶（{memory.data?.memory.length ?? 0}）

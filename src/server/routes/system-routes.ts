@@ -69,7 +69,6 @@ export const routes: RouteDef[] = [
           enabled: true,
           snow: true,
           decorations: true,
-          novi: true,
           particles: true,
           sound: false,
           intensity: "balanced",

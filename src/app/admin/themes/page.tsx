@@ -338,7 +338,7 @@ export default function AdminThemesPage() {
               <div className="space-y-3">
                 <p className="text-xs font-bold text-white/80">聖誕專屬效果</p>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  {([["snow", "雪花效果"], ["novi", "聖誕 NOVA 外觀"], ["particles", "NOVA 閃爍粒子"], ["decorations", "進階聖誕裝飾"], ["sound", "馴鹿鈴聲"], ["reindeer", "隨機馴鹿事件"]] as const).map(([key, label]) => (
+                  {([["snow", "雪花效果"], ["particles", "NOVA 閃爍粒子"], ["decorations", "進階聖誕裝飾"], ["sound", "馴鹿鈴聲"], ["reindeer", "隨機馴鹿事件"]] as const).map(([key, label]) => (
                     <label key={key} className="flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-sm">
                       <span>{label}</span>
                       <input type="checkbox" checked={themeForm[key] === true} onChange={(e) => setThemeForm({ ...themeForm, [key]: e.target.checked })} className="accent-[#37d3ff]" />

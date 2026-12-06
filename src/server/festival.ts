@@ -55,7 +55,6 @@ export type FestivalThemeSettings = {
   red: string;
   /** Christmas only. */
   snow?: boolean;
-  novi?: boolean;
   particles?: boolean;
   decorations?: boolean;
   sound?: boolean;
@@ -139,7 +138,6 @@ export const DEFAULT_FESTIVAL_THEMES: Record<SchedulableFestivalKey, FestivalThe
     accent: FESTIVAL_META.christmas.accent,
     red: FESTIVAL_META.christmas.red,
     snow: true,
-    novi: true,
     particles: true,
     decorations: true,
     sound: false,

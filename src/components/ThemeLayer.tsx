@@ -10,7 +10,6 @@ type ChristmasTheme = {
   enabled: boolean;
   snow: boolean;
   decorations: boolean;
-  novi: boolean;
   particles: boolean;
   sound: boolean;
   intensity: "soft" | "balanced" | "festive";
@@ -28,7 +27,6 @@ const DEFAULT_THEME: ChristmasTheme = {
   enabled: true,
   snow: true,
   decorations: true,
-  novi: true,
   particles: true,
   sound: false,
   intensity: "balanced",
@@ -75,7 +73,6 @@ export default function ThemeLayer() {
     const festival = active ? (theme.festival ?? "christmas") : "default";
     root.dataset.festival = festival;
     root.dataset.festivalIntensity = active ? theme.intensity : "none";
-    root.dataset.christmasNovi = active && theme.novi ? "on" : "off";
     root.dataset.christmasDecorations = active && theme.decorations ? "on" : "off";
     root.dataset.christmasParticles = active && theme.particles ? "on" : "off";
     root.dataset.christmasSnow = active && theme.snow ? "on" : "off";
