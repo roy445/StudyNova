@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -10,6 +10,7 @@ import {
   exams,
   examSubjects,
   gradeRecords,
+  knowledgeNodes,
   learningEvents,
   notes,
   questionVersions,
@@ -22,6 +23,7 @@ import {
   wordProgress,
   wrongQuestions,
 } from "@/db/schema";
+import { aggregateConceptMastery, masteryLabel } from "@/lib/concept-mastery";
 import { route, type RouteDef } from "../router";
 import { badRequest, notFound, todayStr } from "../core";
 
@@ -87,6 +89,47 @@ export const routes: RouteDef[] = [
       ];
       const weakest = [...metrics].sort((a, b) => a.value - b.value)[0] ?? null;
       return { metrics, weakest, dataSource: { learningEvents: events.length, words: words.length, wrongQuestions: wrongs.length, grades: grades.length } };
+    },
+  }),
+  route({
+    method: "GET",
+    path: "/learning/concept-mastery",
+    auth: "user",
+    handler: async (ctx) => {
+      const user = ctx.requireUser();
+      // Display-only aggregation of the FSRS state already stored in
+      // reviewItems. Only items actually reviewed (reps > 0) with a
+      // concept attached carry evidence; everything else is excluded so
+      // no concept is ever shown with an invented score.
+      const items = await db
+        .select({
+          conceptId: reviewItems.conceptId,
+          stability: reviewItems.stability,
+          difficulty: reviewItems.difficulty,
+          retrievability: reviewItems.retrievability,
+          reps: reviewItems.reps,
+          lapses: reviewItems.lapses,
+          lastReviewedAt: reviewItems.lastReviewedAt,
+        })
+        .from(reviewItems)
+        .where(and(eq(reviewItems.userId, user.userId), isNotNull(reviewItems.conceptId), gt(reviewItems.reps, 0)))
+        .limit(2000);
+      const aggregated = aggregateConceptMastery(items);
+      const conceptIds = aggregated.map((entry) => entry.conceptId);
+      const nodes = conceptIds.length
+        ? await db.select({ id: knowledgeNodes.id, title: knowledgeNodes.title, subject: knowledgeNodes.subject }).from(knowledgeNodes).where(and(eq(knowledgeNodes.userId, user.userId), inArray(knowledgeNodes.id, conceptIds)))
+        : [];
+      const nodeById = new Map(nodes.map((node) => [node.id, node]));
+      const concepts = aggregated.slice(0, 8).map((entry) => {
+        const node = nodeById.get(entry.conceptId);
+        return {
+          ...entry,
+          title: node?.title ?? "未命名概念",
+          subject: node?.subject ?? "其他",
+          label: masteryLabel(entry.mastery),
+        };
+      });
+      return { concepts, hasData: aggregated.length > 0, conceptCount: aggregated.length, reviewedItemCount: items.length };
     },
   }),
   route({

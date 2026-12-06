@@ -8,7 +8,7 @@ import { NoviAvatar } from "@/components/brand";
 import { apiPost, useApi } from "@/lib/api";
 import { NovaCostNotice } from "@/components/NovaCostNotice";
 import { WordsPanel } from "@/features/study/panels-c";
-import { formatTaipeiDateTime } from "@/lib/date-time";
+import { formatTaipeiDate, formatTaipeiDateTime } from "@/lib/date-time";
 
 type SubjectStat = {
   subject: string;
@@ -18,6 +18,26 @@ type SubjectStat = {
   trend: "up" | "down" | "flat" | "volatile";
   delta: number;
   series: Array<{ date: string; percentage: number; examName: string }>;
+};
+
+type ConceptMasteryEntry = {
+  conceptId: string;
+  mastery: number;
+  itemCount: number;
+  totalReps: number;
+  totalLapses: number;
+  avgRetrievability: number;
+  lastReviewedAt: string | null;
+  title: string;
+  subject: string;
+  label: string;
+};
+
+type ConceptMasteryResponse = {
+  concepts: ConceptMasteryEntry[];
+  hasData: boolean;
+  conceptCount: number;
+  reviewedItemCount: number;
 };
 
 type Adaptive = {
@@ -61,6 +81,7 @@ export default function DashboardPage() {
   const { data, loading, error, reload } = useApi<Dashboard>("/dashboard");
   const adaptive = useApi<Adaptive>("/adaptive/next");
   const radar = useApi<{ metrics: Array<{ key: string; label: string; value: number; evidence: string }>; weakest: { label: string; value: number; evidence: string } | null }>("/learning/radar");
+  const conceptMastery = useApi<ConceptMasteryResponse>("/learning/concept-mastery");
   const alerts = useApi<{ alerts: Array<{ id: string; title: string; body: string; evidence: Record<string, unknown> }>; enabled: boolean }>("/ai/alerts");
   const patterns = useApi<{ patterns: Array<{ subject: string; reason: string; count: number; questionCount: number; evidence: string }>; enoughData: boolean }>("/learning/error-patterns");
   const examHubs = useApi<{ hubs: Array<{ id: string; name: string; examNumber: string; closeAt: string | null }> }>("/exam-hubs/available");
@@ -235,6 +256,29 @@ export default function DashboardPage() {
           <div className="space-y-2">{patterns.data?.patterns.map((pattern) => <div key={`${pattern.subject}-${pattern.reason}`} className="glass-soft rounded-xl p-3"><p className="text-sm font-semibold">{pattern.subject}・{pattern.reason}</p><p className="mt-1 text-xs text-muted">{pattern.evidence}</p><Link href="/study?tab=wrong" className="mt-2 inline-block text-xs text-[#37d3ff] underline">針對這個問題開始訓練 →</Link></div>)}{patterns.data && !patterns.data.patterns.length && <EmptyState title="目前沒有重複錯誤模式" hint="累積至少幾次錯題分析後，Novi 才會建立證據。" />}</div>
         </Card>
       </div>
+
+      <Card title="📊 各概念精熟度" subtitle={conceptMastery.data?.hasData ? `依 FSRS 複習紀錄計算，共 ${conceptMastery.data.conceptCount} 個概念・${conceptMastery.data.reviewedItemCount} 筆已複習項目；只顯示真正複習過的概念` : "完成第一次複習後，這裡會顯示每個概念的掌握程度"}>
+        {conceptMastery.loading && <Skeleton lines={3} />}
+        {!conceptMastery.loading && (conceptMastery.data?.concepts ?? []).length > 0 && (
+          <div className="space-y-3">
+            {conceptMastery.data!.concepts.map((concept) => (
+              <div key={concept.conceptId} className="glass-soft rounded-xl p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="min-w-0 truncate text-sm font-semibold">{concept.title}<span className="ml-2 text-xs font-normal text-muted">{concept.subject}</span></p>
+                  <Badge tone={concept.mastery >= 80 ? "green" : concept.mastery >= 60 ? "cyan" : concept.mastery >= 40 ? "gold" : "rose"}>{concept.label} {concept.mastery}</Badge>
+                </div>
+                <div className="mt-2"><Progress value={concept.mastery} max={100} tone={concept.mastery < 40 ? "violet" : "cyan"} /></div>
+                <p className="mt-1 text-[11px] text-muted">{concept.itemCount} 個項目・{concept.totalReps} 次複習{concept.totalLapses > 0 ? `・${concept.totalLapses} 次遺忘` : ""}{concept.lastReviewedAt ? `・上次複習 ${formatTaipeiDate(concept.lastReviewedAt)}` : ""}</p>
+              </div>
+            ))}
+            <p className="text-[11px] text-muted">分數來自每項複習的 FSRS 記憶狀態（可提取性、複習次數、遺忘次數與穩定度），不是考試分數；沒複習過的概念不會出現在這裡。</p>
+            <Link href="/review" className="inline-block text-xs text-[#37d3ff] underline">前往今日複習，更新精熟度 →</Link>
+          </div>
+        )}
+        {!conceptMastery.loading && !(conceptMastery.data?.concepts ?? []).length && (
+          <EmptyState title="還沒有概念精熟度資料" hint="到「今日複習」完成第一次複習後，這裡會依真實複習紀錄顯示每個概念的掌握程度，不會為沒複習過的概念編造分數。" action={<Link href="/review"><Button size="sm" variant="ghost">開始今日複習</Button></Link>} />
+        )}
+      </Card>
 
       <Card title="🤖 Novi 主動提醒" subtitle={alerts.data?.enabled === false ? "主動提醒已關閉，可在個人設定重新開啟。" : "提醒內容只會來自你的實際學習紀錄。"}>
         <div className="space-y-2">{alerts.data?.alerts.slice(0, 3).map((alert) => <div key={alert.id} className="glass-soft rounded-xl p-3"><p className="text-sm font-semibold">{alert.title}</p><p className="mt-1 text-xs leading-5 text-muted">{alert.body}</p></div>)}{alerts.data?.enabled !== false && !alerts.data?.alerts.length && <p className="text-sm text-muted">目前沒有需要打擾你的提醒，維持自己的節奏就好。</p>}</div>
