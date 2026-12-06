@@ -49,6 +49,7 @@ const releaseMigrations = [
   "0141_learning_video.sql",
   "0142_giftbox_claims.sql",
   "0143_gift_events.sql",
+  "0144_learning_paths.sql",
 ];
 
 if (!process.env.DATABASE_URL) {
