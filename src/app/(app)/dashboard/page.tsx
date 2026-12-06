@@ -196,7 +196,7 @@ export default function DashboardPage() {
       {adaptive.data && (
         <Card title="🧭 Novi 的下一步建議" subtitle="依照你的實際複習、錯題與知識點狀態整理，僅供參考。">
           <div className="mb-3 grid grid-cols-3 gap-2 text-center text-xs">
-            <div className="glass-soft rounded-xl p-2"><p className="text-muted">到期複習</p><p className="mt-1 text-lg font-bold text-[#7dd3fc]">{adaptive.data.metrics.reviewsDue}</p></div>
+            <Link href="/review" className="glass-soft block rounded-xl p-2 transition hover:border-cyan-300/50 hover:bg-cyan-300/10" aria-label="前往今日複習"><p className="text-muted">到期複習{adaptive.data.metrics.reviewsDue > 0 ? "・開始複習 →" : ""}</p><p className="mt-1 text-lg font-bold text-[#7dd3fc]">{adaptive.data.metrics.reviewsDue}</p></Link>
             <div className="glass-soft rounded-xl p-2"><p className="text-muted">近 30 天活動</p><p className="mt-1 text-lg font-bold text-violet-200">{adaptive.data.metrics.activeDays30d} 天</p></div>
             <div className="glass-soft rounded-xl p-2"><p className="text-muted">近 30 天正確</p><p className="mt-1 text-lg font-bold text-emerald-200">{adaptive.data.metrics.correctEvents30d}</p></div>
           </div>
