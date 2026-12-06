@@ -1,10 +1,13 @@
 import type { NextConfig } from "next";
 
 const securityHeaders = [
-  // 1. 防點擊劫持 (Clickjacking)
+  // 1. 防點擊劫持 (Clickjacking)：SAMEORIGIN 只允許本站自己的頁面互相嵌 iframe
+  // （後台「預覽中心」用 iframe 預覽本站頁面），其他網站仍然不能嵌本站，
+  // 點擊劫持防護不變。絕對不要改回 DENY，否則預覽中心的 iframe 會全空白；
+  // 也不要拿掉，否則任何網站都能嵌本站。
   {
     key: "X-Frame-Options",
-    value: "DENY",
+    value: "SAMEORIGIN",
   },
   // 2. 防 MIME-sniffing 嗅探攻擊
   {
@@ -64,6 +67,9 @@ function buildCspReportOnly(): string {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
+    // 注意：frame-ancestors 'none' 目前只是 Report-Only（回報、不強制），所以不擋
+    // 預覽中心的 iframe。將來如果要強制執行 CSP，一定要先把這裡改成
+    // frame-ancestors 'self'，否則連本站自己的預覽 iframe 也會被擋下來。
     "frame-ancestors 'none'",
     "worker-src 'self' blob:",
     "upgrade-insecure-requests",

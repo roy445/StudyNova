@@ -10,7 +10,7 @@ import { storageHealth, activeDriver, putObject, readObject, deleteObject } from
 import { aiConfigured, providerConfigs, providerMetrics, runAi } from "../ai";
 import { grantNova, allFeatureStates, ensureDailyTasks } from "../economy";
 import { runCjkHealth } from "../cjk-health";
-import { parseFestivalMode, parseFestivalSchedules, resolveActiveFestival } from "../festival";
+import { DEFAULT_FESTIVAL_THEMES, isFestivalKey, parseFestivalMode, parseFestivalSchedules, resolveActiveFestival } from "../festival";
 import { getCachedSetting } from "../settings-cache";
 
 type TestResult = { name: string; group: string; status: "PASS" | "FAIL" | "SKIP"; durationMs: number; detail: string };
@@ -88,7 +88,37 @@ export const routes: RouteDef[] = [
     method: "GET",
     path: "/theme/active",
     auth: "none",
-    handler: async () => {
+    handler: async (ctx) => {
+      // 預覽中心的一次性主題預覽（?previewFestival=christmas）：只影響這一次回應，
+      // 不讀、不改後台存好的節慶設定，也不會影響其他訪客（他們的網址沒有這個參數）。
+      const previewFestival = ctx.query.get("previewFestival");
+      if (isFestivalKey(previewFestival)) {
+        if (previewFestival === "default") {
+          return {
+            theme: { festival: "default", enabled: false },
+            resolvedFestival: "default",
+            mode: "manual",
+            source: "preview",
+            scheduleId: null,
+            schedule: null,
+          };
+        }
+        const previewThemeValue = await getCachedSetting(`${previewFestival}_theme`);
+        // 沒存過設定的節慶先用內建預設值，這樣預覽一定看得到該節慶的配色；
+        // 預覽明確指定要看這個主題，所以 enabled 固定 true（只影響這一次回應）。
+        const previewTheme = {
+          ...DEFAULT_FESTIVAL_THEMES[previewFestival],
+          ...((previewThemeValue ?? {}) as Record<string, unknown>),
+        };
+        return {
+          theme: { festival: previewFestival, ...previewTheme, enabled: true },
+          resolvedFestival: previewFestival,
+          mode: "manual",
+          source: "preview",
+          scheduleId: null,
+          schedule: null,
+        };
+      }
       // Festival settings change rarely but /theme/active runs on every page
       // load; serve them from the 60s per-isolate cache (see settings-cache.ts)
       // instead of spending 2 DB round-trips per load.

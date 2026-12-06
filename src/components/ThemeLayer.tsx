@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
 import ChristmasEventLayer from "@/components/ChristmasEventLayer";
-import { publishFestivalTheme } from "@/lib/festival-client";
+import { publishFestivalTheme, themeActiveUrl } from "@/lib/festival-client";
 import { SNOWFLAKES, buildSnowflakePath, type SnowflakeConfig } from "@/lib/snowflakes";
 
 type ChristmasTheme = {
@@ -52,7 +52,9 @@ export default function ThemeLayer() {
   const [source, setSource] = useState("default");
   useEffect(() => {
     let mounted = true;
-    const load = () => apiGet<ActiveThemeResponse>("/theme/active")
+    // 預覽中心可以在網址帶 ?previewFestival=<節慶>，只讓這一次渲染用該主題
+    //（一般訪客的網址沒有這個參數，不受影響；也不會改到存好的設定）。
+    const load = () => apiGet<ActiveThemeResponse>(themeActiveUrl(window.location.search))
       .then(({ theme: next, source: nextSource }) => {
         if (!mounted) return;
         setTheme({ ...DEFAULT_THEME, ...next });

@@ -26,6 +26,7 @@ export const NAV_GROUPS: AdminNavGroup[] = [
     { href: "/admin/themes", label: "節慶主題專區", description: "節慶主題、排程與橫幅", icon: "flag" },
     { href: "/admin/announcements", label: "公告管理", description: "首頁與站內公告", icon: "megaphone" },
     { href: "/admin/ops", label: "整合工具箱", description: "進階工具和批次處理", icon: "toolbox" },
+    { href: "/admin/preview", label: "預覽中心", description: "不用切換頁面，直接預覽使用者看到的畫面", icon: "play" },
   ] },
   { label: "會員與客服", description: "管帳號、會員和大家的回報", items: [
     { href: "/admin/members", label: "會員與權限", description: "帳號、Pro、額度與使用狀況", icon: "users" },

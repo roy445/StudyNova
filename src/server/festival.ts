@@ -36,7 +36,9 @@ export type FestivalMode = {
   manualFestival: FestivalKey;
 };
 
-export type FestivalSource = "manual" | "schedule" | "default";
+export type FestivalSource = "manual" | "schedule" | "default" | "preview";
+// preview：預覽中心一次性的主題預覽（?previewFestival=），只影響那一次回應，
+// 不讀、不改後台存好的節慶設定，也不會影響其他訪客。
 
 export type ResolvedFestival = {
   festival: FestivalKey;

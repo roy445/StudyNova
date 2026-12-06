@@ -25,7 +25,7 @@ type ActiveThemeResponse = {
   theme: Record<string, unknown>;
   resolvedFestival: FestivalKey;
   mode: "auto" | "manual";
-  source: "manual" | "schedule" | "default";
+  source: "manual" | "schedule" | "default" | "preview";
   scheduleId: string | null;
   schedule: FestivalSchedule | null;
 };
