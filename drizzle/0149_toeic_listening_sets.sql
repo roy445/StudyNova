@@ -18,7 +18,7 @@ INSERT INTO listening_questions (id, set_id, q_index, question, options, answer,
 SELECT 'e05473c5-1004-47fe-8230-5cb690f59741', id, 3, 'Which statement best describes the photo?', '["A man is holding a whiteboard marker.","A man is holding a cup of coffee.","A man is holding a mobile phone.","A man is holding a suitcase."]'::jsonb, 'A man is holding a whiteboard marker.', '照片中的男士手裡拿著一支白板筆。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 1
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
-SELECT '586fc802-0b8e-43dc-a65f-479b0e555c7c', id, 4, 'Which statement best describes the photo?', '["There are two open laptops on the table.","There are two printers on the table.","There are two telephones on the table.","There are two bags on the table."]'::jsonb, 'There are two open laptops on the table.', '桌上放著兩台打開的筆記型電腦。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 1
+SELECT '586fc802-0b8e-43dc-a65f-479b0e555c7c', id, 4, 'Which statement best describes the photo?', '["There are two open laptops on the table.","There are two printers on the table.","There are two telephones on the table.","There are two bags on the table."]'::jsonb, 'There are two open laptops on the table.', '桌上放著兩臺打開的筆記型電腦。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 1
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
 SELECT '3a85da01-7cd2-494d-bede-e8f6a3eb16af', id, 5, 'Which statement best describes the photo?', '["A plant is standing next to the window.","A plant is standing on the whiteboard.","A plant is standing in the hallway.","A plant is standing under the table."]'::jsonb, 'A plant is standing next to the window.', '綠色植物放在窗邊。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 1
@@ -46,7 +46,7 @@ INSERT INTO listening_questions (id, set_id, q_index, question, options, answer,
 SELECT '43c5ddbc-d675-42ce-9d95-9beb79216281', id, 5, 'Which statement best describes the photo?', '["A woman is holding a mobile phone.","A woman is holding a boarding pass.","A woman is holding a cup of tea.","A woman is holding a camera."]'::jsonb, 'A woman is holding a mobile phone.', '女士手裡拿著手機。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 2
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
-SELECT '5e8b4ad7-dc75-4dba-a615-161aa636761a', id, 6, 'Which statement best describes the photo?', '["Several backpacks are lying on the floor.","Several backpacks are hanging on the wall.","Several backpacks are sitting on chairs.","Several backpacks are inside a taxi."]'::jsonb, 'Several backpacks are lying on the floor.', '地上放著幾個背包和手提袋。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 2
+SELECT '5e8b4ad7-dc75-4dba-a615-161aa636761a', id, 6, 'Which statement best describes the photo?', '["Several backpacks are lying on the floor.","Several backpacks are hanging on the wall.","Several backpacks are sitting on chairs.","Several backpacks are inside a taxi."]'::jsonb, 'Several backpacks are lying on the floor.', '地上放著幾個揹包和手提袋。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 2
 ON CONFLICT (set_id, q_index) DO NOTHING;
 
 INSERT INTO listening_sets (id, zone, part, title, script, audio_url, difficulty, sort_order)
@@ -65,7 +65,7 @@ INSERT INTO listening_questions (id, set_id, q_index, question, options, answer,
 SELECT 'd1fbfd8a-d98e-4e27-a927-41850065a7fa', id, 4, 'Which statement best describes the photo?', '["The shelves are filled with labeled boxes.","The shelves are filled with books.","The shelves are filled with clothes.","The shelves are completely empty."]'::jsonb, 'The shelves are filled with labeled boxes.', '貨架上整齊堆著貼有標籤的紙箱。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 3
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
-SELECT '2ea6fa19-3d78-4b07-be05-cd23526d594b', id, 5, 'Which statement best describes the photo?', '["A forklift is parked in the aisle.","A forklift is parked outside the building.","A forklift is lifting a car.","A forklift is being repaired."]'::jsonb, 'A forklift is parked in the aisle.', '一台堆高機停在走道上。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 3
+SELECT '2ea6fa19-3d78-4b07-be05-cd23526d594b', id, 5, 'Which statement best describes the photo?', '["A forklift is parked in the aisle.","A forklift is parked outside the building.","A forklift is lifting a car.","A forklift is being repaired."]'::jsonb, 'A forklift is parked in the aisle.', '一臺堆高機停在走道上。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 3
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
 SELECT '73a93413-0377-4d19-af2a-ae63d5a033ec', id, 6, 'Which statement best describes the photo?', '["Some boxes are stacked on a wooden pallet.","Some boxes are stacked on a dining table.","Some boxes are stacked on a bus.","Some boxes are stacked in a garden."]'::jsonb, 'Some boxes are stacked on a wooden pallet.', '木棧板上放著幾箱剛送到的商品。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 3
@@ -134,7 +134,7 @@ INSERT INTO listening_questions (id, set_id, q_index, question, options, answer,
 SELECT 'cb84c889-045c-4fcb-88e6-da115a3b1ef6', id, 5, 'Which statement best describes the photo?', '["A large landscape painting is hanging on the wall.","A large landscape painting is hanging on the door.","A large landscape painting is leaning against a sofa.","A large landscape painting is lying on the floor."]'::jsonb, 'A large landscape painting is hanging on the wall.', '牆上掛著一幅大型風景畫。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 6
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
-SELECT 'd31a48fe-e86f-4338-8223-fa199b07b087', id, 6, 'Which statement best describes the photo?', '["There is a computer and a telephone on the counter.","There is a computer and a telephone on the sofa.","There is a computer and a telephone in the garden.","There is a computer and a telephone in the guest''s bag."]'::jsonb, 'There is a computer and a telephone on the counter.', '櫃檯上放著一台電腦和一部電話。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 6
+SELECT 'd31a48fe-e86f-4338-8223-fa199b07b087', id, 6, 'Which statement best describes the photo?', '["There is a computer and a telephone on the counter.","There is a computer and a telephone on the sofa.","There is a computer and a telephone in the garden.","There is a computer and a telephone in the guest''s bag."]'::jsonb, 'There is a computer and a telephone on the counter.', '櫃檯上放著一臺電腦和一部電話。' FROM listening_sets WHERE zone = 'toeic' AND part = '1' AND sort_order = 6
 ON CONFLICT (set_id, q_index) DO NOTHING;
 
 INSERT INTO listening_sets (id, zone, part, title, script, audio_url, difficulty, sort_order)
@@ -176,7 +176,7 @@ INSERT INTO listening_questions (id, set_id, q_index, question, options, answer,
 SELECT 'cc176292-6f91-439d-9fb3-66d02d6ae69e', id, 2, 'How many copies do you need?', '["Please print fifty copies.","The copies are on the desk.","I need a copy machine."]'::jsonb, 'Please print fifty copies.', '問題問需要幾份，回答數量最適合。' FROM listening_sets WHERE zone = 'toeic' AND part = '2' AND sort_order = 2
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
-SELECT '0e0b850d-18b8-495c-8132-f837d32ba9c9', id, 3, 'Did the client approve the new design?', '["Yes, they loved it and asked us to start production.","The design is very colorful.","Our client works in Taipei."]'::jsonb, 'Yes, they loved it and asked us to start production.', '問題問客戶是否核准設計，回答確認並補充後續最適合。' FROM listening_sets WHERE zone = 'toeic' AND part = '2' AND sort_order = 2
+SELECT '0e0b850d-18b8-495c-8132-f837d32ba9c9', id, 3, 'Did the client approve the new design?', '["Yes, they loved it and asked us to start production.","The design is very colorful.","Our client works in Taipei."]'::jsonb, 'Yes, they loved it and asked us to start production.', '問題問客戶是否覈准設計，回答確認並補充後續最適合。' FROM listening_sets WHERE zone = 'toeic' AND part = '2' AND sort_order = 2
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
 SELECT '74b28931-769c-471c-b0d1-9963960538f1', id, 4, 'Can we extend the deadline by two days?', '["I think that should be fine. Let me check with the manager.","The deadline is very important.","We always meet our deadlines."]'::jsonb, 'I think that should be fine. Let me check with the manager.', '問題問能否延期兩天，回答表示應該可以並會確認最適合。' FROM listening_sets WHERE zone = 'toeic' AND part = '2' AND sort_order = 2
@@ -319,10 +319,10 @@ INSERT INTO listening_questions (id, set_id, q_index, question, options, answer,
 SELECT 'd4481d26-bde8-43eb-9b37-20e52809eb05', id, 4, 'According to Conversation 2, what is the problem with order number 4521?', '["Twenty chairs are missing","The chairs are the wrong color","The chairs arrived too early","The order was sent to the wrong address"]'::jsonb, 'Twenty chairs are missing', '林女士說只收到一半的椅子，少了二十張。' FROM listening_sets WHERE zone = 'toeic' AND part = '3' AND sort_order = 1
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
-SELECT '2fa50d58-c261-403a-a128-a7a08660f16b', id, 5, 'According to Conversation 2, why was the delivery delayed?', '["The second truck was delayed by bad weather","The warehouse was closed for a holiday","The driver got lost on the way","The factory ran out of materials"]'::jsonb, 'The second truck was delayed by bad weather', '朴先生說第二輛卡車因天氣不好而延誤。' FROM listening_sets WHERE zone = 'toeic' AND part = '3' AND sort_order = 1
+SELECT '2fa50d58-c261-403a-a128-a7a08660f16b', id, 5, 'According to Conversation 2, why was the delivery delayed?', '["The second truck was delayed by bad weather","The warehouse was closed for a holiday","The driver got lost on the way","The factory ran out of materials"]'::jsonb, 'The second truck was delayed by bad weather', '樸先生說第二輛卡車因天氣不好而延誤。' FROM listening_sets WHERE zone = 'toeic' AND part = '3' AND sort_order = 1
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
-SELECT 'f9e15d5c-2e04-476c-8330-3ff0a3c6fe1b', id, 6, 'According to Conversation 2, what will Mr. Park do tomorrow?', '["Call Ms. Lin as soon as the chairs arrive","Send a new bill to Ms. Lin","Visit the customer''s office","Cancel the rest of the order"]'::jsonb, 'Call Ms. Lin as soon as the chairs arrive', '朴先生答應椅子一到就馬上打電話給林女士。' FROM listening_sets WHERE zone = 'toeic' AND part = '3' AND sort_order = 1
+SELECT 'f9e15d5c-2e04-476c-8330-3ff0a3c6fe1b', id, 6, 'According to Conversation 2, what will Mr. Park do tomorrow?', '["Call Ms. Lin as soon as the chairs arrive","Send a new bill to Ms. Lin","Visit the customer''s office","Cancel the rest of the order"]'::jsonb, 'Call Ms. Lin as soon as the chairs arrive', '樸先生答應椅子一到就馬上打電話給林女士。' FROM listening_sets WHERE zone = 'toeic' AND part = '3' AND sort_order = 1
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
 SELECT '4a0f2d5c-1bcd-45e4-a87d-ddf4ac38e5bf', id, 7, 'According to Conversation 3, how much of the advertising budget has been spent?', '["Thirty thousand dollars","Twelve thousand dollars","Fifty thousand dollars","Twenty thousand dollars"]'::jsonb, 'Thirty thousand dollars', '全年預算五萬美元，上半年已花了三萬美元。' FROM listening_sets WHERE zone = 'toeic' AND part = '3' AND sort_order = 1
@@ -331,7 +331,7 @@ INSERT INTO listening_questions (id, set_id, q_index, question, options, answer,
 SELECT '43c40850-aa1b-40af-924e-7fe6b8d7b00c', id, 8, 'According to Conversation 3, what cost twelve thousand dollars?', '["The spring trade show","The online ads","The magazine ads","The social media campaign"]'::jsonb, 'The spring trade show', '春季貿易展覽會花了一萬兩千美元。' FROM listening_sets WHERE zone = 'toeic' AND part = '3' AND sort_order = 1
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
-SELECT '72439748-7e43-4494-944a-6dc82834e556', id, 9, 'According to Conversation 3, what will the company do for the rest of the year?', '["Cut the magazine ads and focus on social media","Spend more money on trade shows","Stop all advertising","Hire a new advertising manager"]'::jsonb, 'Cut the magazine ads and focus on social media', '李先生決定取消雜誌廣告，改以社群媒體為主。' FROM listening_sets WHERE zone = 'toeic' AND part = '3' AND sort_order = 1
+SELECT '72439748-7e43-4494-944a-6dc82834e556', id, 9, 'According to Conversation 3, what will the company do for the rest of the year?', '["Cut the magazine ads and focus on social media","Spend more money on trade shows","Stop all advertising","Hire a new advertising manager"]'::jsonb, 'Cut the magazine ads and focus on social media', '李先生決定取消雜誌廣告，改以社羣媒體為主。' FROM listening_sets WHERE zone = 'toeic' AND part = '3' AND sort_order = 1
 ON CONFLICT (set_id, q_index) DO NOTHING;
 
 INSERT INTO listening_sets (id, zone, part, title, script, audio_url, difficulty, sort_order)
@@ -555,7 +555,7 @@ SELECT 'da35417b-48b0-491c-85d1-f19023a12f94', id, 9, 'According to Conversation
 ON CONFLICT (set_id, q_index) DO NOTHING;
 
 INSERT INTO listening_sets (id, zone, part, title, script, audio_url, difficulty, sort_order)
-VALUES ('b3b3f088-0757-453c-b1bf-0684b09f2a4c', 'toeic', '3', '專案進度與考核', 'Conversation 1
+VALUES ('b3b3f088-0757-453c-b1bf-0684b09f2a4c', 'toeic', '3', '專案進度與考覈', 'Conversation 1
 Ms. Lin: Hi, Kevin. Can you give me an update on the new website project?
 Mr. Chen: Sure. We finished the design last week, and we are now working on the main pages. About seventy percent of the work is done.
 Ms. Lin: That is good progress. Will we finish on time?
@@ -641,7 +641,7 @@ INSERT INTO listening_questions (id, set_id, q_index, question, options, answer,
 SELECT '996f3cad-da3c-4dab-ab4c-0a31e4a5f39e', id, 7, 'According to Talk 3, what did Ms. Garcia do for Mr. Johnson?', '["Changed his return flight to an earlier time","Booked a hotel in London","Canceled his trip to London","Changed his flight to a later time"]'::jsonb, 'Changed his return flight to an earlier time', '她已依要求把回程班機改到較早的時間。' FROM listening_sets WHERE zone = 'toeic' AND part = '4' AND sort_order = 1
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
-SELECT '59aef669-6c7d-43ee-b00b-9cb02de958b8', id, 8, 'According to Talk 3, when does the new flight arrive in Taipei?', '["At 6:45 in the evening","At 10:20 in the morning","At 8:30 in the morning","At 9:15 in the evening"]'::jsonb, 'At 6:45 in the evening', '新班機早上 10 點 20 分從倫敦出發，晚上 6 點 45 分抵達台北。' FROM listening_sets WHERE zone = 'toeic' AND part = '4' AND sort_order = 1
+SELECT '59aef669-6c7d-43ee-b00b-9cb02de958b8', id, 8, 'According to Talk 3, when does the new flight arrive in Taipei?', '["At 6:45 in the evening","At 10:20 in the morning","At 8:30 in the morning","At 9:15 in the evening"]'::jsonb, 'At 6:45 in the evening', '新班機早上 10 點 20 分從倫敦出發，晚上 6 點 45 分抵達臺北。' FROM listening_sets WHERE zone = 'toeic' AND part = '4' AND sort_order = 1
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
 SELECT '619a9c53-db55-4238-a646-1b158934a1e5', id, 9, 'According to Talk 3, how did Ms. Garcia send the new ticket?', '["By email","By post","By fax","By text message"]'::jsonb, 'By email', '她已把新機票寄到他的電子信箱。' FROM listening_sets WHERE zone = 'toeic' AND part = '4' AND sort_order = 1
@@ -661,7 +661,7 @@ INSERT INTO listening_questions (id, set_id, q_index, question, options, answer,
 SELECT 'b48b1fad-a9e8-4e91-9870-dc7703da08db', id, 1, 'According to Talk 1, how many designers are showing their work?', '["More than forty","Exactly twelve","About twenty","More than one hundred"]'::jsonb, 'More than forty', '來自十二個國家的四十多位年輕設計師參展。' FROM listening_sets WHERE zone = 'toeic' AND part = '4' AND sort_order = 2
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
-SELECT '2b504565-0e3c-4d9d-8d78-5e818c2e5c40', id, 2, 'According to Talk 1, what materials do the exhibits use?', '["Recycled materials","Gold and silver","Glass and steel only","Plastic and paper"]'::jsonb, 'Recycled materials', '展品使用回收材料製成，包含家具、燈具和居家裝飾。' FROM listening_sets WHERE zone = 'toeic' AND part = '4' AND sort_order = 2
+SELECT '2b504565-0e3c-4d9d-8d78-5e818c2e5c40', id, 2, 'According to Talk 1, what materials do the exhibits use?', '["Recycled materials","Gold and silver","Glass and steel only","Plastic and paper"]'::jsonb, 'Recycled materials', '展品使用回收材料製成，包含傢俱、燈具和居家裝飾。' FROM listening_sets WHERE zone = 'toeic' AND part = '4' AND sort_order = 2
 ON CONFLICT (set_id, q_index) DO NOTHING;
 INSERT INTO listening_questions (id, set_id, q_index, question, options, answer, explanation)
 SELECT 'c86c41dc-1b01-4aa7-902a-a8a46e2137f4', id, 3, 'According to Talk 1, what are visitors asked not to do?', '["Touch the exhibits","Take photos","Visit in the evening","Bring children"]'::jsonb, 'Touch the exhibits', '可以拍照，但請勿觸摸展品。' FROM listening_sets WHERE zone = 'toeic' AND part = '4' AND sort_order = 2
