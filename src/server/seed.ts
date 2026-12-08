@@ -80,6 +80,9 @@ const FEATURES = [
   { feature: "essay_grading", label: "英文作文批改", freeDailyLimit: 1, proDailyLimit: 5, monthlyLimit: -1, novaCost: 50 },
   { feature: "learning_ai_chat", label: "線上學習 AI 問答", freeDailyLimit: 10, proDailyLimit: 40 },
   { feature: "learning_ai_question_generation", label: "線上學習 AI 出題", freeDailyLimit: 2, proDailyLimit: 8, novaCost: 5 },
+  { feature: "ielts_listening", label: "雅思聽力練習", freeDailyLimit: 30, proDailyLimit: -1 },
+  { feature: "toeic_listening", label: "多益聽力練習", freeDailyLimit: 30, proDailyLimit: -1 },
+  { feature: "voa_daily", label: "VOA 每日聽力", freeDailyLimit: -1, proDailyLimit: -1 },
 ];
 
 const WORDS = [

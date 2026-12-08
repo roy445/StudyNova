@@ -1095,3 +1095,282 @@ html[data-festival="christmas"] .christmas-reindeer { max-width: min(190px, 42vw
   html[data-festival="christmas"] .auth-card { margin: .5rem 0; padding: 1.15rem !important; }
 }
 @media (prefers-reduced-motion: reduce) { html[data-festival="christmas"] body::after { display: none; } }
+
+/* ------------------------------------------------------------------ */
+/* IELTS / TOEIC immersive zones (Phase 1) — zone-scoped rules only.  */
+/* Nothing below changes existing site rules; every selector starts   */
+/* with .zone-ielts, .zone-toeic, .zone-shell or .zone-intro.          */
+/* ------------------------------------------------------------------ */
+
+.zone-shell {
+  min-height: 100dvh;
+}
+
+.zone-ielts,
+.zone-toeic {
+  color: #eef4ff;
+}
+
+.zone-ielts {
+  background:
+    radial-gradient(circle at 85% -5%, rgba(34, 211, 238, 0.16), transparent 42%),
+    radial-gradient(circle at 0% 110%, rgba(14, 116, 144, 0.22), transparent 45%),
+    linear-gradient(180deg, #04121f 0%, #071a2c 55%, #0a1128 100%);
+}
+
+.zone-toeic {
+  background:
+    radial-gradient(circle at 85% -5%, rgba(167, 139, 250, 0.18), transparent 42%),
+    radial-gradient(circle at 0% 110%, rgba(109, 40, 217, 0.24), transparent 45%),
+    linear-gradient(180deg, #150a2e 0%, #1d1038 55%, #0a1128 100%);
+}
+
+/* The single way out of a zone. */
+.zone-back-row {
+  display: flex;
+  padding: 0.75rem 0 0.25rem;
+}
+
+.zone-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0.5rem 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #f2f6ff;
+  text-decoration: none;
+}
+
+.zone-back:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Circular progress rings (daily goal). */
+.zone-ring {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.zone-ring-track {
+  stroke: rgba(255, 255, 255, 0.14);
+}
+
+.zone-ielts .zone-ring-fill {
+  stroke: #22d3ee;
+}
+
+.zone-toeic .zone-ring-fill {
+  stroke: #a78bfa;
+}
+
+.zone-ring-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  text-align: center;
+}
+
+.zone-ring-value {
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #ffffff;
+}
+
+.zone-ring-sub {
+  font-size: 0.65rem;
+  line-height: 1.1;
+  color: #c3d2e8;
+}
+
+.zone-ielts .zone-goal-bar {
+  background: linear-gradient(90deg, #06b6d4, #22d3ee);
+}
+
+.zone-toeic .zone-goal-bar {
+  background: linear-gradient(90deg, #7c3aed, #a78bfa);
+}
+
+/* Opening intro: logo expands, curtain sweeps, name + goal fade in. */
+.zone-intro {
+  position: relative;
+  display: flex;
+  min-height: 70dvh;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+
+.zone-intro-ielts {
+  background: radial-gradient(circle at 50% 0%, rgba(34, 211, 238, 0.25), transparent 55%), linear-gradient(160deg, #06283a, #0a1128);
+}
+
+.zone-intro-toeic {
+  background: radial-gradient(circle at 50% 0%, rgba(167, 139, 250, 0.28), transparent 55%), linear-gradient(160deg, #241145, #0a1128);
+}
+
+.zone-intro-curtain-panel {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-101%);
+  pointer-events: none;
+}
+
+.zone-intro-ielts .zone-intro-curtain-panel {
+  background: linear-gradient(100deg, transparent 20%, rgba(34, 211, 238, 0.35) 50%, transparent 80%);
+}
+
+.zone-intro-toeic .zone-intro-curtain-panel {
+  background: linear-gradient(100deg, transparent 20%, rgba(167, 139, 250, 0.4) 50%, transparent 80%);
+}
+
+.zone-intro.zone-intro-curtain .zone-intro-curtain-panel,
+.zone-intro.zone-intro-title .zone-intro-curtain-panel {
+  animation: zone-curtain-sweep 0.45s ease forwards;
+}
+
+.zone-intro-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.zone-intro-logo {
+  width: min(160px, 52vw);
+  height: auto;
+  border-radius: 1rem;
+  animation: zone-logo-in 0.55s ease forwards;
+}
+
+.zone-intro-name {
+  font-size: 1.75rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  opacity: 0;
+}
+
+.zone-intro-goal {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: #d7e3f5;
+  opacity: 0;
+}
+
+.zone-intro-hint {
+  margin-top: 0.5rem;
+  font-size: 0.7rem;
+  color: #9db1cc;
+}
+
+.zone-intro.zone-intro-title .zone-intro-name,
+.zone-intro.zone-intro-title .zone-intro-goal {
+  animation: zone-fade-up 0.4s ease forwards;
+}
+
+.zone-intro.zone-intro-title .zone-intro-goal {
+  animation-delay: 0.12s;
+}
+
+.zone-intro-skip {
+  position: absolute;
+  top: 0.9rem;
+  right: 0.9rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.35);
+  padding: 0.45rem 0.95rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+@keyframes zone-logo-in {
+  from {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes zone-curtain-sweep {
+  from {
+    transform: translateX(-101%);
+  }
+  to {
+    transform: translateX(101%);
+  }
+}
+
+@keyframes zone-fade-up {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zone-intro-logo,
+  .zone-intro.zone-intro-curtain .zone-intro-curtain-panel,
+  .zone-intro.zone-intro-title .zone-intro-curtain-panel,
+  .zone-intro.zone-intro-title .zone-intro-name,
+  .zone-intro.zone-intro-title .zone-intro-goal {
+    animation: none;
+  }
+  .zone-intro-name,
+  .zone-intro-goal {
+    opacity: 1;
+  }
+}
+
+/* PK score grid: two columns, stacking to one under 480px. */
+.zone-pk-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .zone-pk-scores {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Mobile zone fixes (Phase 1): 44px+ touch targets, no tiny text. */
+@media (max-width: 640px) {
+  .zone-back {
+    min-height: 44px;
+  }
+  .zone-intro-skip {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .zone-intro-name {
+    font-size: 1.5rem;
+  }
+  .zone-pk-create {
+    width: 100%;
+  }
+}

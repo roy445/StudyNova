@@ -1,4 +1,4 @@
-import { and, eq, sql, desc, gte } from "drizzle-orm";
+import { and, eq, isNull, sql, desc, gte } from "drizzle-orm";
 import { db } from "@/db";
 import {
   novaAccounts,
@@ -478,6 +478,9 @@ export const DAILY_TASK_TEMPLATES = [
   { code: "wrong_review", title: "複習 3 題錯題", target: 3, rewardNova: 10, rewardXp: 20 },
   { code: "material", title: "整理 1 份教材或筆記", target: 1, rewardNova: 8, rewardXp: 15 },
   { code: "sentence", title: "練習 3 個句子", target: 3, rewardNova: 8, rewardXp: 15 },
+  { code: "voa_daily", title: "完成今日 VOA 聽力", target: 1, rewardNova: 10, rewardXp: 20 },
+  // 口說練習：endSpeakingSession 完成一場後會 progress 這個任務（code "speaking"）。
+  { code: "speaking", title: "完成 1 場口說練習", target: 1, rewardNova: 12, rewardXp: 25 },
 ];
 
 export async function ensureDailyTasks(userId: string, date = todayStr()) {
@@ -514,6 +517,24 @@ export async function claimDailyTask(userId: string, taskId: string) {
     reason: `每日任務：${task.title}`,
     idempotencyKey: `daily:${task.id}`,
   });
+  // 全部每日任務完成獎勵：今天最後一個未領任務被領取時，發口說票獎勵。
+  // 只有最後一個領取會看到 0 個未領任務，所以一天最多發一次。
+  // Dynamic import：speaking.ts imports this module，static import 會造成循環。
+  if (task.taskDate === todayStr()) {
+    try {
+      await ensureDailyTasks(userId);
+      const [pending] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(dailyTasks)
+        .where(and(eq(dailyTasks.userId, userId), eq(dailyTasks.taskDate, task.taskDate), isNull(dailyTasks.claimedAt)));
+      if ((pending?.count ?? 0) === 0) {
+        const { grantDailyTasksSpeakingBonus } = await import("./speaking");
+        await grantDailyTasksSpeakingBonus(userId);
+      }
+    } catch {
+      /* 口說票獎勵是 best-effort，失敗不影響任務領取 */
+    }
+  }
   return { task, reward };
 }
 
