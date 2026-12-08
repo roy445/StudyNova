@@ -2,6 +2,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { studyRecords } from "@/db/schema";
 import { bumpAchievement, progressActivities, progressDailyTask } from "./economy";
+import { grantStreakSpeakingBonus } from "./speaking";
 import { addDaysStr, todayStr } from "./core";
 
 async function streakDays(userId: string): Promise<number> {
@@ -49,5 +50,11 @@ export async function recordStudy(params: {
   await bumpAchievement(params.userId, "total_minutes", total[0]?.minutes ?? 0);
   const streak = await streakDays(params.userId);
   await bumpAchievement(params.userId, "streak_days", streak);
+  // 7 天連勝口說票獎勵 — best-effort，失敗絕不影響學習紀錄寫入。
+  try {
+    await grantStreakSpeakingBonus(params.userId, streak);
+  } catch {
+    /* speaking ticket bonus is best-effort */
+  }
   return { streak };
 }

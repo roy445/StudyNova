@@ -1,0 +1,8 @@
+# Scratch files of the Kokoro pipeline -- never commit audio or full exports.
+# Rendered audio (opaque seg_<uuid>.mp3 files) and temp WAVs stay local.
+output/*.mp3
+output/*.wav
+# Exported full-corpus JSON (scripts + question counts) stays local.
+input/*.json
+# output/manifest.json and output/segments.sql are intentionally NOT ignored:
+# after a verified run they are copied here as the proven reference.

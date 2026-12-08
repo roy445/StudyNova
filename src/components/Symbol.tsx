@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-export type SymbolName = "home" | "study" | "nova" | "challenge" | "duel" | "profile" | "grades" | "weekly" | "report" | "admin" | "search" | "bell" | "settings" | "pen" | "camera" | "question" | "book" | "shop" | "badge" | "audio" | "math" | "science" | "social" | "share" | "spark" | "archive" | "tag" | "wrench" | "palette" | "flag" | "megaphone" | "toolbox" | "users" | "crown" | "vial" | "chat" | "shield" | "cpu" | "clock" | "gauge" | "clipboard" | "target" | "database" | "file" | "translate" | "school" | "timer" | "inbox" | "zap" | "pie" | "gift" | "activity" | "alert" | "history" | "reader" | "play" | "convert" | "check";
+export type SymbolName = "home" | "study" | "nova" | "challenge" | "duel" | "profile" | "grades" | "weekly" | "report" | "admin" | "search" | "bell" | "settings" | "pen" | "camera" | "question" | "book" | "shop" | "badge" | "audio" | "math" | "science" | "social" | "share" | "spark" | "archive" | "tag" | "wrench" | "palette" | "flag" | "megaphone" | "toolbox" | "users" | "crown" | "vial" | "chat" | "shield" | "cpu" | "clock" | "gauge" | "clipboard" | "target" | "database" | "file" | "translate" | "school" | "timer" | "inbox" | "zap" | "pie" | "gift" | "activity" | "alert" | "history" | "reader" | "play" | "convert" | "check" | "ielts" | "toeic" | "ielts-coach" | "toeic-coach" | "speaking";
 
 type Props = SVGProps<SVGSVGElement> & { name: SymbolName; size?: number; active?: boolean };
 
@@ -63,6 +63,12 @@ const paths: Record<SymbolName, string> = {
   play: "M8 5l11 7-11 7V5Z",
   convert: "M4 7h13l-3-3 M20 17H7l3 3",
   check: "M4 12.5l5 5L20 6.5",
+  ielts: "M9 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12Z M3 12h12 M9 6c-2.2 1.8-2.2 10.2 0 12 M9 6c2.2 1.8 2.2 10.2 0 12 M17.5 9.5a3 3 0 0 1 0 5 M20 9a3.5 3.5 0 0 1 0 6",
+  toeic: "M8 6a4 4 0 0 1 8 0 M8 6v3 M16 6v3 M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9Z M9 9V7a3 3 0 0 1 6 0v2 M4 14h16",
+  // 專區助理教練（圖示版占位）：Wei 另外提供 WebP 頭像後，ZoneAssistant 會優先用圖片，圖示只作備援。
+  "ielts-coach": "M12 3 2 8l10 5 10-5-10-5Z M6 10.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5 M22 8v6",
+  "toeic-coach": "M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z M5 21a7 7 0 0 1 14 0 M12 11l-1.5 3 1.5 4 1.5-4-1.5-3Z",
+  speaking: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z M5 11a7 7 0 0 0 14 0 M12 18v3",
 };
 
 export function SymbolIcon({ name, size = 20, active, className, ...props }: Props) {

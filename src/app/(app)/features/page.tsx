@@ -6,6 +6,8 @@ import { SymbolIcon, type SymbolName } from "@/components/Symbol";
 type Feature = { href: string; icon: SymbolName; image?: string; title: string; description: string; tone: string; isNew?: boolean };
 
 const FEATURES: Feature[] = [
+  { href: "/ielts", icon: "ielts", title: "IELTS 專區", description: "雅思聽力 Part 1–4 練習、核心單字與 VOA 每日聽力", tone: "cyan" },
+  { href: "/toeic", icon: "toeic", title: "TOEIC 專區", description: "多益聽力 Part 1–4 練習、核心單字與 VOA 每日聽力", tone: "violet" },
   { href: "/ai", icon: "nova", title: "Novi AI 助教", description: "提問、解析與執行學習操作", tone: "violet" },
   { href: "/study", icon: "study", title: "學習中心", description: "教材、AI 出題、錯題與單字", tone: "cyan" },
   { href: "/english-reader", icon: "reader", image: "/brand/english-reader-feature.png", title: "英文雜誌閱讀器", description: "上傳英文雜誌、PDF 或句子，AI 分析單字並逐句朗讀高亮（PRO）", tone: "rose" },

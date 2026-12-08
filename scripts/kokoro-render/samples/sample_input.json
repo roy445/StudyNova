@@ -1,0 +1,26 @@
+[
+  {
+    "setId": "4b5af50d-0202-4636-a9e0-a25bc0ecad95",
+    "zone": "ielts",
+    "part": "1",
+    "title": "Joining the City Library (MCQ adaptation for auto-scoring)",
+    "script": "Receptionist: Good morning, welcome to Riverside City Library. How can I help you today? Maya: Hi, I would like to join the library, please. I have just moved to the area. Receptionist: Of course. Can I take your full name first? Maya: It is Maya Chen. M-A-Y-A, and Chen, C-H-E-N. Receptionist: Thank you. And your address? Maya: Flat 4, 14 Willow Lane, Riverside. The postcode is RIV 3AB. Receptionist: And a phone number, please? Maya: My mobile is 07842 916 305. Receptionist: Great. Are you a student, or would you like standard membership? Maya: I am a student at Riverside College, so student membership, please. Receptionist: Student membership costs twelve pounds a year, and you can borrow up to eight books at a time. Maya: That sounds good. When does it expire? Receptionist: It runs until the 30th of June next year. You will need to bring your student card each time you renew a book. Maya: No problem. Can I borrow books today? Receptionist: Yes, your card will be ready in five minutes.",
+    "questionCount": 5
+  },
+  {
+    "setId": "ba05232e-f13c-431d-bdbd-1f36e5ddbfd6",
+    "zone": "ielts",
+    "part": "4",
+    "title": "The History of the Bicycle",
+    "script": "Good morning, everyone. Today I am going to talk about the history of the bicycle, and how it changed life in the nineteenth century. The earliest bicycles appeared in the early 1800s. They were made of wood, had no pedals, and the rider moved by pushing their feet along the ground. They were slow and uncomfortable, and few people used them. In the 1860s, pedals were added, and bicycles became more popular, especially among young men in France and Britain. However, the most famous bicycle of the century was the penny-farthing, which appeared in the 1870s. It had a very large front wheel, almost one and a half metres high, and a tiny back wheel. It was fast, but it was also dangerous. Riders sat very high up, and if the wheel hit a stone, the rider could fall forward over the handlebars and be seriously injured. Many doctors at the time warned that cycling was bad for health, but the bicycle continued to spread. The real change came in the 1880s, with the safety bicycle. It had two wheels of the same size, a chain, and later, rubber tyres filled with air. This made cycling safer and much more comfortable, and for the first time, large numbers of women began to ride. The bicycle gave people freedom. Workers could travel further to find jobs, and people in the countryside could visit towns more easily. Some historians argue that the bicycle did more than the train to change everyday life, because it was cheap, and almost anyone could own one. Cycling also changed what people wore. Long skirts and heavy coats were difficult to ride in, so women began to wear shorter skirts and more practical clothes. Cycling clubs appeared in towns across Europe, organising weekend rides and races, and the bicycle became a symbol of independence, especially for young women who could now travel alone. By 1900, there were millions of bicycles in Europe and America, and the modern bicycle had been born.",
+    "questionCount": 8
+  },
+  {
+    "setId": "77e5c22d-f81f-429c-950b-fb6e2fe03b53",
+    "zone": "toeic",
+    "part": "3",
+    "title": "會議改期與訂單",
+    "script": "Conversation 1\nMs. Chen: Good morning, David. I need to move our meeting with the client. Something urgent came up.\nMr. Wang: Of course. When would you like to reschedule it? The client is free on Thursday afternoon or Friday morning.\nMs. Chen: Friday morning works better for me. Can we meet at ten o'clock in the small conference room?\nMr. Wang: That should be fine. I will send an email to the client and book the room right away.\nMs. Chen: Thank you. Please also prepare the sales figures for the first quarter. The client will want to see them.\nMr. Wang: No problem. I will have everything ready by Thursday.\n\nConversation 2\nMs. Lin: Hello, this is Grace Lin from Bright Office Supplies. I am calling about order number 4521.\nMr. Park: Yes, Ms. Lin. How can I help you?\nMs. Lin: We received only half of the chairs we ordered. Twenty chairs are missing, and we need them before next Monday.\nMr. Park: I am very sorry about that. It looks like the second truck was delayed by bad weather. It should arrive tomorrow morning.\nMs. Lin: That is good to hear. Could you please call me as soon as the chairs arrive?\nMr. Park: Certainly. I will call you first thing tomorrow.\n\nConversation 3\nMr. Lee: Anna, have you looked at the budget for the new advertising campaign?\nMs. Wu: Yes, I have. We have fifty thousand dollars for the whole year, but we have already spent thirty thousand in the first six months.\nMr. Lee: That is more than I expected. Where did most of the money go?\nMs. Wu: Most of it went to online ads and the spring trade show. The trade show alone cost twelve thousand dollars.\nMr. Lee: I see. Then we need to be careful for the rest of the year. Let us cut the magazine ads and focus on social media.\nMs. Wu: Good idea. Social media costs less, and we can reach more young customers that way.",
+    "questionCount": 9
+  }
+]

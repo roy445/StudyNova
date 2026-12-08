@@ -1,0 +1,253 @@
+{
+  "generatedBy": "scripts/kokoro-render/render_listening.py",
+  "voices": {
+    "ielts": "bf_emma",
+    "toeic": "af_heart"
+  },
+  "speed": 1.0,
+  "outputDir": "/home/hatch/workspace/proactivity/ielts-toeic-phase1-check/kokoro-samples",
+  "skippedSets": 0,
+  "sets": [
+    {
+      "setId": "4b5af50d-0202-4636-a9e0-a25bc0ecad95",
+      "zone": "ielts",
+      "part": "1",
+      "title": "Joining the City Library (MCQ adaptation for auto-scoring)",
+      "voice": "bf_emma",
+      "questionCount": 5,
+      "totalSec": 54.97,
+      "totalSizeBytes": 664929,
+      "droppedLines": [],
+      "segments": [
+        {
+          "qIndex": 0,
+          "text": "Good morning, welcome to Riverside City Library. How can I help you today? Hi, I would like to join the library, please. I have just moved to the area. Of course.",
+          "filename": "seg_0468f298-669f-5ed9-bd60-378cd5e38ea3.mp3",
+          "durationSec": 9.57,
+          "startSec": 0.0,
+          "endSec": 9.57,
+          "chars": 162
+        },
+        {
+          "qIndex": 1,
+          "text": "Can I take your full name first? It is Maya Chen. M-A-Y-A, and Chen, C-H-E-N. Thank you. And your address?",
+          "filename": "seg_ffcadb4a-0f7a-52be-8246-c5aa6cc74b39.mp3",
+          "durationSec": 6.75,
+          "startSec": 9.57,
+          "endSec": 16.32,
+          "chars": 106
+        },
+        {
+          "qIndex": 2,
+          "text": "Flat 4, 14 Willow Lane, Riverside. The postcode is RIV 3AB. And a phone number, please? My mobile is 07842 916 305. Great.",
+          "filename": "seg_c9fe0968-6f43-5727-89d1-5468d37c7f0f.mp3",
+          "durationSec": 12.55,
+          "startSec": 16.32,
+          "endSec": 28.87,
+          "chars": 122
+        },
+        {
+          "qIndex": 3,
+          "text": "Are you a student, or would you like standard membership? I am a student at Riverside College, so student membership, please. Student membership costs twelve pounds a year, and you can borrow up to eight books at a time. That sounds good. When does it expire?",
+          "filename": "seg_f1174117-0f33-51c0-88a7-7beaf4218c8c.mp3",
+          "durationSec": 14.5,
+          "startSec": 28.87,
+          "endSec": 43.37,
+          "chars": 259
+        },
+        {
+          "qIndex": 4,
+          "text": "It runs until the 30th of June next year. You will need to bring your student card each time you renew a book. No problem. Can I borrow books today? Yes, your card will be ready in five minutes.",
+          "filename": "seg_bf4d16e5-fd5d-531d-9a10-2086c21d8eb4.mp3",
+          "durationSec": 11.6,
+          "startSec": 43.37,
+          "endSec": 54.97,
+          "chars": 194
+        }
+      ]
+    },
+    {
+      "setId": "ba05232e-f13c-431d-bdbd-1f36e5ddbfd6",
+      "zone": "ielts",
+      "part": "4",
+      "title": "The History of the Bicycle",
+      "voice": "bf_emma",
+      "questionCount": 8,
+      "totalSec": 115.03,
+      "totalSizeBytes": 1388808,
+      "droppedLines": [],
+      "segments": [
+        {
+          "qIndex": 0,
+          "text": "Good morning, everyone. Today I am going to talk about the history of the bicycle, and how it changed life in the nineteenth century. The earliest bicycles appeared in the early 1800s.",
+          "filename": "seg_fe080eeb-7b47-57a1-b79a-77af0f149bd6.mp3",
+          "durationSec": 11.38,
+          "startSec": 0.0,
+          "endSec": 11.38,
+          "chars": 184
+        },
+        {
+          "qIndex": 1,
+          "text": "They were made of wood, had no pedals, and the rider moved by pushing their feet along the ground. They were slow and uncomfortable, and few people used them. In the 1860s, pedals were added, and bicycles became more popular, especially among young men in France and Britain.",
+          "filename": "seg_2b1086a9-0194-5050-9624-dd6b64512da6.mp3",
+          "durationSec": 16.32,
+          "startSec": 11.38,
+          "endSec": 27.7,
+          "chars": 275
+        },
+        {
+          "qIndex": 2,
+          "text": "However, the most famous bicycle of the century was the penny-farthing, which appeared in the 1870s. It had a very large front wheel, almost one and a half metres high, and a tiny back wheel. It was fast, but it was also dangerous.",
+          "filename": "seg_07768df9-7fce-5247-b8e4-18f11405a426.mp3",
+          "durationSec": 14.15,
+          "startSec": 27.7,
+          "endSec": 41.85,
+          "chars": 231
+        },
+        {
+          "qIndex": 3,
+          "text": "Riders sat very high up, and if the wheel hit a stone, the rider could fall forward over the handlebars and be seriously injured. Many doctors at the time warned that cycling was bad for health, but the bicycle continued to spread. The real change came in the 1880s, with the safety bicycle.",
+          "filename": "seg_9f6b7aed-e688-5ff1-9a9b-30bb4e7b7436.mp3",
+          "durationSec": 17.15,
+          "startSec": 41.85,
+          "endSec": 59.0,
+          "chars": 291
+        },
+        {
+          "qIndex": 4,
+          "text": "It had two wheels of the same size, a chain, and later, rubber tyres filled with air. This made cycling safer and much more comfortable, and for the first time, large numbers of women began to ride. The bicycle gave people freedom.",
+          "filename": "seg_a31b2d2b-4eb4-5070-b39d-67142fcdb306.mp3",
+          "durationSec": 13.97,
+          "startSec": 59.0,
+          "endSec": 72.97,
+          "chars": 231
+        },
+        {
+          "qIndex": 5,
+          "text": "Workers could travel further to find jobs, and people in the countryside could visit towns more easily. Some historians argue that the bicycle did more than the train to change everyday life, because it was cheap, and almost anyone could own one.",
+          "filename": "seg_981be4b3-0bd8-5839-9af5-1a8e603eecf9.mp3",
+          "durationSec": 14.25,
+          "startSec": 72.97,
+          "endSec": 87.22,
+          "chars": 246
+        },
+        {
+          "qIndex": 6,
+          "text": "Cycling also changed what people wore. Long skirts and heavy coats were difficult to ride in, so women began to wear shorter skirts and more practical clothes.",
+          "filename": "seg_ba1b5e56-0796-5ece-948e-ce092a754f23.mp3",
+          "durationSec": 9.78,
+          "startSec": 87.22,
+          "endSec": 97.0,
+          "chars": 159
+        },
+        {
+          "qIndex": 7,
+          "text": "Cycling clubs appeared in towns across Europe, organising weekend rides and races, and the bicycle became a symbol of independence, especially for young women who could now travel alone. By 1900, there were millions of bicycles in Europe and America, and the modern bicycle had been born.",
+          "filename": "seg_be7acb3e-e9b2-54bb-99e8-0ca9fd07c7c9.mp3",
+          "durationSec": 18.03,
+          "startSec": 97.0,
+          "endSec": 115.03,
+          "chars": 288
+        }
+      ]
+    },
+    {
+      "setId": "77e5c22d-f81f-429c-950b-fb6e2fe03b53",
+      "zone": "toeic",
+      "part": "3",
+      "title": "會議改期與訂單",
+      "voice": "af_heart",
+      "questionCount": 9,
+      "totalSec": 99.61,
+      "totalSizeBytes": 1204821,
+      "droppedLines": [
+        "header: Conversation 1",
+        "header: Conversation 2",
+        "header: Conversation 3"
+      ],
+      "segments": [
+        {
+          "qIndex": 0,
+          "text": "Good morning, David. I need to move our meeting with the client. Something urgent came up. Of course.",
+          "filename": "seg_c87eddf8-3927-5505-a743-6b2e7427c8ff.mp3",
+          "durationSec": 6.3,
+          "startSec": 0.0,
+          "endSec": 6.3,
+          "chars": 101
+        },
+        {
+          "qIndex": 1,
+          "text": "When would you like to reschedule it? The client is free on Thursday afternoon or Friday morning. Friday morning works better for me. Can we meet at ten o'clock in the small conference room? That should be fine.",
+          "filename": "seg_e851e3fd-1ea2-5268-b3ab-9b1f0bec9150.mp3",
+          "durationSec": 12.95,
+          "startSec": 6.3,
+          "endSec": 19.25,
+          "chars": 211
+        },
+        {
+          "qIndex": 2,
+          "text": "I will send an email to the client and book the room right away. Thank you. Please also prepare the sales figures for the first quarter. The client will want to see them. No problem.",
+          "filename": "seg_22cf6f05-acd4-5905-8f6b-db337d16a074.mp3",
+          "durationSec": 11.12,
+          "startSec": 19.25,
+          "endSec": 30.38,
+          "chars": 182
+        },
+        {
+          "qIndex": 3,
+          "text": "I will have everything ready by Thursday. Hello, this is Grace Lin from Bright Office Supplies. I am calling about order number 4521. Yes, Ms.",
+          "filename": "seg_cddc3221-8dd0-5c00-a827-20aedc47ca0a.mp3",
+          "durationSec": 10.57,
+          "startSec": 30.38,
+          "endSec": 40.95,
+          "chars": 142
+        },
+        {
+          "qIndex": 4,
+          "text": "Lin. How can I help you? We received only half of the chairs we ordered. Twenty chairs are missing, and we need them before next Monday. I am very sorry about that.",
+          "filename": "seg_ea7072ad-6548-5ffa-88c9-8942b3209657.mp3",
+          "durationSec": 10.35,
+          "startSec": 40.95,
+          "endSec": 51.3,
+          "chars": 164
+        },
+        {
+          "qIndex": 5,
+          "text": "It looks like the second truck was delayed by bad weather. It should arrive tomorrow morning. That is good to hear. Could you please call me as soon as the chairs arrive? Certainly.",
+          "filename": "seg_21e884e4-8274-5307-b8fd-290353dea165.mp3",
+          "durationSec": 10.45,
+          "startSec": 51.3,
+          "endSec": 61.75,
+          "chars": 181
+        },
+        {
+          "qIndex": 6,
+          "text": "I will call you first thing tomorrow. Anna, have you looked at the budget for the new advertising campaign? Yes, I have. We have fifty thousand dollars for the whole year, but we have already spent thirty thousand in the first six months.",
+          "filename": "seg_11d2adff-a843-59e6-bda4-4724c801eb7d.mp3",
+          "durationSec": 13.83,
+          "startSec": 61.75,
+          "endSec": 75.58,
+          "chars": 238
+        },
+        {
+          "qIndex": 7,
+          "text": "That is more than I expected. Where did most of the money go? Most of it went to online ads and the spring trade show. The trade show alone cost twelve thousand dollars. Mr.",
+          "filename": "seg_5d4d1bf7-0f76-5715-ab49-b9c330c33ee9.mp3",
+          "durationSec": 10.95,
+          "startSec": 75.58,
+          "endSec": 86.53,
+          "chars": 173
+        },
+        {
+          "qIndex": 8,
+          "text": "I see. Then we need to be careful for the rest of the year. Let us cut the magazine ads and focus on social media. Good idea. Social media costs less, and we can reach more young customers that way.",
+          "filename": "seg_88e14ca5-e987-5026-a9d7-020473c180c7.mp3",
+          "durationSec": 13.07,
+          "startSec": 86.53,
+          "endSec": 99.61,
+          "chars": 198
+        }
+      ]
+    }
+  ]
+}

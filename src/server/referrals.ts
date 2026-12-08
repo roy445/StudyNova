@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { featureUsage, membershipHistory, platformSettings, referralEvents, referrals, shareAnalytics, shares, users } from "@/db/schema";
 import { todayStr } from "./core";
 import { grantMembership, grantNova } from "./economy";
+import { grantInviteSpeakingBonus } from "./speaking";
 import { notify } from "./notify";
 import { getUserQuotaBonusMap, grantQuotaBonus } from "./quota-bonus";
 
@@ -425,6 +426,9 @@ export async function grantInviterReward(row: ReferralRow): Promise<{ granted: b
         action: "extend",
       });
     }
+    // 口說票邀請獎勵 — best-effort：失敗絕不能觸發外層 catch（會把
+    // referral row 翻回 registered 並重拋），所以錯誤直接吞掉。
+    await grantInviteSpeakingBonus(row.inviterId).catch(() => undefined);
   } catch (error) {
     // Compensating action: the row was ours but a grant failed — flip it
     // back so the reward can be retried instead of being lost.
@@ -536,6 +540,7 @@ export async function grantTierRewards(userId: string): Promise<ReferralTier[]> 
 
 export type ReferralListItem = {
   id: string;
+  inviteeId: string;
   inviteeDisplayName: string;
   inviteeNovaId: string;
   status: string;
@@ -562,6 +567,7 @@ export async function getReferralSummary(userId: string): Promise<{
   const rows = await db
     .select({
       id: referrals.id,
+      inviteeId: referrals.inviteeId,
       inviteeDisplayName: users.displayName,
       inviteeNovaId: users.novaId,
       status: referrals.status,
@@ -589,6 +595,7 @@ export async function getReferralSummary(userId: string): Promise<{
     stats: { invitedCount: joined.length, rewardedCount: rewarded.length, novaEarned, proDaysEarned },
     referrals: joined.map((r) => ({
       id: r.id,
+      inviteeId: r.inviteeId,
       inviteeDisplayName: r.inviteeDisplayName,
       inviteeNovaId: r.inviteeNovaId,
       status: r.status,

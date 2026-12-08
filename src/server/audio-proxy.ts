@@ -1,0 +1,43 @@
+import { signObjectUrl, verifyObjectSignature } from "./storage";
+
+/**
+ * Short-lived listening-audio proxy URLs (anti-download).
+ *
+ * The real audio (Vercel Blob / storage-object URL) is NEVER sent to a
+ * client. A set's segment only ever exposes a proxy URL of the form:
+ *
+ *   /api/audio/listening?set=<setId>&q=<qIndex>&exp=<unixSec>&sig=<hmac>&v=<viewerId>
+ *
+ * Signing reuses the exact HMAC pattern in src/server/storage.ts
+ * (signObjectUrl / verifyObjectSignature) with objectId
+ * `listening-audio:<setId>:<qIndex>` — no new secret, no second scheme.
+ * The proxy route (src/app/api/audio/listening/route.ts) verifies the
+ * token, checks the viewer matches the logged-in session, then fetches
+ * the stored audio server-side and streams it back with
+ * `content-disposition: inline` and NO filename.
+ */
+
+/** Default proxy-URL lifetime: 30 minutes (long enough for one set). */
+export const LISTENING_AUDIO_TTL_SEC = 1800;
+
+function listeningAudioObjectId(setId: string, qIndex: number): string {
+  return `listening-audio:${setId}:${qIndex}`;
+}
+
+/**
+ * Sign a proxy URL for one segment's audio, bound to one viewer.
+ * signObjectUrl returns `/api/files/<objectId>?exp=&sig=&v=`; only the
+ * query string (exp/sig/v) is reused — the path is the listening proxy.
+ */
+export function signListeningAudioUrl(setId: string, qIndex: number, viewerId: string, ttlSec = LISTENING_AUDIO_TTL_SEC): string {
+  const signed = signObjectUrl(listeningAudioObjectId(setId, qIndex), viewerId, ttlSec);
+  const query = new URL(signed, "http://localhost").search;
+  return `/api/audio/listening?set=${encodeURIComponent(setId)}&q=${qIndex}${query ? `&${query.slice(1)}` : ""}`;
+}
+
+/** Verify a proxy token (checks signature + expiry + viewer binding). */
+export function verifyListeningAudioToken(setId: string, qIndex: number, viewerId: string, exp: number, sig: string): boolean {
+  if (!setId || !viewerId || !sig) return false;
+  if (!Number.isInteger(qIndex) || qIndex < 0) return false;
+  return verifyObjectSignature(listeningAudioObjectId(setId, qIndex), viewerId, exp, sig);
+}

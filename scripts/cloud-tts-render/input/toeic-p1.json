@@ -1,0 +1,50 @@
+[
+  {
+    "setId": "be775fb6-e039-401b-b780-c59f4033b5f1",
+    "zone": "toeic",
+    "part": "1",
+    "title": "辦公室白板討論",
+    "script": "In a bright modern office, two colleagues are standing in front of a large whiteboard, discussing a chart together. The whiteboard shows a colorful bar chart and several circles drawn in blue and green ink. A woman in a gray blazer is pointing at the tallest bar on the graph with her right hand. She is looking at her colleague as she explains the numbers on the whiteboard chart. The man beside her is holding a whiteboard marker in his hand and listening carefully. He is wearing a light blue shirt and nodding as she speaks. Next to the whiteboard, there is a long table with two open laptops on it. The laptop screens are lit, and several printed pages are spread out beside them. A green plant in a white pot is standing on the floor next to the tall window. Bright sunlight is coming through the window and falling across the office floor. A small stack of documents is lying on the table near the laptops. The papers are neatly arranged, and a pen is lying on top of them.",
+    "questionCount": 6
+  },
+  {
+    "setId": "2ba32fec-842e-42c4-b5ee-dd82931c6b0f",
+    "zone": "toeic",
+    "part": "1",
+    "title": "機場大廳",
+    "script": "In a busy airport terminal, several travelers are walking across the hall, pulling suitcases behind them. The hall is wide and bright, with large signs hanging from the ceiling. A woman in a dark coat is standing in front of a large departure board, looking up at the flight information. The board shows rows of flight numbers, times, and gate numbers in bright letters. Next to her, a man in a suit is lifting a large suitcase onto a metal luggage cart. He is holding the handle of the suitcase with both hands. In the background, several travelers are waiting in line at a check-in counter. A staff member behind the counter is helping the first person in the line with their ticket. The woman is holding a mobile phone in her left hand while she reads the board. She is comparing the time on her phone with the departure time on the screen. Several backpacks are lying on the floor near a row of seats, next to an open tote bag. The bags belong to travelers who are sitting nearby, waiting for their flights.",
+    "questionCount": 6
+  },
+  {
+    "setId": "a79a182d-34e3-48d9-817c-c8b8e02843f8",
+    "zone": "toeic",
+    "part": "1",
+    "title": "倉庫盤點",
+    "script": "In a large warehouse, a worker is standing in front of a tall shelf, checking the goods stored there. The warehouse is spacious, with rows of high shelves stretching into the distance. The worker is wearing a yellow safety helmet and a dark blue work vest. He is looking up at the top shelf as he counts the items. In his left hand, the worker is holding a clipboard with a checklist attached to it. He is writing down numbers as he compares the list with the goods on the shelf. The shelves around him are filled with cardboard boxes, and each box has a white label stuck on its front. The boxes are stacked in neat rows, one on top of another. A yellow forklift is parked in the wide aisle between the shelves. Its forks are lowered to the floor, and no one is sitting in the driver seat. On a wooden pallet nearby, several boxes of newly delivered goods are stacked in a pile. The pallet is sitting on the floor at the end of the aisle, ready to be moved.",
+    "questionCount": 6
+  },
+  {
+    "setId": "34502df5-c73c-45d6-af35-03aeab186ecf",
+    "zone": "toeic",
+    "part": "1",
+    "title": "咖啡廳裡的工作",
+    "script": "In a cozy coffee shop, several customers are sitting at small wooden tables, talking and relaxing. Soft music is playing, and the smell of fresh coffee fills the air. A young woman is sitting at a table by the window, working on her laptop. The sunlight is falling on her keyboard as she types. A cup of coffee is sitting on the table in front of the woman, next to an open notebook and a pen. Steam is rising slowly from the hot coffee. Behind the counter, a barista in a black apron is pouring hot milk into a coffee cup. He is holding a small metal jug in one hand and watching the cup carefully. Cakes and slices of bread are displayed in a glass case beside the counter. The pastries are arranged in neat rows on white plates. Near the door, a chalkboard is leaning against the wall, and it lists the specials for today in white chalk. A small drawing of a coffee cup is sketched at the top of the board.",
+    "questionCount": 6
+  },
+  {
+    "setId": "5c09a5cd-5894-48f4-8a89-e9f823b3fd3a",
+    "zone": "toeic",
+    "part": "1",
+    "title": "會議簡報",
+    "script": "In a large conference room, a man in a dark suit is standing in front of a projection screen, giving a presentation to an audience. He is explaining the sales results of the company for the last quarter. The screen behind him shows a colorful pie chart and several lines of text. The largest slice of the pie chart is colored blue and marked with a percentage. The speaker is holding a small presentation remote in his right hand. He is pressing a button on the remote to move to the next slide. About ten people in the audience are sitting in rows in front of him, and most of them are taking notes in their notebooks. Their pens are moving quickly as they write down the key numbers. One woman in the audience, sitting in the second row, has raised her hand, as if she wants to ask a question. She is looking at the speaker and waiting for him to notice her. On the long conference table in front of the audience, there are several bottles of water, paper cups, and piles of printed handouts. A projector at the back of the room is running quietly.",
+    "questionCount": 6
+  },
+  {
+    "setId": "3dd0fc00-7a76-40aa-8aeb-5bd29ce08503",
+    "zone": "toeic",
+    "part": "1",
+    "title": "飯店櫃檯",
+    "script": "In the lobby of a large hotel, a receptionist is standing behind the front desk, handing a key card to a guest who has just arrived. The receptionist is smiling as she holds out the small white card. The guest is wearing a dark suit, and a black suitcase and a brown briefcase are standing on the floor next to him. He has just put down his bags to take the key card. A vase of fresh flowers is sitting on the reception counter, next to a small bell. The flowers are white and yellow, and they brighten the whole desk. Across the lobby, a traveler is sitting on a comfortable sofa, reading a newspaper. A low coffee table is placed in front of the sofa, with a few magazines on it. A large landscape painting is hanging on the wall behind the sofas. The painting shows green mountains, a blue lake, and a small wooden house. There is a computer and a telephone on the reception counter, beside the vase of flowers. The receptionist uses the computer to check room availability for arriving guests.",
+    "questionCount": 6
+  }
+]

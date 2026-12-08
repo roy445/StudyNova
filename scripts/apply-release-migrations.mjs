@@ -52,6 +52,16 @@ const releaseMigrations = [
   "0144_learning_paths.sql",
   "0145_referral_codes.sql",
   "0146_quota_bonuses.sql",
+  "0147_listening_zones.sql",
+  "0148_ielts_listening_sets.sql",
+  "0149_toeic_listening_sets.sql",
+  "0150_ielts_vocab.sql",
+  "0151_toeic_vocab.sql",
+  "0152_voa_stories.sql",
+  "0153_zone_sharing.sql",
+  "0154_zone_pk.sql",
+  "0155_speaking.sql",
+  "0156_listening_segments.sql",
 ];
 
 if (!process.env.DATABASE_URL) {
