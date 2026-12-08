@@ -45,7 +45,7 @@ export function computeStreak(activeDates: readonly string[], todayStr = taipeiT
   return streak;
 }
 
-/** Phase 1 daily goal for a zone — a constant, not per-user configurable. */
+/** Daily goal for a zone — a constant, not per-user configurable. */
 export const ZONE_DAILY_GOAL = {
   /** Distinct listening sets completed today. */
   listeningSets: 3,
@@ -53,32 +53,51 @@ export const ZONE_DAILY_GOAL = {
   vocabWords: 10,
   /** VOA daily listening completed today (1 = done). */
   voa: 1,
+  /** Distinct reading passages completed today (Phase 2). */
+  readingSets: 1,
 } as const;
+
+/** Exact goal text shown on zone pages: 3 listening + 10 vocab + 1 VOA + 1 reading. */
+export const ZONE_DAILY_GOAL_TEXT =
+  "每天：完成 3 份聽力・複習 10 個單字・完成 1 篇 VOA・完成 1 篇閱讀";
 
 export type ZoneDailyGoalProgress = {
   listeningSets: number;
   vocabWords: number;
   voaDone: boolean;
-  /** 0..3 sub-goals fully met. */
+  /** Distinct reading passages completed today. */
+  readingSets: number;
+  /** 0..4 sub-goals fully met. */
   doneCount: number;
   /** 0..100 overall (each sub-goal contributes proportionally, capped). */
   pct: number;
 };
 
-/** Pure daily-goal progress from already-measured counts (existing data only). */
-export function computeDailyGoalProgress(input: { listeningSetsToday: number; vocabWordsToday: number; voaDone: boolean }): ZoneDailyGoalProgress {
+/**
+ * Pure daily-goal progress from already-measured counts (existing data only).
+ * `readingSetsToday` is optional so Phase 1 callers (3 args) keep working;
+ * it defaults to 0 (reading not done yet today).
+ */
+export function computeDailyGoalProgress(input: { listeningSetsToday: number; vocabWordsToday: number; voaDone: boolean; readingSetsToday?: number }): ZoneDailyGoalProgress {
   const listeningSets = Math.max(0, input.listeningSetsToday);
   const vocabWords = Math.max(0, input.vocabWordsToday);
   const voaDone = input.voaDone;
+  const readingSets = Math.max(0, input.readingSetsToday ?? 0);
   const listeningRatio = Math.min(1, listeningSets / ZONE_DAILY_GOAL.listeningSets);
   const vocabRatio = Math.min(1, vocabWords / ZONE_DAILY_GOAL.vocabWords);
   const voaRatio = voaDone ? 1 : 0;
-  const doneCount = (listeningSets >= ZONE_DAILY_GOAL.listeningSets ? 1 : 0) + (vocabWords >= ZONE_DAILY_GOAL.vocabWords ? 1 : 0) + (voaDone ? 1 : 0);
+  const readingRatio = Math.min(1, readingSets / ZONE_DAILY_GOAL.readingSets);
+  const doneCount =
+    (listeningSets >= ZONE_DAILY_GOAL.listeningSets ? 1 : 0) +
+    (vocabWords >= ZONE_DAILY_GOAL.vocabWords ? 1 : 0) +
+    (voaDone ? 1 : 0) +
+    (readingSets >= ZONE_DAILY_GOAL.readingSets ? 1 : 0);
   return {
     listeningSets,
     vocabWords,
     voaDone,
+    readingSets,
     doneCount,
-    pct: Math.round(((listeningRatio + vocabRatio + voaRatio) / 3) * 100),
+    pct: Math.round(((listeningRatio + vocabRatio + voaRatio + readingRatio) / 4) * 100),
   };
 }

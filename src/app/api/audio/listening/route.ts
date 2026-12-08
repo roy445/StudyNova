@@ -1,3 +1,4 @@
+import { get as getBlob } from "@vercel/blob";
 import { getSession } from "@/server/auth";
 import { verifyListeningAudioToken } from "@/server/audio-proxy";
 import { getStoredListeningSegment } from "@/server/listening";
@@ -61,37 +62,62 @@ export async function GET(req: Request) {
   const rangeHeader = req.headers.get("range");
 
   // (1) Storage object id: read server-side, slice for Range.
+  // Kokoro segments carry an audioObjectId ("seg_<uuid>") that was never
+  // registered in storageObjects, so readObject throws FILE_NOT_FOUND —
+  // fall through to the Blob URL below instead of failing the request.
   if (segment.audioObjectId) {
-    const obj = await readObject(segment.audioObjectId);
-    const data = obj.data;
-    const range = parseRange(rangeHeader, data.length);
-    if (range) {
-      const slice = data.subarray(range.start, range.end + 1);
-      return new Response(new Uint8Array(slice), {
-        status: 206,
-        headers: {
-          ...PROXY_HEADERS,
-          "content-length": String(slice.length),
-          "content-range": `bytes ${range.start}-${range.end}/${data.length}`,
-        },
-      });
+    try {
+      const obj = await readObject(segment.audioObjectId);
+      const data = obj.data;
+      const range = parseRange(rangeHeader, data.length);
+      if (range) {
+        const slice = data.subarray(range.start, range.end + 1);
+        return new Response(new Uint8Array(slice), {
+          status: 206,
+          headers: {
+            ...PROXY_HEADERS,
+            "content-length": String(slice.length),
+            "content-range": `bytes ${range.start}-${range.end}/${data.length}`,
+          },
+        });
+      }
+      return new Response(new Uint8Array(data), { headers: { ...PROXY_HEADERS, "content-length": String(data.length) } });
+    } catch {
+      // Missing storage-object row: fall through to (2), the stored Blob URL.
     }
-    return new Response(new Uint8Array(data), { headers: { ...PROXY_HEADERS, "content-length": String(data.length) } });
   }
 
-  // (2) Stored Blob URL: fetch server-side (forwarding Range when given so
-  // the upstream can answer 206); never expose the URL to the client.
-  let upstream: Response;
-  try {
-    upstream = await fetch(segment.audioUrl!, { headers: rangeHeader ? { Range: rangeHeader } : {} });
-  } catch {
-    return new Response("Not found", { status: 404 });
+  // (2) Stored Blob URL: fetch server-side through the Vercel Blob SDK
+  // with private access (BLOB_READ_WRITE_TOKEN). The store is private, so
+  // a raw unauthenticated fetch is rejected (403) — never fetch it raw.
+  // The Blob URL itself is never exposed to the client.
+  if (segment.audioUrl) {
+    if (!process.env.BLOB_READ_WRITE_TOKEN) {
+      return new Response("音檔儲存尚未設定，請稍後再試。", { status: 503 });
+    }
+    let blobResult: Awaited<ReturnType<typeof getBlob>> | null;
+    try {
+      blobResult = await getBlob(segment.audioUrl, {
+        access: "private",
+        headers: rangeHeader ? { Range: rangeHeader } : undefined,
+      });
+    } catch {
+      return new Response("Not found", { status: 404 });
+    }
+    if (!blobResult || !blobResult.stream) return new Response("Not found", { status: 404 });
+    const headers: Record<string, string> = { ...PROXY_HEADERS };
+    const upstreamRange = blobResult.headers.get("content-range");
+    const upstreamLength = blobResult.headers.get("content-length");
+    if (upstreamRange) {
+      // Upstream honoured the Range request: forward its 206 + range headers.
+      headers["content-range"] = upstreamRange;
+      if (upstreamLength) headers["content-length"] = upstreamLength;
+      return new Response(blobResult.stream, { status: 206, headers });
+    }
+    // No Range (or upstream ignored it): full body, 200.
+    headers["content-length"] = upstreamLength ?? String(blobResult.blob.size);
+    return new Response(blobResult.stream, { headers });
   }
-  if (!upstream.ok && upstream.status !== 206) return new Response("Not found", { status: 404 });
-  const headers: Record<string, string> = { ...PROXY_HEADERS };
-  const upstreamLength = upstream.headers.get("content-length");
-  if (upstreamLength) headers["content-length"] = upstreamLength;
-  const upstreamRange = upstream.headers.get("content-range");
-  if (upstreamRange) headers["content-range"] = upstreamRange;
-  return new Response(upstream.body, { status: upstream.status === 206 ? 206 : 200, headers });
+
+  return new Response("Not found", { status: 404 });
 }

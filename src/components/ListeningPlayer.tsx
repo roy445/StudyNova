@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { COACH_VOICE_PROFILES, loadVoices, pickWarmVoice, speakWarmly, stopWarmSpeech, type WarmVoiceChoice } from "@/lib/warm-voice";
-import { segmentIndexForTime, totalSegmentSeconds, type ListeningMode, type ListeningSegment } from "@/lib/listening-sync";
+import { getQuestionSpeechText, segmentIndexForTime, totalSegmentSeconds, type ListeningMode, type ListeningQuestion, type ListeningSegment } from "@/lib/listening-sync";
 
 export type { ListeningMode } from "@/lib/listening-sync";
 export type ListeningPlaybackStatus = "idle" | "playing" | "finished";
@@ -22,6 +22,8 @@ export const LISTENING_RATES: ListeningRate[] = [0.75, 1, 1.25];
 type ListeningPlayerProps = {
   /** One segment per question, in order, on a single timeline. */
   segments: ListeningSegment[];
+  /** Questions for this set, in the same order as `segments` (positional match, not qIndex value). When present, the player can read each question aloud. */
+  questions?: ListeningQuestion[];
   mode: ListeningMode;
   lang?: "en-US" | "en-GB";
   /** Playback speed. Applied to <audio> playbackRate and to speechSynthesis utterance.rate. */
@@ -52,6 +54,7 @@ function formatTime(seconds: number): string {
 
 export default function ListeningPlayer({
   segments,
+  questions = [],
   mode,
   lang = "en-US",
   rate = 1,
@@ -71,6 +74,17 @@ export default function ListeningPlayer({
   const [elapsed, setElapsed] = useState(0);
   const [paused, setPaused] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
+  // Read each question aloud (browser speech) after its passage segment.
+  // Default on: training / relaxed get it, and exam reads each question
+  // once as part of the single playthrough.
+  const [readQuestions, setReadQuestions] = useState(true);
+  // Real audio failed to load/play: show an honest error + TTS fallback.
+  const [audioFailed, setAudioFailed] = useState(false);
+  // User picked the browser-TTS fallback after an audio failure: the whole
+  // timeline stays on TTS (same "one source for the timeline" rule).
+  const [ttsFallback, setTtsFallback] = useState(false);
+  // Index of the question currently being read aloud, or null.
+  const [readingQuestionIdx, setReadingQuestionIdx] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const warmCancelRef = useRef<(() => void) | null>(null);
   const audioSegRef = useRef(0);
@@ -79,12 +93,17 @@ export default function ListeningPlayer({
   const resumeIdxRef = useRef(0);
   const ttsSegStartRef = useRef(0);
   const ttsTimerRef = useRef<number | null>(null);
+  const readQuestionsRef = useRef(true);
+  // Questions already read aloud in this playthrough (exam: each once).
+  const questionSpokenRef = useRef<Set<number>>(new Set());
   const coachId = lang === "en-GB" ? ("ivy" as const) : ("victor" as const);
 
   // Real audio only when EVERY segment carries a proxy URL; otherwise the
   // whole timeline falls back to warm-voice browser TTS. A mixed set never
   // half-plays: the player picks one source for the entire timeline.
   const useAudio = segments.length > 0 && segments.every((s) => s.audioUrl);
+  const effectiveUseAudio = useAudio && !ttsFallback;
+  const hasQuestions = questions.length > 0;
   const estimated = segments.some((s) => s.estimated);
   const total = totalSegmentSeconds(segments);
   const canPlay = !disabled && segments.length > 0 && canPlayListening(mode, hasPlayed);
@@ -148,6 +167,10 @@ export default function ListeningPlayer({
     setCurrentIdx(0);
     setError("");
     setUnsupported(false);
+    setAudioFailed(false);
+    setTtsFallback(false);
+    setReadingQuestionIdx(null);
+    questionSpokenRef.current = new Set();
   }, [segments, mode]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -171,6 +194,77 @@ export default function ListeningPlayer({
     onFinished?.();
   }
 
+  // --- Question reading: each question read aloud (browser speech). ---
+
+  function toggleReadQuestions() {
+    const next = !readQuestions;
+    setReadQuestions(next);
+    readQuestionsRef.current = next;
+  }
+
+  /** Honest audio failure: back to idle (never a fake "playing" state), an error message, and the TTS fallback offer. */
+  function handleAudioFailure(message: string) {
+    setStatusBoth("idle");
+    setError(message);
+    setAudioFailed(true);
+  }
+
+  /** After real audio fails, continue the timeline with browser TTS from the current segment (exam: still a single playthrough, no replay). */
+  function playTtsFallback() {
+    setAudioFailed(false);
+    setError("");
+    setTtsFallback(true);
+    speakSegment(currentIdxRef.current);
+  }
+
+  /** Read one question aloud with the warm browser voice, then call onDone. Never stalls the timeline: a TTS error shows an honest message and still advances. */
+  function speakQuestion(idx: number, onDone: () => void) {
+    const question = questions[idx];
+    if (!question) {
+      onDone();
+      return;
+    }
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setError("此裝置不支援語音朗讀，已跳過題目朗讀。");
+      onDone();
+      return;
+    }
+    const profile = COACH_VOICE_PROFILES[coachId];
+    const choice = voiceChoice ?? pickWarmVoice(window.speechSynthesis.getVoices(), coachId, null, lang);
+    setVoiceChoice(choice);
+    if (!choice.voice) {
+      setError("此裝置沒有可用的英文語音，已跳過題目朗讀。");
+      onDone();
+      return;
+    }
+    setReadingQuestionIdx(idx);
+    warmCancelRef.current = speakWarmly({
+      text: getQuestionSpeechText(question, idx + 1),
+      coach: coachId,
+      choice,
+      rateScale: speed / profile.rate,
+      onEnd: () => {
+        setReadingQuestionIdx(null);
+        onDone();
+      },
+      onError: () => {
+        setReadingQuestionIdx(null);
+        setError("題目朗讀失敗，已繼續播放。");
+        onDone();
+      },
+    });
+  }
+
+  /** Read this segment's question once (if enabled and not read yet in this playthrough), then continue. */
+  function maybeReadQuestion(idx: number, onDone: () => void) {
+    if (!readQuestionsRef.current || !questions[idx] || questionSpokenRef.current.has(idx)) {
+      onDone();
+      return;
+    }
+    questionSpokenRef.current.add(idx);
+    speakQuestion(idx, onDone);
+  }
+
   function changeSpeed(next: ListeningRate) {
     setSpeed(next);
     onRateChange?.(next);
@@ -191,18 +285,22 @@ export default function ListeningPlayer({
     setStatusBoth("playing");
     setPaused(false);
     void audio.play().catch(() => {
-      setStatusBoth("idle");
-      setError("音檔播放失敗，請檢查網路後再試一次。");
+      handleAudioFailure("音檔暫時無法播放，請稍後再試。");
     });
   }
 
   function handleAudioEnded() {
-    const next = audioSegRef.current + 1;
-    if (next < segments.length) {
-      playAudioSegment(next);
-    } else {
-      finish();
-    }
+    const idx = audioSegRef.current;
+    // Read this segment's question aloud (browser speech) before moving on;
+    // in exam mode this is part of the single playthrough, read once.
+    maybeReadQuestion(idx, () => {
+      const next = idx + 1;
+      if (next < segments.length) {
+        playAudioSegment(next);
+      } else {
+        finish();
+      }
+    });
   }
 
   function handleAudioTimeUpdate() {
@@ -270,8 +368,10 @@ export default function ListeningPlayer({
       onEnd: () => {
         stopTtsTimer();
         setElapsed(segment.endSec);
-        if (idx + 1 < segments.length) speakSegment(idx + 1);
-        else finish();
+        maybeReadQuestion(idx, () => {
+          if (idx + 1 < segments.length) speakSegment(idx + 1);
+          else finish();
+        });
       },
       onError: () => {
         stopTtsTimer();
@@ -284,10 +384,11 @@ export default function ListeningPlayer({
   function play() {
     if (!canPlay) return;
     setError("");
+    setAudioFailed(false);
     setUnsupported(false);
     setHasPlayed(true);
     const startIdx = mode === "exam" ? 0 : resumeIdxRef.current;
-    if (useAudio) {
+    if (effectiveUseAudio) {
       playAudioSegment(startIdx);
       return;
     }
@@ -305,8 +406,7 @@ export default function ListeningPlayer({
     if (audioRef.current) {
       setPaused(false);
       void audioRef.current.play().catch(() => {
-        setStatusBoth("idle");
-        setError("音檔播放失敗，請檢查網路後再試一次。");
+        handleAudioFailure("音檔暫時無法播放，請稍後再試。");
       });
     }
   }
@@ -324,12 +424,19 @@ export default function ListeningPlayer({
     // Stopping does not reset hasPlayed: exam mode stays single-play.
     setStatusBoth("idle");
     setPaused(false);
+    setReadingQuestionIdx(null);
   }
 
   function seekToSegment(idx: number) {
     if (!seekable || status === "finished") return;
     const clamped = Math.max(0, Math.min(segments.length - 1, idx));
-    if (useAudio) {
+    // A seek cancels any question being read aloud; jumping back to a
+    // segment re-reads its question the next time that segment plays.
+    warmCancelRef.current?.();
+    stopWarmSpeech();
+    setReadingQuestionIdx(null);
+    questionSpokenRef.current.delete(clamped);
+    if (effectiveUseAudio) {
       // Restart the timeline at this segment; if it was playing, keep playing.
       const wasPlaying = statusRef.current === "playing" && !paused;
       if (audioRef.current) audioRef.current.pause();
@@ -376,9 +483,16 @@ export default function ListeningPlayer({
         controlsList="nodownload"
         onEnded={handleAudioEnded}
         onTimeUpdate={handleAudioTimeUpdate}
+        onPlaying={() => {
+          // Real playback actually started: clear any earlier failure state.
+          setError("");
+          setAudioFailed(false);
+        }}
         onError={() => {
-          setStatusBoth("idle");
-          setError("音檔載入失敗，請檢查網路後再試一次。");
+          // Ignore the error fired when the element is unloaded on a set /
+          // mode change (no src): only a real load failure counts.
+          if (!audioRef.current?.currentSrc) return;
+          handleAudioFailure("音檔暫時無法播放，請稍後再試。");
         }}
       />
 
@@ -392,6 +506,26 @@ export default function ListeningPlayer({
         <p className="text-sm text-muted">訓練模式：可以重複播放，隨時可以暫停；點一段就能重聽那一段。</p>
       )}
 
+      {hasQuestions ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={readQuestions}
+            disabled={mode === "exam" && hasPlayed}
+            onClick={toggleReadQuestions}
+            className={`min-h-11 rounded-xl border px-4 text-sm font-bold ${readQuestions ? "border-cyan-300/70 bg-cyan-300/15 text-cyan-100" : "border-white/15 bg-white/5"}`}
+          >
+            {readQuestions ? "✓ 朗讀題目：開" : "朗讀題目：關"}
+          </button>
+          <span className="text-xs text-muted">題目以瀏覽器語音朗讀（非預錄音檔）；模仿考試模式中，題目只會在唯一一次播放中朗讀一次。</span>
+        </div>
+      ) : null}
+      {readingQuestionIdx !== null ? (
+        <p aria-live="polite" className="text-sm font-semibold text-cyan-100">
+          正在朗讀第 {readingQuestionIdx + 1} 題題目（瀏覽器語音）…
+        </p>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -402,7 +536,7 @@ export default function ListeningPlayer({
         >
           {status === "playing" ? "播放中…" : mode === "exam" && hasPlayed ? "模仿考試模式僅能播放一次" : "▶ 播放聽力"}
         </button>
-        {status === "playing" && useAudio ? (
+        {status === "playing" && effectiveUseAudio ? (
           paused ? (
             <button type="button" onClick={resumeAudio} className="min-h-11 min-w-11 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold">
               繼續播放
@@ -415,7 +549,7 @@ export default function ListeningPlayer({
         ) : null}
         {status === "playing" ? (
           <button type="button" onClick={stop} className="min-h-11 min-w-11 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold">
-            ■ 停止{mode === "exam" && !useAudio ? "（結束本次播放）" : ""}
+            ■ 停止{mode === "exam" && !effectiveUseAudio ? "（結束本次播放）" : ""}
           </button>
         ) : null}
         <span aria-live="polite" className="text-sm font-semibold">
@@ -453,7 +587,7 @@ export default function ListeningPlayer({
             {estimated ? "・同步為預估" : ""}
           </p>
         </div>
-      ) : !useAudio && status === "playing" ? (
+      ) : !effectiveUseAudio && status === "playing" ? (
         <p className="text-xs text-muted">瀏覽器朗讀中：無法拖曳進度（預錄音檔上傳後會有進度條）。</p>
       ) : null}
 
@@ -501,9 +635,21 @@ export default function ListeningPlayer({
         ))}
       </div>
 
-      {!useAudio && voiceChoice ? <p className="text-xs text-muted">{voiceChoice.note}</p> : null}
+      {!effectiveUseAudio && voiceChoice ? <p className="text-xs text-muted">{voiceChoice.note}</p> : null}
       {unsupported ? <p role="alert" className="rounded-xl bg-red-300/10 p-3 text-sm text-red-100">此裝置不支援語音播放</p> : null}
       {error ? <p role="alert" className="rounded-xl bg-red-300/10 p-3 text-sm text-red-100">{error}</p> : null}
+      {audioFailed ? (
+        <div className="space-y-2 rounded-xl border border-amber-300/40 bg-amber-300/10 p-3">
+          <p className="text-sm text-amber-100">可以改用瀏覽器朗讀繼續練習（裝置語音合成，不是預錄音檔）。</p>
+          <button
+            type="button"
+            onClick={playTtsFallback}
+            className="min-h-11 rounded-xl bg-cyan-400 px-4 text-sm font-bold text-slate-950 transition active:scale-[0.98]"
+          >
+            改用瀏覽器朗讀
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

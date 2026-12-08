@@ -1374,3 +1374,137 @@ html[data-festival="christmas"] .christmas-reindeer { max-width: min(190px, 42vw
     width: 100%;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Zone fix batch (2026-12-08): 選擇畫面 + 手機底下導覽 + 浮動助理。 */
+/* 只有專區規則；每個選擇器都以 .zone-ielts／.zone-toeic 開頭或只用於   */
+/* 專區元件（.zone-bottom-nav／.zone-assistant-fab／.zone-assistant-   */
+/* panel／.zone-section），不動其他規則。注意：這些規則不在 Tailwind   */
+/* layer 裡，桌機隱藏底下列導覽用自己的 media query，不用 md:hidden。  */
+/* ------------------------------------------------------------------ */
+
+/* 專區分組區塊：錨點／捲動時標題不被貼頂。 */
+.zone-section {
+  scroll-margin-top: 1rem;
+}
+
+/* 手機底下導覽列：固定在底部，手機才顯示；內容區用 pb-28 留出空間。 */
+.zone-bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  /* Fixed chrome lives inside the page's space-y-5 container: without this,
+     space-y-5 gives it a 20px margin-block-end, and bottom: 0 then anchors
+     the margin box — the bar floats 20px above the viewport bottom. */
+  margin: 0;
+  z-index: 40;
+  display: flex;
+  align-items: stretch;
+  height: calc(60px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(4, 18, 31, 0.96);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.zone-toeic .zone-bottom-nav {
+  background: rgba(21, 10, 46, 0.96);
+}
+
+@media (min-width: 768px) {
+  .zone-bottom-nav {
+    display: none;
+  }
+}
+
+/* 導覽項目：8 個平分寬度；390px 時每項約 48px 寬、60px 高，符合 44px 觸控目標。 */
+.zone-bottom-nav-item {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 60px;
+  padding: 6px 1px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.zone-bottom-nav-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: -2px;
+}
+
+/* 浮動助理按鈕：手機坐在底下導覽列上方，桌機在右下角。 */
+.zone-assistant-fab {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(60px + env(safe-area-inset-bottom, 0px) + 12px);
+  /* Same space-y-5 margin trap as the bottom nav (see above). */
+  margin: 0;
+  z-index: 50;
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.zone-ielts .zone-assistant-fab {
+  background: linear-gradient(135deg, #0891b2, #0e7490);
+}
+
+.zone-toeic .zone-assistant-fab {
+  background: linear-gradient(135deg, #7c3aed, #6d28d9);
+}
+
+.zone-assistant-fab:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+@media (min-width: 768px) {
+  .zone-assistant-fab {
+    right: 1.25rem;
+    bottom: 1.25rem;
+  }
+}
+
+/* 浮動助理聊天面板：手機在導覽列＋按鈕上方，桌機在按鈕上方。 */
+.zone-assistant-panel {
+  position: fixed;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: calc(60px + env(safe-area-inset-bottom, 0px) + 76px);
+  /* Same space-y-5 margin trap as the bottom nav (see above). */
+  margin: 0;
+  z-index: 50;
+  display: flex;
+  height: min(68dvh, 560px);
+}
+
+@media (min-width: 768px) {
+  .zone-assistant-panel {
+    left: auto;
+    right: 1.25rem;
+    bottom: 5.5rem;
+    width: min(92vw, 380px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zone-bottom-nav-item,
+  .zone-assistant-fab {
+    transition: none;
+  }
+}

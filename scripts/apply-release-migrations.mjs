@@ -62,6 +62,8 @@ const releaseMigrations = [
   "0154_zone_pk.sql",
   "0155_speaking.sql",
   "0156_listening_segments.sql",
+  "0157_reading.sql",
+  "0158_voa_quiz.sql",
 ];
 
 if (!process.env.DATABASE_URL) {

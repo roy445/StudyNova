@@ -204,22 +204,30 @@ describe("daysUntilExam (client-only countdown, never a fake date)", () => {
   });
 });
 
-describe("computeDailyGoalProgress (constant goal: 3 sets + 10 words + VOA)", () => {
-  it("goal constant is 3 listening sets, 10 words, 1 VOA", () => {
-    expect(ZONE_DAILY_GOAL).toEqual({ listeningSets: 3, vocabWords: 10, voa: 1 });
+describe("computeDailyGoalProgress (constant goal: 3 sets + 10 words + VOA + 1 reading)", () => {
+  it("goal constant is 3 listening sets, 10 words, 1 VOA, 1 reading passage", () => {
+    expect(ZONE_DAILY_GOAL).toEqual({ listeningSets: 3, vocabWords: 10, voa: 1, readingSets: 1 });
   });
 
-  it("scores a full day at 100% with 3/3 sub-goals", () => {
+  it("scores a full day at 100% with 4/4 sub-goals", () => {
+    const full = computeDailyGoalProgress({ listeningSetsToday: 3, vocabWordsToday: 10, voaDone: true, readingSetsToday: 1 });
+    expect(full.doneCount).toBe(4);
+    expect(full.pct).toBe(100);
+    expect(full.readingSets).toBe(1);
+  });
+
+  it("old-style calls without reading still work (reading defaults to 0)", () => {
     const full = computeDailyGoalProgress({ listeningSetsToday: 3, vocabWordsToday: 10, voaDone: true });
     expect(full.doneCount).toBe(3);
-    expect(full.pct).toBe(100);
+    expect(full.readingSets).toBe(0);
+    expect(full.pct).toBe(75); // 3 of 4 sub-goals met
   });
 
   it("scores partial progress proportionally and caps each sub-goal", () => {
     const partial = computeDailyGoalProgress({ listeningSetsToday: 1, vocabWordsToday: 5, voaDone: false });
     expect(partial.doneCount).toBe(0);
-    expect(partial.pct).toBe(28); // (1/3 + 5/10 + 0) / 3 ≈ 28%
-    const over = computeDailyGoalProgress({ listeningSetsToday: 9, vocabWordsToday: 40, voaDone: true });
+    expect(partial.pct).toBe(21); // (1/3 + 5/10 + 0 + 0) / 4 ≈ 21%
+    const over = computeDailyGoalProgress({ listeningSetsToday: 9, vocabWordsToday: 40, voaDone: true, readingSetsToday: 5 });
     expect(over.pct).toBe(100);
   });
 });

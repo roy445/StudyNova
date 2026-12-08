@@ -179,3 +179,47 @@ export default function ZoneAssistant({ zone, context, onClose, className = "" }
     </div>
   );
 }
+
+/**
+ * 浮動助理（像 Novi 一樣固定在右下角）：Ivy（IELTS）／Victor（TOEIC）。
+ * 圓形按鈕 + 可開合的聊天面板，沿用上面同一個 ZoneAssistant 聊天室
+ *（沒有 context，所以沒有「問這題」按鈕，是通用問答）。
+ * 位置由 globals.css 的 .zone-assistant-fab／.zone-assistant-panel 控制：
+ * 手機上按鈕坐在底下導覽列上方，不會擋到導覽；桌機在右下角。
+ * 正式測驗區不渲染這個按鈕（測驗時不被打擾；測驗內已有帶題目 context
+ * 的 ZoneAssistant）。
+ */
+export function ZoneAssistantFab({
+  zone,
+  open,
+  onOpenChange,
+}: {
+  zone: ZoneAssistantZone;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const name = ZONE_ASSISTANT_NAMES[zone];
+  const config = ZONE_TONE[zone];
+  return (
+    <>
+      {open && (
+        <div className="zone-assistant-panel" role="dialog" aria-label={`${name}助理`}>
+          <ZoneAssistant zone={zone} onClose={() => onOpenChange(false)} className="min-h-0 flex-1" />
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() => onOpenChange(!open)}
+        aria-label={open ? `關閉${name}助理` : `開啟${name}助理`}
+        aria-expanded={open}
+        className="zone-assistant-fab"
+      >
+        {open ? (
+          <span aria-hidden="true" className="text-2xl leading-none">×</span>
+        ) : (
+          <SymbolIcon name={config.symbol} size={28} />
+        )}
+      </button>
+    </>
+  );
+}

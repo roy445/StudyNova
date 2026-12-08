@@ -224,3 +224,67 @@ export function listeningModeStorageKey(zone: "ielts" | "toeic"): string {
 export function parseListeningMode(value: unknown): ListeningMode | null {
   return value === "training" || value === "exam" || value === "relaxed" ? value : null;
 }
+
+/* ------------------------------------------------------- question reading */
+
+/**
+ * One listening question as the client sees it (stem + options, no
+ * answer/explanation — same shape as the server's PublicQuestion).
+ * The player matches questions to segments by ARRAY POSITION (segments[i]
+ * ↔ questions[i]), not by qIndex value: stored qIndex values are not
+ * guaranteed to be 0-based.
+ */
+export type ListeningQuestion = {
+  qIndex: number;
+  question: string;
+  options: string[];
+};
+
+const OPTION_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+/**
+ * Speech text for reading one question aloud: stem first, then each
+ * option with its letter ("Option A: ..."). Options in the DB are bare
+ * strings with no letter prefix, so the letters are added here.
+ * `displayNumber` is the 1-based number shown/spoken for the question
+ * (defaults to qIndex + 1, the 0-based segment convention).
+ */
+export function getQuestionSpeechText(question: ListeningQuestion, displayNumber = question.qIndex + 1): string {
+  const stem = question.question.trim();
+  const options = (question.options ?? []).map((o) => o.trim()).filter((o) => o.length > 0);
+  const parts = [`Question ${displayNumber}. ${stem}`];
+  options.forEach((option, i) => {
+    parts.push(`Option ${OPTION_LETTERS[i] ?? String(i + 1)}: ${option}.`);
+  });
+  return parts.join(" ");
+}
+
+/**
+ * A question as a speech segment on the listening timeline, alongside the
+ * passage segments. Today the question is read with browser speech
+ * (audioUrl null); a future Kokoro render can fill audioUrl with a proxy
+ * URL and the player can play it instead of TTS without changing the
+ * timeline shape.
+ */
+export type QuestionAudioSegment = {
+  kind: "question";
+  qIndex: number;
+  /** Browser-TTS speech text (stem + options). */
+  speechText: string;
+  /** Estimated seconds to speak the question (same ~150 wpm estimate). */
+  estimatedSec: number;
+  /** Future Kokoro question audio (proxy URL), or null (browser TTS). */
+  audioUrl: string | null;
+};
+
+/** Build the speech segment for one question (browser TTS for now). */
+export function buildQuestionAudioSegment(question: ListeningQuestion, displayNumber = question.qIndex + 1): QuestionAudioSegment {
+  const speechText = getQuestionSpeechText(question, displayNumber);
+  return {
+    kind: "question",
+    qIndex: question.qIndex,
+    speechText,
+    estimatedSec: estimateSpeechSeconds(speechText),
+    audioUrl: null,
+  };
+}
