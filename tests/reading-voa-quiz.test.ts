@@ -199,9 +199,11 @@ describe("select-first flow wiring (source-level)", () => {
     expect(src).toContain("/reading/passages?zone=");
     expect(src).toContain("/reading/passages/${passage.id}/submit");
     expect(src).toContain("/reading/passages/${passage.id}/check");
-    // Modes reuse the listening mode system; exam has a forced 20-minute timer.
+    // Modes reuse the listening mode system; exam has a forced timer:
+    // 20-minute base, ~45s per question for full reading tests.
     expect(src).toContain("LISTENING_MODE_META");
-    expect(src).toContain("EXAM_SECONDS = 20 * 60");
+    expect(src).toContain("EXAM_BASE_SECONDS = 20 * 60");
+    expect(src).toContain("examSecondsFor");
     // Honest raw scores, non-official disclaimers, no band/score conversion.
     expect(src).toContain("不換算雅思級分");
     expect(src).toContain("不換算多益分數");

@@ -28,7 +28,7 @@ export const readingPassages = pgTable(
   {
     id: idCol(),
     zone: text("zone").notNull(), // 'ielts' | 'toeic'
-    category: text("category").notNull(), // ielts: 'academic' | 'general'; toeic: 'workplace' | 'business' | 'grammar'
+    category: text("category").notNull(), // ielts: 'academic' | 'general'; toeic: 'workplace' | 'business' | 'grammar' | 'reading-test'
     title: text("title").notNull(),
     passage: text("passage").notNull(),
     difficulty: text("difficulty").notNull().default("normal"),

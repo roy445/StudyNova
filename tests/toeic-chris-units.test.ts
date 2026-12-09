@@ -209,13 +209,13 @@ describe("TOEIC Chris teaching module (src/content/toeic-chris-lessons.ts)", () 
 describe("grammar category wiring", () => {
   it("reading routes accept category=grammar", () => {
     const routes = read("src/server/routes/zone-reading-routes.ts");
-    expect(routes).toContain('z.enum(["academic", "general", "workplace", "business", "grammar"])');
+    expect(routes).toContain('z.enum(["academic", "general", "workplace", "business", "grammar", "reading-test"])');
   });
 
   it("ReadingSection lists 文法單元 for TOEIC", () => {
     const section = read("src/components/ReadingSection.tsx");
     expect(section).toContain('grammar: "文法單元"');
-    expect(section).toContain('toeic: ["workplace", "business", "grammar"]');
+    expect(section).toContain('toeic: ["workplace", "business", "grammar", "reading-test"]');
   });
 
   it("migration runner registers 0159 and 0160 after 0158", () => {

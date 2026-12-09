@@ -20,7 +20,7 @@ import { route, type RouteDef } from "../router";
 import { fail, notFound } from "../core";
 
 const zoneParam = z.enum(["ielts", "toeic"]);
-const categoryParam = z.enum(["academic", "general", "workplace", "business", "grammar"]);
+const categoryParam = z.enum(["academic", "general", "workplace", "business", "grammar", "reading-test"]);
 
 function featureForZone(zone: ReadingZone): string {
   return zone === "ielts" ? "ielts_reading" : "toeic_reading";
@@ -38,7 +38,7 @@ export const routes: RouteDef[] = [
       let category: string | undefined;
       if (categoryRaw !== null) {
         const parsed = categoryParam.safeParse(categoryRaw);
-        if (!parsed.success) throw fail("REQ_VALIDATION", { message: "category 必須是 academic、general、workplace、business 或 grammar" });
+        if (!parsed.success) throw fail("REQ_VALIDATION", { message: "category 必須是 academic、general、workplace、business、grammar 或 reading-test" });
         category = parsed.data;
       }
       const passages = await listReadingPassages(zone.data, category);

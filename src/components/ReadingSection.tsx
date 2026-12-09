@@ -39,11 +39,12 @@ const CATEGORY_LABEL: Record<string, string> = {
   workplace: "職場溝通",
   business: "商業文件",
   grammar: "文法單元",
+  "reading-test": "閱讀測驗",
 };
 
 const CATEGORIES: Record<ReadingZone, string[]> = {
   ielts: ["academic", "general"],
-  toeic: ["workplace", "business", "grammar"],
+  toeic: ["workplace", "business", "grammar", "reading-test"],
 };
 
 const DIFFICULTY_LABEL: Record<string, string> = { normal: "一般", hard: "較難" };
@@ -53,8 +54,16 @@ const DISCLAIMER: Record<ReadingZone, string> = {
   toeic: "非官方教材，與 ETS 無關；分數為原始答對題數，僅供參考，不換算多益分數。",
 };
 
-/** Exam mode: 20 minutes per passage, then auto-submit. Training only suggests this pace. */
-const EXAM_SECONDS = 20 * 60;
+/**
+ * Exam mode: 20 minutes base; full reading tests get ~45s per question
+ * (TOEIC reading pace: 100 questions / 75 minutes). Existing 4-question
+ * passages stay at 20 minutes. Training only suggests this pace.
+ */
+const EXAM_BASE_SECONDS = 20 * 60;
+const EXAM_SECONDS_PER_QUESTION = 45;
+function examSecondsFor(questionCount: number): number {
+  return Math.max(EXAM_BASE_SECONDS, questionCount * EXAM_SECONDS_PER_QUESTION);
+}
 
 function formatCountdown(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
@@ -92,8 +101,9 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
   const [result, setResult] = useState<SubmitResult | null>(null);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(EXAM_SECONDS);
+  const [secondsLeft, setSecondsLeft] = useState(EXAM_BASE_SECONDS);
   const submittedRef = useRef(false);
+  const examSecondsSetRef = useRef<string | null>(null);
 
   const pickAnswer = (qIndex: number, option: string) => {
     if (result) return;
@@ -112,8 +122,9 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
     setFeedbackBusy({});
     setResult(null);
     setSubmitError(null);
-    setSecondsLeft(EXAM_SECONDS);
+    setSecondsLeft(EXAM_BASE_SECONDS);
     submittedRef.current = false;
+    examSecondsSetRef.current = null;
     setStage("formal");
   };
 
@@ -146,10 +157,19 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
     submitRef.current = submit;
   });
 
-  // Exam countdown: forced timer, auto-submits at zero. Training only
-  // suggests the same 20-minute pace and never locks anything.
+  // Exam length follows the loaded passage (declared before the countdown
+  // effect so the timer starts with the right length, not the 20-min base).
   useEffect(() => {
-    if (stage !== "formal" || mode !== "exam" || result) return;
+    if (stage !== "formal" || mode !== "exam" || !passage || result) return;
+    if (examSecondsSetRef.current === passage.id) return;
+    examSecondsSetRef.current = passage.id;
+    setSecondsLeft(examSecondsFor(passage.questions.length));
+  }, [stage, mode, passage, result]);
+
+  // Exam countdown: forced timer, auto-submits at zero. Training only
+  // suggests the same pace and never locks anything.
+  useEffect(() => {
+    if (stage !== "formal" || mode !== "exam" || result || !passage) return;
     const timer = window.setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
@@ -161,7 +181,7 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [stage, mode, result]);
+  }, [stage, mode, result, passage]);
 
   const checkOne = async (qIndex: number) => {
     const answer = answers[qIndex];
@@ -302,7 +322,7 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
                 剩餘時間：{formatCountdown(secondsLeft)}（時間到自動交卷）
               </p>
             )}
-            {mode === "training" && !result && <p className="text-xs text-muted">建議 20 分鐘內完成（只是建議，時間到不會鎖定）。</p>}
+            {mode === "training" && !result && passage && <p className="text-xs text-muted">建議 {Math.ceil(examSecondsFor(passage.questions.length) / 60)} 分鐘內完成（只是建議，時間到不會鎖定）。</p>}
             <span className="flex-1" />
             <Button variant="ghost" size="sm" onClick={leaveFormal}>
               離開正式區
