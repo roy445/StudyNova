@@ -8,7 +8,7 @@ const repoRoot = process.cwd();
 function extractSymbolNames(source: string): string[] {
   const match = source.match(/const paths: Record<SymbolName, string> = \{([\s\S]*?)\n\};/);
   if (!match) throw new Error("could not find Symbol paths record");
-  return [...match[1].matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]);
+  return [...match[1].matchAll(/^\s{2}"?([\w-]+)"?:/gm)].map((m) => m[1]);
 }
 
 function extractFeatureIcons(source: string): string[] {

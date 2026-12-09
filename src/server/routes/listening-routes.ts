@@ -5,7 +5,7 @@ import { referrals, users } from "@/db/schema";
 import { LISTENING_MODE_META } from "@/lib/listening-sync";
 import { computeStreak, taipeiDateStr } from "@/lib/zone-progress";
 import { consumeFeature } from "../economy";
-import { checkSingleAnswer, getListeningSet, getVoaToday, listListeningSets, listeningAttempts, listeningQuestions, listeningSets, recordListeningAttempt, recordVoaCompletion, type ListeningMode, type ListeningZone } from "../listening";
+import { checkSingleAnswer, getListeningSet, getVoaToday, listListeningSets, listeningAttempts, listeningQuestions, listeningSets, recordListeningAttempt, recordVoaCompletion, toClientQuestionIndex, type ListeningMode, type ListeningZone } from "../listening";
 import { getZoneSharing, setZoneSharing } from "../zone-sharing";
 import { route, type RouteDef } from "../router";
 import { fail, notFound } from "../core";
@@ -206,13 +206,14 @@ export const routes: RouteDef[] = [
       for (const attempt of attempts) {
         const setQuestions = [...(bySet.get(attempt.setId) ?? [])].sort((a, b) => a.qIndex - b.qIndex);
         for (const q of setQuestions) {
-          const given = String(attempt.answers[q.qIndex] ?? "").trim();
+          // answers[] is positional (0-based); DB q_index is 1-based.
+          const given = String(attempt.answers[toClientQuestionIndex(q.qIndex)] ?? "").trim();
           if (given.length > 0 && given === q.answer.trim()) continue;
           items.push({
             attemptId: attempt.id,
             setId: attempt.setId,
             setTitle: attempt.setTitle,
-            qIndex: q.qIndex,
+            qIndex: toClientQuestionIndex(q.qIndex),
             question: q.question,
             userAnswer: given || "未作答",
             correctAnswer: q.answer,

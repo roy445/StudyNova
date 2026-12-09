@@ -123,10 +123,18 @@ html[data-theme="light"] {
   -webkit-tap-highlight-color: transparent;
 }
 
-html,
-body {
+html {
   max-width: 100vw;
   overflow-x: hidden;
+}
+
+body {
+  max-width: 100vw;
+  /* overflow-x: clip（不是 hidden）：clip 同樣裁掉橫向溢出、禁掉橫向捲動，
+     但不會產生 scroll container，所以 position: sticky 的後代（例如專區
+     分類切換列）才能貼住視口頂部。用 hidden 時 sticky 永遠不會啟動
+     （以最小重現驗證：html hidden + body hidden → 不貼；body 改 clip → 貼住）。 */
+  overflow-x: clip;
 }
 
 body {
@@ -600,7 +608,11 @@ html[data-motion="reduced"] *::after {
 }
 .mobile-nav-item { -webkit-tap-highlight-color: transparent; transition: transform .18s ease, background-color .18s ease, color .18s ease; }
 .mobile-nav-item:active { transform: translateY(1px) scale(.96); }
-.novi-mobile-panel { transform-origin: bottom right; animation: novi-mobile-in .28s cubic-bezier(.22,1,.36,1) both; }
+/* Novi quick-chat panel: content is capped internally (max-h-24 reply,
+   max-h-40 advice) but the stacked total can still exceed short viewports
+   (e.g. 667px phones), clipping the header/close button with no scroll.
+   Cap the panel itself and let it scroll so every control stays reachable. */
+.novi-mobile-panel { transform-origin: bottom right; animation: novi-mobile-in .28s cubic-bezier(.22,1,.36,1) both; max-height: calc(100dvh - 10rem); overflow-y: auto; }
 @keyframes novi-mobile-in { from { opacity: 0; transform: translateY(14px) scale(.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @media (max-width: 420px) { .novi-dock { right: .75rem; } .novi-mobile-panel { width: min(94vw, 340px); } .mobile-nav-item span { max-width: 3.6rem; font-size: 9px; } }
 
@@ -1419,7 +1431,17 @@ html[data-festival="christmas"] .christmas-reindeer { max-width: min(190px, 42vw
   }
 }
 
-/* 導覽項目：8 個平分寬度；390px 時每項約 48px 寬、60px 高，符合 44px 觸控目標。 */
+/* 桌機分類切換列：sticky 貼頂，只在 ≥768px 顯示（手機用底下導覽列）。
+   和底下導覽列一樣的 space-y-5 margin 陷阱：沒有 margin: 0，sticky
+   貼頂時會被 space-y 的 margin 頂下來 20px。首頁根元素不能有
+   overflow-hidden，否則 sticky 貼不住。 */
+.zone-category-tabs {
+  margin: 0;
+}
+
+/* 導覽項目：9 個平分寬度；390px 時每項約 43px 寬、60px 高。寬度比 44px
+   觸控目標少約 1px（第 7 個分類「分享」加入後由 8 項變 9 項），高度仍
+   有 60px；桌機不顯示此列，不受影響。 */
 .zone-bottom-nav-item {
   display: flex;
   min-width: 0;
@@ -1491,6 +1513,16 @@ html[data-festival="christmas"] .christmas-reindeer { max-width: min(190px, 42vw
   z-index: 50;
   display: flex;
   height: min(68dvh, 560px);
+}
+
+/* Floating panel is a fixed-height, overflow-hidden box: on short
+   viewports (e.g. landscape phones) the chat list's min-h-[240px] can
+   push the input row below the panel's bottom edge with no scroll.
+   Let the list shrink to 0 inside the floating panel so the input stays
+   reachable; the list itself still scrolls. The inline (in-page)
+   ZoneAssistant keeps its 240px minimum. */
+.zone-assistant-panel .zone-assistant-list {
+  min-height: 0;
 }
 
 @media (min-width: 768px) {

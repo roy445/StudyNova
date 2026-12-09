@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { SymbolIcon, type SymbolName } from "@/components/Symbol";
+import { ZONE_CATEGORIES, type ZoneNavCategory } from "@/lib/zone-categories";
+
+export type { ZoneNavCategory } from "@/lib/zone-categories";
 
 /**
  * 專區手機底下導覽列（只在手機顯示，桌機維持原版面）。
  * 用途是在各個「選擇畫面」之間移動：點一下就回到選擇畫面並切換類別；
  * 正式測驗區裡不顯示這列導覽（測驗時不被打擾）。
- * 8 個項目：聽力／單字／閱讀／VOA／口說／PK／助手／返回儀表板。
+ * 9 個項目：聽力／單字／閱讀／VOA／口說／PK／分享／助手／返回儀表板。
+ * 和桌機分類切換列共用同一份分類定義（src/lib/zone-categories.ts），
+ * 所以兩邊的 active 分類永遠一致。
  */
-
-export type ZoneNavCategory = "listening" | "vocab" | "reading" | "voa" | "speaking" | "pk";
 
 type ZoneBottomNavProps = {
   zone: "ielts" | "toeic";
@@ -20,14 +23,9 @@ type ZoneBottomNavProps = {
   onOpenAssistant: () => void;
 };
 
-const ITEMS: Array<{ key: ZoneNavCategory; label: string; icon: SymbolName }> = [
-  { key: "listening", label: "聽力", icon: "audio" },
-  { key: "vocab", label: "單字", icon: "book" },
-  { key: "reading", label: "閱讀", icon: "reader" },
-  { key: "voa", label: "VOA", icon: "play" },
-  { key: "speaking", label: "口說", icon: "speaking" },
-  { key: "pk", label: "PK", icon: "duel" },
-];
+const ITEMS: Array<{ key: ZoneNavCategory; label: string; icon: SymbolName }> = ZONE_CATEGORIES.map(
+  (category) => ({ key: category.key, label: category.shortLabel, icon: category.icon }),
+);
 
 export default function ZoneBottomNav({ zone, active, onSelect, onOpenAssistant }: ZoneBottomNavProps) {
   const accent = zone === "ielts" ? "cyan" : "violet";

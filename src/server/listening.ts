@@ -117,7 +117,25 @@ export type ListeningScoreResult = {
   results: Array<{ qIndex: number; correct: boolean; correctAnswer: string; explanation: string }>;
 };
 
-/** Pure scoring: compares each submitted answer (trimmed) to the key. */
+/**
+ * Boundary convention for listening question indexes.
+ *
+ * The database stores listening_questions.q_index 1-BASED
+ * (drizzle/0148 + 0149 seed q_index 1..N per set), while the segments in
+ * listening_sets.segments and everything the client sees (PublicQuestion,
+ * check/submit payloads, mistake-book items) is 0-BASED. Convert at this
+ * boundary only — never change the DB, and never let a raw DB q_index
+ * leak to a client, or every displayed number lands one too high and the
+ * playing highlight/timer match the wrong card.
+ */
+export const toClientQuestionIndex = (dbQIndex: number): number => dbQIndex - 1;
+export const toDbQuestionIndex = (clientQIndex: number): number => clientQIndex + 1;
+
+/**
+ * Pure scoring: compares each submitted answer (trimmed) to the key.
+ * `questions` use 0-BASED client indexes and `answers` is the positional
+ * array the client submits (answers[i] is question i's answer).
+ */
 export function scoreListeningAnswers(
   questions: ListeningQuestionInput[],
   answers: string[],
@@ -203,7 +221,8 @@ export async function getListeningSet(id: string, viewerId: string): Promise<Lis
     .from(listeningQuestions)
     .where(eq(listeningQuestions.setId, set.id))
     .orderBy(asc(listeningQuestions.qIndex));
-  const questions: PublicQuestion[] = rows.map((q) => ({ qIndex: q.qIndex, question: q.question, options: q.options ?? [] }));
+  // DB q_index is 1-based; the client API is 0-based (see boundary note).
+  const questions: PublicQuestion[] = rows.map((q) => ({ qIndex: toClientQuestionIndex(q.qIndex), question: q.question, options: q.options ?? [] }));
   const questionCount = rows.length;
   const stored = Array.isArray(set.segments) ? set.segments.filter(isValidStoredSegment) : [];
   // Stored segments only count when they cover every question exactly once
@@ -255,6 +274,7 @@ export async function getStoredListeningSegment(setId: string, qIndex: number): 
 export async function checkSingleAnswer(
   userId: string,
   setId: string,
+  // 0-based client index (see boundary note): add 1 back for the DB query.
   qIndex: number,
   answer: string,
 ): Promise<{ correct: boolean; correctAnswer: string; explanation: string }> {
@@ -265,7 +285,7 @@ export async function checkSingleAnswer(
     await db
       .select()
       .from(listeningQuestions)
-      .where(and(eq(listeningQuestions.setId, setId), eq(listeningQuestions.qIndex, qIndex)))
+      .where(and(eq(listeningQuestions.setId, setId), eq(listeningQuestions.qIndex, toDbQuestionIndex(qIndex))))
       .limit(1)
   )[0];
   if (!row) throw notFound("找不到這道題目");
@@ -288,7 +308,7 @@ export async function recordListeningAttempt(
     .where(eq(listeningQuestions.setId, setId))
     .orderBy(asc(listeningQuestions.qIndex));
   const result = scoreListeningAnswers(
-    rows.map((q) => ({ qIndex: q.qIndex, answer: q.answer, explanation: q.explanation })),
+    rows.map((q) => ({ qIndex: toClientQuestionIndex(q.qIndex), answer: q.answer, explanation: q.explanation })),
     answers,
   );
   // Relaxed attempts ARE recorded (needed for the daily goal / daily task)

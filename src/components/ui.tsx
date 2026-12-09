@@ -273,13 +273,24 @@ export function Modal({ open, onClose, title, children, wide = false, fullScreen
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className={`fixed inset-0 z-[150] flex items-center justify-center bg-black/60 backdrop-blur-sm ${fullScreen ? "p-0" : "p-3 sm:p-4"}`} onClick={onClose}>
+    // Overlay is itself the scroll container (overflow-y-auto) and the dialog
+    // is vertically centred with m-auto: when the dialog is shorter than the
+    // viewport the auto margins centre it; when it is taller (e.g. the
+    // max-height cap cannot apply) the margins collapse to 0 and the overlay
+    // scrolls, so the bottom controls stay reachable. The old
+    // `items-center` overlay clipped an overflowing dialog at the top and
+    // bottom with no fallback scroll, which stranded the maintenance modal's
+    // recovery-time field below the fold.
+    <div className={`fixed inset-0 z-[150] flex justify-center overflow-y-auto bg-black/60 backdrop-blur-sm ${fullScreen ? "p-0" : "p-3 sm:p-4"}`} onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`glass anim-pop overflow-y-auto overscroll-contain scroll-thin bg-[var(--surface-solid)] touch-pan-y ${fullScreen ? "h-[100dvh] w-full max-w-none rounded-none px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:p-8" : `max-h-[calc(100dvh-1.5rem)] w-[min(94vw,44rem)] rounded-3xl p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-5 ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}`}
+        // No overscroll-contain here: when the dialog itself cannot scroll
+        // (taller than the viewport), wheel/touch must chain to the overlay
+        // so the dialog can still be scrolled into view.
+        className={`glass anim-pop m-auto overflow-y-auto scroll-thin bg-[var(--surface-solid)] touch-pan-y ${fullScreen ? "h-[100dvh] w-full max-w-none rounded-none px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:p-8" : `max-h-[calc(100dvh-1.5rem)] w-[min(94vw,44rem)] rounded-3xl p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-5 ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}`}
       >
         <div className={`${fullScreen ? "sticky top-0 z-10 -mx-4 mb-4 bg-[var(--surface-solid)]/95 px-4 py-2 backdrop-blur sm:-mx-8 sm:px-8" : "mb-3"} flex items-center justify-between gap-3`}>
           <h3 className="min-w-0 truncate text-base font-semibold">{title}</h3>

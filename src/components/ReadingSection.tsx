@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Card, EmptyState, ErrorState, Skeleton, useToast } from "@/components/ui";
 import { apiPost, useApi } from "@/lib/api";
+import { isMissingTableError } from "@/lib/content-errors";
 import { LISTENING_MODE_META, LISTENING_MODES, type ListeningMode } from "@/lib/listening-sync";
 
 /**
@@ -37,11 +38,12 @@ const CATEGORY_LABEL: Record<string, string> = {
   general: "一般訓練類",
   workplace: "職場溝通",
   business: "商業文件",
+  grammar: "文法單元",
 };
 
 const CATEGORIES: Record<ReadingZone, string[]> = {
   ielts: ["academic", "general"],
-  toeic: ["workplace", "business"],
+  toeic: ["workplace", "business", "grammar"],
 };
 
 const DIFFICULTY_LABEL: Record<string, string> = { normal: "一般", hard: "較難" };
@@ -218,9 +220,22 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
           <div className="space-y-2" aria-label="選擇文章">
             <p className="text-sm font-bold">2・選擇文章</p>
             {listQuery.loading && <Skeleton lines={4} />}
-            {listQuery.error && <ErrorState message={listQuery.error} onRetry={listQuery.reload} />}
+            {listQuery.error && !isMissingTableError(listQuery.error) && (
+              <ErrorState message={listQuery.error} onRetry={listQuery.reload} />
+            )}
+            {listQuery.error && isMissingTableError(listQuery.error) && (
+              <EmptyState
+                title="目前沒有閱讀文章"
+                hint="閱讀文章尚未上架，請稍後再回來看看。"
+                action={
+                  <Button size="sm" variant="outline" onClick={() => void listQuery.reload()}>
+                    重新整理
+                  </Button>
+                }
+              />
+            )}
             {!listQuery.loading && !listQuery.error && passages.length === 0 && (
-              <EmptyState title="閱讀文章尚未建立" hint="管理員建立閱讀文章後，這裡會顯示可練習的文章。" />
+              <EmptyState title="目前沒有閱讀文章" hint="閱讀文章尚未上架，請稍後再回來看看。" />
             )}
             {!listQuery.loading && !listQuery.error && passages.length > 0 && (
               <div className="grid gap-2 sm:grid-cols-2">

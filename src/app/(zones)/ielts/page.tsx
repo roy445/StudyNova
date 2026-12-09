@@ -25,7 +25,10 @@ import ZonePk from "@/components/ZonePk";
 import SpeakingPractice from "@/components/SpeakingPractice";
 import ReadingSection from "@/components/ReadingSection";
 import ZoneBottomNav, { type ZoneNavCategory } from "@/components/ZoneBottomNav";
-import ZoneOverview, { ZoneSection } from "@/components/ZoneOverview";
+import { sortOrderWithinPart } from "@/lib/toeic-part1-images";
+import { ZoneSection } from "@/components/ZoneOverview";
+import ZoneCategoryTabs from "@/components/ZoneCategoryTabs";
+import ToeicPart1Photo from "@/components/ToeicPart1Photo";
 import { computeDailyGoalProgress, computeStreak, daysUntilExam, taipeiDateStr, taipeiTodayStr, ZONE_DAILY_GOAL, ZONE_DAILY_GOAL_TEXT } from "@/lib/zone-progress";
 
 const ZONE = "ielts";
@@ -208,6 +211,13 @@ export default function IeltsZonePage() {
 
   const sets = setsQuery.data?.sets ?? [];
   const set = detail.data?.set ?? null;
+
+  // 在 Part 內的位置（1 起算）＝ sort_order：列表 API 依 sort_order 排序，
+  // 用來對照 TOEIC Part 1 照片；拿不到時 ToeicPart1Photo 改用標題對照。
+  const selectedSetSortOrder = useMemo(() => {
+    if (!set) return null;
+    return sortOrderWithinPart(setsQuery.data?.sets ?? [], set.id, set.part);
+  }, [setsQuery.data, set]);
 
   // Segments come from the server when available; otherwise split the
   // script client-side with the same contract (splitScriptIntoSegments).
@@ -444,6 +454,7 @@ export default function IeltsZonePage() {
             {detail.error && <ErrorState message={detail.error} onRetry={detail.reload} />}
             {set && (
               <div className="space-y-5">
+                <ToeicPart1Photo zone={set.zone} part={set.part} sortOrder={selectedSetSortOrder} title={set.title} />
                 <ListeningPlayer
                   key={`${set.id}:${mode}:${practiceRound}`}
                   segments={segments}
@@ -611,7 +622,7 @@ export default function IeltsZonePage() {
   }
 
   return (
-    <div className="zone-ielts mx-auto min-w-0 max-w-6xl space-y-5 overflow-hidden px-4 pb-28 md:pb-8">
+    <div className="zone-ielts mx-auto min-w-0 max-w-6xl space-y-5 px-4 pb-28 md:pb-8">
       <div className="zone-back-row">
         <Link href="/dashboard" className="zone-back">
           ← 返回
@@ -707,17 +718,12 @@ export default function IeltsZonePage() {
         <ZoneQuota zone="ielts" zoneName={ZONE_NAME} />
       </ZoneSection>
 
-      <section aria-label="選擇練習項目" className="zone-section space-y-4">
-        <div>
-          <h2 className="text-lg font-black text-cyan-100">選擇你要練的項目</h2>
-          <p className="mt-1 text-sm leading-6 text-muted">先選類別與模式，選好後按開始才進入正式測驗區。測驗區是專注環境，只有測驗內容。</p>
-        </div>
-        <ZoneOverview
-          zone="ielts"
-          counts={{ listening: 24, vocab: 7298, reading: 12, voa: 14 }}
-          active={selectedCategory}
-          onSelect={selectCategory}
-        />
+      <ZoneCategoryTabs
+        zone="ielts"
+        counts={{ listening: 24, vocab: 7298, reading: 12, voa: 14 }}
+        active={selectedCategory}
+        onSelect={selectCategory}
+      />
 
         {selectedCategory === "listening" && (
           <div className="space-y-5">
@@ -933,8 +939,7 @@ export default function IeltsZonePage() {
             </div>
           </Card>
         )}
-      </section>
-
+      {selectedCategory === "sharing" && (
       <ZoneSection title="隊友與分享" subtitle="和你一起進專區的好友進度，以及好友能不能看到你的進度。" defaultOpen={teammate !== null}>
         {teammate && (
           <Card title="隊友進度" subtitle={`和 ${teammate.displayName} 一起進來，只顯示對方允許分享的部分。`}>
@@ -993,6 +998,8 @@ export default function IeltsZonePage() {
           )}
         </Card>
       </ZoneSection>
+      )}
+
 
       <ZoneBottomNav zone="ielts" active={selectedCategory} onSelect={selectCategory} onOpenAssistant={() => setAssistantOpen(true)} />
       <ZoneAssistantFab zone="ielts" open={assistantOpen} onOpenChange={setAssistantOpen} />

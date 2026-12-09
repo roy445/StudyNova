@@ -64,6 +64,8 @@ const releaseMigrations = [
   "0156_listening_segments.sql",
   "0157_reading.sql",
   "0158_voa_quiz.sql",
+  "0159_toeic_chris_grammar.sql",
+  "0160_toeic_chris_vocab.sql",
 ];
 
 if (!process.env.DATABASE_URL) {

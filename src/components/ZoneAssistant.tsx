@@ -134,7 +134,7 @@ export default function ZoneAssistant({ zone, context, onClose, className = "" }
         )}
       </div>
 
-      <div ref={listRef} className="max-h-[480px] min-h-[240px] flex-1 space-y-3 overflow-y-auto px-4 py-3">
+      <div ref={listRef} className="zone-assistant-list max-h-[480px] min-h-[240px] flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {messages.length === 0 && (
           <div className="flex items-start gap-3">
             <CoachAvatar zone={zone} size={32} />

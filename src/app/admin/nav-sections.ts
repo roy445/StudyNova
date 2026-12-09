@@ -42,7 +42,8 @@ export const NAV_GROUPS: AdminNavGroup[] = [
     { href: "/admin/ai-usage", label: "AI 用量與活躍 Pro", description: "額度、Nova 與使用趨勢", icon: "gauge" },
     { href: "/admin/ai-question-converter", label: "題目互動化", description: "轉換任務與設定", icon: "question" },
     { href: "/admin/ai-quiz", label: "AI 出題使用量", description: "AI 出了多少題、用掉多少量", icon: "clipboard" },
-    { href: "/admin/ielts-toeic-assistant", label: "IELTS／TOEIC 助理設定", description: "專區助理語氣、語言與嚴格程度", icon: "chat" },
+    { href: "/admin/ielts-toeic-assistant", label: "IELTS／TOEIC 助理設定", description: "專區助理語氣、語言與嚴格程度", icon: "ielts-coach" },
+    { href: "/admin/ielts-toeic", label: "IELTS／TOEIC 專區總覽", description: "聽力、單字、閱讀與 VOA 數量、發布與圖片", icon: "ielts" },
     { href: "/admin/speaking-tickets", label: "口說票規則", description: "口說練習票的贈送規則與持有上限", icon: "speaking" },
   ] },
   { label: "教材與學習", description: "課程、題庫和學習教材", items: [
