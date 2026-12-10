@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import type { AuthUser } from "./auth";
 import { clientIp, getSession, rateLimit, requireAdmin, requireUser } from "./auth";
 import { AppError, fail, newRequestId, safeErrorMessage } from "./core";
+import { canAccessDuringMaintenance } from "./maintenance";
 import { db } from "@/db";
 import { featureVersionGates, legalConsents, legalDocuments, platformSettings, softwareReleases, systemLogs, users } from "@/db/schema";
 import { APP_VERSION } from "@/lib/app-version";
@@ -238,7 +239,7 @@ export async function handleApiRequest(req: Request, pathSegments: string[]): Pr
       }
     }
 
-    if (def.auth !== "admin" && !def.path.startsWith("/auth") && def.path !== "/health" && def.path !== "/system/cron") {
+    if (def.auth !== "admin" && !def.path.startsWith("/auth") && def.path !== "/health" && def.path !== "/system/cron" && !canAccessDuringMaintenance(user?.role)) {
       const control = await serviceControl();
       if (!control.enabled) throw fail("SERVICE_MAINTENANCE", { message: control.message, details: { estimatedRecoveryAt: control.estimatedRecoveryAt } });
     }

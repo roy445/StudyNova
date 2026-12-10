@@ -5,16 +5,15 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const [{ getSession }, { readObject, verifyObjectSignature, objectOwner }, { db }, { isProUser }, { getMaintenanceState }] = await Promise.all([import("@/server/auth"), import("@/server/storage"), import("@/db"), import("@/server/economy"), import("@/server/maintenance")]);
+  const [{ getSession }, { readObject, verifyObjectSignature, objectOwner }, { db }, { isProUser }, { getMaintenanceState, canAccessDuringMaintenance }] = await Promise.all([import("@/server/auth"), import("@/server/storage"), import("@/db"), import("@/server/economy"), import("@/server/maintenance")]);
   const { id } = await ctx.params;
+  const session = await getSession();
   const maintenance = await getMaintenanceState();
-  if (maintenance.enabled) return Response.json({ ok: false, code: "SERVICE_MAINTENANCE", message: maintenance.notice, estimatedRecoveryAt: maintenance.estimatedRecoveryAt }, { status: 503 });
+  if (maintenance.enabled && !canAccessDuringMaintenance(session?.user.role)) return Response.json({ ok: false, code: "SERVICE_MAINTENANCE", message: maintenance.notice, estimatedRecoveryAt: maintenance.estimatedRecoveryAt }, { status: 503 });
   const url = new URL(req.url);
   const exp = Number(url.searchParams.get("exp") ?? 0);
   const sig = url.searchParams.get("sig") ?? "";
   const viewer = url.searchParams.get("v") ?? "";
-
-  const session = await getSession();
   const artifact = (await db.select({ userId: aiArtifacts.userId }).from(aiArtifacts).where(eq(aiArtifacts.objectId, id)).limit(1))[0];
   if (artifact && (!session || session.user.userId !== artifact.userId || !(await isProUser(session.user.userId)))) return new Response("Nova Pro required", { status: 402 });
   const owner = await objectOwner(id);

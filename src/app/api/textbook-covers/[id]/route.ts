@@ -5,9 +5,10 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
-  const [{ readObject }, { getMaintenanceState }, { db }] = await Promise.all([import("@/server/storage"), import("@/server/maintenance"), import("@/db")]);
+  const [{ readObject }, { getMaintenanceState, canAccessDuringMaintenance }, { db }, { getSession }] = await Promise.all([import("@/server/storage"), import("@/server/maintenance"), import("@/db"), import("@/server/auth")]);
+  const session = await getSession();
   const maintenance = await getMaintenanceState();
-  if (maintenance.enabled) return Response.json({ ok: false, code: "SERVICE_MAINTENANCE", message: maintenance.notice, estimatedRecoveryAt: maintenance.estimatedRecoveryAt }, { status: 503 });
+  if (maintenance.enabled && !canAccessDuringMaintenance(session?.user.role)) return Response.json({ ok: false, code: "SERVICE_MAINTENANCE", message: maintenance.notice, estimatedRecoveryAt: maintenance.estimatedRecoveryAt }, { status: 503 });
   try {
     const { id } = await context.params;
     const referenced = (await db.select({ id: textbookEditions.id }).from(textbookEditions).where(eq(textbookEditions.coverObjectId, id)).limit(1))[0];

@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { platformSettings } from "@/db/schema";
 import { formatTaipeiDateTime } from "@/lib/date-time";
 import { normalizeMaintenanceCategory, type MaintenanceCategory } from "@/lib/maintenance";
+import { isAdminRole } from "@/lib/is-admin";
 
 export type MaintenanceState = {
   enabled: boolean;
@@ -34,6 +35,16 @@ const DEFAULT_STATE: MaintenanceState = {
 
 export function isStoredMaintenanceEnabled(value: Record<string, unknown>, hasRow: boolean): boolean {
   return hasRow && value.enabled === false;
+}
+
+/**
+ * Maintenance ON (Wei 2026-12-10): admins pass through and use the site
+ * normally; everyone else (logged-in non-admins and logged-out visitors)
+ * is blocked. Single place for the decision so the page layouts, the RPC
+ * gate and the file routes all agree.
+ */
+export function canAccessDuringMaintenance(role: string | null | undefined): boolean {
+  return isAdminRole(role);
 }
 
 export function maintenanceErrorDetails(state: { estimatedRecoveryAt: string | null; message: string }) {
