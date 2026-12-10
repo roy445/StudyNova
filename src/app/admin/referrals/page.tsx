@@ -104,7 +104,7 @@ export default function AdminReferralsPage() {
                     {row.rewardedAt ? `・獎勵發放：${formatTaipeiDateTime(row.rewardedAt)}` : ""}
                   </p>
                 </div>
-                <span className="shrink-0 text-xs font-semibold text-[#ffd98a]">{STATUS_LABEL[row.status] ?? row.status}{row.status === "rewarded" ? ` ＋${row.rewardNova} Nova` : ""}</span>
+                <span className="shrink-0 text-xs font-semibold text-[#92400e]">{STATUS_LABEL[row.status] ?? row.status}{row.status === "rewarded" ? ` ＋${row.rewardNova} Nova` : ""}</span>
               </div>
             ))}
           </div>

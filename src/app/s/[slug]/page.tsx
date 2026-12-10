@@ -56,8 +56,8 @@ export default async function SharePage({ params }: { params: Promise<{ slug: st
 
         {share.kind === "vocabulary" ? (
           <div className="mt-4 max-h-[48dvh] space-y-2 overflow-y-auto text-left">
-            {vocabularyWords.map((word, index) => <article key={`${word.word}-${index}`} className="glass-soft rounded-xl p-3"><div className="flex flex-wrap items-baseline gap-x-2"><h2 className="font-semibold">{word.word}</h2>{word.partOfSpeech && <span className="text-[11px] text-muted">{word.partOfSpeech}</span>}{word.phonetic && <span className="text-xs text-[#b9f2ff]">{word.phonetic}</span>}</div>{word.meaning && <p className="mt-1 text-sm">{word.meaning}</p>}{word.example && <p className="mt-2 text-xs leading-5 text-muted">{word.example}{word.exampleZh && <span className="block">{word.exampleZh}</span>}</p>}</article>)}
-            {!vocabularyWords.length && <p className="rounded-xl bg-white/5 p-3 text-xs text-muted">這個分享目前沒有可顯示的單字。</p>}
+            {vocabularyWords.map((word, index) => <article key={`${word.word}-${index}`} className="glass-soft rounded-xl p-3"><div className="flex flex-wrap items-baseline gap-x-2"><h2 className="font-semibold">{word.word}</h2>{word.partOfSpeech && <span className="text-[11px] text-muted">{word.partOfSpeech}</span>}{word.phonetic && <span className="text-xs text-[#0b6fa4]">{word.phonetic}</span>}</div>{word.meaning && <p className="mt-1 text-sm">{word.meaning}</p>}{word.example && <p className="mt-2 text-xs leading-5 text-muted">{word.example}{word.exampleZh && <span className="block">{word.exampleZh}</span>}</p>}</article>)}
+            {!vocabularyWords.length && <p className="rounded-xl bg-[#f1f5f9] p-3 text-xs text-muted">這個分享目前沒有可顯示的單字。</p>}
           </div>
         ) : (
           <div className="mt-4 space-y-2 text-left text-sm">
@@ -67,12 +67,12 @@ export default async function SharePage({ params }: { params: Promise<{ slug: st
           </div>
         )}
 
-        {share.artifactId && <a href={`/api/v1/shares/public/${encodeURIComponent(share.slug)}/asset`} target="_blank" rel="noreferrer" className="mt-4 block overflow-hidden rounded-2xl border border-[#37d3ff]/30 bg-white/5 p-2"><img src={`/api/v1/shares/public/${encodeURIComponent(share.slug)}/asset`} alt={`${share.title} 預覽`} className="max-h-[420px] w-full object-contain" /></a>}
+        {share.artifactId && <a href={`/api/v1/shares/public/${encodeURIComponent(share.slug)}/asset`} target="_blank" rel="noreferrer" className="mt-4 block overflow-hidden rounded-2xl border border-[#1cb0f6]/30 bg-[#f1f5f9] p-2"><img src={`/api/v1/shares/public/${encodeURIComponent(share.slug)}/asset`} alt={`${share.title} 預覽`} className="max-h-[420px] w-full object-contain" /></a>}
         <ShareActions shareId={share.id} kind={share.kind} loggedIn={Boolean(session)} returnPath={`/s/${encodeURIComponent(slug)}`} />
 
         <Link
           href="/register"
-          className="focus-ring mt-5 inline-flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#7c5cff] to-[#37d3ff] px-4 py-3 text-sm font-medium text-white"
+          className="focus-ring mt-5 inline-flex w-full items-center justify-center rounded-xl bg-[#58cc02] px-4 py-3 text-sm font-medium text-[#123400]"
         >
           我也要用 StudyNova AI 讀書 →
         </Link>

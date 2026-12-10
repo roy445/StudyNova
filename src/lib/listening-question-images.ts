@@ -8,7 +8,7 @@
  * and adds entries here as it confirms each question; this module is the
  * single source of truth both sides read:
  * - the student zone UI renders the image for a mapped question (resolved
- *   paths from GET /listening/question-images, auth: user), and
+ *   paths from GET /listening/question-images, auth: admin while the zones are admin-only), and
  * - the admin console (GET/PUT /admin/ielts-toeic/question-images) lists
  *   every mapped question with preview + editable path.
  *

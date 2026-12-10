@@ -497,7 +497,7 @@ export default function ListeningPlayer({
       />
 
       {mode === "exam" ? (
-        <p className="rounded-xl border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm font-bold text-amber-100">
+        <p className="rounded-xl border border-amber-300/40 bg-amber-300/10 px-3 py-2 text-sm font-bold text-[#92400e]">
           模仿考試模式：音檔僅能播放一次{hasPlayed ? "（已播放過，無法重播）" : "，開始播放後無法重播"}；不可拖曳進度。
         </p>
       ) : mode === "relaxed" ? (
@@ -513,7 +513,7 @@ export default function ListeningPlayer({
             aria-pressed={readQuestions}
             disabled={mode === "exam" && hasPlayed}
             onClick={toggleReadQuestions}
-            className={`min-h-11 rounded-xl border px-4 text-sm font-bold ${readQuestions ? "border-cyan-300/70 bg-cyan-300/15 text-cyan-100" : "border-white/15 bg-white/5"}`}
+            className={`min-h-11 rounded-xl border px-4 text-sm font-bold ${readQuestions ? "border-cyan-300/70 bg-cyan-300/15 text-[#0b6fa4]" : "border-white/15 bg-[#f1f5f9]"}`}
           >
             {readQuestions ? "✓ 朗讀題目：開" : "朗讀題目：關"}
           </button>
@@ -521,7 +521,7 @@ export default function ListeningPlayer({
         </div>
       ) : null}
       {readingQuestionIdx !== null ? (
-        <p aria-live="polite" className="text-sm font-semibold text-cyan-100">
+        <p aria-live="polite" className="text-sm font-semibold text-[#0b6fa4]">
           正在朗讀第 {readingQuestionIdx + 1} 題題目（瀏覽器語音）…
         </p>
       ) : null}
@@ -538,17 +538,17 @@ export default function ListeningPlayer({
         </button>
         {status === "playing" && effectiveUseAudio ? (
           paused ? (
-            <button type="button" onClick={resumeAudio} className="min-h-11 min-w-11 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold">
+            <button type="button" onClick={resumeAudio} className="min-h-11 min-w-11 rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] px-4 text-sm font-bold">
               繼續播放
             </button>
           ) : (
-            <button type="button" onClick={pauseAudio} className="min-h-11 min-w-11 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold">
+            <button type="button" onClick={pauseAudio} className="min-h-11 min-w-11 rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] px-4 text-sm font-bold">
               暫停
             </button>
           )
         ) : null}
         {status === "playing" ? (
-          <button type="button" onClick={stop} className="min-h-11 min-w-11 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold">
+          <button type="button" onClick={stop} className="min-h-11 min-w-11 rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] px-4 text-sm font-bold">
             ■ 停止{mode === "exam" && !effectiveUseAudio ? "（結束本次播放）" : ""}
           </button>
         ) : null}
@@ -598,7 +598,7 @@ export default function ListeningPlayer({
             const isPast = i < currentIdx;
             const label = `第 ${i + 1} 段${isCurrent ? "・播放中" : isPast ? "・已播放" : ""}（約 ${Math.max(1, Math.round(segment.endSec - segment.startSec))} 秒）`;
             const classes = `flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm ${
-              isCurrent ? "border-cyan-300/70 bg-cyan-300/10 font-bold text-cyan-100" : "border-white/10 bg-white/[.03] text-slate-200"
+              isCurrent ? "border-cyan-300/70 bg-cyan-300/10 font-bold text-[#0b6fa4]" : "border-[#e2e8f0] bg-[#f7f9fc] text-slate-700"
             }`;
             return (
               <li key={segment.qIndex}>
@@ -628,7 +628,7 @@ export default function ListeningPlayer({
             aria-pressed={speed === value}
             aria-label={`播放速度 ${value} 倍`}
             onClick={() => changeSpeed(value)}
-            className={`min-h-11 min-w-11 rounded-xl border px-3 text-sm font-bold ${speed === value ? "border-cyan-300/70 bg-cyan-300/15 text-cyan-100" : "border-white/15 bg-white/5"}`}
+            className={`min-h-11 min-w-11 rounded-xl border px-3 text-sm font-bold ${speed === value ? "border-cyan-300/70 bg-cyan-300/15 text-[#0b6fa4]" : "border-white/15 bg-[#f1f5f9]"}`}
           >
             {value}x
           </button>
@@ -640,7 +640,7 @@ export default function ListeningPlayer({
       {error ? <p role="alert" className="rounded-xl bg-red-300/10 p-3 text-sm text-red-100">{error}</p> : null}
       {audioFailed ? (
         <div className="space-y-2 rounded-xl border border-amber-300/40 bg-amber-300/10 p-3">
-          <p className="text-sm text-amber-100">可以改用瀏覽器朗讀繼續練習（裝置語音合成，不是預錄音檔）。</p>
+          <p className="text-sm text-[#92400e]">可以改用瀏覽器朗讀繼續練習（裝置語音合成，不是預錄音檔）。</p>
           <button
             type="button"
             onClick={playTtsFallback}

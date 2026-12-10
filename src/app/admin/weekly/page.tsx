@@ -168,7 +168,7 @@ export default function AdminWeeklyPage() {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2"><Button loading={templateBusy} onClick={() => void uploadTemplate()}>＋上傳考卷範本</Button><span className="text-xs text-muted">支援 PDF、JPG、PNG 與目前系統允許的文件格式；WEEKLY_EXAM 目前只建立分類，不猜測格式。</span></div>
         <div className="mt-4 space-y-3">
-          {templates.data?.templates.map((template) => <div key={template.id} className="glass-soft rounded-xl p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-medium">{template.name} <Badge tone="cyan">{template.purpose}</Badge></p><p className="text-xs text-muted">{template.textbook || "未指定教材"}・{template.grade || "未指定年級"}・{template.scope || "未指定範圍"}</p></div><span className="text-xs text-muted">{template.versions.length} 個版本</span></div><div className="mt-2 space-y-2">{template.versions.map((version) => <div key={version.id} className="rounded-lg border border-[var(--line)] p-2 text-xs"><div className="flex flex-wrap items-center justify-between gap-2"><span>Template v{version.version}・{version.sourceFileName}</span><Badge tone={version.status === "validated" || version.status === "active" ? "green" : version.status === "failed" ? "rose" : "muted"}>{version.status}</Badge></div>{version.questionStructure?.sections?.length ? <p className="mt-1 text-muted">總題數 {version.questionStructure.totalQuestions ?? "-"}・總分 {version.questionStructure.totalScore ?? "-"}｜{version.questionStructure.sections.map((section) => `${section.name} ${section.questionCount} 題・${section.percentage}%・每題 ${section.pointsPerQuestion} 分`).join("｜")}</p> : <p className="mt-1 text-muted">尚未分析：先執行 AI 範本分析。</p>}{version.validationErrors.length > 0 && <p className="mt-1 text-rose-300">Validation Failed：{version.validationErrors.join("；")}</p>}<details className="mt-2"><summary className="cursor-pointer text-[#7dd3fc]">查看 JSON／AI 判斷規則</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-black/20 p-2 text-[10px]">{JSON.stringify(version.questionStructure, null, 2)}</pre><div className="mt-2 rounded-lg border border-cyan-300/20 bg-cyan-300/5 p-2"><p className="font-medium">模擬考卷結構預覽</p>{version.questionStructure.sections?.map((section) => <p key={section.key} className="mt-1 text-muted">{section.name}（{section.type}）・{section.questionCount} 題・{section.percentage}%・每題 {section.pointsPerQuestion} 分：{section.questionLogic}</p>)}</div></details><div className="mt-2 flex flex-wrap gap-2">{version.status === "draft" || version.status === "failed" ? <Button size="sm" loading={templateBusy} onClick={() => void analyzeTemplate(version.id)}>AI 範本分析</Button> : null}{version.status === "validated" ? <Button size="sm" onClick={() => void activateTemplate(version.id)}>啟用 v{version.version}</Button> : null}<Button size="sm" variant="ghost" onClick={() => { setEditingTemplateVersionId(version.id); setTemplateEditJson(JSON.stringify(version.questionStructure, null, 2)); }}>人工校正</Button>{version.sourcePreviewUrl && <a className="self-center text-[#7dd3fc] underline" href={version.sourcePreviewUrl} target="_blank" rel="noreferrer">原始範本預覽</a>}</div>{editingTemplateVersionId === version.id && <div className="mt-2 space-y-2"><Textarea value={templateEditJson} onChange={(e) => setTemplateEditJson(e.target.value)} className="min-h-48 font-mono text-[11px]" /><div className="flex gap-2"><Button size="sm" onClick={() => void correctTemplate(version.id)}>建立新版本</Button><Button size="sm" variant="ghost" onClick={() => setEditingTemplateVersionId(null)}>取消</Button></div></div>}</div>)}</div></div>)}
+          {templates.data?.templates.map((template) => <div key={template.id} className="glass-soft rounded-xl p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-medium">{template.name} <Badge tone="cyan">{template.purpose}</Badge></p><p className="text-xs text-muted">{template.textbook || "未指定教材"}・{template.grade || "未指定年級"}・{template.scope || "未指定範圍"}</p></div><span className="text-xs text-muted">{template.versions.length} 個版本</span></div><div className="mt-2 space-y-2">{template.versions.map((version) => <div key={version.id} className="rounded-lg border border-[var(--line)] p-2 text-xs"><div className="flex flex-wrap items-center justify-between gap-2"><span>Template v{version.version}・{version.sourceFileName}</span><Badge tone={version.status === "validated" || version.status === "active" ? "green" : version.status === "failed" ? "rose" : "muted"}>{version.status}</Badge></div>{version.questionStructure?.sections?.length ? <p className="mt-1 text-muted">總題數 {version.questionStructure.totalQuestions ?? "-"}・總分 {version.questionStructure.totalScore ?? "-"}｜{version.questionStructure.sections.map((section) => `${section.name} ${section.questionCount} 題・${section.percentage}%・每題 ${section.pointsPerQuestion} 分`).join("｜")}</p> : <p className="mt-1 text-muted">尚未分析：先執行 AI 範本分析。</p>}{version.validationErrors.length > 0 && <p className="mt-1 text-[#d33131]">Validation Failed：{version.validationErrors.join("；")}</p>}<details className="mt-2"><summary className="cursor-pointer text-[#0b6fa4]">查看 JSON／AI 判斷規則</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-[#f1f5f9] p-2 text-[10px]">{JSON.stringify(version.questionStructure, null, 2)}</pre><div className="mt-2 rounded-lg border border-cyan-300/20 bg-cyan-300/5 p-2"><p className="font-medium">模擬考卷結構預覽</p>{version.questionStructure.sections?.map((section) => <p key={section.key} className="mt-1 text-muted">{section.name}（{section.type}）・{section.questionCount} 題・{section.percentage}%・每題 {section.pointsPerQuestion} 分：{section.questionLogic}</p>)}</div></details><div className="mt-2 flex flex-wrap gap-2">{version.status === "draft" || version.status === "failed" ? <Button size="sm" loading={templateBusy} onClick={() => void analyzeTemplate(version.id)}>AI 範本分析</Button> : null}{version.status === "validated" ? <Button size="sm" onClick={() => void activateTemplate(version.id)}>啟用 v{version.version}</Button> : null}<Button size="sm" variant="ghost" onClick={() => { setEditingTemplateVersionId(version.id); setTemplateEditJson(JSON.stringify(version.questionStructure, null, 2)); }}>人工校正</Button>{version.sourcePreviewUrl && <a className="self-center text-[#0b6fa4] underline" href={version.sourcePreviewUrl} target="_blank" rel="noreferrer">原始範本預覽</a>}</div>{editingTemplateVersionId === version.id && <div className="mt-2 space-y-2"><Textarea value={templateEditJson} onChange={(e) => setTemplateEditJson(e.target.value)} className="min-h-48 font-mono text-[11px]" /><div className="flex gap-2"><Button size="sm" onClick={() => void correctTemplate(version.id)}>建立新版本</Button><Button size="sm" variant="ghost" onClick={() => setEditingTemplateVersionId(null)}>取消</Button></div></div>}</div>)}</div></div>)}
           {!templates.loading && !templates.data?.templates.length && <EmptyState icon="▧" title="尚未建立考試範本" />}
         </div>
       </Card>
@@ -181,12 +181,12 @@ export default function AdminWeeklyPage() {
           </Button>
         }
       >
-        <div className="mb-3 rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 text-xs text-cyan-100">此後台目前只提供英文考試與英文模擬考；其他科目請由解題專區或 Novi 處理。</div>
+        <div className="mb-3 rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 text-xs text-[#0b6fa4]">此後台目前只提供英文考試與英文模擬考；其他科目請由解題專區或 Novi 處理。</div>
         {list.loading && <Skeleton lines={3} />}
         {list.error && <ErrorState message={list.error} onRetry={list.reload} />}
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {list.data?.weeks.map((w) => (
-            <button key={w.id} onClick={() => setActiveId(w.id)} className={`glass-soft focus-ring p-3 text-left hover:bg-white/5 ${activeId === w.id ? "border border-[#37d3ff]/60" : ""}`}>
+            <button key={w.id} onClick={() => setActiveId(w.id)} className={`glass-soft focus-ring p-3 text-left hover:bg-[#f1f5f9] ${activeId === w.id ? "border border-[#1cb0f6]/60" : ""}`}>
               <div className="flex items-center justify-between gap-2">
                 <p className="truncate text-sm font-medium">{w.title}</p>
                 <Badge tone={w.status === "published" ? (w.open ? "green" : "cyan") : w.status === "closed" ? "rose" : "muted"}>{w.status === "published" ? (w.open ? "開放中" : "已發布") : w.status === "closed" ? "關閉" : w.status === "draft" ? "草稿" : "封存"}</Badge>
@@ -236,7 +236,7 @@ export default function AdminWeeklyPage() {
                     ["magazine", "上傳雜誌／教材（可同時分析）"],
                     ["extra", "補充檔案"],
                   ].map(([kind, label]) => (
-                    <label key={kind} className="focus-ring cursor-pointer rounded-xl border border-[var(--line)] px-3 py-2 text-xs hover:bg-white/5">
+                    <label key={kind} className="focus-ring cursor-pointer rounded-xl border border-[var(--line)] px-3 py-2 text-xs hover:bg-[#f1f5f9]">
                       ↥ {label}
                       <input type="file" accept="image/*,.pdf" multiple className="hidden" onChange={(e) => uploadFiles(kind, e.target.files)} />
                     </label>
@@ -253,7 +253,7 @@ export default function AdminWeeklyPage() {
                           <button onClick={async () => { await apiPatch(`/admin/weekly/files/${f.id}`, { orderIndex: Math.max(0, f.orderIndex - 1) }); await loadDetail(detail.week.id); }}>↑</button>
                           <button onClick={async () => { await apiPatch(`/admin/weekly/files/${f.id}`, { orderIndex: f.orderIndex + 1 }); await loadDetail(detail.week.id); }}>↓</button>
                           <button
-                            className="text-rose-300"
+                            className="text-[#d33131]"
                             onClick={async () => {
                               if (!confirm("刪除這個檔案？")) return;
                               await apiDelete(`/admin/weekly/files/${f.id}`);
@@ -327,7 +327,7 @@ export default function AdminWeeklyPage() {
                     <div className="mt-2 grid gap-2 sm:grid-cols-3">
                       {(["words", "sentences", "questions"] as const).map((kind) => {
                         const values = Array.isArray(d.payload[kind]) ? d.payload[kind] as unknown[] : [];
-                        return <div key={kind} className="rounded-xl border border-[var(--line)] p-2"><p className="text-xs font-semibold">{kind === "words" ? "單字／片語" : kind === "sentences" ? "句子／句型" : "題目"}（{values.length}）</p><div className="mt-1 space-y-1">{values.slice(0, 5).map((value, i) => <button key={i} type="button" onClick={() => setDetailItem({ category: kind, index: i, ...(typeof value === "object" && value ? value as Record<string, unknown> : { value }) })} className="block w-full truncate rounded-lg bg-white/5 px-2 py-1 text-left text-[11px] hover:bg-white/10">{typeof value === "object" && value ? String((value as Record<string, unknown>).word ?? (value as Record<string, unknown>).en ?? (value as Record<string, unknown>).stem ?? "詳細項目") : String(value)}</button>)}</div>{values.length > 5 && <p className="mt-1 text-[10px] text-muted">其餘內容可用上方 JSON 查看</p>}</div>;
+                        return <div key={kind} className="rounded-xl border border-[var(--line)] p-2"><p className="text-xs font-semibold">{kind === "words" ? "單字／片語" : kind === "sentences" ? "句子／句型" : "題目"}（{values.length}）</p><div className="mt-1 space-y-1">{values.slice(0, 5).map((value, i) => <button key={i} type="button" onClick={() => setDetailItem({ category: kind, index: i, ...(typeof value === "object" && value ? value as Record<string, unknown> : { value }) })} className="block w-full truncate rounded-lg bg-[#f1f5f9] px-2 py-1 text-left text-[11px] hover:bg-[#f1f5f9]">{typeof value === "object" && value ? String((value as Record<string, unknown>).word ?? (value as Record<string, unknown>).en ?? (value as Record<string, unknown>).stem ?? "詳細項目") : String(value)}</button>)}</div>{values.length > 5 && <p className="mt-1 text-[10px] text-muted">其餘內容可用上方 JSON 查看</p>}</div>;
                       })}
                     </div>
                     {d.status === "draft" && (
@@ -426,7 +426,7 @@ export default function AdminWeeklyPage() {
                             {q.published ? "取消發布" : "發布"}
                           </button>
                           <button
-                            className="text-rose-300 underline"
+                            className="text-[#d33131] underline"
                             onClick={async () => {
                               await apiDelete(`/admin/weekly/questions/${q.id}`);
                               await loadDetail(detail.week.id);
@@ -448,7 +448,7 @@ export default function AdminWeeklyPage() {
                           {w.word}｜{w.meaning}
                         </span>
                         <button
-                          className="text-rose-300"
+                          className="text-[#d33131]"
                           onClick={async () => {
                             await apiDelete(`/admin/weekly/items/word/${w.id}`);
                             await loadDetail(detail.week.id);
@@ -481,7 +481,7 @@ export default function AdminWeeklyPage() {
                       <div key={s.id} className="glass-soft flex items-center justify-between px-2 py-1.5 text-xs">
                         <span className="min-w-0 truncate">{s.en}</span>
                         <button
-                          className="text-rose-300"
+                          className="text-[#d33131]"
                           onClick={async () => {
                             await apiDelete(`/admin/weekly/items/sentence/${s.id}`);
                             await loadDetail(detail.week.id);
@@ -542,7 +542,7 @@ export default function AdminWeeklyPage() {
                           const next = detail.week.openDays.includes(i) ? detail.week.openDays.filter((x) => x !== i) : [...detail.week.openDays, i];
                           patchWeek({ openDays: next });
                         }}
-                        className={`rounded-lg border px-2.5 py-1 text-xs ${detail.week.openDays.includes(i) ? "border-[#37d3ff] bg-[#37d3ff]/15" : "border-[var(--line)]"}`}
+                        className={`rounded-lg border px-2.5 py-1 text-xs ${detail.week.openDays.includes(i) ? "border-[#1cb0f6] bg-[#1cb0f6]/15" : "border-[var(--line)]"}`}
                       >
                         {d}
                       </button>
@@ -561,7 +561,7 @@ export default function AdminWeeklyPage() {
                   <Input type="number" min={0} defaultValue={detail.week.novaCost} onBlur={(e) => patchWeek({ novaCost: Number(e.target.value) })} />
                 </Field>
                 <Field label="螢光筆分析" hint="開啟時，圖片有螢光筆就優先分析標記區域；關閉時 AI 不會特別尋找螢光筆。">
-                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Object.keys(detail.week.highlightMap ?? {}).length > 0} onChange={() => { const next = Object.keys(detail.week.highlightMap ?? {}).length > 0 ? {} : { blue: "句子", pink: "單字", yellow: "重要" }; setHighlightJson(JSON.stringify(next, null, 2)); void patchWeek({ highlightMap: next }); }} className="accent-[#37d3ff]" /> 開啟螢光筆優先分析</label>
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Object.keys(detail.week.highlightMap ?? {}).length > 0} onChange={() => { const next = Object.keys(detail.week.highlightMap ?? {}).length > 0 ? {} : { blue: "句子", pink: "單字", yellow: "重要" }; setHighlightJson(JSON.stringify(next, null, 2)); void patchWeek({ highlightMap: next }); }} className="accent-[#1cb0f6]" /> 開啟螢光筆優先分析</label>
                 </Field>
                 <Field label="螢光筆語意（JSON，可彈性自訂）" hint={'例如 {"blue":"句子","pink":"單字"}；若關閉，請儲存 {}。'}>
                   <div>
@@ -661,7 +661,7 @@ export default function AdminWeeklyPage() {
         {detailItem && <div className="space-y-3"><div className="flex gap-2"><Badge tone="cyan">{String(detailItem.category ?? "分析項目")}</Badge>{detailItem.confidence !== undefined && <Badge tone={Number(detailItem.confidence) < 0.6 ? "rose" : "green"}>信心 {Math.round(Number(detailItem.confidence) * 100)}%</Badge>}</div><pre className="max-h-[65vh] overflow-auto whitespace-pre-wrap rounded-xl bg-black/30 p-4 text-xs">{JSON.stringify(detailItem, null, 2)}</pre></div>}
       </Modal>
       <Modal open={Boolean(selectedQuestion)} onClose={() => setSelectedQuestion(null)} title="題目完整解析" wide>
-        {selectedQuestion && <div className="space-y-3"><p className="text-base font-semibold">{selectedQuestion.orderIndex + 1}. {selectedQuestion.stem}</p><div className="space-y-1.5">{selectedQuestion.options.map((option, i) => <div key={option} className={`rounded-xl border p-3 text-sm ${selectedQuestion.answer.includes(option) ? "border-emerald-400/60 bg-emerald-400/10" : "border-[var(--line)]"}`}>{String.fromCharCode(65 + i)}. {option}{selectedQuestion.answer.includes(option) && <Badge tone="green">正解</Badge>}</div>)}</div><div className="rounded-xl bg-[#37d3ff]/10 p-3 text-sm"><p className="font-semibold">答案</p><p className="mt-1">{selectedQuestion.answer.join("、") || "未設定"}</p><p className="mt-2 font-semibold">解析</p><p className="mt-1 whitespace-pre-wrap text-muted">{selectedQuestion.explanation || "尚未提供解析"}</p></div><div className="flex gap-2"><Badge tone={selectedQuestion.needsReview ? "rose" : "green"}>{selectedQuestion.needsReview ? "需要人工確認" : "AI 信心足夠"}</Badge><Badge tone={selectedQuestion.published ? "green" : "muted"}>{selectedQuestion.published ? "已發布" : "未發布"}</Badge></div></div>}
+        {selectedQuestion && <div className="space-y-3"><p className="text-base font-semibold">{selectedQuestion.orderIndex + 1}. {selectedQuestion.stem}</p><div className="space-y-1.5">{selectedQuestion.options.map((option, i) => <div key={option} className={`rounded-xl border p-3 text-sm ${selectedQuestion.answer.includes(option) ? "border-emerald-400/60 bg-emerald-400/10" : "border-[var(--line)]"}`}>{String.fromCharCode(65 + i)}. {option}{selectedQuestion.answer.includes(option) && <Badge tone="green">正解</Badge>}</div>)}</div><div className="rounded-xl bg-[#1cb0f6]/10 p-3 text-sm"><p className="font-semibold">答案</p><p className="mt-1">{selectedQuestion.answer.join("、") || "未設定"}</p><p className="mt-2 font-semibold">解析</p><p className="mt-1 whitespace-pre-wrap text-muted">{selectedQuestion.explanation || "尚未提供解析"}</p></div><div className="flex gap-2"><Badge tone={selectedQuestion.needsReview ? "rose" : "green"}>{selectedQuestion.needsReview ? "需要人工確認" : "AI 信心足夠"}</Badge><Badge tone={selectedQuestion.published ? "green" : "muted"}>{selectedQuestion.published ? "已發布" : "未發布"}</Badge></div></div>}
       </Modal>
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="建立週次">

@@ -24,12 +24,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             role="status"
-            className={`anim-pop pointer-events-auto rounded-2xl border px-4 py-3 text-sm shadow-lg backdrop-blur-xl ${
+            className={`anim-pop pointer-events-auto rounded-2xl border-2 border-l-4 bg-white px-4 py-3 text-sm font-medium text-[#1e293b] shadow-[0_12px_32px_rgba(30,41,59,0.16)] ${
               t.kind === "success"
-                ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-100"
+                ? "border-[#58cc02] border-l-[#58cc02]"
                 : t.kind === "error"
-                  ? "border-rose-400/40 bg-rose-500/15 text-rose-100"
-                  : "border-sky-400/40 bg-sky-400/15 text-sky-100"
+                  ? "border-[#ff4b4b] border-l-[#ff4b4b]"
+                  : "border-[#1cb0f6] border-l-[#1cb0f6]"
             }`}
           >
             {t.text}
@@ -48,7 +48,7 @@ type ButtonProps = {
   children: ReactNode;
   onClick?: () => void | Promise<void>;
   type?: "button" | "submit";
-  variant?: "primary" | "ghost" | "outline" | "danger" | "gold";
+  variant?: "primary" | "ghost" | "outline" | "danger" | "gold" | "blue" | "secondary";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
   disabled?: boolean;
@@ -71,15 +71,18 @@ export function Button({
 }: ButtonProps) {
   const [busy, setBusy] = useState(false);
   const isBusy = loading || busy;
+  // Green #58CC02 + white text fails WCAG AA (~2.0:1); use dark text #123400.
   const base =
-    "focus-ring inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50";
-  const sizes = { sm: "px-3 py-1.5 text-xs min-h-[34px]", md: "px-4 py-2.5 text-sm min-h-[42px]", lg: "px-6 py-3 text-base min-h-[50px]" };
+    "focus-ring inline-flex items-center justify-center gap-2 rounded-[14px] font-extrabold transition-all active:translate-y-1 active:shadow-none disabled:cursor-not-allowed disabled:border-[#e2e8f0] disabled:bg-[#e2e8f0] disabled:text-[#94a3b8] disabled:shadow-none";
+  const sizes = { sm: "px-3 py-1.5 text-xs min-h-[36px]", md: "px-4 py-2.5 text-sm min-h-[48px]", lg: "px-6 py-3 text-base min-h-[56px] rounded-[16px]" };
   const variants = {
-    primary: "bg-gradient-to-r from-[#7c5cff] to-[#37d3ff] text-white shadow-[0_10px_30px_-12px_rgba(124,92,255,0.9)] hover:brightness-110",
-    ghost: "bg-white/5 text-[var(--text)] hover:bg-white/10 border border-[var(--line)]",
-    outline: "border border-[var(--line)] bg-transparent text-[var(--text)] hover:bg-white/5",
-    danger: "bg-rose-500/90 text-white hover:bg-rose-500",
-    gold: "bg-gradient-to-r from-[#ffc857] to-[#ff9f43] text-[#2c1c00] font-semibold hover:brightness-105",
+    primary: "bg-[#58cc02] text-[#123400] shadow-[0_4px_0_#46a302] hover:bg-[#6ee300] hover:-translate-y-px",
+    blue: "bg-[#1cb0f6] text-white shadow-[0_4px_0_#1899d6] hover:brightness-105 hover:-translate-y-px",
+    secondary: "bg-white text-[#1e293b] border-2 border-[#e2e8f0] shadow-[0_4px_0_#e2e8f0] hover:bg-[#f7f9fc]",
+    ghost: "bg-transparent text-[#1e293b] hover:bg-[#f1f5f9]",
+    outline: "border-2 border-[#e2e8f0] bg-white text-[#1e293b] shadow-[0_4px_0_#e2e8f0] hover:bg-[#f7f9fc]",
+    danger: "bg-[#ff4b4b] text-white shadow-[0_4px_0_#d33131] hover:brightness-105 hover:-translate-y-px",
+    gold: "bg-[#ffc800] text-[#1e293b] shadow-[0_4px_0_#cc9f00] hover:brightness-105 hover:-translate-y-px",
   };
   return (
     <button
@@ -97,7 +100,7 @@ export function Button({
       }}
       className={`${base} ${sizes[size]} ${variants[variant]} ${full ? "w-full" : ""} ${className}`}
     >
-      {isBusy && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+      {isBusy && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current/30 border-t-current" />}
       {children}
     </button>
   );
@@ -107,12 +110,12 @@ export function Button({
 
 export function Card({ children, className = "", title, subtitle, action, delay = 0 }: { children?: ReactNode; className?: string; title?: ReactNode; subtitle?: ReactNode; action?: ReactNode; delay?: number }) {
   return (
-    <section className={`glass anim-in min-w-0 max-w-full p-4 sm:p-5 ${className}`} style={{ animationDelay: `${delay}ms` }}>
+    <section className={`campus-card anim-in min-w-0 max-w-full p-4 sm:p-5 ${className}`} style={{ animationDelay: `${delay}ms` }}>
       {(title || action) && (
         <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            {title && <h2 className="text-base font-semibold tracking-tight sm:text-lg">{title}</h2>}
-            {subtitle && <p className="mt-0.5 text-xs text-muted sm:text-sm">{subtitle}</p>}
+            {title && <h2 className="text-base font-extrabold tracking-tight text-[#1e293b] sm:text-lg">{title}</h2>}
+            {subtitle && <p className="mt-0.5 text-xs text-[#64748b] sm:text-sm">{subtitle}</p>}
           </div>
           {action}
         </header>
@@ -124,16 +127,16 @@ export function Card({ children, className = "", title, subtitle, action, delay 
 
 export function Stat({ label, value, hint, tone = "default" }: { label: string; value: ReactNode; hint?: string; tone?: "default" | "gold" | "cyan" | "violet" }) {
   const tones = {
-    default: "text-[var(--text)]",
-    gold: "text-[#ffc857]",
-    cyan: "text-[#37d3ff]",
-    violet: "text-[#a78bfa]",
+    default: "text-[#1e293b]",
+    gold: "text-[#92400e]",
+    cyan: "text-[#0b6fa4]",
+    violet: "text-[#6d28d9]",
   };
   return (
-    <div className="glass-soft p-3">
-      <p className="truncate text-[11px] uppercase tracking-wide text-muted">{label}</p>
-      <p className={`mt-1 text-xl font-semibold tabular-nums sm:text-2xl ${tones[tone]}`}>{value}</p>
-      {hint && <p className="mt-0.5 truncate text-[11px] text-muted">{hint}</p>}
+    <div className="campus-card-soft p-3">
+      <p className="truncate text-[11px] font-bold uppercase tracking-wide text-[#64748b]">{label}</p>
+      <p className={`mt-1 text-xl font-black tabular-nums sm:text-2xl ${tones[tone]}`}>{value}</p>
+      {hint && <p className="mt-0.5 truncate text-[11px] text-[#64748b]">{hint}</p>}
     </div>
   );
 }
@@ -143,18 +146,18 @@ export function Stat({ label, value, hint, tone = "default" }: { label: string; 
 export function Field({ label, children, hint, required }: { label: string; children: ReactNode; hint?: string; required?: boolean }) {
   return (
     <label className="block">
-      <span className="mb-1.5 flex items-center gap-1 text-xs font-medium text-muted">
+      <span className="mb-1.5 flex items-center gap-1 text-xs font-bold text-[#334155]">
         {label}
-        {required && <span className="text-rose-400">*</span>}
+        {required && <span className="text-[#ff4b4b]">*</span>}
       </span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-muted">{hint}</span>}
+      {hint && <span className="mt-1 block text-[11px] text-[#64748b]">{hint}</span>}
     </label>
   );
 }
 
 const inputBase =
-  "focus-ring w-full rounded-xl border border-[var(--line)] bg-[#0b1428] px-3 py-2.5 text-sm text-[var(--text)] placeholder:text-[color:var(--muted)] transition focus:border-[#37d3ff]";
+  "focus-ring w-full rounded-[14px] border-2 border-[#cbd5e1] bg-white px-3.5 py-3 text-sm text-[#1e293b] placeholder:text-[#94a3b8] transition focus:border-[#1cb0f6] focus:shadow-[0_0_0_3px_#ddf4ff]";
 
 export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   const { className = "", ...rest } = props;
@@ -169,7 +172,7 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
 export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   const { className = "", children, style, ...rest } = props;
   return (
-    <select {...rest} style={{ colorScheme: "dark", ...style }} className={`${inputBase} appearance-none bg-[var(--surface-solid)] ${className}`}>
+    <select {...rest} style={{ colorScheme: "light", ...style }} className={`${inputBase} appearance-none bg-white ${className}`}>
       {children}
     </select>
   );
@@ -177,29 +180,31 @@ export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
 
 /* ---------------------------------------------------------------- misc */
 
-export function Badge({ children, tone = "violet" }: { children: ReactNode; tone?: "violet" | "cyan" | "gold" | "green" | "rose" | "muted" }) {
+export function Badge({ children, tone = "violet" }: { children: ReactNode; tone?: "violet" | "cyan" | "gold" | "green" | "rose" | "muted" | "streak" | "locked" }) {
   const tones = {
-    violet: "bg-[#7c5cff]/15 text-[#c4b5fd] border-[#7c5cff]/30",
-    cyan: "bg-[#37d3ff]/15 text-[#7dd3fc] border-[#37d3ff]/30",
-    gold: "bg-[#ffc857]/15 text-[#ffd98a] border-[#ffc857]/40",
-    green: "bg-emerald-400/15 text-emerald-200 border-emerald-400/30",
-    rose: "bg-rose-500/15 text-rose-200 border-rose-400/30",
-    muted: "bg-white/5 text-[color:var(--muted)] border-[var(--line)]",
+    violet: "bg-[#ede9fe] text-[#6d28d9] border-[#c4b5fd]",
+    cyan: "bg-[#ddf4ff] text-[#0b6fa4] border-[#7dd3fc]",
+    gold: "bg-[#fef3c7] text-[#92400e] border-[#fcd34d]",
+    green: "bg-[#d7ffb8] text-[#2f7a00] border-[#86efac]",
+    rose: "bg-[#ffdfe0] text-[#d33131] border-[#fca5a5]",
+    muted: "bg-[#f1f5f9] text-[#64748b] border-[#e2e8f0]",
+    streak: "bg-[#ffe6cc] text-[#ea7a1f] border-[#fdba74]",
+    locked: "bg-[#f1f5f9] text-[#64748b] border-dashed border-[#cbd5e1]",
   };
-  return <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${tones[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-full border-[1.5px] px-2.5 py-0.5 text-[11px] font-extrabold ${tones[tone]}`}>{children}</span>;
 }
 
 export function Progress({ value, max = 100, tone = "violet" }: { value: number; max?: number; tone?: "violet" | "gold" | "cyan" | "green" }) {
   const pct = Math.max(0, Math.min(100, (value / (max || 1)) * 100));
   const tones = {
-    violet: "from-[#7c5cff] to-[#37d3ff]",
-    gold: "from-[#ffc857] to-[#ff9f43]",
-    cyan: "from-[#37d3ff] to-[#7c5cff]",
-    green: "from-emerald-400 to-teal-300",
+    violet: "bg-[#8b5cf6]",
+    gold: "bg-[#ffc800]",
+    cyan: "bg-[#1cb0f6]",
+    green: "bg-[#58cc02]",
   };
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-white/8">
-      <div className={`h-full rounded-full bg-gradient-to-r ${tones[tone]} transition-all duration-500`} style={{ width: `${pct}%` }} />
+    <div className="h-3 w-full overflow-hidden rounded-full bg-[#e2e8f0]">
+      <div className={`h-full rounded-full ${tones[tone]} transition-all duration-500`} style={{ width: `${pct}%` }} />
     </div>
   );
 }
@@ -216,10 +221,10 @@ export function Skeleton({ lines = 3, className = "" }: { lines?: number; classN
 
 export function EmptyState({ icon = "◇", title, hint, action }: { icon?: ReactNode; title: string; hint?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--line)] px-4 py-8 text-center">
-      <span className="text-3xl">{icon}</span>
-      <p className="text-sm font-medium">{title}</p>
-      {hint && <p className="max-w-sm text-xs text-muted">{hint}</p>}
+    <div className="flex flex-col items-center gap-2 rounded-[24px] border-[1.5px] border-dashed border-[#cbd5e1] bg-[#f7f9fc] px-4 py-8 text-center">
+      <span className="grid h-14 w-14 place-items-center rounded-full bg-[#eff6ff] text-3xl text-[#1cb0f6]">{icon}</span>
+      <p className="text-sm font-extrabold text-[#1e293b]">{title}</p>
+      {hint && <p className="max-w-sm text-xs text-[#64748b]">{hint}</p>}
       {action}
     </div>
   );
@@ -227,10 +232,10 @@ export function EmptyState({ icon = "◇", title, hint, action }: { icon?: React
 
 export function ErrorState({ message, onRetry, code, requestId }: { message: string; onRetry?: () => void; code?: string | null; requestId?: string | null }) {
   return (
-    <div role="alert" className="rounded-2xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm text-rose-100">
-      <p className="font-medium"><span className="mr-1 text-rose-300">!</span>{message}</p>
+    <div role="alert" className="rounded-[24px] border-2 border-[#ff4b4b] bg-[#ffdfe0]/40 p-4 text-sm text-[#1e293b]">
+      <p className="font-bold"><span className="mr-1 text-[#d33131]">!</span>{message}</p>
       {(code || requestId) && (
-        <p className="mt-1 font-mono text-[11px] opacity-80">
+        <p className="mt-1 font-mono text-[11px] text-[#64748b]">
           {code ? `錯誤代碼：${code}` : ""}
           {code && requestId ? "　" : ""}
           {requestId ? `追蹤編號：${requestId}` : ""}
@@ -243,13 +248,13 @@ export function ErrorState({ message, onRetry, code, requestId }: { message: str
           </Button>
         )}
         {code && (
-          <a href={`/faq?code=${encodeURIComponent(code)}`} className="focus-ring inline-flex items-center rounded-xl border border-rose-300/40 px-3 py-1.5 text-xs">
+          <a href={`/faq?code=${encodeURIComponent(code)}`} className="focus-ring inline-flex items-center rounded-xl border-2 border-[#fca5a5] px-3 py-1.5 text-xs font-bold text-[#d33131]">
             查看這個代碼
           </a>
         )}
         <a
           href={`/support?code=${encodeURIComponent(code ?? "")}${requestId ? `&requestId=${encodeURIComponent(requestId)}` : ""}`}
-          className="focus-ring inline-flex items-center rounded-xl border border-rose-300/40 px-3 py-1.5 text-xs"
+          className="focus-ring inline-flex items-center rounded-xl border-2 border-[#fca5a5] px-3 py-1.5 text-xs font-bold text-[#d33131]"
         >
           回報問題
         </a>
@@ -273,28 +278,17 @@ export function Modal({ open, onClose, title, children, wide = false, fullScreen
   }, [open, onClose]);
   if (!open) return null;
   return (
-    // Overlay is itself the scroll container (overflow-y-auto) and the dialog
-    // is vertically centred with m-auto: when the dialog is shorter than the
-    // viewport the auto margins centre it; when it is taller (e.g. the
-    // max-height cap cannot apply) the margins collapse to 0 and the overlay
-    // scrolls, so the bottom controls stay reachable. The old
-    // `items-center` overlay clipped an overflowing dialog at the top and
-    // bottom with no fallback scroll, which stranded the maintenance modal's
-    // recovery-time field below the fold.
-    <div className={`fixed inset-0 z-[150] flex justify-center overflow-y-auto bg-black/60 backdrop-blur-sm ${fullScreen ? "p-0" : "p-3 sm:p-4"}`} onClick={onClose}>
+    <div className={`fixed inset-0 z-[150] flex justify-center overflow-y-auto bg-black/40 ${fullScreen ? "p-0" : "p-3 sm:p-4"}`} onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        // No overscroll-contain here: when the dialog itself cannot scroll
-        // (taller than the viewport), wheel/touch must chain to the overlay
-        // so the dialog can still be scrolled into view.
-        className={`glass anim-pop m-auto overflow-y-auto scroll-thin bg-[var(--surface-solid)] touch-pan-y ${fullScreen ? "h-[100dvh] w-full max-w-none rounded-none px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:p-8" : `max-h-[calc(100dvh-1.5rem)] w-[min(94vw,44rem)] rounded-3xl p-4 sm:max-h-[calc(100dvh-2rem)] sm:p-5 ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}`}
+        className={`anim-pop m-auto overflow-y-auto scroll-thin bg-white ${fullScreen ? "h-[100dvh] w-full max-w-none rounded-none px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:p-8" : `max-h-[calc(100dvh-1.5rem)] w-[min(94vw,44rem)] rounded-[24px] border-[1.5px] border-[#e2e8f0] p-4 shadow-[0_12px_32px_rgba(30,41,59,0.16)] sm:max-h-[calc(100dvh-2rem)] sm:p-5 ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}`}
       >
-        <div className={`${fullScreen ? "sticky top-0 z-10 -mx-4 mb-4 bg-[var(--surface-solid)]/95 px-4 py-2 backdrop-blur sm:-mx-8 sm:px-8" : "mb-3"} flex items-center justify-between gap-3`}>
-          <h3 className="min-w-0 truncate text-base font-semibold">{title}</h3>
-          <button onClick={onClose} aria-label={fullScreen ? "返回" : "關閉"} className="focus-ring min-h-10 shrink-0 rounded-xl border border-[var(--line)] px-3 py-2 text-xs text-muted hover:bg-white/10">
+        <div className={`${fullScreen ? "sticky top-0 z-10 -mx-4 mb-4 bg-white px-4 py-2 sm:-mx-8 sm:px-8" : "mb-3"} flex items-center justify-between gap-3`}>
+          <h3 className="min-w-0 truncate text-base font-extrabold text-[#1e293b]">{title}</h3>
+          <button onClick={onClose} aria-label={fullScreen ? "返回" : "關閉"} className="focus-ring min-h-10 shrink-0 rounded-full border-[1.5px] border-[#e2e8f0] bg-[#f1f5f9] px-3 py-2 text-xs font-bold text-[#64748b] hover:bg-[#e2e8f0]">
             {fullScreen ? "返回" : "✕"}
           </button>
         </div>
@@ -311,8 +305,8 @@ export function Tabs({ tabs, active, onChange }: { tabs: Array<{ key: string; la
         <button
           key={t.key}
           onClick={() => onChange(t.key)}
-          className={`focus-ring shrink-0 rounded-xl px-3 py-2 text-xs font-medium transition sm:text-sm ${
-            active === t.key ? "bg-gradient-to-r from-[#7c5cff] to-[#37d3ff] text-white shadow-lg" : t.featured ? "border border-cyan-300/70 bg-gradient-to-r from-cyan-300/20 via-violet-400/20 to-amber-300/15 text-cyan-50 shadow-[0_0_18px_rgba(55,211,255,.32)] animate-pulse" : "border border-[var(--line)] bg-white/5 text-muted hover:text-[var(--text)]"
+          className={`focus-ring shrink-0 rounded-full px-3.5 py-2 text-xs font-extrabold transition sm:text-sm ${
+            active === t.key ? "bg-[#58cc02] text-[#123400] shadow-[0_3px_0_#46a302]" : t.featured ? "border-[1.5px] border-[#1cb0f6] bg-[#ddf4ff] text-[#0b6fa4]" : "border-[1.5px] border-[#e2e8f0] bg-white text-[#64748b] hover:text-[#1e293b]"
           }`}
         >
           {t.icon && <span className="mr-1">{t.icon}</span>}
@@ -326,7 +320,7 @@ export function Tabs({ tabs, active, onChange }: { tabs: Array<{ key: string; la
 export function Confirm({ open, title, description, onCancel, onConfirm, danger = false }: { open: boolean; title: string; description?: string; onCancel: () => void; onConfirm: () => Promise<void> | void; danger?: boolean }) {
   return (
     <Modal open={open} onClose={onCancel} title={title}>
-      {description && <p className="text-sm text-muted">{description}</p>}
+      {description && <p className="text-sm text-[#64748b]">{description}</p>}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>
           取消

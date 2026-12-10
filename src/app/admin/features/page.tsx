@@ -34,7 +34,7 @@ function LimitNumberInput({ value, min, onCommit }: { value: number; min: number
       onKeyDown={(event) => {
         if (event.key === "Enter") (event.target as HTMLInputElement).blur();
       }}
-      className="mt-1 w-full rounded-lg border border-[var(--line)] bg-black/20 px-2 py-1"
+      className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[#f1f5f9] px-2 py-1"
     />
   );
 }
@@ -148,7 +148,7 @@ export default function AdminFeaturesPage() {
     <header><h1 className="text-xl font-bold sm:text-2xl">用量限制與功能總覽</h1><p className="text-xs text-muted sm:text-sm">每日額度、Pro 限制與功能開關都在這裡設定；數字改好後點一下其他地方（或按 Enter）就儲存，依下方生效日執行。</p></header>
     <Card title="用量限制狀態" subtitle="額度數字在下方各功能卡片設定；這裡只決定「從什麼時候開始算」。管理員帳號不受用量限制，要用學生帳號測試才會看到額度生效。">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`rounded-full px-3 py-1 text-xs ${limitsActive ? "bg-emerald-400/15 text-emerald-300" : "bg-amber-400/15 text-amber-200"}`}>{limitsActive ? (effectiveFromRaw ? `🟢 生效中（自 ${formatTaipeiDateTime(effectiveFromRaw)} 起）` : "🟢 生效中（未設定生效日，立即生效）") : `🕐 尚未生效，預定自 ${effectiveFromRaw ? formatTaipeiDateTime(effectiveFromRaw) : ""} 起 — 在此之前不限量`}</span>
+        <span className={`rounded-full px-3 py-1 text-xs ${limitsActive ? "bg-emerald-400/15 text-[#2f7a00]" : "bg-amber-400/15 text-[#92400e]"}`}>{limitsActive ? (effectiveFromRaw ? `🟢 生效中（自 ${formatTaipeiDateTime(effectiveFromRaw)} 起）` : "🟢 生效中（未設定生效日，立即生效）") : `🕐 尚未生效，預定自 ${effectiveFromRaw ? formatTaipeiDateTime(effectiveFromRaw) : ""} 起 — 在此之前不限量`}</span>
         <Badge tone="cyan">{limitedCount} 項有限制</Badge><Badge tone="muted">{unlimitedCount} 項不限量</Badge><Badge tone="gold">{proOnlyCount} 項僅 PRO</Badge><Badge tone="rose">{disabledCount} 項已停用</Badge>
       </div>
       <div className="mt-4 flex flex-wrap items-end gap-2">
@@ -157,13 +157,13 @@ export default function AdminFeaturesPage() {
         <Button size="sm" variant="ghost" loading={busy} onClick={() => void clearEffectiveFrom()}>清除（立即生效）</Button>
       </div>
       {state.data?.myTotalAsPro ? (
-        <div className="mt-4 rounded-2xl border border-[#37d3ff]/25 bg-[#37d3ff]/[0.06] p-4">
+        <div className="mt-4 rounded-2xl border border-[#1cb0f6]/25 bg-[#1cb0f6]/[0.06] p-4">
           <div className="flex items-center justify-between gap-2 text-sm">
             <span className="font-semibold">我的總用量（以 Pro 學生額度計算）</span>
             <span className="shrink-0 tabular-nums">{state.data.myTotalAsPro.used}/{state.data.myTotalAsPro.limit} · {state.data.myTotalAsPro.pct}%</span>
           </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
-            <div className={`h-full rounded-full ${state.data.myTotalAsPro.pct >= 90 ? "bg-rose-400" : state.data.myTotalAsPro.pct >= 70 ? "bg-amber-300" : "bg-gradient-to-r from-[#37d3ff] to-[#7c5cff]"}`} style={{ width: `${state.data.myTotalAsPro.pct}%` }} />
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#f1f5f9]">
+            <div className={`h-full rounded-full ${state.data.myTotalAsPro.pct >= 90 ? "bg-rose-400" : state.data.myTotalAsPro.pct >= 70 ? "bg-amber-300" : "bg-[#1cb0f6]"}`} style={{ width: `${state.data.myTotalAsPro.pct}%` }} />
           </div>
           <p className="mt-2 text-[11px] leading-4 text-muted">管理員帳號本身不受用量限制，所以選單與個人頁面沒有總用量進度條。這裡是你今天實際用了 {state.data.myTotalAsPro.count} 項有限額功能、對照 Pro 學生方案每日額度的總 %，用來確認總用量進度條有在運作。學生在自己的帳號選單、個人設定與分享頁面看到的就是這個進度條。</p>
         </div>
@@ -173,7 +173,7 @@ export default function AdminFeaturesPage() {
       <p className="mt-2 text-[11px] leading-4 text-muted">例如之前提過的 12/1：在這裡選 2026-12-01，到了那天用量限制自動開始；不用另外開關。想改天數的話直接改下方各功能的數字即可。</p>
     </Card>
     <Card title="全站服務總開關" subtitle="這是唯一的全站服務狀態來源；施工會在 server-side 擋住公開頁與學生端 App，不刪除 session、不清除 cookie，管理員仍可進入後台恢復。維護快捷中心也會同步這個開關。">
-      <div className="flex flex-wrap items-center gap-3"><span className={`rounded-full px-3 py-1 text-xs ${service.data?.enabled !== false ? "bg-emerald-400/15 text-emerald-300" : "bg-orange-400/15 text-orange-200"}`}>{service.data?.enabled !== false ? "🟢 正常服務" : "🟠 施工中"}</span><Button size="sm" variant={service.data?.enabled === false ? "primary" : "ghost"} loading={busy} onClick={() => void saveService(true)}>🚀 立即恢復網站</Button><Button size="sm" variant="ghost" loading={busy} onClick={() => void saveService(false)}>開始施工</Button></div>
+      <div className="flex flex-wrap items-center gap-3"><span className={`rounded-full px-3 py-1 text-xs ${service.data?.enabled !== false ? "bg-emerald-400/15 text-[#2f7a00]" : "bg-orange-400/15 text-[#ea7a1f]"}`}>{service.data?.enabled !== false ? "🟢 正常服務" : "🟠 施工中"}</span><Button size="sm" variant={service.data?.enabled === false ? "primary" : "ghost"} loading={busy} onClick={() => void saveService(true)}>🚀 立即恢復網站</Button><Button size="sm" variant="ghost" loading={busy} onClick={() => void saveService(false)}>開始施工</Button></div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <Field label="公告類型"><Select value={maintenanceDraft.category} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, category: event.target.value as ServiceControl["category"] }))}><option value="maintenance">系統維護</option><option value="repair">系統修復</option><option value="major_release">重大版本更新</option></Select></Field>
         <Field label="施工標題"><Input value={maintenanceDraft.title} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, title: event.target.value }))} /></Field>
@@ -182,7 +182,7 @@ export default function AdminFeaturesPage() {
         <Field label="維護原因"><Input value={maintenanceDraft.reason} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, reason: event.target.value }))} /></Field><Field label="自訂通知內容"><Input value={maintenanceDraft.message} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, message: event.target.value }))} /></Field>
       </div>
       <Field label="施工說明"><Textarea value={maintenanceDraft.description} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, description: event.target.value }))} className="mt-1" /></Field>
-      {service.data && <div className="mt-4 grid gap-1 rounded-2xl border border-[var(--line)] bg-white/[0.03] p-3 text-xs text-muted sm:grid-cols-2"><span>開始時間：{service.data.startedAt ? formatTaipeiDateTime(service.data.startedAt) : "尚未施工"}</span><span>預計恢復（台灣時間）：{service.data.estimatedRecoveryAt ? formatTaipeiDateTime(service.data.estimatedRecoveryAt) : "未設定"}</span><span>最後修改管理員：{service.data.updatedByName ?? "—"}</span><span>最後修改時間：{service.data.updatedAt ? formatTaipeiDateTime(service.data.updatedAt) : "—"}</span></div>}
+      {service.data && <div className="mt-4 grid gap-1 rounded-2xl border border-[var(--line)] bg-[#f7f9fc] p-3 text-xs text-muted sm:grid-cols-2"><span>開始時間：{service.data.startedAt ? formatTaipeiDateTime(service.data.startedAt) : "尚未施工"}</span><span>預計恢復（台灣時間）：{service.data.estimatedRecoveryAt ? formatTaipeiDateTime(service.data.estimatedRecoveryAt) : "未設定"}</span><span>最後修改管理員：{service.data.updatedByName ?? "—"}</span><span>最後修改時間：{service.data.updatedAt ? formatTaipeiDateTime(service.data.updatedAt) : "—"}</span></div>}
     </Card>
     <Card title="分類與功能總控" subtitle="關閉功能只會影響使用者端，不會刪除既有資料。">
       <div className="flex flex-wrap items-center gap-2"><Select value={category} onChange={(event) => setCategory(event.target.value)} className="!w-auto"><option>全部</option>{Object.keys(CATEGORY).map((item) => <option key={item}>{item}</option>)}</Select><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜尋功能名稱…" className="!w-48" /><Button size="sm" variant="ghost" loading={busy} onClick={() => bulk(false)}>關閉目前分類</Button><Button size="sm" loading={busy} onClick={() => bulk(true)}>開啟目前分類</Button><Badge tone="cyan">顯示 {features.length} 項</Badge></div>
@@ -191,7 +191,7 @@ export default function AdminFeaturesPage() {
     {state.error && <ErrorState message={state.error} onRetry={state.reload} />}
     <div className="grid gap-3 lg:grid-cols-2">{features.map((feature) => <Card key={feature.id} title={feature.label} subtitle={`${feature.category || categoryOf(feature.feature)} · ${feature.feature}`} action={<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={feature.enabled} onChange={(event) => void update(feature, { enabled: event.target.checked })} /> 啟用</label>}>
       <div className="mb-3 flex items-center gap-2 text-xs"><span className="text-muted">服務分類</span><Select value={feature.category || categoryOf(feature.feature)} onChange={(event) => void update(feature, { category: event.target.value })}>{Object.keys(CATEGORY).map((item) => <option key={item}>{item}</option>)}</Select></div>
-      <div className="grid grid-cols-2 gap-2 text-xs"><label className="rounded-xl bg-white/5 p-2">免費每日<LimitNumberInput value={feature.freeDailyLimit} min={-1} onCommit={(v) => void update(feature, { freeDailyLimit: v })} /></label><label className="rounded-xl bg-white/5 p-2">PRO 每日<LimitNumberInput value={feature.proDailyLimit} min={-1} onCommit={(v) => void update(feature, { proDailyLimit: v })} /></label><label className="rounded-xl bg-white/5 p-2">每月上限<LimitNumberInput value={feature.monthlyLimit} min={0} onCommit={(v) => void update(feature, { monthlyLimit: v })} /></label><label className="rounded-xl bg-white/5 p-2">Nova 成本<LimitNumberInput value={feature.novaCost} min={0} onCommit={(v) => void update(feature, { novaCost: v })} /></label></div>
+      <div className="grid grid-cols-2 gap-2 text-xs"><label className="rounded-xl bg-[#f1f5f9] p-2">免費每日<LimitNumberInput value={feature.freeDailyLimit} min={-1} onCommit={(v) => void update(feature, { freeDailyLimit: v })} /></label><label className="rounded-xl bg-[#f1f5f9] p-2">PRO 每日<LimitNumberInput value={feature.proDailyLimit} min={-1} onCommit={(v) => void update(feature, { proDailyLimit: v })} /></label><label className="rounded-xl bg-[#f1f5f9] p-2">每月上限<LimitNumberInput value={feature.monthlyLimit} min={0} onCommit={(v) => void update(feature, { monthlyLimit: v })} /></label><label className="rounded-xl bg-[#f1f5f9] p-2">Nova 成本<LimitNumberInput value={feature.novaCost} min={0} onCommit={(v) => void update(feature, { novaCost: v })} /></label></div>
       <p className="mt-2 text-[11px] leading-4 text-muted">每日數量填 -1 即不限量；填 0 表示未開放。{feature.feature === "ai_solution_upload" ? "AI 解題每上傳一個圖片／PDF 檔案計 1 個額度，單次最多 30 個。" : "每月上限填 0 時依每日額度推算；每日不限量且月上限為 0 時不設月上限。"}</p>
       <p className="mt-1 text-[11px] leading-4 text-muted">{limitsActive ? `今日生效：免費 ${feature.freeDailyLimit < 0 ? "不限量" : `${feature.freeDailyLimit} 次／日`} · PRO ${feature.proDailyLimit < 0 ? "不限量" : `${feature.proDailyLimit} 次／日`}${feature.monthlyLimit > 0 ? ` · 每月 ${feature.monthlyLimit} 次` : ""}` : `尚未生效：目前不限量（自 ${effectiveFromRaw ? formatTaipeiDateTime(effectiveFromRaw) : ""} 起）`}</p>
       <FeatureUsageLine summary={usageByFeature.get(feature.feature)} />

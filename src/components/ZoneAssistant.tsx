@@ -47,7 +47,7 @@ const ZONE_TONE: Record<ZoneAssistantZone, { avatar: string; symbol: "ielts-coac
     avatar: TOEIC_COACH_AVATAR,
     symbol: "toeic-coach",
     hint: "問多益聽力、閱讀：講解題目、商務詞彙、估計分數（僅供參考）。",
-    chip: "bg-violet-500/10 text-violet-700 dark:text-violet-300",
+    chip: "bg-violet-500/10 text-violet-700 dark:text-[#6d28d9]",
   },
 };
 

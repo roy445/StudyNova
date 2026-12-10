@@ -20,7 +20,7 @@ import { route, type RouteDef } from "../router";
 import { fail, notFound } from "../core";
 
 const zoneParam = z.enum(["ielts", "toeic"]);
-const categoryParam = z.enum(["academic", "general", "workplace", "business", "grammar", "reading-test"]);
+const categoryParam = z.enum(["academic", "general", "workplace", "business", "grammar", "reading-test", "civics"]);
 
 function featureForZone(zone: ReadingZone): string {
   return zone === "ielts" ? "ielts_reading" : "toeic_reading";
@@ -30,7 +30,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/reading/passages",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const zone = zoneParam.safeParse(ctx.query.get("zone"));
       if (!zone.success) throw fail("REQ_VALIDATION", { message: "zone 必須是 ielts 或 toeic" });
@@ -38,7 +38,7 @@ export const routes: RouteDef[] = [
       let category: string | undefined;
       if (categoryRaw !== null) {
         const parsed = categoryParam.safeParse(categoryRaw);
-        if (!parsed.success) throw fail("REQ_VALIDATION", { message: "category 必須是 academic、general、workplace、business、grammar 或 reading-test" });
+        if (!parsed.success) throw fail("REQ_VALIDATION", { message: "category 必須是 academic、general、workplace、business、grammar、reading-test 或 civics" });
         category = parsed.data;
       }
       const passages = await listReadingPassages(zone.data, category);
@@ -48,7 +48,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/reading/passages/:id",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const passage = await getReadingPassage(ctx.params.id);
       return { passage };
@@ -57,7 +57,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/reading/passages/:id/submit",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 60, windowSec: 3600, key: "reading-submit" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -87,7 +87,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/reading/passages/:id/check",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 60, windowSec: 3600, key: "reading-check" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -108,7 +108,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/reading/history",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const zone = zoneParam.safeParse(ctx.query.get("zone"));
@@ -162,7 +162,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/voa/:id/quiz",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const questions = await getVoaQuiz(ctx.params.id);
       return { questions };
@@ -171,7 +171,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/voa/:id/quiz/check",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 60, windowSec: 3600, key: "voa-quiz-check" },
     handler: async (ctx) => {
       const body = await ctx.json(
@@ -187,7 +187,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/voa/:id/quiz/submit",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 60, windowSec: 3600, key: "voa-quiz-submit" },
     handler: async (ctx) => {
       const user = ctx.requireUser();

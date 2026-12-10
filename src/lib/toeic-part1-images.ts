@@ -5,7 +5,7 @@
  * - the admin console (GET/PUT /admin/ielts-toeic/part1-images), which
  *   lets an admin override each path, and
  * - the student zone UI, which reads the resolved paths from
- *   GET /listening/part1-images (auth: user).
+ *   GET /listening/part1-images (auth: admin while the zones are admin-only).
  *
  * Storage: platformSettings key `toeic_part1_images`, value is a partial
  * record keyed by the set's sort_order ("1".."6") holding ONLY overrides.

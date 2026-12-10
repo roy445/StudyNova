@@ -6,16 +6,16 @@ export type NoviState = "idle" | "thinking" | "happy" | "cheer" | "analyze" | "s
 
 /** 狀態點的顏色：星旅是靜態圖，臉不會變，狀態改用右下角的彩色狀態點表示。 */
 const STATE_COLOR: Record<NoviState, string> = {
-  idle: "#37d3ff",
-  thinking: "#7c5cff",
+  idle: "#1cb0f6",
+  thinking: "#8b5cf6",
   happy: "#4ade80",
-  cheer: "#ffc857",
-  analyze: "#38bdf8",
+  cheer: "#ffc800",
+  analyze: "#1cb0f6",
   speak: "#22d3ee",
   success: "#34d399",
   error: "#fb7185",
   remind: "#f59e0b",
-  levelup: "#ffc857",
+  levelup: "#ffc800",
 };
 
 const STATE_LABEL: Record<NoviState, string> = {
@@ -44,7 +44,7 @@ export function LogoMark({ size = 60, glow = true }: { size?: number; glow?: boo
       alt=""
       aria-hidden="true"
       sizes={`${size}px`}
-      className={glow ? "rounded-full shadow-[0_0_24px_rgba(55,211,255,0.22)]" : "rounded-full"}
+      className={glow ? "rounded-full shadow-[0_2px_0_#e2e8f0]" : "rounded-full"}
     />
   );
 }
@@ -82,7 +82,7 @@ export function NoviAvatar({
   return (
     <div className={`relative select-none ${float === "float-hover" ? "anim-float" : ""}`} style={{ width: size, height: size, animationDuration: float === "float-hover" ? "2.6s" : undefined }} aria-label={`Novi 狀態：${STATE_LABEL[state]}，新版星旅外觀`}>
       <div className="absolute inset-0 rounded-full bg-[#4d63ff]/35 blur-xl" />
-      <Image src="/brand/novi-stellar-avatar.png" width={size} height={size} alt="Novi AI" sizes={`${size}px`} className="relative h-full w-full rounded-full object-cover shadow-[0_0_24px_rgba(76,117,255,.58)] ring-1 ring-[#9cc7ff]/70" />
+      <Image src="/brand/novi-stellar-avatar.png" width={size} height={size} alt="Novi AI" sizes={`${size}px`} className="relative h-full w-full rounded-full object-cover shadow-[0_2px_0_#e2e8f0] ring-1 ring-[#9cc7ff]/70" />
       <span
         title={`Novi 狀態：${STATE_LABEL[state]}`}
         className={`absolute bottom-0 right-0 rounded-full border-2 border-[#061020] ${PULSING_STATES.includes(state) ? "anim-pulse" : ""}`}

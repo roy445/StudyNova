@@ -27,17 +27,17 @@ export default function ZoneCategoryTabs({ zone, counts, active, onSelect }: Zon
   const accent = zone === "ielts" ? "cyan" : "violet";
   const activeClass =
     accent === "cyan"
-      ? "border-cyan-300/70 bg-cyan-300/15 text-cyan-100"
-      : "border-violet-300/70 bg-violet-300/15 text-violet-100";
+      ? "border-cyan-300/70 bg-cyan-300/15 text-[#0b6fa4]"
+      : "border-violet-300/70 bg-violet-300/15 text-[#6d28d9]";
   const barBg =
-    accent === "cyan" ? "bg-[rgba(4,18,31,0.96)]" : "bg-[rgba(21,10,46,0.96)]";
+    accent === "cyan" ? "bg-white" : "bg-white";
 
   return (
     <nav aria-label="專區分類" className="zone-category-tabs sticky top-0 z-30 hidden pt-3 md:block">
       <div
         role="group"
         aria-label="選擇練習類別"
-        className={`flex gap-1 overflow-x-auto rounded-2xl border border-white/10 p-1.5 backdrop-blur-md ${barBg}`}
+        className={`flex gap-1 overflow-x-auto rounded-2xl border border-[#e2e8f0] p-1.5 ${barBg}`}
       >
         {ZONE_CATEGORIES.map((category) => {
           const selected = active === category.key;
@@ -49,7 +49,7 @@ export default function ZoneCategoryTabs({ zone, counts, active, onSelect }: Zon
               aria-pressed={selected}
               onClick={() => onSelect(category.key)}
               className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 py-2 text-sm font-bold transition ${
-                selected ? activeClass : "border-transparent text-slate-200 hover:border-white/15 hover:text-white"
+                selected ? activeClass : "border-transparent text-slate-700 hover:border-[#e2e8f0] hover:text-[#1e293b]"
               }`}
             >
               <SymbolIcon name={category.icon} size={18} active={selected} />

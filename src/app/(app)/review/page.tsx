@@ -186,7 +186,7 @@ export default function ReviewPage() {
               </div>
             ))}
           </div>
-          {againCount > 0 && <p className="mt-3 rounded-xl bg-rose-400/10 p-3 text-sm text-rose-100">有 {againCount} 張還沒記住，已經排到最前面，下次會優先出現。</p>}
+          {againCount > 0 && <p className="mt-3 rounded-xl bg-rose-400/10 p-3 text-sm text-[#d33131]">有 {againCount} 張還沒記住，已經排到最前面，下次會優先出現。</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             <Button onClick={() => { resolvedKeyRef.current = ""; setRated([]); setIndex(0); setLastFeedback(null); void due.reload(); }}>再載入到期項目</Button>
             <Link href="/dashboard"><Button variant="ghost">回首頁</Button></Link>
@@ -206,7 +206,7 @@ export default function ReviewPage() {
           <Badge tone="cyan">{currentCard.kindLabel}</Badge>
         </div>
         <Progress value={rated.length} max={total} tone="cyan" />
-        {lastFeedback && <p className="mt-2 text-xs text-emerald-100">{lastFeedback}</p>}
+        {lastFeedback && <p className="mt-2 text-xs text-[#2f7a00]">{lastFeedback}</p>}
       </Card>
 
       <Card title={currentCard.context || currentCard.kindLabel} subtitle={`複習次數 ${current.reps} 次・上次評分 ${current.lastRating || "尚未評分"}`}>
@@ -215,12 +215,12 @@ export default function ReviewPage() {
           onClick={() => setRevealed((value) => !value)}
           className="w-full min-w-0 rounded-[2rem] border border-cyan-300/30 bg-[radial-gradient(circle_at_18%_0%,rgba(112,224,255,.35),transparent_38%),linear-gradient(145deg,#315b8a,#273b70)] p-7 text-left shadow-[0_18px_70px_rgba(0,0,0,.28)] transition hover:border-cyan-200/70 sm:p-10"
         >
-          <p className="text-xs font-bold tracking-[.22em] text-cyan-200">{revealed ? "答案" : "題目・點一下翻面"}</p>
+          <p className="text-xs font-bold tracking-[.22em] text-[#0b6fa4]">{revealed ? "答案" : "題目・點一下翻面"}</p>
           <p className="mt-4 break-words whitespace-pre-wrap text-2xl font-black tracking-wide text-white sm:text-4xl">{currentCard.front}</p>
           {currentCard.frontSub && <p className="mt-3 break-words whitespace-pre-wrap text-sm text-muted">{currentCard.frontSub}</p>}
           {revealed && (
-            <div className="mt-8 border-t border-white/10 pt-5">
-              <p className="break-words whitespace-pre-wrap text-xl font-black text-amber-100">{currentCard.back}</p>
+            <div className="mt-8 border-t border-[#e2e8f0] pt-5">
+              <p className="break-words whitespace-pre-wrap text-xl font-black text-[#92400e]">{currentCard.back}</p>
               {currentCard.backLines.map((line) => (
                 <p key={line} className="mt-3 break-words text-sm leading-7 text-muted">{line}</p>
               ))}

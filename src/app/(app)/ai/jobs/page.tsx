@@ -84,12 +84,12 @@ export default function AiJobsPage() {
                   <span>{job.feature} · {job.kind}</span>
                   <span className="font-semibold">{progress?.completedItems ?? 0} / {progress?.totalItems ?? 0}</span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-white/10" aria-label={`完成度 ${percent}%`}>
+                <div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]" aria-label={`完成度 ${percent}%`}>
                   <div className="h-full rounded-full bg-cyan-400 transition-[width]" style={{ width: `${percent}%` }} />
                 </div>
                 <div className="flex flex-wrap justify-between gap-2 text-xs text-muted">
                   <span>{percent}% · 剩餘 {progress?.remainingItems ?? 0} 項</span>
-                  {progress?.failedItems ? <span className="text-amber-300">失敗 {progress.failedItems} 項，可單獨重跑</span> : <span>沒有失敗項目</span>}
+                  {progress?.failedItems ? <span className="text-[#92400e]">失敗 {progress.failedItems} 項，可單獨重跑</span> : <span>沒有失敗項目</span>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {job.status === "paused" && <Button size="sm" onClick={() => void command(job.id, "resume")}>繼續工作</Button>}

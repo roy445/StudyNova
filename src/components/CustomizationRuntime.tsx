@@ -1,10 +1,21 @@
 "use client";
 import { useEffect } from "react";
 
+// Campus redesign (2026-12-10): the old --custom-* tokens (dark violet/cyan
+// + glow) would overwrite the new light campus tokens, so colour overrides
+// are NO LONGER applied globally. Only radius/motion are honoured, and only
+// within the campus ranges (radius 14–24px). The admin customization page
+// keeps its stored settings; they simply no longer restyle the live site.
+// This is option (c) from the redesign plan: disable global colour overrides.
 type ActiveCategory = { slug: string; routePath: string; componentKey: string; tokens: Record<string, string> };
 const DEFAULTS: Record<string, string> = {
-  primary: "#7c5cff", secondary: "#37d3ff", accent: "#ffc857", surface: "rgba(16,26,51,0.72)", line: "rgba(124,92,255,0.18)", radius: "22px", shadow: "0 18px 50px -24px rgba(6,10,30,0.9)", glow: "0 0 24px rgba(124,92,255,0.22)", buttonRadius: "14px", motion: "220ms", pageBackground: "",
+  primary: "#58cc02", secondary: "#1cb0f6", accent: "#ffc800", surface: "#ffffff", line: "#e2e8f0", radius: "24px", shadow: "0 2px 0 #e2e8f0, 0 8px 24px rgba(30,41,59,0.06)", glow: "none", buttonRadius: "14px", motion: "220ms", pageBackground: "",
 };
+function clampRadius(value: string | undefined, fallback: string) {
+  const n = Number.parseFloat(value ?? "");
+  if (!Number.isFinite(n)) return fallback;
+  return `${Math.min(24, Math.max(14, n))}px`;
+}
 export default function CustomizationRuntime() {
   useEffect(() => {
     let cancelled = false;
@@ -18,9 +29,12 @@ export default function CustomizationRuntime() {
         const category = payload.categories?.find((item) => item.routePath === path || item.routePath === "*" || (item.routePath && path.startsWith(item.routePath)));
         const tokens = { ...DEFAULTS, ...(category?.tokens ?? {}) };
         const root = document.documentElement;
-        for (const [key, value] of Object.entries(tokens)) root.style.setProperty(`--custom-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`, value);
+        // Radius/motion only — colours are intentionally NOT written, so the
+        // campus palette can never be overwritten by a stale admin setting.
+        root.style.setProperty("--custom-radius", clampRadius(tokens.radius, "24px"));
+        root.style.setProperty("--custom-button-radius", clampRadius(tokens.buttonRadius, "14px"));
+        root.style.setProperty("--custom-motion", tokens.motion || "220ms");
         document.body.dataset.customCategory = category?.slug ?? "default";
-        if (tokens.pageBackground) document.body.style.background = tokens.pageBackground;
       } catch { /* Styling must never block the application. */ }
     };
     void apply();

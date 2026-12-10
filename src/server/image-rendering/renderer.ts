@@ -24,7 +24,7 @@ export async function renderSvgToPng(svg: string, textToValidate: string, userId
 
 export async function renderCjkHealthPng() {
   const text = cjkTestText().replace(/[<>&]/g, (char) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[char] ?? char);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="500"><rect width="1500" height="500" fill="#101a38"/><text x="60" y="110" fill="#7dd3fc" font-size="52">StudyNova CJK Font Health</text><text x="60" y="220" fill="white" font-size="42">${text}</text><text x="60" y="330" fill="#c4b5fd" font-size="36">繁體中文・國中 高中・線上 PK・AI 學習助手</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="500"><rect width="1500" height="500" fill="#101a38"/><text x="60" y="110" fill="#0b6fa4" font-size="52">StudyNova CJK Font Health</text><text x="60" y="220" fill="white" font-size="42">${text}</text><text x="60" y="330" fill="#c4b5fd" font-size="36">繁體中文・國中 高中・線上 PK・AI 學習助手</text></svg>`;
   const result = await renderSvgToPng(svg, `${cjkTestText()} 繁體中文・國中 高中・線上 PK・AI 學習助手`);
   const font = validateCjkFont();
   const health: ImageRenderHealth = { ...font, renderer: result.renderer, rendered: true, renderDurationMs: result.durationMs, outputBytes: result.data.length, mimeType: "image/png" };

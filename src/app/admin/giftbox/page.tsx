@@ -133,7 +133,7 @@ function PrizeTableEditor({ prizes, onChange }: { prizes: GiftPrize[]; onChange:
       ))}
       <div className="flex flex-wrap items-center gap-3">
         <Button size="sm" variant="ghost" onClick={() => onChange([...prizes, { id: newPrizeId(), label: "新獎品", kind: "nova", nova: 10, probability: 0 }])}>新增獎品</Button>
-        <span className={`text-xs font-bold tabular-nums ${Math.abs(total - 100) < 0.001 ? "text-emerald-300" : "text-rose-300"}`}>機率合計：{total}%{Math.abs(total - 100) < 0.001 ? "（正確）" : "（必須是 100%）"}</span>
+        <span className={`text-xs font-bold tabular-nums ${Math.abs(total - 100) < 0.001 ? "text-[#2f7a00]" : "text-[#d33131]"}`}>機率合計：{total}%{Math.abs(total - 100) < 0.001 ? "（正確）" : "（必須是 100%）"}</span>
       </div>
     </div>
   );
@@ -275,7 +275,7 @@ export default function AdminGiftboxPage() {
         <p className="mt-1 text-xs leading-5 text-muted">
           禮物盒現在是管理員發送的活動：先寫公告讓大家期待，再不定時發送。活動期間每天 {`20:00`}（可改）開放抽獎，每人每活動限抽次數由你決定；大獎是永久 Nova Pro。獎品用真實的 Nova、XP、Pro 發放。
         </p>
-        <p className="mt-1 text-xs leading-5 text-[#ffd98a]">
+        <p className="mt-1 text-xs leading-5 text-[#92400e]">
           上線前請先執行 pnpm db:migrate:release 套用 0143_gift_events.sql，否則禮物活動 API 會因為缺少資料表而失敗。
         </p>
       </div>
@@ -286,15 +286,15 @@ export default function AdminGiftboxPage() {
         action={<Button size="sm" onClick={() => { setEditingId(null); setForm(defaultForm(savedPrizes)); setShowPreview(false); }}>新增活動</Button>}
       >
         {eventsApi.error ? (
-          <p className="text-xs leading-5 text-rose-300">讀取失敗：{eventsApi.error}（若資料表尚未建立，請先套用 0143 遷移。）</p>
+          <p className="text-xs leading-5 text-[#d33131]">讀取失敗：{eventsApi.error}（若資料表尚未建立，請先套用 0143 遷移。）</p>
         ) : (
           <div className="space-y-2">
             {eventsApi.data?.events.map((event) => (
-              <div key={event.id} className={`rounded-xl border p-3 ${selectedId === event.id ? "border-[#ffc857]/60 bg-[#ffc857]/5" : "border-[var(--line)]"}`}>
+              <div key={event.id} className={`rounded-xl border p-3 ${selectedId === event.id ? "border-[#ffc800]/60 bg-[#ffc800]/5" : "border-[var(--line)]"}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setSelectedId(selectedId === event.id ? null : event.id)}>
                     <span className="text-sm font-bold">{event.title}</span>
-                    <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 text-[11px]">{STATUS_LABELS[event.status]}</span>
+                    <span className="ml-2 rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[11px]">{STATUS_LABELS[event.status]}</span>
                     <span className="mt-0.5 block text-[11px] text-muted">
                       {event.startDate} ～ {event.endDate} · 每天 {event.dailyOpenTime} · 每人 {event.maxDrawsPerUser} 次 · 已抽 {event.draws} 次
                     </span>
@@ -338,8 +338,8 @@ export default function AdminGiftboxPage() {
               <Button variant="ghost" onClick={() => { setForm(null); setEditingId(null); setShowPreview(false); }}>取消</Button>
             </div>
             {showPreview && previewEvent && (
-              <div className="rounded-xl border border-[#ffc857]/50 p-3">
-                <p className="mb-2 text-xs font-bold text-[#ffd98a]">預覽（使用者在我的頁面禮物盒看到的樣子，預覽不會真的抽獎）</p>
+              <div className="rounded-xl border border-[#ffc800]/50 p-3">
+                <p className="mb-2 text-xs font-bold text-[#92400e]">預覽（使用者在我的頁面禮物盒看到的樣子，預覽不會真的抽獎）</p>
                 <GiftEventCard event={previewEvent} upcoming={null} canOpen={false} myClaim={null} onOpened={() => undefined} preview />
               </div>
             )}
@@ -350,7 +350,7 @@ export default function AdminGiftboxPage() {
       {selected && (
         <Card title={`📊 抽獎分析 — ${selected.title}`} subtitle="這個活動的抽獎統計。">
           {analytics.error ? (
-            <p className="text-xs text-rose-300">讀取失敗：{analytics.error}</p>
+            <p className="text-xs text-[#d33131]">讀取失敗：{analytics.error}</p>
           ) : !analytics.data ? (
             <p className="text-xs text-muted">載入中…</p>
           ) : (
@@ -365,7 +365,7 @@ export default function AdminGiftboxPage() {
                 {analytics.data.perDay.length === 0 ? <p className="text-xs text-muted">還沒有人抽獎。</p> : analytics.data.perDay.map((row) => (
                   <div key={row.date} className="flex items-center gap-2 py-1 text-xs">
                     <span className="w-24 shrink-0 tabular-nums text-muted">{row.date}</span>
-                    <span className="h-3 rounded-full bg-gradient-to-r from-[#37d3ff] to-[#7c5cff]" style={{ width: `${Math.max(4, (row.count / analyticsMaxPerDay) * 100)}%` }} />
+                    <span className="h-3 rounded-full bg-[#1cb0f6]" style={{ width: `${Math.max(4, (row.count / analyticsMaxPerDay) * 100)}%` }} />
                     <span className="tabular-nums">{row.count}</span>
                   </div>
                 ))}
@@ -375,7 +375,7 @@ export default function AdminGiftboxPage() {
                 {analytics.data.distribution.length === 0 ? <p className="text-xs text-muted">還沒有人抽獎。</p> : analytics.data.distribution.map((row) => (
                   <div key={row.prizeId} className="flex items-center gap-2 py-1 text-xs">
                     <span className="min-w-0 flex-1 truncate">{row.prizeLabel}</span>
-                    <span className="h-3 rounded-full bg-[#ffc857]" style={{ width: `${Math.max(4, row.percent)}%` }} />
+                    <span className="h-3 rounded-full bg-[#ffc800]" style={{ width: `${Math.max(4, row.percent)}%` }} />
                     <span className="shrink-0 tabular-nums">{row.count} 次 · {row.percent}%</span>
                   </div>
                 ))}
@@ -387,7 +387,7 @@ export default function AdminGiftboxPage() {
 
       <Card title={selected ? `中獎紀錄 — ${selected.title}` : "中獎紀錄（全部活動，最近 100 筆）"} subtitle={selected ? "這個活動大家抽到了什麼。" : "所有使用者開禮物盒的中獎紀錄。點上面活動可以只看該活動。"}>
         {eventWinners.error || allWinners.error ? (
-          <p className="text-xs leading-5 text-rose-300">讀取失敗（若資料表尚未建立，請先套用 0143 遷移。）</p>
+          <p className="text-xs leading-5 text-[#d33131]">讀取失敗（若資料表尚未建立，請先套用 0143 遷移。）</p>
         ) : (
           <div className="max-h-96 space-y-1 overflow-y-auto scroll-thin">
             {winners.map((row) => (

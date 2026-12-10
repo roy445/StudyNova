@@ -156,9 +156,9 @@ export default function LearningPathsPage() {
       <div className="space-y-6 pb-24">
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="ghost" onClick={() => { setSelectedId(null); setSelectedModuleId(null); void list.reload(); }}>← 回到我的學習路徑</Button>
-          <Link href="/study-plan" className="text-sm text-cyan-200 underline underline-offset-4">每日讀書計畫 →</Link>
+          <Link href="/study-plan" className="text-sm text-[#0b6fa4] underline underline-offset-4">每日讀書計畫 →</Link>
         </div>
-        <header className="rounded-[2rem] border border-cyan-300/20 bg-gradient-to-br from-slate-900 to-slate-800 p-6 sm:p-8">
+        <header className="rounded-[2rem] border border-cyan-300/20 bg-[#ddf4ff] p-6 sm:p-8">
           <Badge tone="cyan">學習路徑</Badge>
           <h1 className="mt-3 text-2xl font-black tracking-tight sm:text-3xl">{selectedPath.goal}</h1>
           <p className="mt-2 text-sm text-muted">
@@ -167,10 +167,10 @@ export default function LearningPathsPage() {
           </p>
           <div className="mt-4"><Progress value={done} max={Math.max(1, modules.length)} tone="cyan" /></div>
           <p className="mt-2 text-xs text-muted">已完成 {done} / {modules.length} 個單元{selectedPath.status === "completed" ? "，整條路徑完成了！" : "，跟著順序一個一個學下去。"}</p>
-          {selectedPath.summary && <p className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4 text-sm leading-7 text-slate-200">目前為止學過：{selectedPath.summary}</p>}
+          {selectedPath.summary && <p className="mt-4 rounded-2xl border border-[#e2e8f0] bg-[#f1f5f9] p-4 text-sm leading-7 text-slate-700">目前為止學過：{selectedPath.summary}</p>}
         </header>
         {detail.loading && <p className="text-sm text-muted">正在載入路徑內容…</p>}
-        {detail.error && <p className="text-sm text-rose-300">{detail.error}</p>}
+        {detail.error && <p className="text-sm text-[#d33131]">{detail.error}</p>}
         <section>
           <h2 className="mb-3 text-xl font-bold">單元順序</h2>
           <div className="space-y-2">
@@ -179,9 +179,9 @@ export default function LearningPathsPage() {
                 key={module.id}
                 type="button"
                 onClick={() => setSelectedModuleId(module.id)}
-                className={`flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition ${selectedModule?.id === module.id ? "border-cyan-300/60 bg-cyan-300/10" : "border-white/10 bg-white/[0.03] hover:border-white/25"}`}
+                className={`flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition ${selectedModule?.id === module.id ? "border-cyan-300/60 bg-cyan-300/10" : "border-[#e2e8f0] bg-[#f7f9fc] hover:border-white/25"}`}
               >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/10 text-sm font-black">{module.parentModuleId ? "↳" : index + 1}</span>
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#f1f5f9] text-sm font-black">{module.parentModuleId ? "↳" : index + 1}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
                     <b className="text-sm sm:text-base">{module.title}</b>
@@ -207,11 +207,11 @@ export default function LearningPathsPage() {
               )}
               {selectedModule.lesson && (
                 <>
-                  <div className="whitespace-pre-wrap rounded-2xl border border-white/10 bg-black/20 p-4 text-sm leading-7 text-slate-100">{selectedModule.lesson}</div>
+                  <div className="whitespace-pre-wrap rounded-2xl border border-[#e2e8f0] bg-[#f1f5f9] p-4 text-sm leading-7 text-[#334155]">{selectedModule.lesson}</div>
                   {selectedModule.keyPoints.length > 0 && (
                     <div>
                       <h3 className="text-sm font-bold">關鍵概念</h3>
-                      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-200">
+                      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-slate-700">
                         {selectedModule.keyPoints.map((point) => <li key={point}>{point}</li>)}
                       </ul>
                     </div>
@@ -225,7 +225,7 @@ export default function LearningPathsPage() {
                           const isFlipped = flipped[key];
                           return (
                             <button key={key} type="button" onClick={() => setFlipped((prev) => ({ ...prev, [key]: !prev[key] }))} className="min-h-24 rounded-2xl border border-violet-300/30 bg-violet-500/10 p-4 text-left">
-                              <span className="text-[11px] font-bold text-violet-200">{isFlipped ? "答案" : "問題"}</span>
+                              <span className="text-[11px] font-bold text-[#6d28d9]">{isFlipped ? "答案" : "問題"}</span>
                               <span className="mt-1 block text-sm leading-6">{isFlipped ? card.back : card.front}</span>
                             </button>
                           );
@@ -242,7 +242,7 @@ export default function LearningPathsPage() {
                           const answered = Boolean(picked);
                           const correct = answered && question.answer.includes(picked);
                           return (
-                            <div key={question.id} className="rounded-2xl border border-white/10 bg-black/20 p-4">
+                            <div key={question.id} className="rounded-2xl border border-[#e2e8f0] bg-[#f1f5f9] p-4">
                               <p className="text-sm font-semibold leading-6">Q{questionIndex + 1}．{question.stem}</p>
                               <div className="mt-3 grid gap-2">
                                 {question.options.map((option) => {
@@ -254,7 +254,7 @@ export default function LearningPathsPage() {
                                       type="button"
                                       disabled={answered}
                                       onClick={() => setAnswers((prev) => ({ ...prev, [question.id]: option }))}
-                                      className={`rounded-xl border px-3 py-2 text-left text-sm transition ${answered && isAnswer ? "border-green-400/60 bg-green-400/10 text-green-100" : answered && isPicked ? "border-rose-400/60 bg-rose-400/10 text-rose-100" : "border-white/15 bg-white/[0.03] hover:border-white/30"}`}
+                                      className={`rounded-xl border px-3 py-2 text-left text-sm transition ${answered && isAnswer ? "border-green-400/60 bg-green-400/10 text-green-100" : answered && isPicked ? "border-rose-400/60 bg-rose-400/10 text-[#d33131]" : "border-white/15 bg-[#f7f9fc] hover:border-white/30"}`}
                                     >
                                       {option}
                                     </button>
@@ -263,7 +263,7 @@ export default function LearningPathsPage() {
                               </div>
                               {answered && (
                                 <div className="mt-3 text-sm leading-6">
-                                  <p className={correct ? "font-bold text-green-300" : "font-bold text-rose-300"}>{correct ? "答對了！" : `答錯了，正確答案是：${question.answer.join("、")}`}</p>
+                                  <p className={correct ? "font-bold text-green-300" : "font-bold text-[#d33131]"}>{correct ? "答對了！" : `答錯了，正確答案是：${question.answer.join("、")}`}</p>
                                   {question.explanation && <p className="mt-1 text-slate-300">{question.explanation}</p>}
                                 </div>
                               )}
@@ -297,7 +297,7 @@ export default function LearningPathsPage() {
 
   return (
     <div className="space-y-6 pb-24">
-      <header className="rounded-[2rem] border border-cyan-300/20 bg-gradient-to-br from-slate-900 to-slate-800 p-6 sm:p-8">
+      <header className="rounded-[2rem] border border-cyan-300/20 bg-[#ddf4ff] p-6 sm:p-8">
         <Badge tone="cyan">學習路徑</Badge>
         <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">我的學習路徑</h1>
         <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">告訴 AI 你的學習目標，它會幫你排出一條由淺入深的單元順序。學完一個單元再解鎖下一個，AI 會記住你學過什麼，絕不重複教，也會在你需要時帶你深入探索。</p>
@@ -330,7 +330,7 @@ export default function LearningPathsPage() {
         </div>
       </Card>
       {list.loading && <p className="text-sm text-muted">正在載入學習路徑…</p>}
-      {list.error && <p className="text-sm text-rose-300">{list.error}</p>}
+      {list.error && <p className="text-sm text-[#d33131]">{list.error}</p>}
       {list.data && list.data.paths.length === 0 && (
         <EmptyState icon="🧭" title="還沒有學習路徑" hint="在上面寫下目標，建立你的第一條學習路徑。" />
       )}

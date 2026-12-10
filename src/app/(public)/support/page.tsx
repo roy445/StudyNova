@@ -142,9 +142,9 @@ function SupportInner() {
         </div>
         <h1 className="mt-3 text-xl font-bold">✅ 我們已收到你的回報</h1>
         <p className="mt-1 text-sm text-muted">管理員會盡快處理，狀態更新時會通知你。</p>
-        <div className="mt-4 rounded-2xl border border-[#37d3ff]/40 bg-[#37d3ff]/10 px-4 py-3">
+        <div className="mt-4 rounded-2xl border border-[#1cb0f6]/40 bg-[#1cb0f6]/10 px-4 py-3">
           <p className="text-[11px] tracking-widest text-muted">你的回報單號</p>
-          <p className="font-mono text-xl font-bold text-[#7dd3fc]">{created.ticketNo}</p>
+          <p className="font-mono text-xl font-bold text-[#0b6fa4]">{created.ticketNo}</p>
         </div>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Button
@@ -224,7 +224,7 @@ function SupportInner() {
             </Field>
 
             {prefillActive && (
-              <div className="rounded-xl border border-[#37d3ff]/40 bg-[#37d3ff]/10 px-3 py-2 text-xs leading-5">
+              <div className="rounded-xl border border-[#1cb0f6]/40 bg-[#1cb0f6]/10 px-3 py-2 text-xs leading-5">
                 <p className="font-medium">系統已自動帶入問題資訊（來源頁面、文件、失敗原因）。</p>
                 <p className="mt-0.5 text-muted">你可以直接送出，或在下方補充你遇到的情況；也可以把帶入的內容刪掉，改寫自己的話。</p>
               </div>
@@ -244,7 +244,7 @@ function SupportInner() {
             </div>
 
             {codeInfo && (
-              <div className="rounded-xl border border-[#37d3ff]/40 bg-[#37d3ff]/10 px-3 py-2 text-xs">
+              <div className="rounded-xl border border-[#1cb0f6]/40 bg-[#1cb0f6]/10 px-3 py-2 text-xs">
                 <p className="font-medium">{codeInfo.message}</p>
                 <p className="mt-0.5 text-muted">💡 {codeInfo.hint}</p>
               </div>
@@ -261,7 +261,7 @@ function SupportInner() {
                 type="file"
                 accept="image/*,.txt"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className="w-full rounded-xl border border-[var(--line)] bg-black/20 px-3 py-2 text-xs"
+                className="w-full rounded-xl border border-[var(--line)] bg-[#f1f5f9] px-3 py-2 text-xs"
               />
             </Field>
 
@@ -299,7 +299,7 @@ function SupportInner() {
             {mine.data?.issues.map((i) => (
               <div key={i.id} className="glass-soft p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-xs text-[#7dd3fc]">{i.ticketNo}</span>
+                  <span className="font-mono text-xs text-[#0b6fa4]">{i.ticketNo}</span>
                   <Badge tone={STATUS_TONE[i.status] ?? "muted"}>{i.statusLabel}</Badge>
                 </div>
                 <p className="mt-1 text-sm font-medium">{i.title}</p>
@@ -309,7 +309,7 @@ function SupportInner() {
                   {i.errorCode && <span className="font-mono">{i.errorCode}</span>}
                   <span>{new Date(i.createdAt).toLocaleString("zh-TW")}</span>
                 </div>
-                {i.adminNote && <p className="mt-2 rounded-lg bg-[#7c5cff]/10 p-2 text-xs">管理員回覆：{i.adminNote}</p>}
+                {i.adminNote && <p className="mt-2 rounded-lg bg-[#8b5cf6]/10 p-2 text-xs">管理員回覆：{i.adminNote}</p>}
               </div>
             ))}
             {me.data?.user && !mine.loading && !mine.data?.issues.length && <EmptyState icon="📭" title="你還沒有回報過問題" />}
@@ -338,12 +338,12 @@ function SupportInner() {
           {tracked && (
             <div className="glass-soft mt-3 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-xs text-[#7dd3fc]">{tracked.ticketNo}</span>
+                <span className="font-mono text-xs text-[#0b6fa4]">{tracked.ticketNo}</span>
                 <Badge tone={STATUS_TONE[tracked.status] ?? "muted"}>{tracked.statusLabel}</Badge>
               </div>
               <p className="mt-1 text-sm font-medium">{tracked.title}</p>
               <p className="mt-1 whitespace-pre-wrap text-xs text-muted">{tracked.description}</p>
-              {tracked.adminNote && <p className="mt-2 rounded-lg bg-[#7c5cff]/10 p-2 text-xs">管理員回覆：{tracked.adminNote}</p>}
+              {tracked.adminNote && <p className="mt-2 rounded-lg bg-[#8b5cf6]/10 p-2 text-xs">管理員回覆：{tracked.adminNote}</p>}
             </div>
           )}
         </Card>

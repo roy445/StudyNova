@@ -3,6 +3,7 @@ import { and, eq, gt, gte, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions, users, memberships, rateLimits } from "@/db/schema";
 import { AppError, forbidden, randomToken, sha256, tooMany, unauthorized } from "./core";
+import { isAdminRole } from "@/lib/is-admin";
 
 export const SESSION_COOKIE = "sn_session";
 // 使用明確 30 天長效 session，避免跨日被瀏覽器當成 session cookie 清除。
@@ -23,9 +24,7 @@ export type AuthUser = {
 
 export type SessionInfo = { user: AuthUser; sessionId: string };
 
-export function isAdminRole(role: string | null | undefined): boolean {
-  return role === "admin" || role === "owner" || role === "ADMIN" || role === "SUPER_ADMIN";
-}
+export { isAdminRole };
 
 function cookieOptions(maxAge: number) {
   return {

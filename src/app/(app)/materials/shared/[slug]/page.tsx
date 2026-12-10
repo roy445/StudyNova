@@ -19,12 +19,12 @@ export default function SharedMaterialPage() {
     <main className="mx-auto max-w-4xl space-y-4 p-5">
       <Card title={material.title} subtitle="StudyNova 教材分享">
         <div className="mb-3 flex flex-wrap gap-2"><Badge tone="cyan">{material.subject}</Badge><Badge tone="muted">{material.kind}</Badge>{material.tags.map((tag) => <Badge key={tag} tone="violet">{tag}</Badge>)}</div>
-        {material.summary ? <p className="mb-3 rounded-xl bg-white/[.04] p-3 text-sm text-muted">{material.summary}</p> : null}
+        {material.summary ? <p className="mb-3 rounded-xl bg-[#f7f9fc] p-3 text-sm text-muted">{material.summary}</p> : null}
         <div className="whitespace-pre-wrap break-words text-sm leading-7">{material.content || pages.map((page) => page.text).filter(Boolean).join("\n\n") || "這份教材沒有可顯示的文字內容。"}</div>
       </Card>
       {pages.filter((page) => page.fileUrl).map((page) => (
         <Card key={page.id} title={`原始檔案${pages.length > 1 ? `・第 ${page.pageNumber} 頁` : ""}`}>
-          <a className="text-sm text-cyan-200 underline" href={page.fileUrl!} target="_blank" rel="noreferrer">開啟分享檔案</a>
+          <a className="text-sm text-[#0b6fa4] underline" href={page.fileUrl!} target="_blank" rel="noreferrer">開啟分享檔案</a>
         </Card>
       ))}
     </main>

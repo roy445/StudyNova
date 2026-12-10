@@ -2,76 +2,47 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 
 /**
- * Dashboard big hero ("StudyNova 主打公告"): IELTS / TOEIC zone promo slides.
- *
- * The zone slides are built-in literals in the heroSlides array — no DB
- * step, no admin announcement needed — so they render on the dashboard
- * right after deploy, sit alongside admin-managed announcement slides,
- * and keep the hero alive when there are zero admin announcements.
- * The compact AnnouncementCarousel stays landing-page-only.
+ * Campus redesign (2026-12-10): the rotating dashboard hero carousel was
+ * removed. The dashboard hero is now a single static "今日主行動" card with
+ * one 開始模考 CTA; the IELTS / TOEIC zone entries live in the dashboard
+ * feature grid (admin-only while unfinished, greyed + 尚未完成 for
+ * non-admins — see zone-closed-to-non-admin.test.ts). Zone promo copy with
+ * real counts (24 sets, real vocab sizes) still lives on the Features page
+ * and in the zone pages themselves.
  */
-describe("dashboard hero: IELTS / TOEIC zone promo slides", () => {
+describe("dashboard hero: IELTS / TOEIC zone entries (campus redesign)", () => {
   const source = readFileSync("src/app/(app)/dashboard/page.tsx", "utf8");
 
-  it("adds unconditional zone slides to the heroSlides array", () => {
-    // Standalone literals (not inside a conditional spread), so they exist
-    // even when data.announcements is empty.
-    expect(source).toMatch(/^\s+\{ kind: "zone" as const, id: "ielts" \},$/m);
-    expect(source).toMatch(/^\s+\{ kind: "zone" as const, id: "toeic" \},$/m);
-    expect(source).toContain('kind: "zone"');
+  it("has no rotating hero carousel or heroSlides array", () => {
+    expect(source).not.toContain("heroSlides");
+    expect(source).not.toContain("heroIndex");
+    expect(source).not.toContain("setInterval");
+    expect(source).not.toContain('aria-label="StudyNova 主打公告"');
+    expect(source).not.toContain('aria-label="上一則公告"');
   });
 
-  it("places the zone slides right after the admin announcement slides", () => {
-    const heroStart = source.indexOf("const heroSlides = [");
-    expect(heroStart).toBeGreaterThan(-1);
-    const heroEnd = source.indexOf("];", heroStart);
-    const hero = source.slice(heroStart, heroEnd);
-    const announcementAt = hero.indexOf('kind: "announcement"');
-    const ieltsAt = hero.indexOf('id: "ielts"');
-    const toeicAt = hero.indexOf('id: "toeic"');
-    const hubAt = hero.indexOf('kind: "hub"');
-    expect(announcementAt).toBeGreaterThan(-1);
-    expect(ieltsAt).toBeGreaterThan(announcementAt);
-    expect(toeicAt).toBeGreaterThan(ieltsAt);
-    // Zone slides come before the conditional hub/prep/vocab slides.
-    expect(hubAt).toBeGreaterThan(toeicAt);
+  it("has a single static hero action: 開始模考", () => {
+    expect(source).toContain('aria-label="今日主行動"');
+    expect(source).toContain("開始模考");
+    expect(source).toContain("mockHref");
   });
 
-  it("renders each zone slide with its LOGO, link and zone colour", () => {
-    const ieltsAt = source.indexOf('active.id === "ielts"');
-    const toeicAt = source.indexOf('active.id === "toeic"');
-    expect(ieltsAt).toBeGreaterThan(-1);
-    expect(toeicAt).toBeGreaterThan(-1);
-    const ieltsSlide = source.slice(ieltsAt, toeicAt);
-    const toeicSlide = source.slice(toeicAt, source.indexOf('active.kind === "announcement"', toeicAt));
-    expect(ieltsSlide).toContain('href="/ielts"');
-    expect(ieltsSlide).toContain('src="/ielts-zone-logo.webp"');
-    expect(ieltsSlide).toContain('alt="IELTS 專區"');
-    expect(ieltsSlide).toContain("border-cyan-300");
-    expect(toeicSlide).toContain('href="/toeic"');
-    expect(toeicSlide).toContain('src="/toeic-zone-logo.webp"');
-    expect(toeicSlide).toContain('alt="TOEIC 專區"');
-    expect(toeicSlide).toContain("border-violet-300");
+  it("keeps the zone entries in the feature grid with logos, links and zone colours", () => {
+    for (const zone of ["ielts", "toeic"]) {
+      const at = source.indexOf(`href="/${zone}"`);
+      expect(at).toBeGreaterThan(-1);
+      const card = source.slice(at, source.indexOf("</Link>", at));
+      expect(card).toContain(`SymbolIcon name="${zone}"`);
+      expect(card).toContain("尚未完成");
+    }
+    expect(source).toContain("IELTS 專區");
+    expect(source).toContain("TOEIC 專區");
   });
 
-  it("uses only real counts on the slides (24 sets per zone, real vocab sizes)", () => {
-    expect(source).toContain("24 組聽力練習，涵蓋 Part 1–4，搭配 7,298 個核心單字");
-    expect(source).toContain("24 組聽力練習，涵蓋 Part 1–4，搭配 4,062 個核心單字");
-    expect(source).toContain("IELTS 雅思聽力專區");
-    expect(source).toContain("TOEIC 多益聽力專區");
-    expect(source).toContain("進入 IELTS 專區 →");
-    expect(source).toContain("進入 TOEIC 專區 →");
-  });
-
-  it("keeps the admin announcement slides working alongside the zone slides", () => {
-    expect(source).toContain('kind: "announcement" as const');
-    expect(source).toContain("announcement.importance === \"high\"");
-    expect(source).toContain('href={`/announcements/${active.id}`}');
-    // The hero still renders when the announcement list is empty: the
-    // zone literals keep heroSlides non-empty (no early return on empty
-    // announcements, and no AnnouncementCarousel on the dashboard).
+  it("shows top announcements as static links under the hero, not slides", () => {
+    expect(source).toContain("topAnnouncements");
+    expect(source).toContain('href={`/announcements/${announcement.id}`}');
     expect(source).not.toContain("AnnouncementCarousel");
-    expect(source).toContain('aria-label="StudyNova 主打公告"');
   });
 
   it("the zone LOGO files exist in public/", () => {

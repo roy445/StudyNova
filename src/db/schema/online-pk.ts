@@ -112,7 +112,7 @@ export const pkTeams = pgTable(
     id: id(),
     matchId: uuid("match_id").notNull().references(() => pkMatches.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    color: text("color").notNull().default("#37d3ff"),
+    color: text("color").notNull().default("#1cb0f6"),
     score: integer("score").notNull().default(0),
     rank: integer("rank"),
     createdAt: created(),

@@ -92,7 +92,7 @@ function FaqInner() {
                     <div key={f.id} className="glass-soft overflow-hidden">
                       <button
                         onClick={() => setOpen(isOpen ? null : f.slug)}
-                        className="focus-ring flex w-full items-center justify-between gap-3 px-3 py-3 text-left text-sm font-medium hover:bg-white/5"
+                        className="focus-ring flex w-full items-center justify-between gap-3 px-3 py-3 text-left text-sm font-medium hover:bg-[#f1f5f9]"
                         aria-expanded={isOpen}
                       >
                         <span className="min-w-0">{f.question}</span>
@@ -112,7 +112,7 @@ function FaqInner() {
                                     setCodeQuery(c);
                                     setLookup(null);
                                   }}
-                                  className="focus-ring rounded-full border border-[#37d3ff]/40 bg-[#37d3ff]/10 px-2 py-0.5 font-mono text-[11px] text-[#7dd3fc]"
+                                  className="focus-ring rounded-full border border-[#1cb0f6]/40 bg-[#1cb0f6]/10 px-2 py-0.5 font-mono text-[11px] text-[#0b6fa4]"
                                 >
                                   {c}
                                 </button>
@@ -171,9 +171,9 @@ function FaqInner() {
             {lookup && (
               <div className="mt-3">
                 {lookup.definition ? (
-                  <div className="rounded-2xl border border-[#37d3ff]/40 bg-[#37d3ff]/5 p-4">
+                  <div className="rounded-2xl border border-[#1cb0f6]/40 bg-[#1cb0f6]/5 p-4">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-lg font-bold text-[#7dd3fc]">{lookup.definition.code}</span>
+                      <span className="font-mono text-lg font-bold text-[#0b6fa4]">{lookup.definition.code}</span>
                       <Badge tone="muted">HTTP {lookup.definition.status}</Badge>
                       <Badge tone="violet">{lookup.definition.category}</Badge>
                     </div>
@@ -220,7 +220,7 @@ function FaqInner() {
                 <tbody>
                   {filteredCodes.map((c) => (
                     <tr key={c.code} className="border-t border-[var(--line)] align-top">
-                      <td className="py-2 font-mono text-[#7dd3fc]">{c.code}</td>
+                      <td className="py-2 font-mono text-[#0b6fa4]">{c.code}</td>
                       <td className="py-2">{c.category}</td>
                       <td className="py-2 tabular-nums">{c.status}</td>
                       <td className="py-2">{c.message}</td>

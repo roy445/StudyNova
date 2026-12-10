@@ -50,7 +50,7 @@ export default function FestivalBanner() {
           type="button"
           onClick={dismiss}
           aria-label="關閉節慶橫幅"
-          className="focus-ring shrink-0 rounded-lg px-2 py-0.5 text-sm text-muted hover:bg-white/10"
+          className="focus-ring shrink-0 rounded-lg px-2 py-0.5 text-sm text-muted hover:bg-[#f1f5f9]"
         >
           ✕
         </button>

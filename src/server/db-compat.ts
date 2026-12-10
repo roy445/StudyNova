@@ -23,7 +23,7 @@ export function ensureIdentityGroupSchema() {
         "name" text NOT NULL,
         "description" text NOT NULL DEFAULT '',
         "badge" text NOT NULL DEFAULT '身分',
-        "color" text NOT NULL DEFAULT '#37d3ff',
+        "color" text NOT NULL DEFAULT '#1cb0f6',
         "enabled" boolean NOT NULL DEFAULT true,
         "created_by" uuid NOT NULL REFERENCES "users"("id") ON DELETE RESTRICT,
         "created_at" timestamptz NOT NULL DEFAULT now(),

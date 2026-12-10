@@ -23,9 +23,9 @@ export default function LearningWorkspacePage() {
       </header>
       <Card className="border border-violet-300/20 bg-violet-300/[.04] !p-4 sm:!p-5">
         <div className="grid gap-3 text-sm sm:grid-cols-3">
-          <div><p className="font-bold text-cyan-200">一份教材</p><p className="mt-1 text-xs leading-5 text-muted">選取或上傳一次，後續所有功能沿用同一個教材 ID。</p></div>
-          <div><p className="font-bold text-violet-200">一個工作區</p><p className="mt-1 text-xs leading-5 text-muted">整理、生成、問答與複習集中管理，來源與狀態清楚可追蹤。</p></div>
-          <div><p className="font-bold text-amber-200">真實保存</p><p className="mt-1 text-xs leading-5 text-muted">沿用既有登入、權限、額度、Nova 與 AI provider 流程。</p></div>
+          <div><p className="font-bold text-[#0b6fa4]">一份教材</p><p className="mt-1 text-xs leading-5 text-muted">選取或上傳一次，後續所有功能沿用同一個教材 ID。</p></div>
+          <div><p className="font-bold text-[#6d28d9]">一個工作區</p><p className="mt-1 text-xs leading-5 text-muted">整理、生成、問答與複習集中管理，來源與狀態清楚可追蹤。</p></div>
+          <div><p className="font-bold text-[#92400e]">真實保存</p><p className="mt-1 text-xs leading-5 text-muted">沿用既有登入、權限、額度、Nova 與 AI provider 流程。</p></div>
         </div>
       </Card>
       <AIStudyWorkspace onNavigate={(tab) => router.push(`/study?tab=${encodeURIComponent(tab)}`)} />

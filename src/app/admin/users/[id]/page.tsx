@@ -28,7 +28,7 @@ export default function AdminUserAnalyticsPage() {
     <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <Link href="/admin" className="text-xs text-[#7dd3fc] underline">← 返回會員管理</Link>
+          <Link href="/admin" className="text-xs text-[#0b6fa4] underline">← 返回會員管理</Link>
           <h1 className="mt-2 break-words text-2xl font-black">{user.displayName} 的使用行為分析</h1>
           <p className="break-all text-sm text-muted">{user.email}</p>
         </div>
@@ -47,7 +47,7 @@ export default function AdminUserAnalyticsPage() {
         <Card title="功能使用" subtitle="依 feature_use / feature_start 真實事件；時間含秒">
           <div className="space-y-2">
             {analytics.featureUsage.length ? analytics.featureUsage.map((item) => (
-              <div key={item.feature} className="rounded-xl border border-[var(--line)] bg-white/[.03] p-3 text-sm">
+              <div key={item.feature} className="rounded-xl border border-[var(--line)] bg-[#f7f9fc] p-3 text-sm">
                 <div className="flex flex-wrap justify-between gap-1"><strong>{item.feature}</strong><span>{item.uses} 次</span></div>
                 <p className="mt-1 break-words text-xs text-muted">首次：{formatTaipeiDateTime(item.firstUsed)} ・最近：{formatTaipeiDateTime(item.lastUsed)}</p>
               </div>
@@ -67,7 +67,7 @@ export default function AdminUserAnalyticsPage() {
         <Card title="最近活動時間軸" subtitle="時間固定顯示到秒">
           <div className="max-h-[520px] space-y-2 overflow-y-auto">
             {analytics.activity.length ? analytics.activity.map((item) => (
-              <div key={item.id} className="border-l-2 border-[#37d3ff]/40 pl-3 text-sm">
+              <div key={item.id} className="border-l-2 border-[#1cb0f6]/40 pl-3 text-sm">
                 <p className="break-words">{item.action} <span className="text-xs text-muted">· {item.module}</span></p>
                 <p className="break-words text-xs text-muted">{formatTaipeiDateTime(item.occurredAt)} · {item.outcome}</p>
               </div>
@@ -77,7 +77,7 @@ export default function AdminUserAnalyticsPage() {
         <Card title="事件明細" subtitle="開發者詳細資訊・台北年月日時分秒">
           <div className="max-h-[520px] space-y-2 overflow-y-auto">
             {analytics.events.length ? analytics.events.map((item) => (
-              <div key={item.id} className="min-w-0 rounded-xl bg-white/[.03] p-2 text-xs">
+              <div key={item.id} className="min-w-0 rounded-xl bg-[#f7f9fc] p-2 text-xs">
                 <div className="flex flex-wrap justify-between gap-1"><strong className="break-words">{item.eventName}</strong><span className="text-muted">{formatTaipeiDateTime(item.occurredAt)}</span></div>
                 <p className="mt-1 break-all font-mono text-muted">{item.route || "—"}{item.durationMs ? ` · ${Math.round(item.durationMs / 60000)} 分鐘` : ""}</p>
               </div>
@@ -89,7 +89,7 @@ export default function AdminUserAnalyticsPage() {
       <Card title="登入 Session 紀錄" subtitle="最多顯示最近 50 筆；只顯示裝置資訊，不顯示 IP">
         <div className="max-h-[420px] space-y-2 overflow-y-auto">
           {analytics.loginSessions.length ? analytics.loginSessions.map((session) => (
-            <div key={session.id} className="min-w-0 rounded-xl border border-[var(--line)] bg-white/[.03] p-3 text-xs">
+            <div key={session.id} className="min-w-0 rounded-xl border border-[var(--line)] bg-[#f7f9fc] p-3 text-xs">
               <p className="break-words font-semibold">建立：{formatTaipeiDateTime(session.createdAt)} <span className="font-normal text-muted">・到期：{formatTaipeiDateTime(session.expiresAt)}</span></p>
               <p className="mt-1 break-words text-muted">{session.userAgent || "裝置資訊未提供"}</p>
             </div>

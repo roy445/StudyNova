@@ -239,7 +239,7 @@ async function createMatch(ownerId: string, input: MatchInput, roomInput?: { nam
     }
     const teamIds: string[] = [];
     if (input.teamMode === "team" || roomInput?.roomMode === "team") {
-      for (const team of [{ name: "TEAM NOVA", color: "#37d3ff" }, { name: "TEAM STAR", color: "#a78bfa" }]) {
+      for (const team of [{ name: "TEAM NOVA", color: "#1cb0f6" }, { name: "TEAM STAR", color: "#8b5cf6" }]) {
         const teamRows = await tx.insert(pkTeams).values({ matchId: match.id, name: team.name, color: team.color }).returning({ id: pkTeams.id });
         teamIds.push(teamRows[0].id);
       }

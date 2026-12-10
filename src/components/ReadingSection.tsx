@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Card, EmptyState, ErrorState, Skeleton, useToast } from "@/components/ui";
 import { apiPost, useApi } from "@/lib/api";
+import { getCivicsQuestionImages } from "@/lib/civics-question-images";
 import { isMissingTableError } from "@/lib/content-errors";
 import { LISTENING_MODE_META, LISTENING_MODES, type ListeningMode } from "@/lib/listening-sync";
 
@@ -40,11 +41,12 @@ const CATEGORY_LABEL: Record<string, string> = {
   business: "商業文件",
   grammar: "文法單元",
   "reading-test": "閱讀測驗",
+  civics: "公民段考",
 };
 
 const CATEGORIES: Record<ReadingZone, string[]> = {
   ielts: ["academic", "general"],
-  toeic: ["workplace", "business", "grammar", "reading-test"],
+  toeic: ["workplace", "business", "grammar", "reading-test", "civics"],
 };
 
 const DIFFICULTY_LABEL: Record<string, string> = { normal: "一般", hard: "較難" };
@@ -53,6 +55,42 @@ const DISCLAIMER: Record<ReadingZone, string> = {
   ielts: "非官方教材，與 British Council／IDP／Cambridge 無關；分數為原始答對題數，僅供參考，不換算雅思級分。",
   toeic: "非官方教材，與 ETS 無關；分數為原始答對題數，僅供參考，不換算多益分數。",
 };
+
+// Civics exam (0162, category 'civics', carried in the TOEIC zone): the
+// TOEIC disclaimer above would be wrong here ("不換算多益分數" on a 公民
+// paper), so the civics passage overrides it wherever it is shown.
+const CIVICS_DISCLAIMER =
+  "明倫高中 113-1 期末考 公民與社會原題（每題 2 分，滿分 100 分）；分數為原始答對題數，僅供參考。";
+
+/**
+ * Figures attached to a reading question (currently only the Civics exam
+ * Q31 圖1/圖2). A missing file hides silently and shows a muted line
+ * instead — never a broken-image icon.
+ */
+function QuestionImages({ title, qIndex }: { title: string; qIndex: number }) {
+  const images = getCivicsQuestionImages(title, qIndex);
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
+  if (images.length === 0) return null;
+  return (
+    <div className="mt-3 space-y-2">
+      {images.map((img) =>
+        failed[img.src] ? (
+          <p key={img.src} className="text-xs text-muted">
+            （題目圖片尚未上傳：{img.src}）
+          </p>
+        ) : (
+          <img
+            key={img.src}
+            src={img.src}
+            alt={img.alt}
+            className="max-w-full rounded-xl border border-[#e2e8f0]"
+            onError={() => setFailed((prev) => ({ ...prev, [img.src]: true }))}
+          />
+        ),
+      )}
+    </div>
+  );
+}
 
 /**
  * Exam mode: 20 minutes base; full reading tests get ~45s per question
@@ -208,7 +246,13 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
           : "先選一篇文章和一個模式，再進入正式閱讀區。"
       }
     >
-      <p className="mb-4 text-xs leading-5 text-amber-100">{DISCLAIMER[zone]}</p>
+      <p className="mb-4 text-xs leading-5 text-[#92400e]">
+        {stage === "formal" && passage?.category === "civics"
+          ? CIVICS_DISCLAIMER
+          : category === "civics"
+            ? CIVICS_DISCLAIMER
+            : DISCLAIMER[zone]}
+      </p>
 
       {stage === "select" && (
         <div className="space-y-5">
@@ -219,7 +263,7 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
                 type="button"
                 aria-pressed={category === null}
                 onClick={() => setCategory(null)}
-                className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-semibold ${category === null ? selectedRing : "border-white/10 hover:border-white/30"}`}
+                className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-semibold ${category === null ? selectedRing : "border-[#e2e8f0] hover:border-white/30"}`}
               >
                 全部
               </button>
@@ -229,7 +273,7 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
                   type="button"
                   aria-pressed={category === c}
                   onClick={() => setCategory(c)}
-                  className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-semibold ${category === c ? selectedRing : "border-white/10 hover:border-white/30"}`}
+                  className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-semibold ${category === c ? selectedRing : "border-[#e2e8f0] hover:border-white/30"}`}
                 >
                   {CATEGORY_LABEL[c] ?? c}
                 </button>
@@ -265,7 +309,7 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
                     type="button"
                     aria-pressed={selectedId === entry.id}
                     onClick={() => setSelectedId(entry.id)}
-                    className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${selectedId === entry.id ? selectedRing : `border-white/10 bg-white/[.03] ${hoverRing}`}`}
+                    className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${selectedId === entry.id ? selectedRing : `border-[#e2e8f0] bg-[#f7f9fc] ${hoverRing}`}`}
                   >
                     <p className="break-words font-bold">{entry.title}</p>
                     <p className="mt-1 text-xs text-muted">
@@ -289,7 +333,7 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
                     type="button"
                     aria-pressed={selected}
                     onClick={() => setMode(m)}
-                    className={`min-h-11 rounded-2xl border p-3 text-left transition ${selected ? selectedRing : "border-white/10 bg-white/[.03] hover:border-white/30"}`}
+                    className={`min-h-11 rounded-2xl border p-3 text-left transition ${selected ? selectedRing : "border-[#e2e8f0] bg-[#f7f9fc] hover:border-white/30"}`}
                   >
                     <span className="block text-sm font-black">{meta.label}</span>
                     <span className="mt-1 block text-xs leading-5 text-muted">{meta.tagline}</span>
@@ -318,7 +362,7 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={accent}>{LISTENING_MODE_META[mode].label}</Badge>
             {mode === "exam" && !result && (
-              <p className="rounded-xl border border-white/10 bg-white/[.03] px-3 py-2 text-sm font-bold tabular-nums" aria-live="polite">
+              <p className="rounded-xl border border-[#e2e8f0] bg-[#f7f9fc] px-3 py-2 text-sm font-bold tabular-nums" aria-live="polite">
                 剩餘時間：{formatCountdown(secondsLeft)}（時間到自動交卷）
               </p>
             )}
@@ -334,11 +378,11 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
           {passage && !result && (
             <div className="space-y-5">
               <div>
-                <h3 className="break-words text-lg font-black text-white">{passage.title}</h3>
+                <h3 className="break-words text-lg font-black text-[#1e293b]">{passage.title}</h3>
                 <p className="mt-1 text-xs text-muted">
                   {CATEGORY_LABEL[passage.category] ?? passage.category}・{passage.questions.length} 題・{DIFFICULTY_LABEL[passage.difficulty] ?? passage.difficulty}
                 </p>
-                <div className="mt-3 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-xl border border-white/10 bg-black/20 p-4 text-sm leading-7 text-slate-100">
+                <div className="mt-3 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-4 text-sm leading-7 text-[#334155]">
                   {passage.passage}
                 </div>
               </div>
@@ -346,10 +390,11 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
                 const fb = feedback[q.qIndex];
                 const picked = answers[q.qIndex];
                 return (
-                  <div key={q.qIndex} className="rounded-2xl border border-white/10 bg-white/[.03] p-4">
+                  <div key={q.qIndex} className="rounded-2xl border border-[#e2e8f0] bg-[#f7f9fc] p-4">
                     <p className="break-words text-sm font-bold leading-6">
                       第 {q.qIndex + 1} 題・{q.question}
                     </p>
+                    <QuestionImages title={passage.title} qIndex={q.qIndex} />
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {q.options.map((option) => {
                         const isPicked = picked === option;
@@ -358,7 +403,7 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
                             key={option}
                             type="button"
                             onClick={() => pickAnswer(q.qIndex, option)}
-                            className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition ${isPicked ? selectedRing : "border-white/10 hover:border-white/30"}`}
+                            className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition ${isPicked ? selectedRing : "border-[#e2e8f0] hover:border-white/30"}`}
                           >
                             {option}
                           </button>
@@ -398,18 +443,18 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
             <div className="space-y-4">
               {mode === "relaxed" ? (
                 <div>
-                  <p className="text-2xl font-black text-emerald-100">完成了這篇閱讀，輕鬆讀就是進步</p>
+                  <p className="text-2xl font-black text-[#2f7a00]">完成了這篇閱讀，輕鬆讀就是進步</p>
                   <p className="mt-2 text-sm leading-6 text-muted">
                     這次答對 {result.score} / {result.total} 題（{pct}%）。無壓力模式不計入正式紀錄，錯題也不會進入錯題本。
                   </p>
                 </div>
               ) : (
                 <div>
-                  <p className="text-4xl font-black text-amber-100">
+                  <p className="text-4xl font-black text-[#92400e]">
                     {result.score} / {result.total}
                     <span className="ml-2 text-xl">（{pct}%）</span>
                   </p>
-                  <p className="mt-1 text-xs text-muted">原始答對題數與百分比，僅供參考；{zone === "ielts" ? "不換算雅思級分。" : "不換算多益分數。"}</p>
+                  <p className="mt-1 text-xs text-muted">原始答對題數與百分比，僅供參考；{passage.category === "civics" ? "每題 2 分，滿分 100 分。" : zone === "ielts" ? "不換算雅思級分。" : "不換算多益分數。"}</p>
                   {mode === "exam" && <p className="mt-1 text-xs text-muted">模擬考成績已計入正式紀錄。</p>}
                 </div>
               )}
@@ -422,6 +467,7 @@ export default function ReadingSection({ zone }: { zone: ReadingZone }) {
                       <p className="break-words font-semibold">
                         第 {q.qIndex + 1} 題・{q.question}
                       </p>
+                      <QuestionImages title={passage.title} qIndex={q.qIndex} />
                       <p className="mt-1 text-xs">
                         你的答案：{picked ?? "未作答"} {item ? (item.correct ? "✓ 答對" : `✗（正確答案：${item.correctAnswer}）`) : ""}
                       </p>

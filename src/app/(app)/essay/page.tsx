@@ -69,7 +69,7 @@ export default function EssayPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.24em] text-[#37d3ff]">Writing Lab</p>
+          <p className="text-xs uppercase tracking-[0.24em] text-[#1cb0f6]">Writing Lab</p>
           <h1 className="mt-1 text-2xl font-black">英文作文批改</h1>
           <p className="mt-1 text-sm text-muted">拍照或上傳作文，先辨識原文，再查看文法、拼字、用字、結構與連貫性建議。</p>
         </div>
@@ -80,18 +80,18 @@ export default function EssayPage() {
             <NovaCostNotice cost={essayCost} action="英文作文批改" className="mb-4" />
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <button type="button" onClick={() => fileRef.current?.click()} className="focus-ring rounded-2xl border border-dashed border-[#37d3ff]/50 bg-[#37d3ff]/5 p-6 text-left transition hover:bg-[#37d3ff]/10">
+            <button type="button" onClick={() => fileRef.current?.click()} className="focus-ring rounded-2xl border border-dashed border-[#1cb0f6]/50 bg-[#1cb0f6]/5 p-6 text-left transition hover:bg-[#1cb0f6]/10">
               <span className="block text-sm font-semibold">上傳作文圖片</span>
               <span className="mt-1 block text-xs text-muted">支援 JPG、PNG、WebP，單檔 12MB；可用手機相機拍照後選取。</span>
-              <span className="mt-4 block text-xs text-[#37d3ff]">{file ? file.name : "選擇檔案"}</span>
+              <span className="mt-4 block text-xs text-[#1cb0f6]">{file ? file.name : "選擇檔案"}</span>
               <input ref={fileRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
             </button>
-            <label className="rounded-2xl border border-[var(--line)] bg-black/10 p-4">
+            <label className="rounded-2xl border border-[var(--line)] bg-[#f1f5f9] p-4">
               <span className="block text-sm font-semibold">或貼上作文文字</span>
-              <textarea value={text} onChange={(event) => setText(event.target.value)} rows={7} maxLength={30000} placeholder="Paste your English essay here…" className="mt-3 w-full resize-y rounded-xl border border-[var(--line)] bg-black/20 p-3 text-sm outline-none focus:border-[#37d3ff]" />
+              <textarea value={text} onChange={(event) => setText(event.target.value)} rows={7} maxLength={30000} placeholder="Paste your English essay here…" className="mt-3 w-full resize-y rounded-xl border border-[var(--line)] bg-[#f1f5f9] p-3 text-sm outline-none focus:border-[#1cb0f6]" />
             </label>
           </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/[0.03] p-3 text-xs text-muted">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f7f9fc] p-3 text-xs text-muted">
             <span>成功建立批改結果後才會扣除 Nova；失敗不扣點。</span>
             <Button onClick={grade} disabled={busy}>{busy ? "OCR 與 AI 分析中…" : "開始批改"}</Button>
           </div>
@@ -102,19 +102,19 @@ export default function EssayPage() {
           {!history.loading && !history.data?.gradings.length && <EmptyState icon="pen" title="還沒有作文批改" hint="上傳第一篇英文作文，開始建立自己的錯誤紀錄。" />}
           <div className="space-y-2">
             {history.data?.gradings.filter((item) => item.status !== "deleted").map((item) => (
-              <div key={item.id} className={`rounded-xl border p-3 ${active?.id === item.id ? "border-[#37d3ff]/60 bg-[#37d3ff]/5" : "border-[var(--line)]"}`}>
+              <div key={item.id} className={`rounded-xl border p-3 ${active?.id === item.id ? "border-[#1cb0f6]/60 bg-[#1cb0f6]/5" : "border-[var(--line)]"}`}>
                 <button type="button" className="w-full text-left" onClick={() => setActive(item)}>
                   <div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold">{new Date(item.createdAt).toLocaleString("zh-TW")}</span><Badge tone={item.status === "completed" ? "cyan" : item.status === "failed" ? "rose" : "gold"}>{item.status}</Badge></div>
                   <p className="mt-2 line-clamp-2 text-xs text-muted">{item.ocrText || item.originalText || "等待分析"}</p>
                 </button>
-                <button type="button" className="mt-2 text-xs text-muted hover:text-rose-300" onClick={() => void remove(item.id)}>刪除紀錄</button>
+                <button type="button" className="mt-2 text-xs text-muted hover:text-[#d33131]" onClick={() => void remove(item.id)}>刪除紀錄</button>
               </div>
             ))}
           </div>
         </Card>
       </div>
       {active?.status === "completed" && active.result && <ResultPanel grading={active} />}
-      {active?.status === "failed" && <Card title="批改失敗"><p className="text-sm text-rose-200">{active.errorMessage || "AI 暫時無法完成分析，請稍後再試。"}</p></Card>}
+      {active?.status === "failed" && <Card title="批改失敗"><p className="text-sm text-[#d33131]">{active.errorMessage || "AI 暫時無法完成分析，請稍後再試。"}</p></Card>}
     </div>
   );
 }
@@ -124,27 +124,27 @@ function ResultPanel({ grading }: { grading: Grading }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <Card title="批改結果" subtitle={result.aiDisclaimer || "AI 評估，僅供學習參考"}>
-        <section className="rounded-2xl border border-[#37d3ff]/20 bg-[#37d3ff]/5 p-4">
+        <section className="rounded-2xl border border-[#1cb0f6]/20 bg-[#1cb0f6]/5 p-4">
           <h2 className="text-sm font-semibold">總評</h2>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-muted">{result.overallFeedback || "未提供總評。"}</p>
         </section>
         <section className="mt-4">
           <h2 className="text-sm font-semibold">原文辨識</h2>
-          <p className="mt-2 whitespace-pre-wrap rounded-xl bg-black/20 p-3 text-sm leading-7">{result.ocrText || grading.originalText || "未取得文字。"}</p>
+          <p className="mt-2 whitespace-pre-wrap rounded-xl bg-[#f1f5f9] p-3 text-sm leading-7">{result.ocrText || grading.originalText || "未取得文字。"}</p>
         </section>
         <section className="mt-4">
           <h2 className="text-sm font-semibold">修改建議</h2>
           <div className="mt-2 space-y-2">
-            {result.corrections?.map((item, index) => <div key={`${item.original}-${index}`} className="rounded-xl border border-[var(--line)] p-3 text-sm"><div className="flex flex-wrap gap-2"><Badge tone={item.category.toLowerCase().includes("spell") ? "gold" : "cyan"}>{item.category}</Badge><span className="text-rose-200 line-through">{item.original}</span><span className="text-[#9ff3c9]">{item.suggestion}</span></div><p className="mt-2 text-xs leading-5 text-muted">{item.reason}</p></div>)}
+            {result.corrections?.map((item, index) => <div key={`${item.original}-${index}`} className="rounded-xl border border-[var(--line)] p-3 text-sm"><div className="flex flex-wrap gap-2"><Badge tone={item.category.toLowerCase().includes("spell") ? "gold" : "cyan"}>{item.category}</Badge><span className="text-[#d33131] line-through">{item.original}</span><span className="text-[#9ff3c9]">{item.suggestion}</span></div><p className="mt-2 text-xs leading-5 text-muted">{item.reason}</p></div>)}
             {!result.corrections?.length && <p className="text-sm text-muted">這次沒有辨識到需要修改的句子。</p>}
           </div>
         </section>
       </Card>
       <Card title="分項評分">
         <div className="space-y-3">
-          {Object.entries(result.scores ?? {}).filter(([key]) => key in SCORE_LABELS).map(([key, value]) => <div key={key}><div className="flex justify-between text-xs"><span>{SCORE_LABELS[key]}</span><span>{Math.max(0, Math.min(100, Number(value)))} / 100</span></div><div className="mt-1 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-[#7c5cff] to-[#37d3ff]" style={{ width: `${Math.max(0, Math.min(100, Number(value)))}%` }} /></div></div>)}
+          {Object.entries(result.scores ?? {}).filter(([key]) => key in SCORE_LABELS).map(([key, value]) => <div key={key}><div className="flex justify-between text-xs"><span>{SCORE_LABELS[key]}</span><span>{Math.max(0, Math.min(100, Number(value)))} / 100</span></div><div className="mt-1 h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-[#58cc02]" style={{ width: `${Math.max(0, Math.min(100, Number(value)))}%` }} /></div></div>)}
         </div>
-        {result.spelling?.length ? <div className="mt-6"><h2 className="text-sm font-semibold">Spelling</h2><div className="mt-2 space-y-2 text-xs">{result.spelling.map((item, index) => <div key={`${item.original}-${index}`} className="rounded-xl bg-black/20 p-3"><p className="text-rose-200">{item.original}</p><p className="text-[#9ff3c9]">{item.suggestion}</p><p className="mt-1 text-muted">{item.reason}</p></div>)}</div></div> : null}
+        {result.spelling?.length ? <div className="mt-6"><h2 className="text-sm font-semibold">Spelling</h2><div className="mt-2 space-y-2 text-xs">{result.spelling.map((item, index) => <div key={`${item.original}-${index}`} className="rounded-xl bg-[#f1f5f9] p-3"><p className="text-[#d33131]">{item.original}</p><p className="text-[#9ff3c9]">{item.suggestion}</p><p className="mt-1 text-muted">{item.reason}</p></div>)}</div></div> : null}
         <p className="mt-6 text-xs leading-5 text-muted">AI 評估不等同正式考試成績。請把建議當成學習提示，重要作業與考試仍應由老師或自己確認。</p>
       </Card>
     </div>

@@ -51,7 +51,7 @@ export default function GradesPage() {
         <div>
           <h1 className="text-xl font-bold sm:text-2xl">成績管理與 AI 分析</h1>
           <p className="text-xs text-muted sm:text-sm">所有數據都來自你實際輸入的成績，AI 只會依真實資料分析。</p>
-          {!grades.loading && !gradeInputOpen && <p className="mt-1 text-xs font-medium text-[#ffc857]">目前尚未開放成績輸入，查看與刪除既有資料仍可使用。</p>}
+          {!grades.loading && !gradeInputOpen && <p className="mt-1 text-xs font-medium text-[#ffc800]">目前尚未開放成績輸入，查看與刪除既有資料仍可使用。</p>}
         </div>
         <div className="flex flex-wrap gap-1.5">
           <Button size="sm" onClick={() => guardGradeInput(() => setOpen(true))}>＋ 新增成績</Button>
@@ -113,7 +113,7 @@ export default function GradesPage() {
                   <span>最新 {s.latest}</span>
                 </div>
                 {goal?.targetScore && (
-                  <p className="mt-1 text-[11px] text-[#ffd98a]">
+                  <p className="mt-1 text-[11px] text-[#92400e]">
                     ◇ 目標 {goal.targetScore} 分（目前 {s.latest}）{goal.achievedAt ? "・已達成！" : `・還差 ${Math.max(0, Math.round((goal.targetScore - s.latest) * 10) / 10)} 分`}
                   </p>
                 )}
@@ -142,7 +142,7 @@ export default function GradesPage() {
               </p>
             )}
             {analysis.suggestions?.map((s, i) => (
-              <p key={i}><span className="mr-1 text-[#ffc857]">•</span>{s}</p>
+              <p key={i}><span className="mr-1 text-[#ffc800]">•</span>{s}</p>
             ))}
           </div>
         )}
@@ -156,7 +156,7 @@ export default function GradesPage() {
               <div key={e.id} className="glass-soft p-3">
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-medium">{e.name}</p>
-                  <span className={`text-lg font-bold ${e.daysLeft <= 7 ? "text-[#ffc857]" : "text-[#37d3ff]"}`}>{e.daysLeft} 天</span>
+                  <span className={`text-lg font-bold ${e.daysLeft <= 7 ? "text-[#ffc800]" : "text-[#1cb0f6]"}`}>{e.daysLeft} 天</span>
                 </div>
                 <p className="text-[11px] text-muted">
                   {e.examDate}
@@ -212,7 +212,7 @@ export default function GradesPage() {
                         toast.push("error", errorMessage(error));
                       }
                     }}
-                    className="text-xs text-muted hover:text-rose-300"
+                    className="text-xs text-muted hover:text-[#d33131]"
                   >
                     ✕
                   </button>

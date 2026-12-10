@@ -30,7 +30,7 @@ const ITEMS: Array<{ key: ZoneNavCategory; label: string; icon: SymbolName }> = 
 export default function ZoneBottomNav({ zone, active, onSelect, onOpenAssistant }: ZoneBottomNavProps) {
   const accent = zone === "ielts" ? "cyan" : "violet";
   const activeClass =
-    accent === "cyan" ? "bg-cyan-300/15 text-cyan-100" : "bg-violet-300/15 text-violet-100";
+    accent === "cyan" ? "bg-cyan-300/15 text-[#0b6fa4]" : "bg-violet-300/15 text-[#6d28d9]";
   const coachIcon: SymbolName = zone === "ielts" ? "ielts-coach" : "toeic-coach";
   const assistantName = zone === "ielts" ? "Ivy" : "Victor";
 

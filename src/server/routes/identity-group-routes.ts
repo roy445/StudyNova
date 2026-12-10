@@ -10,7 +10,7 @@ const groupInput = z.object({
   name: z.string().trim().min(1).max(80),
   description: z.string().max(500).default(""),
   badge: z.string().trim().min(1).max(24).default("身分"),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#37d3ff"),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#1cb0f6"),
   enabled: z.boolean().default(true),
 });
 

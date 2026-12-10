@@ -18,7 +18,7 @@ export const assistantLevels = pgTable("assistant_levels", {
   requiredXp: integer("required_xp").notNull(),
   upgradeCostNova: integer("upgrade_cost_nova").notNull().default(0),
   ability: text("ability").notNull().default(""),
-  aura: text("aura").notNull().default("#38bdf8"),
+  aura: text("aura").notNull().default("#1cb0f6"),
 });
 
 export const assistantProfiles = pgTable("assistant_profiles", {

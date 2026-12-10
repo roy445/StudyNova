@@ -32,7 +32,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/zones/pk/challenge",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 20, windowSec: 3600, key: "zone-pk-challenge" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -53,7 +53,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/zones/pk/:id/join",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 20, windowSec: 3600, key: "zone-pk-join" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -64,7 +64,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/zones/pk/:id/submit",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 60, windowSec: 3600, key: "zone-pk-submit" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -78,7 +78,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/zones/pk/:id",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const challenge = await getPkResult(ctx.params.id, user.userId);
@@ -88,7 +88,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/zones/pk/rooms/:code",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       // Public pre-join lookup for a friend link (?room=CODE): only the
       // host name + challenge id, never scores.

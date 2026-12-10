@@ -74,7 +74,7 @@ describe("modal / overlay scroll reachability", () => {
 
   it("usage-rules overlay scrolls and centres with m-auto", () => {
     const shell = readSource("src/components/AppShell.tsx");
-    expect(shell).toContain('fixed inset-0 z-[120] flex justify-center overflow-y-auto bg-[#060915]/95');
+    expect(shell).toContain('fixed inset-0 z-[120] flex justify-center overflow-y-auto bg-white/95');
     expect(shell).toContain('m-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden');
   });
 

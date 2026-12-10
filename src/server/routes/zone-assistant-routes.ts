@@ -31,7 +31,7 @@ export const routes: RouteDef[] = [
 route({
 method: "POST",
 path: "/zones/assistant/chat",
-auth: "user",
+auth: "admin",
 rate: { limit: 25, windowSec: 60, key: "zone-assistant-chat"},
 handler: async (ctx) => {
 const user = ctx.requireUser();
@@ -76,7 +76,7 @@ citedEvidence: (data.citedEvidence?? "").trim() || undefined,
 route({
 method: "GET",
 path: "/zones/assistant/voice",
-auth: "user",
+auth: "admin",
 handler: async (ctx) => {
 const zone = ctx.query.get("zone") === "toeic" ? "toeic" : "ielts";
 const settings = await getZoneAssistantSettings(zone);

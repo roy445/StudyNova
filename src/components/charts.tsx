@@ -4,7 +4,7 @@ import { useMemo } from "react";
 
 type Point = { label: string; value: number };
 
-export function LineChart({ series, height = 180, suffix = "", color = "#37d3ff" }: { series: Point[]; height?: number; suffix?: string; color?: string }) {
+export function LineChart({ series, height = 180, suffix = "", color = "#1cb0f6" }: { series: Point[]; height?: number; suffix?: string; color?: string }) {
   const { path, area, points, min, max } = useMemo(() => {
     if (!series.length) return { path: "", area: "", points: [] as Array<{ x: number; y: number; p: Point }>, min: 0, max: 0 };
     const values = series.map((s) => s.value);
@@ -66,7 +66,7 @@ export function BarChart({ series, height = 160, suffix = "" }: { series: Point[
         <div key={`${s.label}-${i}`} className="flex min-w-[26px] flex-1 flex-col items-center justify-end gap-1">
           <span className="text-[10px] tabular-nums text-muted">{s.value > 0 ? `${s.value}${suffix}` : ""}</span>
           <div
-            className="w-full rounded-t-lg bg-gradient-to-t from-[#7c5cff]/40 to-[#37d3ff] transition-all"
+            className="w-full rounded-t-lg bg-[#1cb0f6] transition-all"
             style={{ height: `${Math.max(3, (s.value / max) * (height - 40))}px` }}
             title={`${s.label}: ${s.value}${suffix}`}
           />
@@ -79,7 +79,7 @@ export function BarChart({ series, height = 160, suffix = "" }: { series: Point[
 
 export function DonutChart({ data, size = 150 }: { data: Array<{ label: string; value: number }>; size?: number }) {
   const total = data.reduce((a, b) => a + b.value, 0);
-  const palette = ["#7c5cff", "#37d3ff", "#ffc857", "#4ade80", "#fb7185", "#a78bfa", "#22d3ee"];
+  const palette = ["#8b5cf6", "#1cb0f6", "#ffc800", "#4ade80", "#fb7185", "#8b5cf6", "#22d3ee"];
   if (!total) return <p className="py-6 text-center text-xs text-muted">尚無資料</p>;
   const r = 38;
   const c = 2 * Math.PI * r;

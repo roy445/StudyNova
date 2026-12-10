@@ -1,5 +1,5 @@
 /**
- * IELTS / TOEIC admin console API + public image-path reads.
+ * IELTS / TOEIC admin console API + zone image-path reads.
  *
  * Admin (auth: admin):
  *   GET /admin/ielts-toeic/overview          — real counts per zone (see
@@ -19,7 +19,8 @@
  *     "<setId>:<qIndex>": path, ... } }; stored as platformSettings
  *     `listening_question_images` (overrides only).
  *
- * Public reads for the student zone UI (auth: user):
+ * Zone image-path reads (auth: admin while the zones are admin-only —
+ * the zone UI itself is gated to admins, so these stay admin-only too):
  *   GET /listening/part1-images      — { images: { "1": path, ... "6": path } }
  *   GET /listening/question-images   — { images: { "<setId>:<qIndex>": path } }
  *
@@ -65,7 +66,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/listening/part1-images",
-    auth: "user",
+    auth: "admin",
     handler: async () => getPublicToeicPart1Images(),
   }),
   route({
@@ -86,7 +87,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/listening/question-images",
-    auth: "user",
+    auth: "admin",
     handler: async () => getPublicListeningQuestionImages(),
   }),
 ];

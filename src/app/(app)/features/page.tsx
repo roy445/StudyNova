@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { SymbolIcon, type SymbolName } from "@/components/Symbol";
+import { useApi } from "@/lib/api";
+import { isAdminRole } from "@/lib/is-admin";
 
 type Feature = { href: string; icon: SymbolName; image?: string; title: string; description: string; tone: string; isNew?: boolean };
 
@@ -31,33 +33,42 @@ const FEATURES: Feature[] = [
 ];
 
 const toneClass: Record<string, string> = {
-  violet: "border-violet-300/25 bg-violet-300/[.06] hover:border-violet-200/60",
-  cyan: "border-cyan-300/25 bg-cyan-300/[.06] hover:border-cyan-200/60",
-  blue: "border-blue-300/25 bg-blue-300/[.06] hover:border-blue-200/60",
-  emerald: "border-emerald-300/25 bg-emerald-300/[.06] hover:border-emerald-200/60",
-  amber: "border-amber-300/25 bg-amber-300/[.06] hover:border-amber-200/60",
-  rose: "border-rose-300/25 bg-rose-300/[.06] hover:border-rose-200/60",
+  violet: "border-[#c4b5fd] bg-[#ede9fe] hover:border-[#8b5cf6]",
+  cyan: "border-[#7dd3fc] bg-[#ddf4ff] hover:border-[#1cb0f6]",
+  blue: "border-[#93c5fd] bg-[#eff6ff] hover:border-[#1cb0f6]",
+  emerald: "border-[#86efac] bg-[#d7ffb8] hover:border-[#58cc02]",
+  amber: "border-[#fcd34d] bg-[#fef3c7] hover:border-[#ffc800]",
+  rose: "border-[#fca5a5] bg-[#ffdfe0] hover:border-[#ff4b4b]",
+  gold: "border-[#fcd34d] bg-[#fef3c7] hover:border-[#ffc800]",
 };
 
 export default function FeaturesPage() {
+  const me = useApi<{ user: { role: string } | null }>("/auth/me");
+  // Zones are admin-only while they are unfinished. Defaults to non-admin
+  // until /auth/me proves otherwise (fail closed).
+  const isAdmin = isAdminRole(me.data?.user?.role);
   return (
     <main className="mx-auto w-full max-w-6xl py-1 sm:py-5">
-      <header className="mb-4 border-b border-white/10 pb-4">
-        <p className="text-[11px] font-semibold uppercase tracking-[.22em] text-cyan-200/80">StudyNova</p>
-        <h1 className="mt-1 text-2xl font-black tracking-tight text-white sm:text-3xl">功能總覽</h1>
+      <header className="mb-4 border-b border-[#e2e8f0] pb-4">
+        <p className="text-[11px] font-semibold uppercase tracking-[.22em] text-[#0b6fa4]/80">StudyNova</p>
+        <h1 className="mt-1 text-2xl font-black tracking-tight text-[#1e293b] sm:text-3xl">功能總覽</h1>
         <p className="mt-1 text-sm text-muted">選擇你現在要使用的學習工具</p>
       </header>
       <section aria-label="StudyNova 功能列表" className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
-        {FEATURES.map((feature) => (
-          <Link key={`${feature.href}:${feature.title}`} href={feature.href} className={`group flex min-h-[104px] items-center gap-2 rounded-2xl border p-3 transition duration-150 hover:-translate-y-0.5 hover:bg-white/[.1] focus:outline-none focus:ring-2 focus:ring-cyan-300/60 sm:min-h-[92px] sm:gap-3 sm:p-4 ${toneClass[feature.tone]}`}>
-            <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-black/20 text-cyan-100 sm:h-11 sm:w-11">{feature.image ? <img src={feature.image} alt="" className="h-full w-full object-cover" /> : <SymbolIcon name={feature.icon} size={20} />}</span>
+        {FEATURES.map((feature) => {
+          const closed = feature.href === "/ielts" || feature.href === "/toeic";
+          const disabled = closed && !isAdmin;
+          return (
+          <Link key={`${feature.href}:${feature.title}`} href={feature.href} aria-disabled={disabled} onClick={disabled ? (event) => event.preventDefault() : undefined} tabIndex={disabled ? -1 : undefined} className={`group flex min-h-[104px] items-center gap-2 rounded-2xl border p-3 transition duration-150 hover:-translate-y-0.5 hover:bg-[#f1f5f9] focus:outline-none focus:ring-2 focus:ring-cyan-300/60 sm:min-h-[92px] sm:gap-3 sm:p-4 ${toneClass[feature.tone]}${disabled ? " pointer-events-none opacity-75 border-dashed bg-[#f8fafc]" : ""}`}>
+            <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#f1f5f9] text-[#0b6fa4] sm:h-11 sm:w-11">{feature.image ? <img src={feature.image} alt="" className="h-full w-full object-cover" /> : <SymbolIcon name={feature.icon} size={20} />}</span>
             <span className="min-w-0">
-              <span className="flex items-center gap-1.5 text-xs font-bold text-white sm:text-sm">{feature.title}{feature.isNew && <b className="rounded-full bg-rose-400 px-1.5 py-0.5 text-[8px] text-slate-950">NEW</b>}</span>
+              <span className="flex items-center gap-1.5 text-xs font-bold text-[#1e293b] sm:text-sm">{feature.title}{disabled && <b className="rounded-full bg-white/15 px-1.5 py-0.5 text-[8px] text-slate-500">尚未完成</b>}{feature.isNew && <b className="rounded-full bg-[#ff4b4b] px-1.5 py-0.5 text-[8px] text-white">NEW</b>}</span>
               <span className="mt-1 block text-[10px] leading-4 text-muted sm:text-xs sm:leading-5">{feature.description}</span>
             </span>
-            <span className="ml-auto hidden text-lg text-white/40 transition group-hover:translate-x-0.5 group-hover:text-white/80 sm:block">→</span>
+            {!disabled && <span className="ml-auto hidden text-lg text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-slate-500 sm:block">→</span>}
           </Link>
-        ))}
+          );
+        })}
       </section>
     </main>
   );

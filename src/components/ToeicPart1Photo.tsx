@@ -8,7 +8,7 @@ import { getToeicPart1Image } from "@/lib/toeic-part1-images";
  * TOEIC Part 1 照片：題目問的就是照片內容，放在正式測驗區播放器上方。
  *
  * 圖片路徑來自單一來源 src/lib/toeic-part1-images.ts，經由
- * GET /listening/part1-images（auth: user）讀取管理員在
+ * GET /listening/part1-images（auth: admin，專區暫只開放管理員）讀取管理員在
  * /admin/ielts-toeic 改過的覆寫值；讀取中或讀取失敗時先用模組預設
  * 路徑顯示，照片不會因此消失。
  *
@@ -40,7 +40,7 @@ export default function ToeicPart1Photo({
   const failed = image !== null && failedSrc === image.src;
   if (!image || failed) return null;
   return (
-    <figure className="overflow-hidden rounded-2xl border border-white/10">
+    <figure className="overflow-hidden rounded-2xl border border-[#e2e8f0]">
       {/* eslint-disable-next-line @next/next/no-img-element -- 專區圖片是 Wei 上傳的靜態 webp，不需要 next/image 的最佳化管線 */}
       <img
         src={image.src}

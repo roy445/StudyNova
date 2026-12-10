@@ -17,7 +17,7 @@ export function MatchmakingAnimation({ userId, avatarSeed, displayName, status }
       <div className="pk-matchmaking-orbit pk-matchmaking-orbit-two" />
       <div className="pk-matchmaking-player pk-matchmaking-player-you">
         <span className="pk-matchmaking-label">你</span>
-        <UserAvatar userId={userId} avatarSeed={avatarSeed} displayName={displayName ?? "你"} size={72} className="ring-2 ring-[#37d3ff]/70 shadow-[0_0_28px_rgba(55,211,255,.45)]" />
+        <UserAvatar userId={userId} avatarSeed={avatarSeed} displayName={displayName ?? "你"} size={72} className="ring-2 ring-[#1cb0f6]/70 shadow-[0_2px_0_#e2e8f0]" />
         <span className="mt-2 max-w-24 truncate text-xs font-bold text-[#dff9ff]">{displayName ?? "你的頭像"}</span>
       </div>
       <div className="pk-matchmaking-link" aria-hidden="true">

@@ -47,7 +47,7 @@ export default function ZoneQuota({ zone, zoneName }: { zone: "ielts" | "toeic";
                 </span>
               </div>
               {!row.unlimited && row.limit > 0 && (
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#f1f5f9]">
                   <div
                     className={`h-full rounded-full ${row.remaining <= 0 ? "bg-rose-400" : row.used / row.limit >= 0.7 ? "bg-amber-300" : "bg-cyan-300"}`}
                     style={{ width: `${Math.min(100, Math.round((row.used / row.limit) * 100))}%` }}
@@ -62,12 +62,12 @@ export default function ZoneQuota({ zone, zoneName }: { zone: "ielts" | "toeic";
           ) : (
             <p className="leading-6 text-muted">找不到{zoneName}聽力的額度資料（功能可能尚未開放），請稍後再試。</p>
           )}
-          <div className="space-y-1 border-t border-white/10 pt-3 text-xs leading-5 text-muted">
+          <div className="space-y-1 border-t border-[#e2e8f0] pt-3 text-xs leading-5 text-muted">
             <p>
-              單字複習（FSRS）：<span className="font-semibold text-slate-100">免費・不限</span> — 單字複習本來就不扣額度。
+              單字複習（FSRS）：<span className="font-semibold text-[#334155]">免費・不限</span> — 單字複習本來就不扣額度。
             </p>
             <p>
-              VOA 每日聽力：<span className="font-semibold text-slate-100">免費・不限</span> — 每日一篇，不扣額度。
+              VOA 每日聽力：<span className="font-semibold text-[#334155]">免費・不限</span> — 每日一篇，不扣額度。
             </p>
             <p>每次聽力交卷會扣 1 次{zoneName}聽力額度（由系統的 quota 機制執行）。</p>
           </div>

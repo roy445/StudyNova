@@ -20,6 +20,6 @@ export function MathContent({ children, className = "" }: { children: string; cl
   return <span className={className}>{parts.map((part, index) => {
     const isFormula = part.startsWith("$$") || part.startsWith("$") || part.startsWith("\\(");
     const content = isFormula ? part.replace(/^\$\$?|\$\$?$|^\\\(|\\\)$/g, "") : part;
-    return isFormula ? <span key={index} className="formula-content rounded-md bg-amber-300/10 px-1 font-mono text-amber-100" dangerouslySetInnerHTML={{ __html: renderFormula(content) }} /> : <span key={index}>{part}</span>;
+    return isFormula ? <span key={index} className="formula-content rounded-md bg-amber-300/10 px-1 font-mono text-[#92400e]" dangerouslySetInnerHTML={{ __html: renderFormula(content) }} /> : <span key={index}>{part}</span>;
   })}</span>;
 }

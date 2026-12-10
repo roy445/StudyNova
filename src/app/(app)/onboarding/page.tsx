@@ -61,7 +61,7 @@ export default function OnboardingPage() {
         <p className="mt-1 text-sm text-muted">這些設定會直接影響每日單字量、AI 建議、模擬考難度與讀書計畫。</p>
         <div className="mt-3 flex justify-center gap-1.5">
           {[0, 1, 2].map((i) => (
-            <span key={i} className={`h-1.5 w-10 rounded-full ${i <= step ? "bg-gradient-to-r from-[#7c5cff] to-[#37d3ff]" : "bg-white/10"}`} />
+            <span key={i} className={`h-1.5 w-10 rounded-full ${i <= step ? "bg-[#58cc02]" : "bg-[#f1f5f9]"}`} />
           ))}
         </div>
       </Card>
@@ -106,7 +106,7 @@ export default function OnboardingPage() {
                 step={5}
                 value={form.dailyGoalMinutes}
                 onChange={(e) => setForm({ ...form, dailyGoalMinutes: Number(e.target.value) })}
-                className="w-full accent-[#7c5cff]"
+                className="w-full accent-[#8b5cf6]"
               />
             </Field>
             <Field label="偏好／想加強的科目（最多 6 個）">
@@ -117,7 +117,7 @@ export default function OnboardingPage() {
                     type="button"
                     onClick={() => toggleSubject(s)}
                     className={`focus-ring rounded-xl border px-3 py-1.5 text-xs ${
-                      form.favoriteSubjects.includes(s) ? "border-[#37d3ff] bg-[#37d3ff]/15 text-[#7dd3fc]" : "border-[var(--line)] text-muted"
+                      form.favoriteSubjects.includes(s) ? "border-[#1cb0f6] bg-[#1cb0f6]/15 text-[#0b6fa4]" : "border-[var(--line)] text-muted"
                     }`}
                   >
                     {s}
@@ -170,9 +170,9 @@ export default function OnboardingPage() {
                 <option value="simple_then_deep">先簡單，需要時深入</option><option value="detailed">一開始就詳細</option><option value="examples_first">先看例子</option><option value="visual_first">先用圖像或比喻</option>
               </Select>
             </Field>
-            <label className="flex items-center gap-2 rounded-xl border border-[var(--line)] px-3 py-2 text-xs"><input type="checkbox" checked={form.proactiveAiReminders} onChange={(e) => setForm({ ...form, proactiveAiReminders: e.target.checked })} className="accent-[#7c5cff]" />允許 Novi 根據學習紀錄主動提醒</label>
+            <label className="flex items-center gap-2 rounded-xl border border-[var(--line)] px-3 py-2 text-xs"><input type="checkbox" checked={form.proactiveAiReminders} onChange={(e) => setForm({ ...form, proactiveAiReminders: e.target.checked })} className="accent-[#8b5cf6]" />允許 Novi 根據學習紀錄主動提醒</label>
           </div>
-          {error && <p className="mt-3 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-100">{error}</p>}
+          {error && <p className="mt-3 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-[#d33131]">{error}</p>}
           <div className="mt-4 flex justify-between">
             <Button variant="ghost" onClick={() => setStep(1)}>
               ← 上一步

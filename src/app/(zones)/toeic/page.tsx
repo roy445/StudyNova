@@ -437,7 +437,7 @@ export default function ToeicZonePage() {
           <button type="button" onClick={exitExam} className="zone-back">
             ← 離開測驗
           </button>
-          <span className="rounded-full border border-violet-300/40 bg-violet-300/10 px-3 py-1 text-xs font-bold text-violet-100">
+          <span className="rounded-full border border-violet-300/40 bg-violet-300/10 px-3 py-1 text-xs font-bold text-[#6d28d9]">
             正式測驗・專注模式
           </span>
         </div>
@@ -472,7 +472,7 @@ export default function ToeicZonePage() {
                       {showTranscript ? "隱藏逐字稿" : "顯示逐字稿"}
                     </Button>
                     {showTranscript && (
-                      <div className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-white/10 bg-black/20 p-4 text-sm leading-7 text-slate-100">
+                      <div className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-4 text-sm leading-7 text-[#334155]">
                         {set.script}
                       </div>
                     )}
@@ -482,7 +482,7 @@ export default function ToeicZonePage() {
                 {!result && (
                   <div className="space-y-4">
                     {mode !== "relaxed" && playerStatus === "playing" && timeLeft !== null && (
-                      <p className="rounded-xl border border-white/10 bg-white/[.03] px-3 py-2 text-sm font-bold tabular-nums" aria-live="polite">
+                      <p className="rounded-xl border border-[#e2e8f0] bg-[#f7f9fc] px-3 py-2 text-sm font-bold tabular-nums" aria-live="polite">
                         第 {currentQ + 1} 題剩餘時間：{timeLeft} 秒
                         {mode === "exam" ? "（時間到會鎖定這題並自動切到下一題）" : "（只是建議配速，時間到不會鎖定）"}
                       </p>
@@ -497,7 +497,7 @@ export default function ToeicZonePage() {
                           ref={(el) => {
                             questionRefs.current.set(q.qIndex, el);
                           }}
-                          className={`rounded-2xl border p-4 ${isCurrent ? "border-violet-300/70 bg-violet-300/[.06] ring-2 ring-violet-300/50" : focusedQ === q.qIndex ? "border-amber-300/70 bg-amber-300/[.05] ring-2 ring-amber-300/50" : "border-white/10 bg-white/[.03]"}`}
+                          className={`rounded-2xl border p-4 ${isCurrent ? "border-violet-300/70 bg-violet-300/[.06] ring-2 ring-violet-300/50" : focusedQ === q.qIndex ? "border-amber-300/70 bg-amber-300/[.05] ring-2 ring-amber-300/50" : "border-[#e2e8f0] bg-[#f7f9fc]"}`}
                         >
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="min-w-0 flex-1 break-words text-sm font-bold leading-6">
@@ -507,7 +507,7 @@ export default function ToeicZonePage() {
                             {locked && <Badge tone="rose">時間到，已鎖定</Badge>}
                           </div>
                           {mode === "training" && suggestNext && isCurrent && (
-                            <p className="mt-2 text-xs font-bold text-amber-100">建議前往下一題（只是建議，這題還可以繼續作答）。</p>
+                            <p className="mt-2 text-xs font-bold text-[#92400e]">建議前往下一題（只是建議，這題還可以繼續作答）。</p>
                           )}
                           <div className="mt-3 grid gap-2 sm:grid-cols-2">
                             {q.options.map((option) => {
@@ -517,7 +517,7 @@ export default function ToeicZonePage() {
                                   key={option}
                                   disabled={locked}
                                   onClick={() => pickAnswer(q.qIndex, option)}
-                                  className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${picked ? "border-violet-300/70 bg-violet-300/15 text-violet-100" : "border-white/10 hover:border-violet-300/50"}`}
+                                  className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${picked ? "border-violet-300/70 bg-violet-300/15 text-[#6d28d9]" : "border-[#e2e8f0] hover:border-violet-300/50"}`}
                                 >
                                   {option}
                                 </button>
@@ -550,14 +550,14 @@ export default function ToeicZonePage() {
                   <div className="space-y-4">
                     {mode === "relaxed" ? (
                       <div>
-                        <p className="text-2xl font-black text-emerald-100">完成了這份聽力，輕鬆聽就是進步</p>
+                        <p className="text-2xl font-black text-[#2f7a00]">完成了這份聽力，輕鬆聽就是進步</p>
                         <p className="mt-2 text-sm leading-6 text-muted">
                           這次答對 {result.score} / {result.total} 題（{result.total > 0 ? Math.round((result.score / result.total) * 100) : 0}%）。無壓力模式不計入正式紀錄，錯題也不會進入錯題本。
                         </p>
                       </div>
                     ) : (
                       <div>
-                        <p className="text-4xl font-black text-amber-100">
+                        <p className="text-4xl font-black text-[#92400e]">
                           {result.score} / {result.total}
                           <span className="ml-2 text-xl">（{result.total > 0 ? Math.round((result.score / result.total) * 100) : 0}%）</span>
                         </p>
@@ -581,9 +581,9 @@ export default function ToeicZonePage() {
                         );
                       })}
                     </div>
-                    <div className="rounded-xl border border-white/10 bg-black/20 p-4">
-                      <p className="text-sm font-bold text-violet-100">逐字稿</p>
-                      <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-100">{set.script}</p>
+                    <div className="rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-4">
+                      <p className="text-sm font-bold text-[#6d28d9]">逐字稿</p>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-[#334155]">{set.script}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Button onClick={resetAttemptState}>
@@ -631,15 +631,15 @@ export default function ToeicZonePage() {
 
       <Card className="overflow-hidden border-violet-300/35 bg-[radial-gradient(circle_at_90%_0%,rgba(167,139,250,.22),transparent_35%),linear-gradient(135deg,rgba(38,16,70,.98),rgba(23,15,52,.98))]" title="TOEIC 專區" subtitle="多益聽力練習、核心單字與每日 VOA 聽力。">
         <div className="flex flex-wrap items-start gap-4">
-          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-violet-300/15 text-violet-100 sm:h-20 sm:w-20">
+          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-violet-300/15 text-[#6d28d9] sm:h-20 sm:w-20">
             <SymbolIcon name="toeic" size={44} />
           </span>
           {logoOk && (
             <img src="/toeic-zone-logo.webp" alt="TOEIC 專區標誌" onError={() => setLogoOk(false)} className="h-16 w-auto rounded-xl object-cover sm:h-20" />
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-sm leading-6 text-slate-200">依 Part 1–4 分類的聽力練習，搭配 TOEIC 核心單字與 VOA 每日聽力，每天練一點。</p>
-            <p className="mt-2 text-xs leading-5 text-amber-100">非官方教材，與 ETS 無關；分數為練習預估，僅供參考。</p>
+            <p className="text-sm leading-6 text-slate-700">依 Part 1–4 分類的聽力練習，搭配 TOEIC 核心單字與 VOA 每日聽力，每天練一點。</p>
+            <p className="mt-2 text-xs leading-5 text-[#92400e]">非官方教材，與 ETS 無關；分數為練習預估，僅供參考。</p>
             <p className="mt-1 text-xs leading-5 text-muted">本專區分數僅顯示答對題數與百分比，不換算多益分數。</p>
           </div>
         </div>
@@ -652,18 +652,18 @@ export default function ToeicZonePage() {
               <p className="text-sm leading-6 text-muted">還沒設定考試日期。設定後這裡會顯示距離考試還有幾天。</p>
               <label className="flex items-center gap-2 text-sm">
                 設定考試日期
-                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm" />
+                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-white/15 bg-[#f1f5f9] px-3 py-2 text-sm" />
               </label>
             </div>
           ) : daysLeft > 0 ? (
             <div className="flex flex-wrap items-center gap-3">
-              <p className="text-2xl font-black text-violet-100">
-                距離考試還有 <span className="text-amber-100">{daysLeft}</span> 天
+              <p className="text-2xl font-black text-[#6d28d9]">
+                距離考試還有 <span className="text-[#92400e]">{daysLeft}</span> 天
               </p>
               <span className="text-xs text-muted">目標日期：{examDate}</span>
               <label className="flex items-center gap-2 text-sm">
                 更改日期
-                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm" />
+                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-white/15 bg-[#f1f5f9] px-3 py-2 text-sm" />
               </label>
               <Button size="sm" variant="ghost" onClick={() => changeExamDate("")}>
                 清除日期
@@ -671,7 +671,7 @@ export default function ToeicZonePage() {
             </div>
           ) : daysLeft === 0 ? (
             <div className="flex flex-wrap items-center gap-3">
-              <p className="text-2xl font-black text-amber-100">考試就是今天，加油！</p>
+              <p className="text-2xl font-black text-[#92400e]">考試就是今天，加油！</p>
               <Button size="sm" variant="ghost" onClick={() => changeExamDate("")}>
                 設定下一次考試日期
               </Button>
@@ -681,7 +681,7 @@ export default function ToeicZonePage() {
               <p className="text-sm leading-6 text-muted">設定的考試日期（{examDate}）已經過了，請設定下一次考試日期。</p>
               <label className="flex items-center gap-2 text-sm">
                 設定考試日期
-                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm" />
+                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-white/15 bg-[#f1f5f9] px-3 py-2 text-sm" />
               </label>
             </div>
           )}
@@ -702,13 +702,13 @@ export default function ToeicZonePage() {
                     今日目標 {goal.doneCount}/4・{goal.pct}%
                   </p>
                   <p className="mt-1 text-sm text-muted">
-                    連勝 <span className="font-black text-amber-100">{streak}</span> 天
+                    連勝 <span className="font-black text-[#92400e]">{streak}</span> 天
                     {streak === 0 ? "（今天完成一次聽力或 VOA 就開始累積）" : ""}
                   </p>
                   <p className="mt-1 text-xs leading-5 text-muted">連勝天數以台北日期計算：有聽力作答或完成 VOA 的日子才算一天；VOA 完成狀態在重新整理後更新。</p>
                 </div>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-white/10">
+              <div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]">
                 <div className="zone-goal-bar h-full rounded-full" style={{ width: `${goal.pct}%` }} />
               </div>
             </div>
@@ -739,7 +739,7 @@ export default function ToeicZonePage() {
                           type="button"
                           aria-pressed={selectedPart === part}
                           onClick={() => setSelectedPart(part)}
-                          className={`min-h-11 rounded-full border px-4 text-sm font-bold transition ${selectedPart === part ? "border-violet-300/70 bg-violet-300/15 text-violet-100" : "border-white/10 bg-white/[.03] text-slate-200 hover:border-white/25"}`}
+                          className={`min-h-11 rounded-full border px-4 text-sm font-bold transition ${selectedPart === part ? "border-violet-300/70 bg-violet-300/15 text-[#6d28d9]" : "border-[#e2e8f0] bg-[#f7f9fc] text-slate-700 hover:border-white/25"}`}
                         >
                           {label}
                         </button>
@@ -760,7 +760,7 @@ export default function ToeicZonePage() {
                           <button
                             key={entry.id}
                             onClick={() => openSet(entry.id)}
-                            className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${selectedSetId === entry.id ? "border-violet-300/70 bg-violet-300/10" : "border-white/10 bg-white/[.03] hover:border-violet-300/35"}`}
+                            className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${selectedSetId === entry.id ? "border-violet-300/70 bg-violet-300/10" : "border-[#e2e8f0] bg-[#f7f9fc] hover:border-violet-300/35"}`}
                           >
                             <p className="break-words font-bold">{entry.title}</p>
                             <p className="mt-1 text-xs text-muted">
@@ -782,7 +782,7 @@ export default function ToeicZonePage() {
                   )}
                   <div className="space-y-2" aria-label="作答模式">
                     <p className="text-sm font-bold">選擇模式</p>
-                    {modeFirstVisit && <p className="text-xs leading-5 text-amber-100">第一次請選一個模式，之後會記住你的選擇。</p>}
+                    {modeFirstVisit && <p className="text-xs leading-5 text-[#92400e]">第一次請選一個模式，之後會記住你的選擇。</p>}
                     <div className="grid gap-2 sm:grid-cols-3">
                       {LISTENING_MODES.map((m) => {
                         const meta = LISTENING_MODE_META[m];
@@ -793,7 +793,7 @@ export default function ToeicZonePage() {
                             type="button"
                             aria-pressed={selected}
                             onClick={() => switchMode(m)}
-                            className={`min-h-11 rounded-2xl border p-3 text-left transition ${selected ? "border-violet-300/70 bg-violet-300/10" : "border-white/10 bg-white/[.03] hover:border-violet-300/35"}`}
+                            className={`min-h-11 rounded-2xl border p-3 text-left transition ${selected ? "border-violet-300/70 bg-violet-300/10" : "border-[#e2e8f0] bg-[#f7f9fc] hover:border-violet-300/35"}`}
                           >
                             <span className="block text-sm font-black">{meta.label}</span>
                             <span className="mt-1 block text-xs leading-5 text-muted">{meta.tagline}</span>
@@ -842,7 +842,7 @@ export default function ToeicZonePage() {
                           <p className="mt-1 text-xs leading-5 text-muted">{item.setTitle}</p>
                           <p className="mt-2 text-sm leading-6">你的答案：{item.userAnswer}</p>
                           <p className="mt-1 text-sm leading-6">
-                            正確答案：<span className="font-bold text-emerald-200">{item.correctAnswer}</span>
+                            正確答案：<span className="font-bold text-[#2f7a00]">{item.correctAnswer}</span>
                           </p>
                           {item.explanation && <p className="mt-1 text-xs leading-5 text-muted">解析：{item.explanation}</p>}
                           <div className="mt-3">
@@ -992,7 +992,7 @@ export default function ToeicZonePage() {
                 預設關閉。開啟後，透過你的邀請連結加入、並和你一起進專區的好友，才能看到你的聽力次數、平均答對率與連勝天數；他們永遠看不到你的逐題答案與錯題內容。
               </p>
               {sharingQuery.data.unconfigured && (
-                <p className="text-xs leading-5 text-amber-100">分享設定尚未就緒（migration 0153 還沒執行）：目前一律視為不分享，等 migration 執行後才能開啟。</p>
+                <p className="text-xs leading-5 text-[#92400e]">分享設定尚未就緒（migration 0153 還沒執行）：目前一律視為不分享，等 migration 執行後才能開啟。</p>
               )}
             </div>
           )}

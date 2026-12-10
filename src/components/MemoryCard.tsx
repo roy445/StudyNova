@@ -154,7 +154,7 @@ export function MemoryCard({ words, sourceKey, title = "記憶卡", subtitle = "
             <button
               type="button"
               onClick={toggleFavorite}
-              className={`memory-card-action focus-ring inline-flex min-h-9 items-center gap-1 rounded-xl border px-3 transition ${favorites.has(current.id) ? "[--memory-accent:#ffc857] text-[#ffc857]" : "[--memory-accent:#37d3ff] text-muted"}`}
+              className={`memory-card-action focus-ring inline-flex min-h-9 items-center gap-1 rounded-xl border px-3 transition ${favorites.has(current.id) ? "[--memory-accent:#ffc800] text-[#ffc800]" : "[--memory-accent:#1cb0f6] text-muted"}`}
               title={favoriteLabel}
               aria-label={favoriteLabel}
             >
@@ -166,18 +166,18 @@ export function MemoryCard({ words, sourceKey, title = "記憶卡", subtitle = "
 
         <button
           type="button"
-          className={`memory-card-rainbow group relative min-h-[310px] w-full overflow-hidden rounded-[28px] border border-[#ffc857]/30 bg-[radial-gradient(circle_at_top,rgba(255,200,87,0.22),transparent_38%),radial-gradient(circle_at_bottom_right,rgba(255,112,170,0.16),transparent_42%),linear-gradient(145deg,rgba(42,28,55,0.99),rgba(10,14,31,0.98))] px-5 py-8 text-center shadow-[0_24px_80px_-40px_rgba(255,200,87,0.82)] transition hover:border-[#ffc857]/70 sm:min-h-[360px] sm:px-10`}
+          className={`memory-card-rainbow group relative min-h-[310px] w-full overflow-hidden rounded-[28px] border border-[#ffc800]/30 bg-[radial-gradient(circle_at_top,rgba(255,200,87,0.22),transparent_38%),radial-gradient(circle_at_bottom_right,rgba(255,112,170,0.16),transparent_42%),linear-gradient(145deg,rgba(42,28,55,0.99),rgba(10,14,31,0.98))] px-5 py-8 text-center shadow-[0_24px_80px_-40px_rgba(255,200,87,0.82)] transition hover:border-[#ffc800]/70 sm:min-h-[360px] sm:px-10`}
           onClick={() => setRevealed((value) => !value)}
           aria-label={revealed ? "隱藏中文" : "顯示中文"}
         >
-          <span className="absolute left-5 top-5 text-[10px] font-semibold uppercase tracking-[0.24em] text-[#37d3ff]/70">StudyNova / Memory</span>
+          <span className="absolute left-5 top-5 text-[10px] font-semibold uppercase tracking-[0.24em] text-[#1cb0f6]/70">StudyNova / Memory</span>
           <span className="memory-card-spark absolute right-5 top-12" aria-hidden="true">✦</span>
           <span className="absolute right-5 top-5 text-xs text-muted">{revealed ? "中英對照" : "英文提示"}</span>
           <span className="flex min-h-[250px] flex-col items-center justify-center gap-3">
             <span className="text-4xl font-extrabold tracking-tight text-white sm:text-6xl">{current.word}</span>
             {(current.phonetic || current.usPhonetic || current.ukPhonetic) && <span className="text-xs tracking-wide text-white/55">{current.phonetic || current.usPhonetic || current.ukPhonetic}</span>}
-            {current.part_of_speech && <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-muted">{current.part_of_speech}</span>}
-            <span className={`max-w-[34rem] text-lg leading-relaxed transition sm:text-xl ${revealed ? "text-[#37d3ff]" : "text-white/30"}`}>
+            {current.part_of_speech && <span className="rounded-full border border-[#e2e8f0] bg-[#f1f5f9] px-3 py-1 text-xs text-muted">{current.part_of_speech}</span>}
+            <span className={`max-w-[34rem] text-lg leading-relaxed transition sm:text-xl ${revealed ? "text-[#1cb0f6]" : "text-white/30"}`}>
               {revealed ? current.meaning : "點擊卡片查看中文"}
             </span>
             {revealed && current.example && (
@@ -187,7 +187,7 @@ export function MemoryCard({ words, sourceKey, title = "記憶卡", subtitle = "
               </span>
             )}
           </span>
-          <span className="absolute bottom-5 left-1/2 -translate-x-1/2 text-xs text-muted transition group-hover:text-[#37d3ff]">{revealed ? "點擊卡片隱藏中文" : "點擊卡片翻面"}</span>
+          <span className="absolute bottom-5 left-1/2 -translate-x-1/2 text-xs text-muted transition group-hover:text-[#1cb0f6]">{revealed ? "點擊卡片隱藏中文" : "點擊卡片翻面"}</span>
         </button>
 
         <div className="flex flex-wrap justify-center gap-2">
@@ -208,8 +208,8 @@ export function MemoryCard({ words, sourceKey, title = "記憶卡", subtitle = "
         {onRate && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="單字熟悉度">
           {(["again", "hard", "good", "easy"] as const).map((value) => {
             const labels = { again: "😵 不會", hard: "😐 有點忘", good: "🙂 會了", easy: "🔥 非常熟" };
-            const accents = { again: "[--memory-accent:#ff70aa]", hard: "[--memory-accent:#ffc857]", good: "[--memory-accent:#65e6b8]", easy: "[--memory-accent:#37d3ff]" };
-            return <button key={value} type="button" disabled={Boolean(rating)} onClick={() => void rate(value)} className={`memory-card-action focus-ring rounded-xl border px-3 py-2.5 text-xs font-medium transition ${accents[value]} ${rating === value ? "ring-2 ring-[#ffc857]/80" : ""}`}>
+            const accents = { again: "[--memory-accent:#ff70aa]", hard: "[--memory-accent:#ffc800]", good: "[--memory-accent:#65e6b8]", easy: "[--memory-accent:#1cb0f6]" };
+            return <button key={value} type="button" disabled={Boolean(rating)} onClick={() => void rate(value)} className={`memory-card-action focus-ring rounded-xl border px-3 py-2.5 text-xs font-medium transition ${accents[value]} ${rating === value ? "ring-2 ring-[#ffc800]/80" : ""}`}>
               {rating === value ? "已記錄" : labels[value]}
             </button>;
           })}
@@ -219,7 +219,7 @@ export function MemoryCard({ words, sourceKey, title = "記憶卡", subtitle = "
           <button
             type="button"
             onClick={() => setLoop((value) => !value)}
-            className={`memory-card-action focus-ring flex items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition ${loop ? "[--memory-accent:#37d3ff]" : "[--memory-accent:#7c5cff]"}`}
+            className={`memory-card-action focus-ring flex items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition ${loop ? "[--memory-accent:#1cb0f6]" : "[--memory-accent:#8b5cf6]"}`}
           >
             <span><span className="mr-2 text-base" aria-hidden="true">↻</span>全部循環</span>
             <span className="text-muted">{loop ? "開啟" : "關閉"}</span>
@@ -227,7 +227,7 @@ export function MemoryCard({ words, sourceKey, title = "記憶卡", subtitle = "
           <button
             type="button"
             onClick={() => setAutoPlay((value) => !value)}
-            className={`memory-card-action focus-ring flex items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition ${autoPlay ? "[--memory-accent:#a78bfa]" : "[--memory-accent:#ff70aa]"}`}
+            className={`memory-card-action focus-ring flex items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition ${autoPlay ? "[--memory-accent:#8b5cf6]" : "[--memory-accent:#ff70aa]"}`}
           >
             <span><span className="mr-2 text-base" aria-hidden="true">▷</span>連續播放</span>
             <span className="text-muted">{autoPlay ? "播放中" : "關閉"}</span>

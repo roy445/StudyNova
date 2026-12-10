@@ -36,7 +36,7 @@ const DEFAULT_THEME: ChristmasTheme = {
   reindeerNova: 8,
   reindeerXp: 12,
   primary: "#2ecc71",
-  accent: "#ffc857",
+  accent: "#ffc800",
   red: "#e0393e",
 };
 
@@ -125,7 +125,7 @@ function Snowflake({ flake }: { flake: SnowflakeConfig }) {
           viewBox="0 0 100 100"
           className="christmas-snowflake-svg"
           style={{
-            color: flake.tone === "gold" ? "#ffc857" : "#ffffff",
+            color: flake.tone === "gold" ? "#ffc800" : "#ffffff",
             opacity: flake.opacity,
             animationDuration: `${flake.spinSeconds}s`,
             animationDirection: flake.spinReverse ? "reverse" : "normal",

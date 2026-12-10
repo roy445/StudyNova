@@ -38,7 +38,7 @@ function Swatches({ primary, accent, red }: { primary: string; accent: string; r
   return (
     <span className="flex items-center gap-1" aria-label={`主色 ${primary}、輔色 ${accent}、紅色 ${red}`}>
       {[primary, accent, red].map((color) => (
-        <span key={color} className="inline-block size-4 rounded-full border border-white/20" style={{ backgroundColor: color }} />
+        <span key={color} className="inline-block size-4 rounded-full border border-[#e2e8f0]" style={{ backgroundColor: color }} />
       ))}
     </span>
   );
@@ -220,8 +220,8 @@ export default function AdminThemesPage() {
                 {resolved.resolvedFestival === "default" ? "未套用節慶" : "套用中"}
               </Badge>
               <Swatches
-                primary={asColor(resolved.theme.primary, resolvedMeta?.primary ?? "#37d3ff")}
-                accent={asColor(resolved.theme.accent, resolvedMeta?.accent ?? "#ffc857")}
+                primary={asColor(resolved.theme.primary, resolvedMeta?.primary ?? "#1cb0f6")}
+                accent={asColor(resolved.theme.accent, resolvedMeta?.accent ?? "#ffc800")}
                 red={asColor(resolved.theme.red, resolvedMeta?.red ?? "#e0526e")}
               />
             </div>
@@ -315,7 +315,7 @@ export default function AdminThemesPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-sm">
                 <span>啟用這個主題</span>
-                <input type="checkbox" checked={themeForm.enabled} onChange={(e) => setThemeForm({ ...themeForm, enabled: e.target.checked })} className="accent-[#37d3ff]" />
+                <input type="checkbox" checked={themeForm.enabled} onChange={(e) => setThemeForm({ ...themeForm, enabled: e.target.checked })} className="accent-[#1cb0f6]" />
               </label>
               <Field label="主題強度">
                 <Select value={themeForm.intensity} onChange={(e) => setThemeForm({ ...themeForm, intensity: e.target.value as FestivalThemeSettings["intensity"] })}>
@@ -336,12 +336,12 @@ export default function AdminThemesPage() {
             </div>
             {editingFestival === "christmas" && (
               <div className="space-y-3">
-                <p className="text-xs font-bold text-white/80">聖誕專屬效果</p>
+                <p className="text-xs font-bold text-slate-500">聖誕專屬效果</p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {([["snow", "雪花效果"], ["particles", "NOVA 閃爍粒子"], ["decorations", "進階聖誕裝飾"], ["sound", "馴鹿鈴聲"], ["reindeer", "隨機馴鹿事件"]] as const).map(([key, label]) => (
                     <label key={key} className="flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-sm">
                       <span>{label}</span>
-                      <input type="checkbox" checked={themeForm[key] === true} onChange={(e) => setThemeForm({ ...themeForm, [key]: e.target.checked })} className="accent-[#37d3ff]" />
+                      <input type="checkbox" checked={themeForm[key] === true} onChange={(e) => setThemeForm({ ...themeForm, [key]: e.target.checked })} className="accent-[#1cb0f6]" />
                     </label>
                   ))}
                 </div>
@@ -401,11 +401,11 @@ export default function AdminThemesPage() {
                 <Field label="結束（台灣日期）"><Input type="date" value={draft.end} onChange={(e) => setDraft({ ...draft, end: e.target.value })} /></Field>
                 <label className="flex items-center justify-between rounded-xl border border-[var(--line)] px-3 py-2 text-sm">
                   <span>啟用這筆排程</span>
-                  <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} className="accent-[#37d3ff]" />
+                  <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} className="accent-[#1cb0f6]" />
                 </label>
               </div>
               {draftOverlaps.length > 0 && (
-                <p className="text-xs leading-5 text-amber-300">
+                <p className="text-xs leading-5 text-[#92400e]">
                   提醒：這段期間與以下已啟用的排程重疊（{draftOverlaps.map((row) => `${FESTIVAL_LABELS[row.festival]} ${row.start}～${row.end}`).join("、")}），重疊時以開始日期最早的排程為準。
                 </p>
               )}

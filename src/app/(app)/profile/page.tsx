@@ -143,7 +143,7 @@ function ProfileInner() {
   return (
     <div className="space-y-4">
       <Card className="!p-0 overflow-hidden">
-        <div className="flex flex-col items-center gap-3 bg-gradient-to-r from-[#7c5cff]/20 to-[#ffc857]/10 p-5 sm:flex-row">
+        <div className="flex flex-col items-center gap-3 bg-[#ddf4ff] p-5 sm:flex-row">
           <UserAvatar userId={me.data?.user.userId} avatarSeed={me.data?.user.avatarSeed} displayName={me.data?.user.displayName} size={92} className="ring-2 ring-white/15" />
           <div className="min-w-0 flex-1 text-center sm:text-left">
             <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
@@ -151,7 +151,7 @@ function ProfileInner() {
               {me.data?.user.isPro && <Badge tone="gold">Nova Pro</Badge>}
               {profile?.title && <Badge tone="violet">{profile.title}</Badge>}
             </div>
-            <p className="text-sm tracking-widest text-[#7dd3fc]">{me.data?.user.novaId}</p>
+            <p className="text-sm tracking-widest text-[#0b6fa4]">{me.data?.user.novaId}</p>
             <div className="mt-2 flex flex-wrap justify-center gap-2 sm:justify-start">
               <Button
                 size="sm"
@@ -177,7 +177,7 @@ function ProfileInner() {
               >
                 分享 NOVA
               </Button>
-              <Link href={`/nova/${me.data?.user.novaId}`} className="focus-ring inline-flex items-center rounded-xl border border-[var(--line)] px-3 py-2 text-xs text-muted transition hover:border-[#37d3ff]/50 hover:text-[#7dd3fc]">
+              <Link href={`/nova/${me.data?.user.novaId}`} className="focus-ring inline-flex items-center rounded-xl border border-[var(--line)] px-3 py-2 text-xs text-muted transition hover:border-[#1cb0f6]/50 hover:text-[#0b6fa4]">
                 公開展示頁
               </Link>
             </div>
@@ -206,13 +206,13 @@ function ProfileInner() {
 
       {tab === "profile" && (
         <div className="grid gap-4 lg:grid-cols-2">
-          {aiUsage.data && <Card className="border-[#37d3ff]/30 bg-gradient-to-br from-[#37d3ff]/10 to-transparent lg:col-span-2" title="◒ AI Token 使用紀錄" subtitle="僅供個人使用分析，不會因 Token 數量阻擋你的 AI 請求。">
+          {aiUsage.data && <Card className="border-[#1cb0f6]/30 bg-[#1cb0f6]" title="◒ AI Token 使用紀錄" subtitle="僅供個人使用分析，不會因 Token 數量阻擋你的 AI 請求。">
             <p className="text-xs leading-5 text-muted">這裡只記錄實際 AI 輸入／輸出 Token，方便你了解使用情形；目前網站採用功能每日次數控管，不採用 Token 上限制度。</p>
             {aiUsage.data.daily.length > 0 && <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[380px] text-xs"><thead className="text-left text-muted"><tr><th className="pb-2">日期</th><th className="pb-2 text-right">Token</th><th className="pb-2 text-right">AI 次數</th></tr></thead><tbody>{aiUsage.data.daily.map((item) => <tr key={item.day} className="border-t border-[var(--line)]"><td className="py-2">{item.day}</td><td className="py-2 text-right tabular-nums">{item.tokens.toLocaleString()}</td><td className="py-2 text-right tabular-nums">{item.calls}</td></tr>)}</tbody></table></div>}
           </Card>}
           {(me.data?.user.role === "admin" || me.data?.user.role === "owner") && (
-            <Card className="border-[#ffc857]/40 bg-gradient-to-br from-[#ffc857]/10 to-transparent lg:col-span-2" title="▣ 後台權力擁有者入口" subtitle="手機版也可以從這裡管理使用者、公告、推播、PRO 與每週小考。">
-              <Link href="/admin" className="focus-ring flex items-center justify-between gap-3 rounded-xl border border-[#ffc857]/30 bg-[#ffc857]/10 px-4 py-3 text-sm text-[#ffe7a8] transition hover:bg-[#ffc857]/20">
+            <Card className="border-[#ffc800]/40 bg-[#1cb0f6]" title="▣ 後台權力擁有者入口" subtitle="手機版也可以從這裡管理使用者、公告、推播、PRO 與每週小考。">
+              <Link href="/admin" className="focus-ring flex items-center justify-between gap-3 rounded-xl border border-[#ffc800]/30 bg-[#ffc800]/10 px-4 py-3 text-sm text-[#ffe7a8] transition hover:bg-[#ffc800]/20">
                 <span><strong>進入管理後台</strong><span className="ml-2 text-xs text-muted">管理員專用</span></span>
                 <span aria-hidden="true">→</span>
               </Link>
@@ -311,15 +311,14 @@ function ProfileInner() {
                 </Field>
                 <Field label="主題">
                   <Select
-                    defaultValue={document.documentElement.dataset.theme ?? "dark"}
+                    defaultValue="light"
                     onChange={async (e) => {
-                      document.documentElement.dataset.theme = e.target.value;
-                      localStorage.setItem("sn-theme", e.target.value);
-                      await apiPatch("/account/settings", { theme: e.target.value });
+                      document.documentElement.dataset.theme = "light";
+                      localStorage.setItem("sn-theme", "light");
+                      await apiPatch("/account/settings", { theme: "light" });
                     }}
                   >
-                    <option value="dark">深色</option>
-                    <option value="light">淺色</option>
+                    <option value="light">淺色（校園活力）</option>
                   </Select>
                 </Field>
                 <Field label="減少動畫">
@@ -394,7 +393,7 @@ function ProfileInner() {
               <div className="space-y-2">
                 {timeline.data.items.map((item) => (
                   <div key={`${item.source}-${item.id}`} className="flex gap-3 rounded-2xl border border-[var(--line)] bg-white/[.025] p-3">
-                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#37d3ff]/10 text-[#7dd3fc]">{item.type === "quiz" ? "✓" : item.type === "ai" ? "✦" : item.type === "wrong" ? "!" : item.type === "focus" ? "◉" : "▸"}</div>
+                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1cb0f6]/10 text-[#0b6fa4]">{item.type === "quiz" ? "✓" : item.type === "ai" ? "✦" : item.type === "wrong" ? "!" : item.type === "focus" ? "◉" : "▸"}</div>
                     <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{item.title}</p><span className="text-xs text-muted">{new Date(item.occurredAt).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></div><p className="mt-1 text-xs text-muted">{item.subject} ・ {item.minutes > 0 ? `${item.minutes} 分鐘` : "學習紀錄"} ・ {item.kind}</p></div>
                   </div>
                 ))}
@@ -491,7 +490,7 @@ function ProfileInner() {
 
       {tab === "shop" && novi.data?.shopEnabled && (
         <Card title="▧ Novi 商店" subtitle={`目前 Nova 餘額：${novi.data?.balance ?? 0}`} action={<Button size="sm" variant="ghost" onClick={() => void novi.reload()}>重新整理商品</Button>}>
-          <div className="mb-3 rounded-xl border border-[#37d3ff]/20 bg-[#37d3ff]/5 px-3 py-2 text-xs text-muted">商品下架後會立即從這裡消失；PRO 商品會先顯示資格要求，購買時後端也會再次驗證。每件商品的 Nova 價格會在購買前再次確認。</div>
+          <div className="mb-3 rounded-xl border border-[#1cb0f6]/20 bg-[#1cb0f6]/5 px-3 py-2 text-xs text-muted">商品下架後會立即從這裡消失；PRO 商品會先顯示資格要求，購買時後端也會再次驗證。每件商品的 Nova 價格會在購買前再次確認。</div>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {novi.data?.items.map((item) => (
               <div key={item.id} className="glass-soft p-3">
@@ -502,7 +501,7 @@ function ProfileInner() {
                   <p className="mt-0.5 text-[11px] text-muted">{item.description}</p>
                   <p className="mt-1 text-[11px] text-muted">需要 Lv.{item.requiredLevel}{item.proOnly ? "・需要 Nova Pro" : ""}</p>
                   <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[#ffd98a]">✦ {item.priceNova}</span>
+                    <span className="text-sm font-semibold text-[#92400e]">✦ {item.priceNova}</span>
                     <div className="flex items-center gap-1.5">
                       {item.owned ? (
                         <Badge tone="green">已擁有</Badge>
@@ -547,7 +546,7 @@ function ProfileInner() {
               {nova.data?.ledger.map((t) => (
                 <div key={t.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-1.5 text-xs">
                   <span className="min-w-0 truncate">{t.reason}</span>
-                  <span className={`tabular-nums ${t.amount > 0 ? "text-emerald-300" : "text-rose-300"}`}>
+                  <span className={`tabular-nums ${t.amount > 0 ? "text-[#2f7a00]" : "text-[#d33131]"}`}>
                     {t.amount > 0 ? "+" : ""}
                     {t.amount}
                   </span>
@@ -561,7 +560,7 @@ function ProfileInner() {
               {nova.data?.xp.map((t) => (
                 <div key={t.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-1.5 text-xs">
                   <span className="min-w-0 truncate">{t.reason}</span>
-                  <span className="tabular-nums text-[#7dd3fc]">+{t.amount}</span>
+                  <span className="tabular-nums text-[#0b6fa4]">+{t.amount}</span>
                 </div>
               ))}
             </div>
@@ -610,34 +609,34 @@ function ProfileInner() {
       {tab === "pass" && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="▤ 我的通行證">
-            <div className={`rounded-2xl p-4 ${membership.data?.isPro ? "gold-ring bg-gradient-to-br from-[#ffc857]/20 to-[#ff9f43]/5" : "border border-[var(--line)]"}`}>
+            <div className={`rounded-2xl p-4 ${membership.data?.isPro ? "gold-ring bg-[#1cb0f6]" : "border border-[var(--line)]"}`}>
               <p className="text-lg font-bold">{membership.data?.isPro ? "Nova Pro 會員" : "免費方案"}</p>
               <p className="text-xs text-muted">
                 {membership.data?.membership?.expiresAt ? `到期日：${new Date(membership.data.membership.expiresAt).toLocaleDateString("zh-TW")}` : "Nova Pro 由管理員授予，無法自行購買"}
               </p>
               {membership.data?.isPro && (
                   <ul className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
-                    <li><span className="mr-1 text-[#ffd98a]">✓</span>學習獎勵雙倍 Nova 與 XP</li>
-                    <li><span className="mr-1 text-[#ffd98a]">✓</span>金色流動身分與專屬徽章</li>
-                    <li><span className="mr-1 text-[#ffd98a]">✓</span>進階 AI 額度與較長對話</li>
-                    <li><span className="mr-1 text-[#ffd98a]">✓</span>AI 題目分析與詳解教學</li>
-                    <li><span className="mr-1 text-[#ffd98a]">✓</span>優先參加 PRO 每週小考</li>
-                    <li><span className="mr-1 text-[#ffd98a]">✓</span>每週小考專屬排名標記</li>
-                    <li><span className="mr-1 text-[#ffd98a]">✓</span>限定活動、挑戰與競賽</li>
-                    <li><span className="mr-1 text-[#ffd98a]">✓</span>Novi PRO 表情與核心特效</li>
-                    <li><span className="mr-1 text-[#ffd98a]">✓</span>錯題與學習報告進階洞察</li>
-                    <li><span className="mr-1 text-[#ffd98a]">✓</span>限定公告與專屬獎勵</li>
+                    <li><span className="mr-1 text-[#92400e]">✓</span>學習獎勵雙倍 Nova 與 XP</li>
+                    <li><span className="mr-1 text-[#92400e]">✓</span>金色流動身分與專屬徽章</li>
+                    <li><span className="mr-1 text-[#92400e]">✓</span>進階 AI 額度與較長對話</li>
+                    <li><span className="mr-1 text-[#92400e]">✓</span>AI 題目分析與詳解教學</li>
+                    <li><span className="mr-1 text-[#92400e]">✓</span>優先參加 PRO 每週小考</li>
+                    <li><span className="mr-1 text-[#92400e]">✓</span>每週小考專屬排名標記</li>
+                    <li><span className="mr-1 text-[#92400e]">✓</span>限定活動、挑戰與競賽</li>
+                    <li><span className="mr-1 text-[#92400e]">✓</span>Novi PRO 表情與核心特效</li>
+                    <li><span className="mr-1 text-[#92400e]">✓</span>錯題與學習報告進階洞察</li>
+                    <li><span className="mr-1 text-[#92400e]">✓</span>限定公告與專屬獎勵</li>
                   </ul>
               )}
             </div>
-            {proPlans.data?.enabled ? <div className="mt-4 rounded-2xl border border-[#ffc857]/25 bg-[#ffc857]/5 p-3">
-              <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-[#ffd98a]">用 Nova 點數兌換 Nova Pro</p><Badge tone="gold">可累加</Badge></div>
+            {proPlans.data?.enabled ? <div className="mt-4 rounded-2xl border border-[#ffc800]/25 bg-[#ffc800]/5 p-3">
+              <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-[#92400e]">用 Nova 點數兌換 Nova Pro</p><Badge tone="gold">可累加</Badge></div>
               <p className="mt-1 text-xs text-muted">天數越長總價越高；如果目前仍是 Pro，兌換天數會接續到現有到期日，不會覆蓋原本期限。按下兌換前會先顯示扣除的 Nova。</p>
-              <p className="mt-2 rounded-xl border border-[#ffc857]/25 bg-[#ffc857]/8 px-3 py-2 text-xs text-[#ffe4a3]">每個方案按鈕都會先顯示本次實際扣除的 Nova，確認後才會兌換。</p>
+              <p className="mt-2 rounded-xl border border-[#ffc800]/25 bg-[#ffc800]/8 px-3 py-2 text-xs text-[#ffe4a3]">每個方案按鈕都會先顯示本次實際扣除的 Nova，確認後才會兌換。</p>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 {proPlans.data?.plans.map((plan) => <Button key={plan.id} variant={plan.days >= 30 ? "gold" : "ghost"} onClick={async () => { if (!confirmNovaSpend(`兌換 Nova Pro ${plan.days} 天`, plan.priceNova, nova.data?.account.balance ?? null)) return; try { const res = await apiPost<{ plan: { days: number; priceNova: number }; balance: number }>("/membership/pro-exchange", { planId: plan.id, requestId: crypto.randomUUID() }); toast.push("success", `已累加 Nova Pro ${res.plan.days} 天，剩餘 ${res.balance} Nova`); await Promise.all([nova.reload(), membership.reload(), me.reload()]); } catch (err) { toast.push("error", errorMessage(err)); } }}>{membership.data?.isPro ? `再加 ${plan.days} 天・✦ ${plan.priceNova} Nova` : `${plan.days} 天・✦ ${plan.priceNova} Nova`}</Button>)}
               </div>
-            </div> : <div className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/5 p-3 text-sm"><p className="font-semibold text-amber-100">Nova Pro 自行購買目前暫停</p><p className="mt-1 text-xs leading-6 text-muted">管理員正在更新會員購買方案；既有會員資格、管理員授予與優惠碼兌換不受影響。</p></div>}
+            </div> : <div className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/5 p-3 text-sm"><p className="font-semibold text-[#92400e]">Nova Pro 自行購買目前暫停</p><p className="mt-1 text-xs leading-6 text-muted">管理員正在更新會員購買方案；既有會員資格、管理員授予與優惠碼兌換不受影響。</p></div>}
             <div className="mt-3">
               <Field label="優惠碼">
                 <div className="flex gap-2">
@@ -660,7 +659,7 @@ function ProfileInner() {
               </Field>
             </div>
             {renewal.data?.daysRemaining !== null && renewal.data?.daysRemaining !== undefined && renewal.data.daysRemaining <= 3 && renewal.data.daysRemaining >= 0 && (
-              <div className="mt-4 rounded-2xl border border-[#ffc857]/40 bg-[#ffc857]/10 p-4">
+              <div className="mt-4 rounded-2xl border border-[#ffc800]/40 bg-[#ffc800]/10 p-4">
                 <p className="font-semibold text-[#ffe4a3]">Nova Pro 還有 {renewal.data.daysRemaining} 天到期</p>
                 <p className="mt-1 text-xs leading-6 text-muted">Nova Pro 只能由管理員授予或延長。你可以留下續約意願與回饋，管理員會在後台處理。</p>
                 <div className="mt-3 grid gap-2"><Field label="是否希望續約"><Select value={renewal.data.request?.wantsRenewal ? "yes" : "no"} onChange={(e) => { const wants = e.target.value === "yes"; void apiPost("/membership/renewal", { wantsRenewal: wants, reason: renewalReason, requestedFeatures: renewalFeatures, otherFeedback: renewalFeedback }).then(() => { toast.push("success", "續約意願已送出"); void renewal.reload(); }).catch((err) => toast.push("error", errorMessage(err))); }}><option value="yes">我想續約</option><option value="no">目前不需要</option></Select></Field><Field label="原因／回饋"><Textarea value={renewalReason || renewal.data.request?.reason || ""} onChange={(e) => setRenewalReason(e.target.value)} placeholder="例如：希望繼續使用 AI 題目分析" /></Field><Field label="想使用的功能"><Input value={renewalFeatures.join("、")} onChange={(e) => setRenewalFeatures(e.target.value.split(/[、,]/).map((v) => v.trim()).filter(Boolean))} placeholder="AI 分析、錯題洞察、每週小考" /></Field><Field label="其他意見"><Textarea value={renewalFeedback || renewal.data.request?.otherFeedback || ""} onChange={(e) => setRenewalFeedback(e.target.value)} /></Field><Button size="sm" onClick={async () => { try { await apiPost("/membership/renewal", { wantsRenewal: true, reason: renewalReason, requestedFeatures: renewalFeatures, otherFeedback: renewalFeedback }); toast.push("success", "續約意願已送出"); await renewal.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>送出續約意願</Button></div>
@@ -678,10 +677,10 @@ function ProfileInner() {
 
           <Card title="✦ 取得 Nova 點數">
             <div className="grid gap-2 text-sm sm:grid-cols-2">
-              <div className="rounded-xl border border-[var(--line)] bg-white/[.03] p-3"><p className="font-semibold text-[#ffe4a3]">學習與任務</p><p className="mt-1 text-xs leading-5 text-muted">完成每日任務、專注學習與測驗，依活動規則領取 Nova。</p></div>
-              <div className="rounded-xl border border-[var(--line)] bg-white/[.03] p-3"><p className="font-semibold text-[#ffe4a3]">成就與挑戰</p><p className="mt-1 text-xs leading-5 text-muted">完成成就、活動或好友挑戰；同一獎勵不會重複發放。</p></div>
-              <div className="rounded-xl border border-[var(--line)] bg-white/[.03] p-3"><p className="font-semibold text-[#ffe4a3]">分享邀請</p><p className="mt-1 text-xs leading-5 text-muted">使用有效邀請連結完成註冊，依活動規則讓邀請雙方取得獎勵。</p></div>
-              <div className="rounded-xl border border-[var(--line)] bg-white/[.03] p-3"><p className="font-semibold text-[#ffe4a3]">兌換碼與管理員獎勵</p><p className="mt-1 text-xs leading-5 text-muted">輸入管理員發放的 Nova 兌換碼，或由管理員直接贈送；商店與刷卡目前關閉。</p></div>
+              <div className="rounded-xl border border-[var(--line)] bg-[#f7f9fc] p-3"><p className="font-semibold text-[#ffe4a3]">學習與任務</p><p className="mt-1 text-xs leading-5 text-muted">完成每日任務、專注學習與測驗，依活動規則領取 Nova。</p></div>
+              <div className="rounded-xl border border-[var(--line)] bg-[#f7f9fc] p-3"><p className="font-semibold text-[#ffe4a3]">成就與挑戰</p><p className="mt-1 text-xs leading-5 text-muted">完成成就、活動或好友挑戰；同一獎勵不會重複發放。</p></div>
+              <div className="rounded-xl border border-[var(--line)] bg-[#f7f9fc] p-3"><p className="font-semibold text-[#ffe4a3]">分享邀請</p><p className="mt-1 text-xs leading-5 text-muted">使用有效邀請連結完成註冊，依活動規則讓邀請雙方取得獎勵。</p></div>
+              <div className="rounded-xl border border-[var(--line)] bg-[#f7f9fc] p-3"><p className="font-semibold text-[#ffe4a3]">兌換碼與管理員獎勵</p><p className="mt-1 text-xs leading-5 text-muted">輸入管理員發放的 Nova 兌換碼，或由管理員直接贈送；商店與刷卡目前關閉。</p></div>
             </div>
           </Card>
 
@@ -722,7 +721,7 @@ function ProfileInner() {
                     <tr key={c.feature} className="border-t border-[var(--line)]">
                       <td className="py-1">{c.label}</td>
                       <td className="py-1 text-right tabular-nums">{c.free === 0 ? "—" : c.free}</td>
-                      <td className="py-1 text-right tabular-nums text-[#ffd98a]">{c.pro}</td>
+                      <td className="py-1 text-right tabular-nums text-[#92400e]">{c.pro}</td>
                     </tr>
                   ))}
                 </tbody>

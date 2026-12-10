@@ -89,7 +89,7 @@ export default function ZoneInvite({
           <div className="space-y-5">
             <div>
               <p className="text-xs font-semibold text-muted">你的邀請連結</p>
-              <p className="mt-1 break-all text-sm font-semibold text-cyan-100">{link}</p>
+              <p className="mt-1 break-all text-sm font-semibold text-[#0b6fa4]">{link}</p>
               <p className="mt-1 text-xs text-muted">
                 邀請碼：<span className="font-mono font-bold tracking-widest">{mine.data.code}</span>
               </p>
@@ -122,7 +122,7 @@ export default function ZoneInvite({
                         aria-checked={picked}
                         onClick={() => setSelectedFriendId(picked ? null : friend.id)}
                         className={`flex min-h-14 w-full flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-left transition ${
-                          picked ? "border-cyan-300/70 bg-cyan-300/10" : "border-white/10 bg-white/[.03] hover:border-cyan-300/35"
+                          picked ? "border-cyan-300/70 bg-cyan-300/10" : "border-[#e2e8f0] bg-[#f7f9fc] hover:border-cyan-300/35"
                         }`}
                       >
                         <span className="min-w-0">

@@ -68,7 +68,7 @@ export default function AdminGiftboxPreviewPage() {
       <Card
         title={<span className="flex flex-wrap items-center gap-2">禮物盒預覽 <Badge tone="gold">預覽</Badge></span>}
         subtitle="使用者在個人設定「禮物盒」看到的抽獎畫面。預覽模式只播開獎動畫，不會真的發放獎勵。"
-        action={<Link href="/admin/giftbox" className="text-sm font-bold text-[#7dd3fc] underline">禮物盒管理・試播預覽 →</Link>}
+        action={<Link href="/admin/giftbox" className="text-sm font-bold text-[#0b6fa4] underline">禮物盒管理・試播預覽 →</Link>}
       >
         {status.loading ? (
           <Skeleton lines={4} />
@@ -112,8 +112,8 @@ export default function AdminGiftboxPreviewPage() {
                   <div className="text-sm font-bold">{prize.label}</div>
                   <div className="text-xs text-muted">{prize.probability}%</div>
                 </div>
-                <div className="h-2 w-40 overflow-hidden rounded-full bg-white/10">
-                  <div className="h-full rounded-full bg-gradient-to-r from-[#ffc857] to-[#ff9f43]" style={{ width: `${Math.max(prize.probability, 1)}%` }} />
+                <div className="h-2 w-40 overflow-hidden rounded-full bg-[#f1f5f9]">
+                  <div className="h-full rounded-full bg-[#ffc800]" style={{ width: `${Math.max(prize.probability, 1)}%` }} />
                 </div>
               </div>
             ))}

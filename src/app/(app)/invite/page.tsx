@@ -107,9 +107,9 @@ export default function InvitePage() {
               <Stat label="已賺 Nova" value={mine.data.stats.novaEarned} tone="gold" />
               <Stat label="已賺 Pro 天數" value={`${mine.data.stats.proDaysEarned} 天`} tone="cyan" />
             </div>
-            <div className="mt-4 rounded-2xl border border-[#37d3ff]/25 bg-[#37d3ff]/[0.06] p-4">
+            <div className="mt-4 rounded-2xl border border-[#1cb0f6]/25 bg-[#1cb0f6]/[0.06] p-4">
               <p className="text-xs font-semibold text-muted">你的邀請連結</p>
-              <p className="mt-1 break-all text-sm font-semibold text-[#7dd3fc]">{link}</p>
+              <p className="mt-1 break-all text-sm font-semibold text-[#0b6fa4]">{link}</p>
               <p className="mt-1 text-xs text-muted">邀請碼：<span className="font-mono font-bold tracking-widest">{mine.data.code}</span></p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => void copyLink()}>{copied ? "已複製 ✓" : "複製連結"}</Button>
@@ -123,7 +123,7 @@ export default function InvitePage() {
               </div>
               <p className="mt-2 text-[11px] text-muted">點連結就會自動帶入你的邀請碼，對方用連結註冊就算是你邀請的。</p>
             </div>
-            <div className="mt-4 rounded-2xl border border-[var(--line)] bg-white/[0.03] p-4 text-sm leading-7">
+            <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[#f7f9fc] p-4 text-sm leading-7">
               <p className="font-semibold">獎勵怎麼算</p>
               <p className="mt-1 text-muted">
                 好友透過你的連結註冊並完成帳號後，你獲得 {mine.data.rewards.inviterNova} Nova
@@ -157,17 +157,17 @@ export default function InvitePage() {
               <Progress value={mine.data.tierProgress.pct} tone="gold" />
             </div>
             {mine.data.quotaBonus > 0 && (
-              <p className="mt-2 text-xs text-[#ffd98a]">你目前的邀請額度加成：每日額度 ＋{mine.data.quotaBonus}（已加進下面各功能的每日上限）。</p>
+              <p className="mt-2 text-xs text-[#92400e]">你目前的邀請額度加成：每日額度 ＋{mine.data.quotaBonus}（已加進下面各功能的每日上限）。</p>
             )}
             <div className="mt-3 space-y-2">
               {mine.data.tiers.map((tier) => {
                 const reached = mine.data!.tierProgress.rewardedCount >= tier.friends;
                 return (
-                  <div key={tier.id} className={`glass-soft flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 ${reached ? "border-[#ffc857]/50" : ""}`}>
+                  <div key={tier.id} className={`glass-soft flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 ${reached ? "border-[#ffc800]/50" : ""}`}>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold">
                         {tier.id.toUpperCase()}・{tier.friends} 位好友
-                        {reached && <span className="ml-2 text-xs text-[#ffd98a]">✓ 已達成</span>}
+                        {reached && <span className="ml-2 text-xs text-[#92400e]">✓ 已達成</span>}
                       </p>
                       <p className="mt-0.5 text-xs text-muted">{tierRewardText(tier)}</p>
                     </div>
@@ -203,8 +203,8 @@ export default function InvitePage() {
                     <span className="min-w-0 truncate text-muted">{q.label}{q.proOnly ? " · Pro" : ""}</span>
                     <span className="shrink-0 tabular-nums">{q.used}/{q.limit} · {q.pct}%</span>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
-                    <div className={`h-full rounded-full ${q.pct >= 90 ? "bg-rose-400" : q.pct >= 70 ? "bg-amber-300" : "bg-gradient-to-r from-[#37d3ff] to-[#7c5cff]"}`} style={{ width: `${q.pct}%` }} />
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#f1f5f9]">
+                    <div className={`h-full rounded-full ${q.pct >= 90 ? "bg-rose-400" : q.pct >= 70 ? "bg-amber-300" : "bg-[#1cb0f6]"}`} style={{ width: `${q.pct}%` }} />
                   </div>
                 </div>
               ))}

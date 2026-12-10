@@ -92,38 +92,38 @@ export const FESTIVAL_LABELS: Record<FestivalKey, string> = {
 };
 
 export const FESTIVAL_META: Record<FestivalKey, { primary: string; accent: string; red: string; title: string; subtitle: string }> = {
-  default: { primary: "#37d3ff", accent: "#ffc857", red: "#e0526e", title: "", subtitle: "" },
+  default: { primary: "#1cb0f6", accent: "#ffc800", red: "#e0526e", title: "", subtitle: "" },
   christmas: {
     primary: "#2ecc71",
-    accent: "#ffc857",
+    accent: "#ffc800",
     red: "#e0393e",
     title: "StudyNova Winter Festival",
     subtitle: "今年冬天，一起把知識裝進聖誕禮物裡。",
   },
   "lunar-new-year": {
     primary: "#ff6b5e",
-    accent: "#ffc857",
+    accent: "#ffc800",
     red: "#d42b2b",
     title: "StudyNova 新春祭",
     subtitle: "新的一年，一起把知識裝進紅包裡。",
   },
   "double-11": {
     primary: "#ff7a1f",
-    accent: "#ffc857",
+    accent: "#ffc800",
     red: "#d42b2b",
     title: "StudyNova 雙 11 學習祭",
     subtitle: "把握雙 11，一起把進度追回來。",
   },
   "black-friday": {
     primary: "#d4af37",
-    accent: "#7dd3fc",
+    accent: "#0b6fa4",
     red: "#c83b4b",
     title: "StudyNova 黑色星期五",
     subtitle: "把握這一週，一起把進度追回來。",
   },
   halloween: {
     primary: "#ff8c1a",
-    accent: "#a78bfa",
+    accent: "#8b5cf6",
     red: "#c83b4b",
     title: "StudyNova 萬聖節",
     subtitle: "一起把知識裝進南瓜裡。",

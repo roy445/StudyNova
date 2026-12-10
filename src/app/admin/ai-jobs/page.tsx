@@ -54,12 +54,12 @@ export default function AdminAiJobsPage() {
                   <span>Provider：{job.provider || "沿用現有分析器"}</span>
                   <span>模型：{job.model || "沿用現有設定"}</span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-cyan-400" style={{ width: `${progress?.percent ?? 0}%` }} /></div>
+                <div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-cyan-400" style={{ width: `${progress?.percent ?? 0}%` }} /></div>
                 <div className="flex flex-wrap justify-between gap-2 text-xs text-muted">
                   <span>{job.completedItems} / {job.totalItems} 完成 · 失敗 {job.failedItems} · 剩餘 {progress?.remainingItems ?? 0}</span>
                   <span>平均耗時：{progress?.averageItemMs ? `${progress.averageItemMs} ms / 項` : "尚無完成樣本"}</span>
                 </div>
-                {(job.lastErrorCode || job.lastErrorMessage) && <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-2 text-xs text-amber-100">{job.lastErrorCode}：{job.lastErrorMessage}</p>}
+                {(job.lastErrorCode || job.lastErrorMessage) && <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-2 text-xs text-[#92400e]">{job.lastErrorCode}：{job.lastErrorMessage}</p>}
                 <div className="flex flex-wrap gap-2">
                   {active && <Button size="sm" variant="ghost" onClick={() => void action(job.id, "cancel")}>取消工作</Button>}
                   {job.failedItems > 0 && <Button size="sm" onClick={() => void action(job.id, "retry-failed")}>重新執行失敗項目</Button>}

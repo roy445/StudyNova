@@ -219,7 +219,7 @@ export default function GiftEventCard({
                   </span>
                 ))}
               </div>
-              <p className="gift-pop text-base font-black text-[#ffd98a]">
+              <p className="gift-pop text-base font-black text-[#92400e]">
                 恭喜！你抽到「{revealed.label}」
                 {preview ? "（試播）" : ""}
               </p>
@@ -227,7 +227,7 @@ export default function GiftEventCard({
                 {preview ? "這是預覽動畫，不會真的發放獎勵。" : "獎勵已經發到你的帳號，可以到「Nova 紀錄」查看。"}
               </p>
               {revealed.kind === "membership_permanent" && !preview ? (
-                <p className="mt-1 text-xs font-bold text-[#ffd98a]">永久 Nova Pro，沒有到期日！</p>
+                <p className="mt-1 text-xs font-bold text-[#92400e]">永久 Nova Pro，沒有到期日！</p>
               ) : null}
             </div>
           ) : event && myClaim && !preview ? (
@@ -243,13 +243,13 @@ export default function GiftEventCard({
           ) : event && event.window.state === "waiting" && countdownTarget ? (
             <div>
               <p className="text-sm font-bold">今日開獎倒數</p>
-              <p className="mt-1 font-mono text-2xl font-black tabular-nums text-[#ffd98a]">{formatCountdown(countdownTarget - now)}</p>
+              <p className="mt-1 font-mono text-2xl font-black tabular-nums text-[#92400e]">{formatCountdown(countdownTarget - now)}</p>
               <p className="mt-1 text-xs text-muted">今天 {event.dailyOpenTime} 開放抽獎。</p>
             </div>
           ) : event && event.window.state === "upcoming" && countdownTarget ? (
             <div>
               <p className="text-sm font-bold">活動即將開始</p>
-              <p className="mt-1 font-mono text-2xl font-black tabular-nums text-[#ffd98a]">{formatCountdown(countdownTarget - now)}</p>
+              <p className="mt-1 font-mono text-2xl font-black tabular-nums text-[#92400e]">{formatCountdown(countdownTarget - now)}</p>
               <p className="mt-1 text-xs text-muted">第一天 {event.dailyOpenTime} 開放抽獎。</p>
             </div>
           ) : event && event.window.state === "ended" ? (

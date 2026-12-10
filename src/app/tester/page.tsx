@@ -48,16 +48,16 @@ export default function TesterPage() {
   return (
     <main className="min-h-dvh bg-[radial-gradient(circle_at_top,#21163f_0%,#080b18_45%,#060711_100%)] px-3 py-5 text-white sm:px-6 sm:py-8">
       <div className="mx-auto max-w-5xl space-y-5">
-        <header className="rounded-3xl border border-violet-300/35 bg-white/[.055] p-5 shadow-[0_0_55px_rgba(167,139,250,.14)] backdrop-blur-xl sm:p-7">
+        <header className="rounded-3xl border border-violet-300/35 bg-white/[.055] p-5 shadow-[0_2px_0_#e2e8f0] backdrop-blur-xl sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div><p className="text-xs font-black uppercase tracking-[.28em] text-violet-200">StudyNova Beta Lab</p><h1 className="mt-2 text-3xl font-black tracking-tight"><span className="tester-name">測試員控制台</span></h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">提前體驗指定功能、留下可追蹤的測試回報，直接送到管理員的回報中心。</p></div>
+            <div><p className="text-xs font-black uppercase tracking-[.28em] text-[#6d28d9]">StudyNova Beta Lab</p><h1 className="mt-2 text-3xl font-black tracking-tight"><span className="tester-name">測試員控制台</span></h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">提前體驗指定功能、留下可追蹤的測試回報，直接送到管理員的回報中心。</p></div>
             <div className="flex items-center gap-2"><Badge tone="cyan">{state.data.groupName}</Badge><Link href="/dashboard" className="rounded-xl border border-white/15 px-3 py-2 text-xs font-bold transition hover:border-violet-300/50 hover:bg-violet-300/10">回學生端</Link></div>
           </div>
         </header>
 
         <section className="grid gap-4 lg:grid-cols-[1.1fr_.9fr]">
           <Card title="目前可測試功能" subtitle="管理員開啟後會立即出現在這裡。">
-            <div className="space-y-2">{state.data.features.map((item) => <div key={item.feature} className="rounded-2xl border border-violet-300/25 bg-violet-300/[.06] p-3 transition hover:-translate-y-0.5 hover:border-violet-200/60 hover:bg-violet-300/[.12]"><div className="flex items-center justify-between gap-2"><div><p className="font-bold text-violet-100">{item.label}</p><p className="mt-1 text-[11px] text-slate-400">{item.category} · <code>{item.feature}</code></p></div><Badge tone="gold">BETA</Badge></div>{item.testerDescription && <p className="mt-2 text-xs leading-5 text-slate-300">{item.testerDescription}</p>}</div>)}{!state.data.features.length && <EmptyState icon="◇" title="目前沒有開放中的測試功能" hint="請等待管理員開啟 Beta 功能。" />}</div>
+            <div className="space-y-2">{state.data.features.map((item) => <div key={item.feature} className="rounded-2xl border border-violet-300/25 bg-violet-300/[.06] p-3 transition hover:-translate-y-0.5 hover:border-violet-200/60 hover:bg-violet-300/[.12]"><div className="flex items-center justify-between gap-2"><div><p className="font-bold text-[#6d28d9]">{item.label}</p><p className="mt-1 text-[11px] text-slate-400">{item.category} · <code>{item.feature}</code></p></div><Badge tone="gold">BETA</Badge></div>{item.testerDescription && <p className="mt-2 text-xs leading-5 text-slate-300">{item.testerDescription}</p>}</div>)}{!state.data.features.length && <EmptyState icon="◇" title="目前沒有開放中的測試功能" hint="請等待管理員開啟 Beta 功能。" />}</div>
           </Card>
 
           <Card title="直接回報給管理員" subtitle="回報會自動附上測試員分類與目前頁面。">
@@ -67,7 +67,7 @@ export default function TesterPage() {
 
         <FeedbackBoard />
 
-        <Card title="我的測試回報" subtitle="管理員更新狀態後會在這裡顯示。"><div className="space-y-2">{state.data.reports.map((report) => <div key={report.ticketNo} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.03] p-3"><div><p className="font-semibold">{report.title}</p><p className="mt-1 text-xs text-slate-400">{report.ticketNo} · {new Date(report.createdAt).toLocaleString("zh-TW")}</p>{report.adminNote && <p className="mt-1 text-xs text-violet-200">管理員：{report.adminNote}</p>}</div><Badge tone={report.status === "resolved" ? "green" : report.status === "rejected" ? "rose" : "cyan"}>{statusLabel[report.status] ?? report.status}</Badge></div>)}{!state.data.reports.length && <p className="text-sm text-muted">你還沒有送出測試回報。</p>}</div></Card>
+        <Card title="我的測試回報" subtitle="管理員更新狀態後會在這裡顯示。"><div className="space-y-2">{state.data.reports.map((report) => <div key={report.ticketNo} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-[#f7f9fc] p-3"><div><p className="font-semibold">{report.title}</p><p className="mt-1 text-xs text-slate-400">{report.ticketNo} · {new Date(report.createdAt).toLocaleString("zh-TW")}</p>{report.adminNote && <p className="mt-1 text-xs text-[#6d28d9]">管理員：{report.adminNote}</p>}</div><Badge tone={report.status === "resolved" ? "green" : report.status === "rejected" ? "rose" : "cyan"}>{statusLabel[report.status] ?? report.status}</Badge></div>)}{!state.data.reports.length && <p className="text-sm text-muted">你還沒有送出測試回報。</p>}</div></Card>
       </div>
     </main>
   );

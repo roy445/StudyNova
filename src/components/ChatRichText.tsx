@@ -63,7 +63,7 @@ export function ChatRichText({ content, className = "" }: { content: string; cla
     const text = match ? match[3] : line;
     const boldParts = text.split(/(\*\*[^*]+\*\*)/g);
     const rendered = boldParts.map((part, partIndex) => part.startsWith("**") && part.endsWith("**") ? <strong key={partIndex}><InlineText value={part.slice(2, -2)} /></strong> : <InlineText key={partIndex} value={part} />);
-    return <div key={index} className={match ? "pl-4 before:mr-2 before:text-[#7dd3fc] before:content-['•']" : undefined}>{rendered}</div>;
+    return <div key={index} className={match ? "pl-4 before:mr-2 before:text-[#0b6fa4] before:content-['•']" : undefined}>{rendered}</div>;
   })}</div>;
 }
 

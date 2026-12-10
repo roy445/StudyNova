@@ -177,13 +177,13 @@ describe("0161 reading tests: reading-test category wiring", () => {
   it("reading routes accept category=reading-test", () => {
     const routes = read("src/server/routes/zone-reading-routes.ts");
     expect(routes).toContain('"reading-test"');
-    expect(routes).toContain("category 必須是 academic、general、workplace、business、grammar 或 reading-test");
+    expect(routes).toContain("category 必須是 academic、general、workplace、business、grammar、reading-test 或 civics");
   });
 
   it("ReadingSection lists 閱讀測驗 for TOEIC", () => {
     const section = read("src/components/ReadingSection.tsx");
     expect(section).toContain('"reading-test": "閱讀測驗"');
-    expect(section).toContain('toeic: ["workplace", "business", "grammar", "reading-test"]');
+    expect(section).toContain('toeic: ["workplace", "business", "grammar", "reading-test", "civics"]');
   });
 
   it("migration runner registers 0161 after 0160", () => {

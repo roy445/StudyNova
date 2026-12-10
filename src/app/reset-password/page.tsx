@@ -83,7 +83,7 @@ function ResetInner() {
             <Field label="確認新密碼" required>
               <Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} minLength={8} required />
             </Field>
-            {error && <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-100">{error}</p>}
+            {error && <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-[#d33131]">{error}</p>}
             <Button type="submit" full size="lg" loading={pending}>
               更新密碼
             </Button>
@@ -96,9 +96,9 @@ function ResetInner() {
             <Field label="申請原因" required hint="請提供至少 10 個字，方便管理員核對與處理">
               <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="例如：忘記密碼，無法登入帳號" minLength={10} required />
             </Field>
-            {error && <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-100">{error}</p>}
+            {error && <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-[#d33131]">{error}</p>}
             {sent && (
-              <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100">
+              <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-[#2f7a00]">
                 <p>{sent}</p>
 
               </div>

@@ -72,7 +72,7 @@ export default function AdminPreviewPage() {
             </div>
           </Field>
           <Button size="sm" variant="ghost" onClick={() => setReloadKey((k) => k + 1)}>重新載入</Button>
-          <a href={src} target="_blank" rel="noreferrer" className="pb-2.5 text-sm font-bold text-[#7dd3fc] underline">在新分頁開啟 →</a>
+          <a href={src} target="_blank" rel="noreferrer" className="pb-2.5 text-sm font-bold text-[#0b6fa4] underline">在新分頁開啟 →</a>
         </div>
         <div className="mt-3 flex gap-2">
           <Input
@@ -101,7 +101,7 @@ export default function AdminPreviewPage() {
                         key={item.path}
                         type="button"
                         onClick={() => goTo(item.path, item.label)}
-                        className={`focus-ring block w-full rounded-xl border px-3 py-2 text-left text-sm transition ${active ? "border-cyan-300/50 bg-cyan-300/10 font-bold" : "border-[var(--line)] bg-white/[0.02] hover:bg-white/5"}`}
+                        className={`focus-ring block w-full rounded-xl border px-3 py-2 text-left text-sm transition ${active ? "border-cyan-300/50 bg-cyan-300/10 font-bold" : "border-[var(--line)] bg-white/[0.02] hover:bg-[#f1f5f9]"}`}
                         aria-current={active ? "true" : undefined}
                       >
                         {item.label}
@@ -119,7 +119,7 @@ export default function AdminPreviewPage() {
           title={<span className="flex flex-wrap items-center gap-2">預覽：{selectedLabel} {activeFestival ? <Badge tone="cyan">{activeFestival}預覽</Badge> : null}</span>}
           subtitle={src}
         >
-          <div className="mx-auto w-full overflow-hidden rounded-2xl border border-[var(--line)] bg-[#060915]" style={{ maxWidth: activeWidth.px }}>
+          <div className="mx-auto w-full overflow-hidden rounded-2xl border border-[var(--line)] bg-white" style={{ maxWidth: activeWidth.px }}>
             <iframe key={`${src}-${reloadKey}`} src={src} title={`預覽：${selectedLabel}`} className="block h-[720px] w-full border-0" />
           </div>
           <p className="mt-3 text-xs leading-5 text-muted">在預覽內點連結換頁後，主題預覽會回到目前上線的設定；要再看主題預覽，請重新選一次主題。匯出、下載這類動作會在預覽外開啟。</p>

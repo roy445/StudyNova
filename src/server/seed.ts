@@ -25,16 +25,16 @@ const SEED_VERSION = 14;
 const ENGLISH_READER_ANNOUNCEMENT_TITLE = "📖 英文雜誌閱讀器正式開放";
 
 const LEVELS = [
-  { level: 1, name: "初始助手", requiredXp: 0, upgradeCostNova: 0, ability: "基本問答與今日建議", aura: "#38bdf8" },
+  { level: 1, name: "初始助手", requiredXp: 0, upgradeCostNova: 0, ability: "基本問答與今日建議", aura: "#1cb0f6" },
   { level: 2, name: "智慧助手", requiredXp: 300, upgradeCostNova: 150, ability: "解鎖錯題分析與記憶法", aura: "#22d3ee" },
-  { level: 3, name: "學習專家", requiredXp: 1200, upgradeCostNova: 400, ability: "解鎖讀書計畫優化與朗讀評分", aura: "#a78bfa" },
+  { level: 3, name: "學習專家", requiredXp: 1200, upgradeCostNova: 400, ability: "解鎖讀書計畫優化與朗讀評分", aura: "#8b5cf6" },
   { level: 4, name: "AI 大師", requiredXp: 3000, upgradeCostNova: 900, ability: "解鎖多圖分析與深度出題", aura: "#f472b6" },
   { level: 5, name: "AI 核心", requiredXp: 6000, upgradeCostNova: 2000, ability: "解鎖全功能與專屬星軌特效", aura: "#fbbf24" },
 ];
 
 const ITEMS = [
   { code: "skin-aurora", name: "極光外殼", category: "skin", priceNova: 300, description: "青藍極光流動的外殼", requiredLevel: 2, payload: { color: "#22d3ee" } },
-  { code: "skin-nebula", name: "星雲外殼", category: "skin", priceNova: 500, description: "紫色星雲質感", requiredLevel: 3, payload: { color: "#a78bfa" } },
+  { code: "skin-nebula", name: "星雲外殼", category: "skin", priceNova: 500, description: "紫色星雲質感", requiredLevel: 3, payload: { color: "#8b5cf6" } },
   { code: "skin-gold", name: "Nova Pro 金核", category: "skin", priceNova: 800, description: "Nova Pro 專屬金色外殼", requiredLevel: 1, proOnly: true, payload: { color: "#fbbf24" } },
   { code: "core-pulse", name: "脈衝核心", category: "core", priceNova: 260, description: "核心呼吸脈動更明顯", requiredLevel: 2, payload: { pulse: true } },
   { code: "effect-orbit", name: "星軌環繞", category: "effect", priceNova: 420, description: "Novi 周圍出現環繞星軌", requiredLevel: 2, payload: { orbit: true } },

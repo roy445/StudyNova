@@ -116,12 +116,12 @@ export default function AnnouncementCarousel({ items, directLinks = false }: { i
           aria-label={`第 ${safeIndex + 1} 則公告，共 ${total} 則`}
         >
           <div className="flex flex-wrap items-center gap-2">
-            {active.pinned && <span className="rounded-full bg-[#37d3ff]/15 px-2 py-0.5 text-[11px] font-bold text-[#7dd3fc]">置頂</span>}
+            {active.pinned && <span className="rounded-full bg-[#1cb0f6]/15 px-2 py-0.5 text-[11px] font-bold text-[#0b6fa4]">置頂</span>}
             <span className="text-[11px] text-[#8197b1]">{new Date(active.startsAt).toLocaleDateString("zh-TW")}</span>
           </div>
           <h3 className="mt-2 text-base font-bold text-[#edf5ff]">{active.title}</h3>
           <p className="mt-1 line-clamp-2 text-sm leading-6 text-[#8197b1]">{active.body}</p>
-          <p className="mt-2 text-xs font-bold text-[#7dd3fc]">查看完整詳情 →</p>
+          <p className="mt-2 text-xs font-bold text-[#0b6fa4]">查看完整詳情 →</p>
         </Link>
       </div>
       {showControls && (

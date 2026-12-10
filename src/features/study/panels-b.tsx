@@ -205,14 +205,14 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
         <div className="space-y-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs text-muted"><span>作答進度</span><span>{answeredPercent}%</span></div>
-            <div className="h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-[#37d3ff] to-[#7c5cff] transition-all duration-500" style={{ width: `${answeredPercent}%` }} /></div>
+            <div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-[#1cb0f6] transition-all duration-500" style={{ width: `${answeredPercent}%` }} /></div>
           </div>
           <div className="rounded-2xl border border-[var(--line)] bg-[#0b1730]/70 p-4 sm:p-6">
             <div className="mb-4 flex items-center justify-between gap-3"><Badge tone="cyan">第 {questionIndex + 1} 題</Badge><span className="text-xs text-muted">{question.type === "multiple" ? "可複選" : "請選出最適合的答案"}</span></div>
-            {passage && <div className="mb-4 whitespace-pre-wrap rounded-xl border border-violet-300/20 bg-violet-300/[0.06] p-4 text-sm leading-7 text-violet-50"><p className="mb-2 text-xs font-bold text-violet-200">閱讀題組文章</p>{passage}</div>}
+            {passage && <div className="mb-4 whitespace-pre-wrap rounded-xl border border-violet-300/20 bg-violet-300/[0.06] p-4 text-sm leading-7 text-[#6d28d9]"><p className="mb-2 text-xs font-bold text-[#6d28d9]">閱讀題組文章</p>{passage}</div>}
             <h3 className="text-base font-semibold leading-7 sm:text-lg"><MathContent>{question.stem}</MathContent></h3>
-            {imageUrls.map((url) => <img key={url} src={url} alt="題目原始圖片" className="mt-4 max-h-[28rem] w-full rounded-xl border border-white/10 object-contain" />)}
-            {typeof question.metadata?.imageUrl === "string" && <img src={question.metadata.imageUrl} alt="題目關聯圖片" className="mt-4 max-h-80 w-full rounded-xl border border-white/10 object-contain" />}
+            {imageUrls.map((url) => <img key={url} src={url} alt="題目原始圖片" className="mt-4 max-h-[28rem] w-full rounded-xl border border-[#e2e8f0] object-contain" />)}
+            {typeof question.metadata?.imageUrl === "string" && <img src={question.metadata.imageUrl} alt="題目關聯圖片" className="mt-4 max-h-80 w-full rounded-xl border border-[#e2e8f0] object-contain" />}
             {isChoice && options.length > 0 ? (
               <div className="mt-5 space-y-3">
                 {options.map((option, optionIndex) => {
@@ -222,10 +222,10 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
                       const current = answers[question.id] ?? [];
                       void saveAnswer(question.id, selected ? current.filter((item) => item !== option) : [...current, option]);
                     } else void saveAnswer(question.id, [option]);
-                  }} className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-all ${selected ? "border-[#4c8dff] bg-[#4c8dff]/15 shadow-[0_0_0_2px_rgba(76,141,255,.12)]" : "border-white/15 bg-white/[.025] hover:border-[#4c8dff]/70 hover:bg-[#4c8dff]/10"} ${checked?.isCorrect && selected ? "border-emerald-400 bg-emerald-400/15" : checked && !checked.isCorrect && selected ? "border-rose-400 bg-rose-400/15" : ""}`}><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-semibold ${selected ? "bg-[#377dff] text-white" : "bg-white/10 text-muted"}`}>{optionLetters[optionIndex]}</span><span className="text-sm leading-6"><MathContent>{option}</MathContent></span></button>;
+                  }} className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-all ${selected ? "border-[#4c8dff] bg-[#4c8dff]/15 shadow-[0_2px_0_#e2e8f0]" : "border-white/15 bg-white/[.025] hover:border-[#4c8dff]/70 hover:bg-[#4c8dff]/10"} ${checked?.isCorrect && selected ? "border-emerald-400 bg-emerald-400/15" : checked && !checked.isCorrect && selected ? "border-rose-400 bg-rose-400/15" : ""}`}><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-semibold ${selected ? "bg-[#377dff] text-white" : "bg-[#f1f5f9] text-muted"}`}>{optionLetters[optionIndex]}</span><span className="text-sm leading-6"><MathContent>{option}</MathContent></span></button>;
                 })}
               </div>
-            ) : question.type === "fill" && sharedOptions.length > 0 ? <div className="mt-5 space-y-3"><p className="text-xs font-bold text-cyan-200">本題組共同選項（請在下方填入代號）</p><div className="rounded-xl border border-white/10 bg-white/[.03] p-3 text-sm leading-7">{sharedOptions.map((option, index) => <p key={`${option}-${index}`}><b className="mr-2 text-cyan-200">{String.fromCharCode(65 + index)}.</b>{option}</p>)}</div><Input value={answers[question.id]?.[0] ?? ""} disabled={Boolean(checked)} onChange={(e) => void saveAnswer(question.id, [e.target.value.trim().toUpperCase()])} placeholder="輸入答案代號，例如 A" /></div> : question.type === "single" ? <div className="mt-5 rounded-xl border border-rose-300/30 bg-rose-300/10 px-4 py-3 text-sm text-rose-100">這一題的四個選項資料不完整，無法作答。請刪除這份測驗後重新產生。</div> : <Input value={answers[question.id]?.[0] ?? ""} disabled={Boolean(checked)} onChange={(e) => void saveAnswer(question.id, [e.target.value])} placeholder="輸入你的答案" />}
+            ) : question.type === "fill" && sharedOptions.length > 0 ? <div className="mt-5 space-y-3"><p className="text-xs font-bold text-[#0b6fa4]">本題組共同選項（請在下方填入代號）</p><div className="rounded-xl border border-[#e2e8f0] bg-[#f7f9fc] p-3 text-sm leading-7">{sharedOptions.map((option, index) => <p key={`${option}-${index}`}><b className="mr-2 text-[#0b6fa4]">{String.fromCharCode(65 + index)}.</b>{option}</p>)}</div><Input value={answers[question.id]?.[0] ?? ""} disabled={Boolean(checked)} onChange={(e) => void saveAnswer(question.id, [e.target.value.trim().toUpperCase()])} placeholder="輸入答案代號，例如 A" /></div> : question.type === "single" ? <div className="mt-5 rounded-xl border border-rose-300/30 bg-rose-300/10 px-4 py-3 text-sm text-[#d33131]">這一題的四個選項資料不完整，無法作答。請刪除這份測驗後重新產生。</div> : <Input value={answers[question.id]?.[0] ?? ""} disabled={Boolean(checked)} onChange={(e) => void saveAnswer(question.id, [e.target.value])} placeholder="輸入你的答案" />}
             {checked && <div className={`mt-5 rounded-2xl border p-4 ${checked.isCorrect ? "border-emerald-400/40 bg-emerald-400/10" : "border-rose-400/40 bg-rose-400/10"}`}><p className="font-semibold">{checked.isCorrect ? "回答正確" : "回答錯誤"}</p>{!checked.isCorrect && <p className="mt-1 text-sm">正確答案：<MathContent>{checked.answer.join("、")}</MathContent></p>}{checked.explanation && <p className="mt-2 text-sm leading-6 text-muted">解析：<MathContent>{checked.explanation}</MathContent></p>}</div>}
           </div>
           <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -360,8 +360,8 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
             </Select>
           </Field>
           <Field label="直接上傳檔案（選填）" hint="支援 PDF、TXT、Markdown 與圖片；上傳後會先保存到教材專區，再用來出題">
-            <input type="file" accept=".pdf,.txt,.md,image/*" onChange={(e) => { setSourceFile(e.target.files?.[0] ?? null); setForm({ ...form, materialId: "" }); }} className="w-full rounded-xl border border-[var(--line)] bg-black/20 px-3 py-2 text-xs" />
-            {sourceFile && <p className="mt-1 text-xs text-[#7dd3fc]">已選擇：{sourceFile.name}</p>}
+            <input type="file" accept=".pdf,.txt,.md,image/*" onChange={(e) => { setSourceFile(e.target.files?.[0] ?? null); setForm({ ...form, materialId: "" }); }} className="w-full rounded-xl border border-[var(--line)] bg-[#f1f5f9] px-3 py-2 text-xs" />
+            {sourceFile && <p className="mt-1 text-xs text-[#0b6fa4]">已選擇：{sourceFile.name}</p>}
             <FileImportProgress progress={fileProgress} />
           </Field>
           {!form.materialId && (
@@ -369,7 +369,7 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
               <textarea
                 value={form.sourceText}
                 onChange={(e) => setForm({ ...form, sourceText: e.target.value })}
-                className="focus-ring min-h-[120px] w-full rounded-xl border border-[var(--line)] bg-black/20 px-3 py-2 text-sm"
+                className="focus-ring min-h-[120px] w-full rounded-xl border border-[var(--line)] bg-[#f1f5f9] px-3 py-2 text-sm"
               />
             </Field>
           )}
@@ -377,10 +377,10 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
             <Input value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value })} placeholder="輸入章節、單元或考試範圍" />
           </Field>
           <Field label="範例題目（選填）" hint="AI 會參考題型、文字風格、難度與選項設計，不會直接複製原題">
-            <textarea value={form.exampleText} onChange={(e) => setForm({ ...form, exampleText: e.target.value })} className="focus-ring min-h-[100px] w-full rounded-xl border border-[var(--line)] bg-black/20 px-3 py-2 text-sm" placeholder="貼上老師考卷或你希望參考的題目風格" />
+            <textarea value={form.exampleText} onChange={(e) => setForm({ ...form, exampleText: e.target.value })} className="focus-ring min-h-[100px] w-full rounded-xl border border-[var(--line)] bg-[#f1f5f9] px-3 py-2 text-sm" placeholder="貼上老師考卷或你希望參考的題目風格" />
           </Field>
-          {!form.materialId && !sourceFile && !form.sourceText.trim() && <p className="rounded-xl border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-xs leading-5 text-amber-100">請上傳要出題的檔案、選擇既有教材，或先到「教材專區」上傳內容後再回來出題。</p>}
-          {busy && <div className="rounded-xl border border-[#37d3ff]/30 bg-[#37d3ff]/10 p-3" role="status" aria-live="polite"><div className="flex items-center justify-between text-xs"><span>AI 正在分析教材並建立題目…</span><span>{generationProgress}%</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-black/30"><div className="h-full rounded-full bg-gradient-to-r from-[#37d3ff] to-[#8b5cf6] transition-all duration-700" style={{ width: `${generationProgress}%` }} /></div><p className="mt-1 text-[11px] text-muted">完成後可立即開始，或稍後從本區查看。</p></div>}
+          {!form.materialId && !sourceFile && !form.sourceText.trim() && <p className="rounded-xl border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-xs leading-5 text-[#92400e]">請上傳要出題的檔案、選擇既有教材，或先到「教材專區」上傳內容後再回來出題。</p>}
+          {busy && <div className="rounded-xl border border-[#1cb0f6]/30 bg-[#1cb0f6]/10 p-3" role="status" aria-live="polite"><div className="flex items-center justify-between text-xs"><span>AI 正在分析教材並建立題目…</span><span>{generationProgress}%</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-black/30"><div className="h-full rounded-full bg-[#1cb0f6]" style={{ width: `${generationProgress}%` }} /></div><p className="mt-1 text-[11px] text-muted">完成後可立即開始，或稍後從本區查看。</p></div>}
           <Button full loading={busy} onClick={generate}>
             產生測驗
           </Button>
@@ -392,7 +392,7 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
           <div className="space-y-3">
             <div className="glass-soft flex items-center justify-between p-3">
               <div>
-                <p className="text-2xl font-bold text-[#37d3ff]">{review.score} 分</p>
+                <p className="text-2xl font-bold text-[#1cb0f6]">{review.score} 分</p>
                 <p className="text-xs text-muted">
                   答對 {review.correct}／{review.total} 題
                 </p>
@@ -416,9 +416,9 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
                   {i + 1}. <MathContent>{r.stem}</MathContent>
                 </p>
                 <p className="mt-1 text-xs">
-                  你的答案：<span className={r.isCorrect ? "text-emerald-300" : "text-rose-300"}>{r.response.join("、") || "（未作答）"}</span>
+                  你的答案：<span className={r.isCorrect ? "text-[#2f7a00]" : "text-[#d33131]"}>{r.response.join("、") || "（未作答）"}</span>
                 </p>
-                {!r.isCorrect && <p className="text-xs text-emerald-300">正解：<MathContent>{r.answer.join("、")}</MathContent></p>}
+                {!r.isCorrect && <p className="text-xs text-[#2f7a00]">正解：<MathContent>{r.answer.join("、")}</MathContent></p>}
                 {r.explanation && <p className="mt-1 text-xs text-muted">解析：<MathContent>{r.explanation}</MathContent></p>}
               </div>
             ))}
@@ -527,7 +527,7 @@ export function WrongPanel() {
             )}
             {revealed ? (
               <div className="glass-soft space-y-2 p-3 text-xs">
-                <p className="text-emerald-300">正解：{active.answer.join("、")}</p>
+                <p className="text-[#2f7a00]">正解：{active.answer.join("、")}</p>
                 {active.explanation && <p className="text-muted">{active.explanation}</p>}
                 {active.aiTip && <pre className="whitespace-pre-wrap font-sans text-muted">{active.aiTip}</pre>}
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -564,7 +564,7 @@ export function WrongPanel() {
                     AI 記憶法／更簡單解法
                   </Button>
                 </div>
-                {whyResult && <div className="mt-2 rounded-xl border border-[#37d3ff]/30 bg-[#37d3ff]/5 p-3 text-xs leading-5"><p className="font-semibold text-[#7dd3fc]">可能的錯誤原因</p><p className="mt-1">{whyResult.reason}</p><p className="mt-2 font-semibold text-[#7dd3fc]">下次注意</p><p className="mt-1">{whyResult.nextStep}</p><p className="mt-2 text-muted">針對重點：{whyResult.focus}。{whyResult.practicePrompt}</p><p className="mt-2 text-[10px] text-muted">分析依據：本題題幹、正確答案、最近一次作答與累積錯誤次數。</p></div>}
+                {whyResult && <div className="mt-2 rounded-xl border border-[#1cb0f6]/30 bg-[#1cb0f6]/5 p-3 text-xs leading-5"><p className="font-semibold text-[#0b6fa4]">可能的錯誤原因</p><p className="mt-1">{whyResult.reason}</p><p className="mt-2 font-semibold text-[#0b6fa4]">下次注意</p><p className="mt-1">{whyResult.nextStep}</p><p className="mt-2 text-muted">針對重點：{whyResult.focus}。{whyResult.practicePrompt}</p><p className="mt-2 text-[10px] text-muted">分析依據：本題題幹、正確答案、最近一次作答與累積錯誤次數。</p></div>}
               </div>
             ) : (
               <Button variant="ghost" onClick={() => setRevealed(true)}>

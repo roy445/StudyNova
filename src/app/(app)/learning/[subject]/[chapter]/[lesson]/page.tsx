@@ -12,10 +12,10 @@ type QuizQuestion = { stem: string; options: string[]; answer: number; explanati
 function InteractiveModule({ lesson }: { lesson: Lesson }) {
   const [selected, setSelected] = useState<string | null>(null);
   const kind = lesson.interactive;
-  if (kind === "classification") return <div className="grid gap-3 sm:grid-cols-3">{["純物質", "混合物", "分離方法"].map((label) => <button type="button" key={label} onClick={() => setSelected(label)} className={`rounded-2xl border p-4 text-left transition ${selected === label ? "border-cyan-300 bg-cyan-300/10" : "border-[var(--line)] bg-white/[0.03] hover:border-cyan-300/40"}`}><span className="text-lg">{label === "純物質" ? "◇" : label === "混合物" ? "◈" : "⚗"}</span><p className="mt-2 font-semibold">{label}</p><p className="mt-1 text-xs text-muted">{lesson.concepts.find((item) => item.includes(label.replace("分離方法", "分離"))) ?? "點選查看概念"}</p></button>)}</div>;
-  if (kind === "logarithm") return <div className="rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.04] p-5"><p className="font-semibold">對數概念快篩</p><p className="mt-2 text-sm leading-6 text-muted">點選一個式子，觀察它如何在指數式與對數式之間轉換。</p><div className="mt-4 grid gap-2 sm:grid-cols-2">{["10³=1000 ⇔ log 1000=3", "10ˣ=6 ⇔ x=log 6", "10ˡᵒᵍ 12=12", "pH=−log[H⁺]"].map((item) => <button type="button" key={item} onClick={() => setSelected(item)} className={`rounded-xl border p-3 text-left text-sm transition ${selected === item ? "border-cyan-300 bg-cyan-300/10" : "border-[var(--line)] hover:border-cyan-300/40"}`}>{item}</button>)}</div>{selected && <p className="mt-4 rounded-xl bg-white/5 p-3 text-sm leading-6 text-cyan-100">已選：{selected}。先確認定義，再決定是否需要計算機近似。</p>}</div>;
-  if (kind === "atoms") return <div className="rounded-2xl border border-violet-300/20 bg-violet-300/[0.05] p-5"><div className="flex flex-wrap gap-2">{["Thomson", "Rutherford", "Bohr", "現代模型"].map((model) => <button type="button" key={model} onClick={() => setSelected(model)} className={`rounded-full px-3 py-1.5 text-xs ${selected === model ? "bg-violet-300 text-slate-950" : "bg-white/5 text-muted"}`}>{model}</button>)}</div><div className="mx-auto mt-5 grid h-36 w-36 place-items-center rounded-full border border-violet-200/40"><span className="text-2xl">＋</span></div><p className="mt-4 text-center text-sm text-muted">{selected ? `目前模型：${selected}。模型是用來解釋證據的工具。` : "選擇模型開始比較。"}</p></div>;
-  if (kind === "heat") return <div className="rounded-2xl border border-orange-300/20 bg-orange-300/[0.05] p-5"><p className="font-semibold">熱學判斷器</p><p className="mt-2 text-sm leading-6 text-muted">選一個情境，判斷主要的熱學概念，再對照說明。</p><div className="mt-4 grid gap-2 sm:grid-cols-2">{[{ label: "冰塊正在融化", answer: "潛熱：吸收熱量但溫度可維持不變" }, { label: "太陽曬熱地面", answer: "輻射：能量以電磁波穿過空間" }, { label: "鍋中的水循環", answer: "對流：流體因密度差上下移動" }, { label: "金屬鍋柄變熱", answer: "傳導：能量透過相鄰粒子傳遞" }].map((item) => <button type="button" key={item.label} onClick={() => setSelected(item.label)} className={`rounded-xl border p-3 text-left text-sm transition ${selected === item.label ? "border-orange-200 bg-orange-200/10" : "border-[var(--line)] hover:border-orange-200/40"}`}><span className="font-semibold">{item.label}</span>{selected === item.label && <p className="mt-2 text-xs leading-5 text-orange-100">{item.answer}</p>}</button>)}</div></div>;
+  if (kind === "classification") return <div className="grid gap-3 sm:grid-cols-3">{["純物質", "混合物", "分離方法"].map((label) => <button type="button" key={label} onClick={() => setSelected(label)} className={`rounded-2xl border p-4 text-left transition ${selected === label ? "border-cyan-300 bg-cyan-300/10" : "border-[var(--line)] bg-[#f7f9fc] hover:border-cyan-300/40"}`}><span className="text-lg">{label === "純物質" ? "◇" : label === "混合物" ? "◈" : "⚗"}</span><p className="mt-2 font-semibold">{label}</p><p className="mt-1 text-xs text-muted">{lesson.concepts.find((item) => item.includes(label.replace("分離方法", "分離"))) ?? "點選查看概念"}</p></button>)}</div>;
+  if (kind === "logarithm") return <div className="rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.04] p-5"><p className="font-semibold">對數概念快篩</p><p className="mt-2 text-sm leading-6 text-muted">點選一個式子，觀察它如何在指數式與對數式之間轉換。</p><div className="mt-4 grid gap-2 sm:grid-cols-2">{["10³=1000 ⇔ log 1000=3", "10ˣ=6 ⇔ x=log 6", "10ˡᵒᵍ 12=12", "pH=−log[H⁺]"].map((item) => <button type="button" key={item} onClick={() => setSelected(item)} className={`rounded-xl border p-3 text-left text-sm transition ${selected === item ? "border-cyan-300 bg-cyan-300/10" : "border-[var(--line)] hover:border-cyan-300/40"}`}>{item}</button>)}</div>{selected && <p className="mt-4 rounded-xl bg-[#f1f5f9] p-3 text-sm leading-6 text-[#0b6fa4]">已選：{selected}。先確認定義，再決定是否需要計算機近似。</p>}</div>;
+  if (kind === "atoms") return <div className="rounded-2xl border border-violet-300/20 bg-violet-300/[0.05] p-5"><div className="flex flex-wrap gap-2">{["Thomson", "Rutherford", "Bohr", "現代模型"].map((model) => <button type="button" key={model} onClick={() => setSelected(model)} className={`rounded-full px-3 py-1.5 text-xs ${selected === model ? "bg-violet-300 text-slate-950" : "bg-[#f1f5f9] text-muted"}`}>{model}</button>)}</div><div className="mx-auto mt-5 grid h-36 w-36 place-items-center rounded-full border border-violet-200/40"><span className="text-2xl">＋</span></div><p className="mt-4 text-center text-sm text-muted">{selected ? `目前模型：${selected}。模型是用來解釋證據的工具。` : "選擇模型開始比較。"}</p></div>;
+  if (kind === "heat") return <div className="rounded-2xl border border-orange-300/20 bg-orange-300/[0.05] p-5"><p className="font-semibold">熱學判斷器</p><p className="mt-2 text-sm leading-6 text-muted">選一個情境，判斷主要的熱學概念，再對照說明。</p><div className="mt-4 grid gap-2 sm:grid-cols-2">{[{ label: "冰塊正在融化", answer: "潛熱：吸收熱量但溫度可維持不變" }, { label: "太陽曬熱地面", answer: "輻射：能量以電磁波穿過空間" }, { label: "鍋中的水循環", answer: "對流：流體因密度差上下移動" }, { label: "金屬鍋柄變熱", answer: "傳導：能量透過相鄰粒子傳遞" }].map((item) => <button type="button" key={item.label} onClick={() => setSelected(item.label)} className={`rounded-xl border p-3 text-left text-sm transition ${selected === item.label ? "border-orange-200 bg-orange-200/10" : "border-[var(--line)] hover:border-orange-200/40"}`}><span className="font-semibold">{item.label}</span>{selected === item.label && <p className="mt-2 text-xs leading-5 text-[#ea7a1f]">{item.answer}</p>}</button>)}</div></div>;
   if (kind === "history") {
     const stages = [
       { label: "分類", detail: "誰命名、如何分類，會影響族群身分與權利。" },
@@ -23,7 +23,7 @@ function InteractiveModule({ lesson }: { lesson: Lesson }) {
       { label: "土地", detail: "拓墾、開山、開發與遷移改變生活空間與資源分配。" },
       { label: "行動", detail: "正名、原權與部落運動把歷史經驗轉成公共訴求。" },
     ];
-    return <div className="rounded-2xl border border-amber-200/20 bg-amber-200/[0.04] p-5"><p className="font-semibold">歷史分析四步驟</p><p className="mt-2 text-sm leading-6 text-muted">依序點選，練習從教材的事件整理出「制度 → 土地 → 社會 → 行動」的因果鏈。</p><div className="mt-4 grid gap-2 sm:grid-cols-4">{stages.map((stage, index) => <button type="button" key={stage.label} onClick={() => setSelected(stage.label)} className={`rounded-xl border p-3 text-left transition ${selected === stage.label ? "border-amber-200 bg-amber-200/10" : "border-[var(--line)] hover:border-amber-200/50"}`}><span className="text-xs text-amber-200">0{index + 1}</span><p className="mt-1 font-semibold">{stage.label}</p><p className="mt-2 text-xs leading-5 text-muted">{stage.detail}</p></button>)}</div>{selected && <p className="mt-4 rounded-xl bg-white/5 p-3 text-sm leading-6 text-amber-100">目前焦點：{selected}。不要只背事件名稱，請繼續追問它影響了誰、改變了什麼，以及哪些人提出回應。</p>}</div>;
+    return <div className="rounded-2xl border border-amber-200/20 bg-amber-200/[0.04] p-5"><p className="font-semibold">歷史分析四步驟</p><p className="mt-2 text-sm leading-6 text-muted">依序點選，練習從教材的事件整理出「制度 → 土地 → 社會 → 行動」的因果鏈。</p><div className="mt-4 grid gap-2 sm:grid-cols-4">{stages.map((stage, index) => <button type="button" key={stage.label} onClick={() => setSelected(stage.label)} className={`rounded-xl border p-3 text-left transition ${selected === stage.label ? "border-amber-200 bg-amber-200/10" : "border-[var(--line)] hover:border-amber-200/50"}`}><span className="text-xs text-[#92400e]">0{index + 1}</span><p className="mt-1 font-semibold">{stage.label}</p><p className="mt-2 text-xs leading-5 text-muted">{stage.detail}</p></button>)}</div>{selected && <p className="mt-4 rounded-xl bg-[#f1f5f9] p-3 text-sm leading-6 text-[#92400e]">目前焦點：{selected}。不要只背事件名稱，請繼續追問它影響了誰、改變了什麼，以及哪些人提出回應。</p>}</div>;
   }
   if (kind === "states") return <div className="grid gap-4 sm:grid-cols-3">{["固態", "液態", "氣態"].map((label, index) => <button type="button" key={label} onClick={() => setSelected(label)} className={`rounded-2xl border p-4 text-left ${selected === label ? "border-cyan-300" : "border-[var(--line)]"}`}><p className="font-bold">{label}</p><p className="mt-2 text-xs text-muted">{index === 0 ? "形狀、體積固定" : index === 1 ? "體積固定，形狀隨容器" : "形狀與體積皆不固定"}</p><div className="mt-4 flex flex-wrap gap-2">{Array.from({ length: index === 0 ? 9 : 6 }).map((_, i) => <span key={i} className="h-2 w-2 rounded-full bg-cyan-200" />)}</div></button>)}</div>;
   if (kind === "biology-cell") {
@@ -40,23 +40,23 @@ function InteractiveModule({ lesson }: { lesson: Lesson }) {
     const current = organelles.find((o) => o.name === selected) ?? organelles[0];
     return <div className="rounded-2xl border border-emerald-300/20 bg-emerald-300/[0.04] p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-300/20 pb-3">
-        <p className="font-semibold text-emerald-200">🔬 細胞胞器膜系與功能快篩</p>
+        <p className="font-semibold text-[#2f7a00]">🔬 細胞胞器膜系與功能快篩</p>
         <span className="text-xs text-muted">點選胞器查看膜層數與考點</span>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {organelles.map((item) => (
-          <button type="button" key={item.name} onClick={() => setSelected(item.name)} className={`rounded-xl border p-3 text-left transition ${selected === item.name || (!selected && item.name === "粒線體") ? "border-emerald-300 bg-emerald-300/15 text-emerald-100" : "border-[var(--line)] bg-white/[0.02] hover:border-emerald-300/40"}`}>
+          <button type="button" key={item.name} onClick={() => setSelected(item.name)} className={`rounded-xl border p-3 text-left transition ${selected === item.name || (!selected && item.name === "粒線體") ? "border-emerald-300 bg-emerald-300/15 text-[#2f7a00]" : "border-[var(--line)] bg-white/[0.02] hover:border-emerald-300/40"}`}>
             <p className="text-sm font-bold">{item.name}</p>
             <p className="mt-1 text-xs text-muted">{item.membrane}</p>
           </button>
         ))}
       </div>
-      <div className="mt-4 rounded-xl border border-emerald-200/20 bg-black/20 p-4">
+      <div className="mt-4 rounded-xl border border-emerald-200/20 bg-[#f1f5f9] p-4">
         <div className="flex items-center gap-2">
-          <span className="rounded-md bg-emerald-400/20 px-2 py-0.5 text-xs font-semibold text-emerald-300">{current.membrane}</span>
+          <span className="rounded-md bg-emerald-400/20 px-2 py-0.5 text-xs font-semibold text-[#2f7a00]">{current.membrane}</span>
           <span className="text-base font-bold text-white">{current.name}</span>
         </div>
-        <p className="mt-2 text-sm leading-6 text-slate-200">{current.feature}</p>
+        <p className="mt-2 text-sm leading-6 text-slate-700">{current.feature}</p>
       </div>
     </div>;
   }
@@ -70,23 +70,23 @@ function InteractiveModule({ lesson }: { lesson: Lesson }) {
     const current = transportModes.find((m) => m.name === selected) ?? transportModes[0];
     return <div className="rounded-2xl border border-cyan-300/20 bg-cyan-300/[0.04] p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-300/20 pb-3">
-        <p className="font-semibold text-cyan-200">⚡ 跨膜運輸機制對比器</p>
+        <p className="font-semibold text-[#0b6fa4]">⚡ 跨膜運輸機制對比器</p>
         <span className="text-xs text-muted">比較耗能條件與運輸受質</span>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {transportModes.map((item) => (
-          <button type="button" key={item.name} onClick={() => setSelected(item.name)} className={`rounded-xl border p-3 text-left transition ${selected === item.name || (!selected && item.name === "簡單擴散") ? "border-cyan-300 bg-cyan-300/15 text-cyan-100" : "border-[var(--line)] bg-white/[0.02] hover:border-cyan-300/40"}`}>
+          <button type="button" key={item.name} onClick={() => setSelected(item.name)} className={`rounded-xl border p-3 text-left transition ${selected === item.name || (!selected && item.name === "簡單擴散") ? "border-cyan-300 bg-cyan-300/15 text-[#0b6fa4]" : "border-[var(--line)] bg-white/[0.02] hover:border-cyan-300/40"}`}>
             <p className="text-sm font-bold">{item.name}</p>
             <p className="mt-1 text-xs text-muted">{item.energy.split(" ")[0]}</p>
           </button>
         ))}
       </div>
-      <div className="mt-4 space-y-2 rounded-xl border border-cyan-200/20 bg-black/20 p-4 text-sm">
+      <div className="mt-4 space-y-2 rounded-xl border border-cyan-200/20 bg-[#f1f5f9] p-4 text-sm">
         <div className="flex flex-wrap gap-2 text-xs">
-          <span className="rounded bg-cyan-400/20 px-2 py-0.5 text-cyan-200">{current.energy}</span>
-          <span className="rounded bg-violet-400/20 px-2 py-0.5 text-violet-200">{current.carrier}</span>
+          <span className="rounded bg-cyan-400/20 px-2 py-0.5 text-[#0b6fa4]">{current.energy}</span>
+          <span className="rounded bg-violet-400/20 px-2 py-0.5 text-[#6d28d9]">{current.carrier}</span>
         </div>
-        <p className="mt-2 text-slate-200">{current.example}</p>
+        <p className="mt-2 text-slate-700">{current.example}</p>
       </div>
     </div>;
   }
@@ -101,22 +101,22 @@ function InteractiveModule({ lesson }: { lesson: Lesson }) {
     const current = energyModes.find((m) => m.name === selected) ?? energyModes[0];
     return <div className="rounded-2xl border border-amber-300/20 bg-amber-300/[0.04] p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300/20 pb-3">
-        <p className="font-semibold text-amber-200">☀️ 代謝產能與反應路徑對照</p>
+        <p className="font-semibold text-[#92400e]">☀️ 代謝產能與反應路徑對照</p>
         <span className="text-xs text-muted">點選路徑比對化學式與場所</span>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         {energyModes.map((item) => (
-          <button type="button" key={item.name} onClick={() => setSelected(item.name)} className={`rounded-xl border px-3 py-2 text-left transition ${selected === item.name || (!selected && item.name === "光反應") ? "border-amber-300 bg-amber-300/15 text-amber-100" : "border-[var(--line)] bg-white/[0.02] hover:border-amber-300/40"}`}>
+          <button type="button" key={item.name} onClick={() => setSelected(item.name)} className={`rounded-xl border px-3 py-2 text-left transition ${selected === item.name || (!selected && item.name === "光反應") ? "border-amber-300 bg-amber-300/15 text-[#92400e]" : "border-[var(--line)] bg-white/[0.02] hover:border-amber-300/40"}`}>
             <span className="text-sm font-bold">{item.name}</span>
           </button>
         ))}
       </div>
-      <div className="mt-4 space-y-2 rounded-xl border border-amber-200/20 bg-black/20 p-4 text-sm">
+      <div className="mt-4 space-y-2 rounded-xl border border-amber-200/20 bg-[#f1f5f9] p-4 text-sm">
         <div className="flex items-center gap-2">
-          <span className="rounded bg-amber-400/20 px-2 py-0.5 text-xs text-amber-200">{current.place}</span>
-          <span className="font-mono text-xs text-amber-100">{current.equation}</span>
+          <span className="rounded bg-amber-400/20 px-2 py-0.5 text-xs text-[#92400e]">{current.place}</span>
+          <span className="font-mono text-xs text-[#92400e]">{current.equation}</span>
         </div>
-        <p className="mt-2 text-slate-200">{current.tip}</p>
+        <p className="mt-2 text-slate-700">{current.tip}</p>
       </div>
     </div>;
   }
@@ -129,23 +129,23 @@ function InteractiveModule({ lesson }: { lesson: Lesson }) {
     const current = divisionModes.find((m) => m.name === selected) ?? divisionModes[0];
     return <div className="rounded-2xl border border-rose-300/20 bg-rose-300/[0.04] p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-300/20 pb-3">
-        <p className="font-semibold text-rose-200">🧬 細胞分裂與染色體行為判斷器</p>
+        <p className="font-semibold text-[#d33131]">🧬 細胞分裂與染色體行為判斷器</p>
         <span className="text-xs text-muted">比較染色體套數與分離行為</span>
       </div>
       <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
         {divisionModes.map((item) => (
-          <button type="button" key={item.name} onClick={() => setSelected(item.name)} className={`rounded-xl border p-3 text-left transition ${selected === item.name || (!selected && item.name === "有絲分裂") ? "border-rose-300 bg-rose-300/15 text-rose-100" : "border-[var(--line)] bg-white/[0.02] hover:border-rose-300/40"}`}>
+          <button type="button" key={item.name} onClick={() => setSelected(item.name)} className={`rounded-xl border p-3 text-left transition ${selected === item.name || (!selected && item.name === "有絲分裂") ? "border-rose-300 bg-rose-300/15 text-[#d33131]" : "border-[var(--line)] bg-white/[0.02] hover:border-rose-300/40"}`}>
             <p className="text-sm font-bold">{item.name}</p>
             <p className="mt-1 text-xs text-muted">{item.type}</p>
           </button>
         ))}
       </div>
-      <div className="mt-4 space-y-2 rounded-xl border border-rose-200/20 bg-black/20 p-4 text-sm">
+      <div className="mt-4 space-y-2 rounded-xl border border-rose-200/20 bg-[#f1f5f9] p-4 text-sm">
         <div className="flex flex-wrap gap-2 text-xs">
-          <span className="rounded bg-rose-400/20 px-2 py-0.5 text-rose-200">{current.copies}</span>
-          <span className="rounded bg-cyan-400/20 px-2 py-0.5 text-cyan-200">{current.ploidy}</span>
+          <span className="rounded bg-rose-400/20 px-2 py-0.5 text-[#d33131]">{current.copies}</span>
+          <span className="rounded bg-cyan-400/20 px-2 py-0.5 text-[#0b6fa4]">{current.ploidy}</span>
         </div>
-        <p className="mt-2 text-slate-200">{current.key}</p>
+        <p className="mt-2 text-slate-700">{current.key}</p>
       </div>
     </div>;
   }
@@ -221,7 +221,7 @@ export default function LessonPage({ params }: { params: Promise<{ subject: stri
       {/* 網頁互動介面（列印時徹底隱藏） */}
       <div className="space-y-5 print:hidden">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-          <Link href={`/learning/${routeParams.subject}/${routeParams.chapter}`} className="text-xs text-cyan-200 hover:underline">
+          <Link href={`/learning/${routeParams.subject}/${routeParams.chapter}`} className="text-xs text-[#0b6fa4] hover:underline">
             ← 課程總覽
           </Link>
           <div className="flex min-w-0 flex-wrap gap-2">
@@ -232,8 +232,8 @@ export default function LessonPage({ params }: { params: Promise<{ subject: stri
           </div>
         </div>
 
-        <header className="min-w-0 max-w-full overflow-hidden rounded-[2rem] border border-cyan-300/20 bg-gradient-to-br from-cyan-300/[0.1] to-violet-300/[0.05] p-4 sm:p-8">
-          <p className="text-xs font-semibold tracking-[.25em] text-cyan-200">LESSON {lesson.number}</p>
+        <header className="min-w-0 max-w-full overflow-hidden rounded-[2rem] border border-cyan-300/20 bg-[#ddf4ff] p-4 sm:p-8">
+          <p className="text-xs font-semibold tracking-[.25em] text-[#0b6fa4]">LESSON {lesson.number}</p>
           <h1 className="mt-3 break-words text-3xl font-black">{lesson.title}</h1>
           <p className="mt-4 max-w-3xl break-words text-sm leading-7 text-muted [overflow-wrap:anywhere]">{lesson.summary}</p>
           <div className="mt-5 flex flex-wrap gap-2">
@@ -251,12 +251,12 @@ export default function LessonPage({ params }: { params: Promise<{ subject: stri
                   <div key={detail.title} className="min-w-0 overflow-hidden rounded-2xl border border-[var(--line)]">
                     <button type="button" className="flex w-full min-w-0 items-start justify-between gap-3 p-4 text-left font-semibold" onClick={() => setExpanded(expanded === index ? null : index)}>
                       <span className="min-w-0 break-words [overflow-wrap:anywhere]">{index + 1}. {detail.title}</span>
-                      <span className="shrink-0 text-cyan-200">{expanded === index ? "−" : "+"}</span>
+                      <span className="shrink-0 text-[#0b6fa4]">{expanded === index ? "−" : "+"}</span>
                     </button>
                     {expanded === index && (
                       <div className="min-w-0 border-t border-[var(--line)] bg-white/[0.025] p-4 text-sm leading-7">
                         <p className="break-words [overflow-wrap:anywhere]">{detail.body}</p>
-                        <p className="mt-3 break-words rounded-xl border border-amber-200/20 bg-amber-200/[0.05] p-3 text-amber-100 [overflow-wrap:anywhere]">
+                        <p className="mt-3 break-words rounded-xl border border-amber-200/20 bg-amber-200/[0.05] p-3 text-[#92400e] [overflow-wrap:anywhere]">
                           <strong>例子：</strong>{detail.example}
                         </p>
                       </div>
@@ -271,7 +271,7 @@ export default function LessonPage({ params }: { params: Promise<{ subject: stri
               {routeParams.subject === "biology" && (
                 <div className="mt-5 border-t border-[var(--line)] pt-5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-cyan-200">🔬 3D 解剖模型切換：</p>
+                    <p className="text-xs font-semibold text-[#0b6fa4]">🔬 3D 解剖模型切換：</p>
                     <div className="flex flex-wrap gap-1">
                       {(["dna", "mitochondria", "membrane", "chloroplast"] as const).map((m) => (
                         <button
@@ -280,8 +280,8 @@ export default function LessonPage({ params }: { params: Promise<{ subject: stri
                           onClick={() => setBioModel(m)}
                           className={`rounded-lg px-2.5 py-1 text-xs transition ${
                             bioModel === m
-                              ? "bg-cyan-300/20 text-cyan-200 border border-cyan-300/50"
-                              : "bg-white/5 text-muted hover:text-white"
+                              ? "bg-cyan-300/20 text-[#0b6fa4] border border-cyan-300/50"
+                              : "bg-[#f1f5f9] text-muted hover:text-white"
                           }`}
                         >
                           {m === "dna" ? "🧬 DNA" : m === "mitochondria" ? "⚡ 粒線體" : m === "membrane" ? "🌊 細胞膜" : "🍃 葉綠體"}
@@ -297,7 +297,7 @@ export default function LessonPage({ params }: { params: Promise<{ subject: stri
             <Card className="min-w-0 max-w-full" title="③ 公式與比較表">
               <div className="grid min-w-0 gap-2 sm:grid-cols-2">
                 {lesson.formulas.map((formula) => (
-                  <div key={formula} className="min-w-0 break-words rounded-xl border border-amber-200/20 bg-amber-200/[0.05] p-4 font-mono text-sm text-amber-100 [overflow-wrap:anywhere]">
+                  <div key={formula} className="min-w-0 break-words rounded-xl border border-amber-200/20 bg-amber-200/[0.05] p-4 font-mono text-sm text-[#92400e] [overflow-wrap:anywhere]">
                     {formula}
                   </div>
                 ))}
@@ -307,8 +307,8 @@ export default function LessonPage({ params }: { params: Promise<{ subject: stri
                   <thead>
                     <tr className="border-b border-[var(--line)]">
                       <th className="p-3">比較項目</th>
-                      <th className="p-3 text-cyan-200">左側</th>
-                      <th className="p-3 text-violet-200">右側</th>
+                      <th className="p-3 text-[#0b6fa4]">左側</th>
+                      <th className="p-3 text-[#6d28d9]">右側</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -362,7 +362,7 @@ export default function LessonPage({ params }: { params: Promise<{ subject: stri
                     ))}
                   </div>
                   {quizChoice !== null && (
-                    <div className="mt-3 min-w-0 rounded-xl bg-white/5 p-3 text-xs leading-5">
+                    <div className="mt-3 min-w-0 rounded-xl bg-[#f1f5f9] p-3 text-xs leading-5">
                       <strong>{quizChoice === currentQuiz.answer ? "答對了！" : "需要補強。"}</strong>
                       <p className="mt-1 break-words [overflow-wrap:anywhere]">{currentQuiz.explanation}</p>
                       <Button size="sm" className="mt-3" onClick={() => { setQuizIndex((index) => Math.min(index + 1, quizQuestions.length - 1)); setQuizChoice(null); }}>
@@ -397,7 +397,7 @@ export default function LessonPage({ params }: { params: Promise<{ subject: stri
               <ul className="space-y-3 text-sm leading-6 text-muted">
                 {lesson.commonErrors.map((item) => (
                   <li key={item} className="flex min-w-0 gap-2">
-                    <span className="shrink-0 text-amber-200">•</span>
+                    <span className="shrink-0 text-[#92400e]">•</span>
                     <span className="min-w-0 break-words [overflow-wrap:anywhere]">{item}</span>
                   </li>
                 ))}
@@ -414,7 +414,7 @@ export default function LessonPage({ params }: { params: Promise<{ subject: stri
             </Card>
 
             <Card className="min-w-0 max-w-full" title="下一步">
-              <Link href={`/learning/${routeParams.subject}/${routeParams.chapter}`} className="block break-words rounded-xl bg-cyan-300/10 p-3 text-sm font-semibold text-cyan-100 hover:bg-cyan-300/20 [overflow-wrap:anywhere]">
+              <Link href={`/learning/${routeParams.subject}/${routeParams.chapter}`} className="block break-words rounded-xl bg-cyan-300/10 p-3 text-sm font-semibold text-[#0b6fa4] hover:bg-cyan-300/20 [overflow-wrap:anywhere]">
                 回到 {currentChapter.slug.toUpperCase()} 課程地圖 →
               </Link>
             </Card>

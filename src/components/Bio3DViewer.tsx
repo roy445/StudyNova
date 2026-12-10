@@ -20,7 +20,7 @@ const MODEL_INFO: Record<BioModelType, {
     title: "DNA 雙螺旋立體分子模型",
     subtitle: "由去氧核糖與磷酸交替排列構成外側骨架，含氮鹼基 (A-T, C-G) 藉氫鍵配對向內延伸。",
     parts: [
-      { name: "磷酸-核糖骨架", desc: "外側雙股反向平行（5'➔3' 與 3'➔5'）磷酸二酯鍵骨架", color: "#38bdf8" },
+      { name: "磷酸-核糖骨架", desc: "外側雙股反向平行（5'➔3' 與 3'➔5'）磷酸二酯鍵骨架", color: "#1cb0f6" },
       { name: "A-T 鹼基對", desc: "腺嘌呤與胸腺嘧啶以 2 個氫鍵相連", color: "#f59e0b" },
       { name: "C-G 鹼基對", desc: "胞嘧啶與鳥嘌呤以 3 個氫鍵相連，熱穩定度較高", color: "#10b981" },
       { name: "主溝與次溝", desc: "雙螺旋外觀凹陷不對稱，供轉錄因子與調控蛋白辨識結合", color: "#a855f7" },
@@ -30,7 +30,7 @@ const MODEL_INFO: Record<BioModelType, {
     title: "粒線體 3D 解剖內部結構模型",
     subtitle: "真核細胞能量工廠，雙層膜構造；內膜深折成嵴以擴增呼吸酵素與電子傳遞鏈表面積。",
     parts: [
-      { name: "平滑外膜", desc: "含孔蛋白，分子量小於 5000 的分子可自由通過", color: "#38bdf8" },
+      { name: "平滑外膜", desc: "含孔蛋白，分子量小於 5000 的分子可自由通過", color: "#1cb0f6" },
       { name: "摺疊內膜 (嵴 Cristae)", desc: "進行電子傳遞鏈與氧化磷酸化，富含心磷脂與蛋白質", color: "#f43f5e" },
       { name: "基質 (Matrix)", desc: "內含檸檬酸循環酵素、自身環狀 DNA、RNA 與核糖體", color: "#fbbf24" },
       { name: "ATP 合成酶 (F₀F₁)", desc: "利用膜間腔質子濃度梯度驅動旋轉合成 ATP", color: "#a855f7" },
@@ -40,7 +40,7 @@ const MODEL_INFO: Record<BioModelType, {
     title: "細胞膜流體鑲嵌 3D 結構模型",
     subtitle: "磷脂雙層構成基本骨架，外親水、內疏水；蛋白質與膽固醇鑲嵌其間，呈現流體特性。",
     parts: [
-      { name: "親水性磷酸頭部", desc: "帶極性電荷，朝向細胞外液與細胞質水性環境", color: "#38bdf8" },
+      { name: "親水性磷酸頭部", desc: "帶極性電荷，朝向細胞外液與細胞質水性環境", color: "#1cb0f6" },
       { name: "疏水性脂肪酸尾部", desc: "非極性碳氫鏈朝向內部，阻隔水溶性與離子物質自由穿透", color: "#f59e0b" },
       { name: "跨膜通道/載體蛋白", desc: "貫穿脂雙層，協助特定親水分子與離子進行促進性擴散或主動運輸", color: "#8b5cf6" },
       { name: "膽固醇分子 (動物專有)", desc: "夾在磷脂尾部間，高溫防膜過度流動、低溫防膜凝固結晶", color: "#e11d48" },
@@ -218,7 +218,7 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
           }
         };
 
-        drawStrand(pointsA, "#38bdf8");
+        drawStrand(pointsA, "#1cb0f6");
         drawStrand(pointsB, "#a855f7");
 
       } else if (modelType === "mitochondria") {
@@ -285,7 +285,7 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
             const headTop = project(x, -25, z);
             ctx.beginPath();
             ctx.arc(headTop.px, headTop.py, 5 * headTop.scale, 0, Math.PI * 2);
-            ctx.fillStyle = "#38bdf8";
+            ctx.fillStyle = "#1cb0f6";
             ctx.fill();
 
             // Upper tail
@@ -308,7 +308,7 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
             // Lower monolayer head
             ctx.beginPath();
             ctx.arc(headBottom.px, headBottom.py, 5 * headBottom.scale, 0, Math.PI * 2);
-            ctx.fillStyle = "#38bdf8";
+            ctx.fillStyle = "#1cb0f6";
             ctx.fill();
           }
         }
@@ -415,7 +415,7 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-cyan-300/25 bg-[radial-gradient(circle_at_50%_20%,rgba(56,189,248,.12),transparent_60%),linear-gradient(135deg,rgba(15,23,42,.95),rgba(15,23,42,.98))] p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2e8f0] pb-3">
         <div className="flex items-center gap-2">
           <span className="text-xl">🧬</span>
           <div>
@@ -436,21 +436,21 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
             <button
               type="button"
               onClick={() => setAutoRotate(!autoRotate)}
-              className={`rounded-lg border px-2.5 py-1 text-xs transition ${autoRotate ? "border-cyan-300 bg-cyan-300/15 text-cyan-200" : "border-white/15 bg-white/5 text-muted"}`}
+              className={`rounded-lg border px-2.5 py-1 text-xs transition ${autoRotate ? "border-cyan-300 bg-cyan-300/15 text-[#0b6fa4]" : "border-white/15 bg-[#f1f5f9] text-muted"}`}
             >
               {autoRotate ? "■ 暫停旋轉" : "▶ 自動旋轉"}
             </button>
             <button
               type="button"
               onClick={() => setWireframe(!wireframe)}
-              className={`rounded-lg border px-2.5 py-1 text-xs transition ${wireframe ? "border-violet-300 bg-violet-300/15 text-violet-200" : "border-white/15 bg-white/5 text-muted"}`}
+              className={`rounded-lg border px-2.5 py-1 text-xs transition ${wireframe ? "border-violet-300 bg-violet-300/15 text-[#6d28d9]" : "border-white/15 bg-[#f1f5f9] text-muted"}`}
             >
               透視模式
             </button>
             <button
               type="button"
               onClick={() => setZoom(1)}
-              className="rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-xs text-muted hover:text-white"
+              className="rounded-lg border border-white/15 bg-[#f1f5f9] px-2 py-1 text-xs text-muted hover:text-white"
             >
               重置
             </button>
@@ -476,11 +476,11 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
 
           {/* Locked Overlay for Free Users */}
           {!isPro && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-slate-950/70 p-6 text-center backdrop-blur-sm">
-              <div className="grid h-12 w-12 place-items-center rounded-2xl border border-amber-300/40 bg-amber-400/15 text-2xl shadow-[0_0_20px_rgba(251,191,36,.25)]">
+            <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-white/70 p-6 text-center backdrop-blur-sm">
+              <div className="grid h-12 w-12 place-items-center rounded-2xl border border-amber-300/40 bg-amber-400/15 text-2xl shadow-[0_2px_0_#e2e8f0]">
                 🔒
               </div>
-              <h4 className="mt-3 text-base font-black text-amber-100">
+              <h4 className="mt-3 text-base font-black text-[#92400e]">
                 Nova Pro 尊榮解鎖：3D 沉浸式生物解剖模型
               </h4>
               <p className="mt-2 max-w-sm text-xs leading-5 text-slate-300">
@@ -497,7 +497,7 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
 
         {/* Anatomical parts badges */}
         <div className="mt-4 w-full">
-          <p className="text-xs font-semibold text-cyan-200">📌 核心解剖構造考點：</p>
+          <p className="text-xs font-semibold text-[#0b6fa4]">📌 核心解剖構造考點：</p>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {info.parts.map((part, index) => (
               <button
@@ -509,7 +509,7 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
                 className={`rounded-xl border p-2.5 text-left transition ${
                   activePart === index
                     ? "border-cyan-300 bg-cyan-300/15"
-                    : "border-white/10 bg-white/[0.02] hover:border-white/30"
+                    : "border-[#e2e8f0] bg-white/[0.02] hover:border-white/30"
                 }`}
               >
                 <div className="flex items-center gap-1.5">

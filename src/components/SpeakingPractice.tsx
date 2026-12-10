@@ -305,7 +305,7 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
         // eslint-disable-next-line @next/next/no-img-element
         <img src={SPEAKING_HERO_IMAGE_URL} alt="口說練習" className="h-36 w-full rounded-2xl object-cover" onError={() => setHeroFailed(true)} />
       ) : (
-        <div className="flex h-36 w-full flex-col items-start justify-end rounded-2xl bg-gradient-to-r from-cyan-500/30 via-transparent to-violet-500/30 p-4">
+        <div className="flex h-36 w-full flex-col items-start justify-end rounded-2xl bg-[#ddf4ff] p-4">
           <p className="text-sm text-muted">口說練習主視覺尚未上傳（Wei 會上傳 /speaking-practice-hero.webp）。</p>
         </div>
       )}
@@ -325,12 +325,12 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
             <p className="text-xs text-muted">
               賺票方式（免費，不用買）：每日領取 {settings?.freeDailyGrant ?? 1} 張（Pro {settings?.proDailyGrant ?? 3} 張）、完成每日任務 +{settings?.dailyTasksBonus ?? 1} 張、連續 7 天 +{settings?.streak7Bonus ?? 2} 張、邀請好友 +{settings?.inviteBonus ?? 2} 張。最多持有 {settings?.maxTicketsHeld ?? 10} 張。
             </p>
-            <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+            <div className="rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-3">
               <p className="text-xs font-bold">本場流程（共 {stages.length} 段，合計 60 分鐘）</p>
               <ol className="mt-2 space-y-2">
                 {stages.map((stage, i) => (
                   <li key={stage.id} className="text-xs leading-5">
-                    <span className="font-bold text-slate-100">第 {i + 1} 段・{stage.label}（{stage.minutes} 分鐘）</span>
+                    <span className="font-bold text-[#334155]">第 {i + 1} 段・{stage.label}（{stage.minutes} 分鐘）</span>
                     <span className="block text-muted">{stage.hint}訓練重點：{stage.trains}。</span>
                   </li>
                 ))}
@@ -363,7 +363,7 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
             <div className="space-y-2">
               {stages.map((stage, i) => (
                 <p key={stage.id} className="text-xs leading-5 text-muted">
-                  <span className="font-bold text-slate-100">第 {i + 1} 段・{stage.label}（{stage.minutes} 分鐘）</span>
+                  <span className="font-bold text-[#334155]">第 {i + 1} 段・{stage.label}（{stage.minutes} 分鐘）</span>
                   <span className="block">{stage.hint}訓練重點：{stage.trains}。</span>
                 </p>
               ))}
@@ -392,11 +392,11 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
               {voiceChoice && <span className="text-xs text-muted">{voiceChoice.note}</span>}
             </div>
             {showTranscript && (
-            <div className="max-h-80 space-y-2 overflow-y-auto rounded-xl bg-white/5 p-3">
+            <div className="max-h-80 space-y-2 overflow-y-auto rounded-xl bg-[#f1f5f9] p-3">
               {session.transcript.length === 0 && <p className="text-sm text-muted">還沒有對話。按麥克風開始說話，或在下方輸入第一句話。</p>}
               {session.transcript.map((turn, i) => (
                 <div key={i} className={turn.role === "user" ? "text-right" : "text-left"}>
-                  <span className={`inline-block max-w-[85%] rounded-xl px-3 py-2 text-sm ${turn.role === "user" ? "bg-cyan-500/20" : "bg-white/10"}`}>
+                  <span className={`inline-block max-w-[85%] rounded-xl px-3 py-2 text-sm ${turn.role === "user" ? "bg-cyan-500/20" : "bg-[#f1f5f9]"}`}>
                     <span className="block text-[11px] text-muted">{turn.role === "user" ? "你" : assistantName}</span>
                     {turn.text}
                   </span>
@@ -472,7 +472,7 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
                 <p className="font-semibold">逐句訂正</p>
                 <ul className="mt-1 space-y-2">
                   {session.summary.corrections.map((c, i) => (
-                    <li key={i} className="rounded-lg bg-white/5 p-2">
+                    <li key={i} className="rounded-lg bg-[#f1f5f9] p-2">
                       <p className="line-through text-muted">{c.original}</p>
                       <p>{c.corrected}</p>
                       <p className="text-xs text-muted">{c.note}</p>
@@ -495,7 +495,7 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
                 </Button>
               </div>
               {showSummaryTranscript && (
-              <div className="mt-1 max-h-64 space-y-1 overflow-y-auto rounded-lg bg-white/5 p-3 text-xs">
+              <div className="mt-1 max-h-64 space-y-1 overflow-y-auto rounded-lg bg-[#f1f5f9] p-3 text-xs">
                 {session.transcript.map((turn, i) => (
                   <p key={i}><b>{turn.role === "user" ? "你" : assistantName}：</b>{turn.text}</p>
                 ))}

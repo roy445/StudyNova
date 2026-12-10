@@ -84,7 +84,7 @@ export const identityGroups = pgTable(
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
     badge: text("badge").notNull().default("身分"),
-    color: text("color").notNull().default("#37d3ff"),
+    color: text("color").notNull().default("#1cb0f6"),
     enabled: boolean("enabled").notNull().default(true),
     createdBy: uuid("created_by").notNull().references(() => users.userId, { onDelete: "restrict" }),
     createdAt: created(),

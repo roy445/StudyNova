@@ -74,7 +74,7 @@ function ZoneSettingsForm({ zone, title, hint, initial, onSaved }: { zone: ZoneA
               type="checkbox"
               checked={form.showEvidence}
               onChange={(event) => setForm({ ...form, showEvidence: event.target.checked })}
-              className="accent-[#7c5cff]"
+              className="accent-[#8b5cf6]"
             />
             回覆結尾附上「引用依據」段落
           </label>

@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#060915",
+  themeColor: "#FFFFFF",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -39,7 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('sn-theme');if(t)document.documentElement.dataset.theme=t;var m=localStorage.getItem('sn-motion');if(m)document.documentElement.dataset.motion=m;}catch(e){}})();`,
+            __html: `(function(){try{var t=localStorage.getItem('sn-theme');document.documentElement.dataset.theme=t||'light';var m=localStorage.getItem('sn-motion');if(m)document.documentElement.dataset.motion=m;}catch(e){}})();`,
           }}
         />
       </head>

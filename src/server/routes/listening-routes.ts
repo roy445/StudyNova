@@ -21,7 +21,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/listening/sets",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const zone = zoneParam.safeParse(ctx.query.get("zone"));
       if (!zone.success) throw fail("REQ_VALIDATION", { message: "zone 必須是 ielts 或 toeic" });
@@ -39,7 +39,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/listening/sets/:id",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const set = await getListeningSet(ctx.params.id, user.userId);
@@ -49,7 +49,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/listening/sets/:id/submit",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 60, windowSec: 3600, key: "listening-submit" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -79,7 +79,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/listening/sets/:id/check",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 60, windowSec: 3600, key: "listening-check" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -100,7 +100,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/listening/history",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const zone = zoneParam.safeParse(ctx.query.get("zone"));
@@ -159,7 +159,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/listening/wrong",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const zone = zoneParam.safeParse(ctx.query.get("zone"));
@@ -230,7 +230,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/listening/teammate",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const zone = zoneParam.safeParse(ctx.query.get("zone"));
@@ -296,7 +296,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/zone-sharing",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       return getZoneSharing(user.userId);
@@ -305,7 +305,7 @@ export const routes: RouteDef[] = [
   route({
     method: "PATCH",
     path: "/zone-sharing",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const body = await ctx.json(z.object({ shareProgress: z.boolean() }));
@@ -315,7 +315,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/voa/today",
-    auth: "user",
+    auth: "admin",
     handler: async () => {
       const story = await getVoaToday();
       return { story };
@@ -324,7 +324,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/voa/:id/complete",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const result = await recordVoaCompletion(user.userId, ctx.params.id);

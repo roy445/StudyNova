@@ -101,10 +101,10 @@ export type RatingOption = {
  * POST /review/items/:id/review endpoint, which already accepts all four.
  */
 export const REVIEW_RATINGS: RatingOption[] = [
-  { rating: "again", label: "忘記了", hint: "完全想不起來", tone: "border-rose-300/50 bg-rose-400/10 text-rose-100 hover:bg-rose-400/20" },
-  { rating: "hard", label: "困難", hint: "想起來了，但很吃力", tone: "border-amber-300/50 bg-amber-400/10 text-amber-100 hover:bg-amber-400/20" },
-  { rating: "good", label: "記住了", hint: "順利想起來", tone: "border-emerald-300/50 bg-emerald-400/10 text-emerald-100 hover:bg-emerald-400/20" },
-  { rating: "easy", label: "太簡單", hint: "立刻就想起來", tone: "border-cyan-300/50 bg-cyan-400/10 text-cyan-100 hover:bg-cyan-400/20" },
+  { rating: "again", label: "忘記了", hint: "完全想不起來", tone: "border-rose-300/50 bg-rose-400/10 text-[#d33131] hover:bg-rose-400/20" },
+  { rating: "hard", label: "困難", hint: "想起來了，但很吃力", tone: "border-amber-300/50 bg-amber-400/10 text-[#92400e] hover:bg-amber-400/20" },
+  { rating: "good", label: "記住了", hint: "順利想起來", tone: "border-emerald-300/50 bg-emerald-400/10 text-[#2f7a00] hover:bg-emerald-400/20" },
+  { rating: "easy", label: "太簡單", hint: "立刻就想起來", tone: "border-cyan-300/50 bg-cyan-400/10 text-[#0b6fa4] hover:bg-cyan-400/20" },
 ];
 
 export const REVIEW_RATING_KEYS: Record<string, ReviewRating> = {

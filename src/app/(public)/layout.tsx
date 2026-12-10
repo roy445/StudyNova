@@ -23,7 +23,7 @@ export default async function PublicLayout({ children }: { children: React.React
             <Wordmark size={42} />
           </Link>
           <nav className="ml-auto flex justify-end">
-            <Link href="/dashboard" className="focus-ring shrink-0 rounded-xl bg-gradient-to-r from-[#7c5cff] to-[#37d3ff] px-3 py-1.5 text-xs font-medium text-white">
+            <Link href="/dashboard" className="focus-ring shrink-0 rounded-xl bg-[#58cc02] px-3 py-1.5 text-xs font-medium text-[#123400]">
               進入平台
             </Link>
           </nav>

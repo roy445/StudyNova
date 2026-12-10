@@ -47,7 +47,7 @@ export function HandwrittenNote({ children, className = "" }: { children: React.
   );
 }
 
-function Sparkle({ x, y, s = 1, fill = "#ffc857" }: { x: number; y: number; s?: number; fill?: string }) {
+function Sparkle({ x, y, s = 1, fill = "#ffc800" }: { x: number; y: number; s?: number; fill?: string }) {
   return (
     <path
       d={`M0 ${-5 * s} L${1.5 * s} ${-1.5 * s} L${5 * s} 0 L${1.5 * s} ${1.5 * s} L0 ${5 * s} L${-1.5 * s} ${1.5 * s} L${-5 * s} 0 L${-1.5 * s} ${-1.5 * s} Z`}
@@ -85,32 +85,32 @@ export function NoviSticker({ kind, size = 72, className = "" }: { kind: NoviSti
         {/* 表情配件 */}
         {kind === "hello" && (
           <g>
-            <circle cx="34" cy="38" r="2.5" fill="#fff" stroke="#66e0ff" strokeWidth="1" />
-            <circle cx="40" cy="44" r="1.8" fill="#fff" stroke="#66e0ff" strokeWidth="1" />
-            <circle cx="25" cy="24" r="11" fill="#fff" stroke="#66e0ff" strokeWidth="1.5" />
+            <circle cx="34" cy="38" r="2.5" fill="#fff" stroke="#1cb0f6" strokeWidth="1" />
+            <circle cx="40" cy="44" r="1.8" fill="#fff" stroke="#1cb0f6" strokeWidth="1" />
+            <circle cx="25" cy="24" r="11" fill="#fff" stroke="#1cb0f6" strokeWidth="1.5" />
             <text x="25" y="29" textAnchor="middle" fontSize="13" fill="#0a2540">嗨</text>
           </g>
         )}
         {kind === "thinking" && (
           <g>
-            <circle cx="84" cy="40" r="3.5" fill="#fff" stroke="#7c5cff" strokeWidth="1" />
-            <circle cx="77" cy="48" r="2.5" fill="#fff" stroke="#7c5cff" strokeWidth="1" />
-            <circle cx="94" cy="26" r="12" fill="#fff" stroke="#7c5cff" strokeWidth="1.5" />
-            <text x="94" y="31" textAnchor="middle" fontSize="14" fill="#7c5cff">？</text>
+            <circle cx="84" cy="40" r="3.5" fill="#fff" stroke="#8b5cf6" strokeWidth="1" />
+            <circle cx="77" cy="48" r="2.5" fill="#fff" stroke="#8b5cf6" strokeWidth="1" />
+            <circle cx="94" cy="26" r="12" fill="#fff" stroke="#8b5cf6" strokeWidth="1.5" />
+            <text x="94" y="31" textAnchor="middle" fontSize="14" fill="#8b5cf6">？</text>
           </g>
         )}
         {kind === "great" && (
           <g>
             <Sparkle x={24} y={20} />
-            <Sparkle x={97} y={18} s={0.8} fill="#7dd3fc" />
+            <Sparkle x={97} y={18} s={0.8} fill="#0b6fa4" />
           </g>
         )}
         {kind === "cheer" && (
           <g>
             <rect x="18" y="30" width="6" height="3" rx="1" fill="#ff7ab8" transform="rotate(30 21 31)" />
-            <rect x="96" y="34" width="6" height="3" rx="1" fill="#ffc857" transform="rotate(-25 99 35)" />
-            <rect x="90" y="14" width="5" height="3" rx="1" fill="#7c5cff" transform="rotate(15 92 15)" />
-            <circle cx="14" cy="54" r="2.5" fill="#37d3ff" />
+            <rect x="96" y="34" width="6" height="3" rx="1" fill="#ffc800" transform="rotate(-25 99 35)" />
+            <rect x="90" y="14" width="5" height="3" rx="1" fill="#8b5cf6" transform="rotate(15 92 15)" />
+            <circle cx="14" cy="54" r="2.5" fill="#1cb0f6" />
             <circle cx="106" cy="58" r="2.5" fill="#4ade80" />
             <circle cx="24" cy="16" r="2" fill="#ff7ab8" />
           </g>
@@ -123,7 +123,7 @@ export function NoviSticker({ kind, size = 72, className = "" }: { kind: NoviSti
         )}
         {kind === "night" && (
           <g>
-            <path d="M96 10a9 9 0 1 0 3 17 7.2 7.2 0 1 1 -3 -17Z" fill="#ffc857" stroke="#fff" strokeWidth="1" />
+            <path d="M96 10a9 9 0 1 0 3 17 7.2 7.2 0 1 1 -3 -17Z" fill="#ffc800" stroke="#fff" strokeWidth="1" />
             <text x="18" y="32" fontSize="14" fill="#b9cde5">Z</text>
             <text x="29" y="24" fontSize="10" fill="#b9cde5">z</text>
           </g>

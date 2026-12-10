@@ -131,11 +131,11 @@ export default function VoaDaily() {
           <button
             type="button"
             onClick={enterFormal}
-            className="w-full rounded-2xl border border-white/10 bg-white/[.03] p-4 text-left transition hover:-translate-y-0.5 hover:border-cyan-300/35"
+            className="w-full rounded-2xl border border-[#e2e8f0] bg-[#f7f9fc] p-4 text-left transition hover:-translate-y-0.5 hover:border-cyan-300/35"
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="break-words text-lg font-black text-white">{story.title}</p>
+                <p className="break-words text-lg font-black text-[#1e293b]">{story.title}</p>
                 <p className="mt-1 text-xs text-muted">{VOA_CREDIT}</p>
               </div>
               <Badge tone={story.level === "beginner" ? "cyan" : "violet"}>{LEVEL_LABEL[story.level] ?? story.level}</Badge>
@@ -152,7 +152,7 @@ export default function VoaDaily() {
       {story && stage === "formal" && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="min-w-0 flex-1 break-words text-lg font-black text-white">{story.title}</p>
+            <p className="min-w-0 flex-1 break-words text-lg font-black text-[#1e293b]">{story.title}</p>
             <Badge tone={story.level === "beginner" ? "cyan" : "violet"}>{LEVEL_LABEL[story.level] ?? story.level}</Badge>
             <Button variant="ghost" size="sm" onClick={leaveFormal}>
               離開正式區
@@ -167,14 +167,14 @@ export default function VoaDaily() {
               {showTranscript ? "隱藏逐字稿" : "顯示逐字稿"}
             </Button>
             {showTranscript && (
-              <div className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-white/10 bg-black/20 p-4 text-sm leading-7 text-slate-100">
+              <div className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-4 text-sm leading-7 text-[#334155]">
                 {story.transcript}
               </div>
             )}
             {!showTranscript && <p className="mt-2 text-xs text-muted">建議先完整聽一次，再對照逐字稿檢查沒聽懂的地方。</p>}
           </div>
 
-          <div className="space-y-4 border-t border-white/10 pt-4">
+          <div className="space-y-4 border-t border-[#e2e8f0] pt-4">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-bold">理解測驗</p>
               {questions.length > 0 && (
@@ -192,7 +192,7 @@ export default function VoaDaily() {
               const fb = feedback[q.qIndex];
               const chosen = picked[q.qIndex];
               return (
-                <div key={q.qIndex} className="rounded-2xl border border-white/10 bg-white/[.03] p-4">
+                <div key={q.qIndex} className="rounded-2xl border border-[#e2e8f0] bg-[#f7f9fc] p-4">
                   <p className="break-words text-sm font-bold leading-6">
                     第 {q.qIndex + 1} 題・{q.question}
                   </p>
@@ -205,7 +205,7 @@ export default function VoaDaily() {
                           type="button"
                           disabled={Boolean(fb) || Boolean(quizResult)}
                           onClick={() => void checkOne(q.qIndex, option)}
-                          className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${isPicked ? (fb ? (fb.correct ? "border-emerald-300/70 bg-emerald-300/10" : "border-red-300/70 bg-red-300/10") : "border-cyan-300/70 bg-cyan-300/15") : "border-white/10 hover:border-cyan-300/50"}`}
+                          className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${isPicked ? (fb ? (fb.correct ? "border-emerald-300/70 bg-emerald-300/10" : "border-red-300/70 bg-red-300/10") : "border-cyan-300/70 bg-cyan-300/15") : "border-[#e2e8f0] hover:border-cyan-300/50"}`}
                         >
                           {option}
                         </button>
@@ -224,7 +224,7 @@ export default function VoaDaily() {
             })}
             {quizResult && (
               <div className="rounded-2xl border border-amber-300/30 bg-amber-300/[.06] p-4">
-                <p className="text-2xl font-black text-amber-100">
+                <p className="text-2xl font-black text-[#92400e]">
                   測驗 {quizResult.score} / {quizResult.total}
                   <span className="ml-2 text-base">（{quizResult.total > 0 ? Math.round((quizResult.score / quizResult.total) * 100) : 0}%）</span>
                 </p>
@@ -249,7 +249,7 @@ export default function VoaDaily() {
               </Button>
             </div>
             {story.sourceUrl && (
-              <a href={story.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-cyan-200 underline">
+              <a href={story.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-[#0b6fa4] underline">
                 在 VOA 官網查看原文 →
               </a>
             )}
