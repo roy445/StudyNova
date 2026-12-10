@@ -28,11 +28,7 @@ const ITEMS: Array<{ key: ZoneNavCategory; label: string; icon: SymbolName }> = 
 );
 
 export default function ZoneBottomNav({ zone, active, onSelect, onOpenAssistant }: ZoneBottomNavProps) {
-  const accent = zone === "ielts" ? "cyan" : "violet";
-  const activeClass =
-    accent === "cyan"
-      ? "rounded-full bg-[var(--mint-sky-soft)] text-[#0b6fa4]"
-      : "rounded-full bg-[#ede9fe] text-[#6d28d9]";
+  const activeClass = "rounded-full bg-[#d9f2ee] text-[#0b7a6b]";
   const coachIcon: SymbolName = zone === "ielts" ? "ielts-coach" : "toeic-coach";
   const assistantName = zone === "ielts" ? "Ivy" : "Victor";
 

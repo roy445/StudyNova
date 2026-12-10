@@ -6,15 +6,15 @@ export type NoviState = "idle" | "thinking" | "happy" | "cheer" | "analyze" | "s
 
 /** 狀態點的顏色：星旅是靜態圖，臉不會變，狀態改用右下角的彩色狀態點表示。 */
 const STATE_COLOR: Record<NoviState, string> = {
-  idle: "#1cb0f6",
-  thinking: "#8b5cf6",
+  idle: "#0E9F8A",
+  thinking: "#7CC7E8",
   happy: "#0e9f8a",
   cheer: "#ff7a6b",
-  analyze: "#1cb0f6",
-  speak: "#22d3ee",
+  analyze: "#7CC7E8",
+  speak: "#7CC7E8",
   success: "#34d399",
   error: "#fb7185",
-  remind: "#b45309",
+  remind: "#FF7A6B",
   levelup: "#ff7a6b",
 };
 

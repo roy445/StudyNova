@@ -316,7 +316,7 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
         {!status.loading && !status.error && status.data && (
           <div className="space-y-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={zone === "ielts" ? "cyan" : "violet"}>口說票剩 {tickets?.balance ?? 0} 張</Badge>
+              <Badge tone="teal">口說票剩 {tickets?.balance ?? 0} 張</Badge>
               <Badge tone="muted">
                 AI 額度：{quota?.unlimited ? "不限量" : quota ? `剩 ${quota.remaining} 次（已用 ${quota.used}/${quota.limit}）` : "—"}
               </Badge>
@@ -377,7 +377,7 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               {stages.map((stage, i) => (
-                <Badge key={stage.id} tone={stage.id === session.stage ? (zone === "ielts" ? "cyan" : "violet") : "muted"}>第 {i + 1} 段・{stage.label}・{stage.minutes} 分鐘</Badge>
+                <Badge key={stage.id} tone={stage.id === session.stage ? "teal" : "muted"}>第 {i + 1} 段・{stage.label}・{stage.minutes} 分鐘</Badge>
               ))}
             </div>
             {!support.stt && !support.tts && (

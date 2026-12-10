@@ -74,10 +74,8 @@ function formatCountdown(totalSeconds: number): string {
 export default function ReadingSection({ zone }: { zone: ReadingZone }) {
   const toast = useToast();
   const accent = zone === "ielts" ? "cyan" : "violet";
-  const selectedRing =
-    zone === "ielts" ? "border-[#1cb0f6] bg-[var(--mint-sky-soft)]" : "border-[#8b5cf6] bg-[#ede9fe]";
-  const hoverRing =
-    zone === "ielts" ? "hover:border-[#7cc7e8]" : "hover:border-[#c4b5fd]";
+  const selectedRing = "border-[#0e9f8a] bg-[#d9f2ee]";
+  const hoverRing = "hover:border-[#0e9f8a]";
 
   // ---- Stage 1: selection ----
   const [stage, setStage] = useState<Stage>("select");

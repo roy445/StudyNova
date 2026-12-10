@@ -24,13 +24,8 @@ type ZoneCategoryTabsProps = {
 };
 
 export default function ZoneCategoryTabs({ zone, counts, active, onSelect }: ZoneCategoryTabsProps) {
-  const accent = zone === "ielts" ? "cyan" : "violet";
-  const activeClass =
-    accent === "cyan"
-      ? "border-[#7cc7e8] bg-[var(--mint-sky-soft)] text-[#0b6fa4]"
-      : "border-[#c4b5fd] bg-[#ede9fe] text-[#6d28d9]";
-  const barBg =
-    accent === "cyan" ? "bg-white" : "bg-white";
+  const activeClass = "border-[#0e9f8a] bg-[#d9f2ee] text-[#0b7a6b]";
+  const barBg = "bg-white";
 
   return (
     <nav aria-label="專區分類" className="zone-category-tabs sticky top-0 z-30 hidden pt-3 md:block">

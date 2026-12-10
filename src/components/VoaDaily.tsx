@@ -138,7 +138,7 @@ export default function VoaDaily() {
                 <p className="break-words text-lg font-black text-[#1e293b]">{story.title}</p>
                 <p className="mt-1 text-xs text-muted">{VOA_CREDIT}</p>
               </div>
-              <Badge tone={story.level === "beginner" ? "cyan" : "violet"}>{LEVEL_LABEL[story.level] ?? story.level}</Badge>
+              <Badge tone={story.level === "beginner" ? "teal" : "coral"}>{LEVEL_LABEL[story.level] ?? story.level}</Badge>
             </div>
             <p className="mt-3 text-xs leading-5 text-muted">進入正式區後可播放音檔、查看逐字稿，並做 3 題理解測驗。</p>
           </button>
@@ -153,7 +153,7 @@ export default function VoaDaily() {
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
             <p className="min-w-0 flex-1 break-words text-lg font-black text-[#1e293b]">{story.title}</p>
-            <Badge tone={story.level === "beginner" ? "cyan" : "violet"}>{LEVEL_LABEL[story.level] ?? story.level}</Badge>
+            <Badge tone={story.level === "beginner" ? "teal" : "coral"}>{LEVEL_LABEL[story.level] ?? story.level}</Badge>
             <Button variant="ghost" size="sm" onClick={leaveFormal}>
               離開正式區
             </Button>

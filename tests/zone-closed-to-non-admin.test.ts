@@ -57,12 +57,13 @@ describe("zone closure: server-side gate on the zone pages", () => {
     expect(component).not.toMatch(/倒數|倒計時|即將推出|上線日期|預計|進度|完成度/);
   });
 
-  it("ZoneNotReady keeps the zone shell look (cyan IELTS, violet TOEIC, logo)", () => {
+  it("ZoneNotReady keeps the zone shell look (one teal pill for both zones, logo)", () => {
     const component = read("src/components/ZoneNotReady.tsx");
     expect(component).toContain("/ielts-zone-logo.webp");
     expect(component).toContain("/toeic-zone-logo.webp");
-    expect(component).toContain("cyan");
-    expect(component).toContain("violet");
+    expect(component).toContain('const pillClass = "border-[#0e9f8a] bg-[#d9f2ee] text-[#0b7a6b]";');
+    expect(component).not.toContain("cyan");
+    expect(component).not.toContain("violet");
   });
 
   it("no zone content, questions or quotas were changed by the closure", () => {

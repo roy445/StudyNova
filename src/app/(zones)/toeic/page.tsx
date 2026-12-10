@@ -437,7 +437,7 @@ export default function ToeicZonePage() {
           <button type="button" onClick={exitExam} className="zone-back">
             ← 離開測驗
           </button>
-          <span className="rounded-full border border-[#c4b5fd] bg-[#ede9fe] px-3 py-1 text-xs font-bold text-[#6d28d9]">
+          <span className="rounded-full border border-[#0e9f8a] bg-[#d9f2ee] px-3 py-1 text-xs font-bold text-[#0b7a6b]">
             正式測驗・專注模式
           </span>
         </div>
@@ -497,13 +497,13 @@ export default function ToeicZonePage() {
                           ref={(el) => {
                             questionRefs.current.set(q.qIndex, el);
                           }}
-                          className={`rounded-2xl border p-4 ${isCurrent ? "border-[#8b5cf6] bg-[#ede9fe] ring-2 ring-[#c4b5fd]" : focusedQ === q.qIndex ? "border-amber-300/70 bg-amber-300/[.05] ring-2 ring-amber-300/50" : "border-[var(--mint-line)] bg-white"}`}
+                          className={`rounded-2xl border p-4 ${isCurrent ? "border-[#0e9f8a] bg-[#d9f2ee] ring-2 ring-[#0e9f8a]" : focusedQ === q.qIndex ? "border-amber-300/70 bg-amber-300/[.05] ring-2 ring-amber-300/50" : "border-[var(--mint-line)] bg-white"}`}
                         >
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="min-w-0 flex-1 break-words text-sm font-bold leading-6">
                               第 {q.qIndex + 1} 題・{q.question}
                             </p>
-                            {isCurrent && <Badge tone="violet">播放中</Badge>}
+                            {isCurrent && <Badge tone="teal">播放中</Badge>}
                             {locked && <Badge tone="rose">時間到，已鎖定</Badge>}
                           </div>
                           {mode === "training" && suggestNext && isCurrent && (
@@ -517,7 +517,7 @@ export default function ToeicZonePage() {
                                   key={option}
                                   disabled={locked}
                                   onClick={() => pickAnswer(q.qIndex, option)}
-                                  className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${picked ? "border-[#6d28d9] bg-[#6d28d9] text-white" : "border-[var(--mint-line)] hover:border-[#c4b5fd]"}`}
+                                  className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${picked ? "border-[#0b7a6b] bg-[#0b7a6b] text-white" : "border-[var(--mint-line)] hover:border-[#0e9f8a]"}`}
                                 >
                                   {option}
                                 </button>
@@ -582,7 +582,7 @@ export default function ToeicZonePage() {
                       })}
                     </div>
                     <div className="rounded-xl border border-[var(--mint-line)] bg-[var(--mint-bg-soft)] p-4">
-                      <p className="text-sm font-bold text-[#6d28d9]">逐字稿</p>
+                      <p className="text-sm font-bold text-[#0b7a6b]">逐字稿</p>
                       <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-[#334155]">{set.script}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -629,9 +629,9 @@ export default function ToeicZonePage() {
         </Link>
       </div>
 
-      <Card className="overflow-hidden border border-[var(--mint-line)] border-t-[6px] border-t-[#8b5cf6] bg-white" title="TOEIC 專區" subtitle="多益聽力練習、核心單字與每日 VOA 聽力。">
+      <Card className="overflow-hidden border border-[var(--mint-line)] border-t-[6px] border-t-[#0e9f8a] bg-white" title="TOEIC 專區" subtitle="多益聽力練習、核心單字與每日 VOA 聽力。">
         <div className="flex flex-wrap items-start gap-4">
-          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-[#ede9fe] text-[#6d28d9] sm:h-20 sm:w-20">
+          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-[#d9f2ee] text-[#0b7a6b] sm:h-20 sm:w-20">
             <SymbolIcon name="toeic" size={44} />
           </span>
           {logoOk && (
@@ -657,7 +657,7 @@ export default function ToeicZonePage() {
             </div>
           ) : daysLeft > 0 ? (
             <div className="flex flex-wrap items-center gap-3">
-              <p className="text-2xl font-black text-[#6d28d9]">
+              <p className="text-2xl font-black text-[#0b7a6b]">
                 距離考試還有 <span className="text-[#92400e]">{daysLeft}</span> 天
               </p>
               <span className="text-xs text-muted">目標日期：{examDate}</span>
@@ -739,7 +739,7 @@ export default function ToeicZonePage() {
                           type="button"
                           aria-pressed={selectedPart === part}
                           onClick={() => setSelectedPart(part)}
-                          className={`min-h-11 rounded-full border px-4 text-sm font-bold transition ${selectedPart === part ? "border-[#8b5cf6] bg-[#ede9fe] text-[#6d28d9]" : "border-[var(--mint-line)] bg-white text-[#334155] hover:border-[#cbd5e1]"}`}
+                          className={`min-h-11 rounded-full border px-4 text-sm font-bold transition ${selectedPart === part ? "border-[#0e9f8a] bg-[#d9f2ee] text-[#0b7a6b]" : "border-[var(--mint-line)] bg-white text-[#334155] hover:border-[#cbd5e1]"}`}
                         >
                           {label}
                         </button>
@@ -760,7 +760,7 @@ export default function ToeicZonePage() {
                           <button
                             key={entry.id}
                             onClick={() => openSet(entry.id)}
-                            className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${selectedSetId === entry.id ? "border-[#8b5cf6] bg-[#ede9fe]" : "border-[var(--mint-line)] bg-white hover:border-[#c4b5fd]"}`}
+                            className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${selectedSetId === entry.id ? "border-[#0e9f8a] bg-[#d9f2ee]" : "border-[var(--mint-line)] bg-white hover:border-[#0e9f8a]"}`}
                           >
                             <p className="break-words font-bold">{entry.title}</p>
                             <p className="mt-1 text-xs text-muted">
@@ -773,7 +773,7 @@ export default function ToeicZonePage() {
                   })()}
                   {selectedSetId && detail.loading && <Skeleton lines={2} />}
                   {selectedSetId && set && (
-                    <div className="rounded-2xl border border-[#c4b5fd] bg-[#ede9fe] p-4">
+                    <div className="rounded-2xl border border-[#0e9f8a] bg-[#d9f2ee] p-4">
                       <p className="text-sm font-bold">已選：{set.title}</p>
                       <p className="mt-1 text-xs text-muted">
                         {set.questions.length} 題・{DIFFICULTY_LABEL[set.difficulty] ?? set.difficulty}
@@ -793,7 +793,7 @@ export default function ToeicZonePage() {
                             type="button"
                             aria-pressed={selected}
                             onClick={() => switchMode(m)}
-                            className={`min-h-11 rounded-2xl border p-3 text-left transition ${selected ? "border-[#8b5cf6] bg-[#ede9fe]" : "border-[var(--mint-line)] bg-white hover:border-[#c4b5fd]"}`}
+                            className={`min-h-11 rounded-2xl border p-3 text-left transition ${selected ? "border-[#0e9f8a] bg-[#d9f2ee]" : "border-[var(--mint-line)] bg-white hover:border-[#0e9f8a]"}`}
                           >
                             <span className="block text-sm font-black">{meta.label}</span>
                             <span className="mt-1 block text-xs leading-5 text-muted">{meta.tagline}</span>
@@ -984,7 +984,7 @@ export default function ToeicZonePage() {
                   checked={sharingQuery.data.shareProgress}
                   disabled={sharingBusy}
                   onChange={(event) => void toggleSharing(event.target.checked)}
-                  className="mt-1 h-4 w-4 shrink-0 accent-[#8b5cf6]"
+                  className="mt-1 h-4 w-4 shrink-0 accent-[#0e9f8a]"
                 />
                 <span>允許好友查看我的專區進度</span>
               </label>

@@ -578,18 +578,18 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
               <Link
                 key={item.href}
                 href={item.href}
-                className={`focus-ring flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${isPk ? "pk-side-nav" : ""} ${
+                className={`focus-ring flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
                   active ? "bg-[#D9F2EE] text-[#0B7A6B] shadow-[inset_3px_0_0_#0E9F8A]" : "text-muted hover:bg-[#F4FAF9] hover:text-[var(--text)]"
                 }`}
               >
-                {isPk ? <img src="/brand/pk-icon-beta.webp" alt="PK" className="pk-side-icon" /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="段考衝刺中心" className="h-10 w-10 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : <SymbolIcon name={item.icon} size={19} active={active} />}
-                {isExamPrep || isExamVocabulary ? null : <span className="truncate">{item.label}</span>}
+                {isPk ? <SymbolIcon name="duel" size={19} active={active} /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="段考衝刺中心" className="h-10 w-10 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : <SymbolIcon name={item.icon} size={19} active={active} />}
+                <span className="truncate">{item.label}</span>
                 {isPk && <span className="pk-beta-badge">BETA</span>}
               </Link>
             );
           })}
           {(user.role === "admin" || user.role === "owner") && (
-            <Link href="/admin" className="focus-ring mt-2 flex items-center gap-3 rounded-xl border border-[#B45309]/30 bg-[#FEF3C7] px-3 py-2.5 text-sm font-bold text-[#B45309] hover:border-[#B45309]">
+            <Link href="/admin" className={`focus-ring mt-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold ${pathname === "/admin" || pathname.startsWith("/admin/") ? "bg-[#D9F2EE] text-[#0B7A6B] shadow-[inset_3px_0_0_#0E9F8A]" : "text-muted hover:bg-[#F4FAF9] hover:text-[var(--text)]"}`}>
               <SymbolIcon name="admin" size={19} /> <span>管理後台</span>
             </Link>
           )}
@@ -603,7 +603,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           <p className={`truncate font-medium ${user.isPro ? "pro-name" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</p>
           <p className="truncate text-muted">{user.novaId}</p>
           <div className="mt-2 flex items-center gap-1.5">
-            {user.isPro && <Badge tone="gold">Nova Pro</Badge>}
+            {user.isPro && <Badge tone="teal">Nova Pro</Badge>}
             <Badge tone="cyan">Lv.{level}</Badge>
           </div>
           <button onClick={logout} className="focus-ring mt-3 w-full rounded-lg border border-[var(--line)] py-1.5 text-muted hover:text-[var(--text)]">
@@ -625,13 +625,13 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             <button onClick={() => setSearchOpen(true)} aria-label="搜尋" className="focus-ring rounded-xl border border-[var(--line)] px-2.5 py-2 text-sm hover:bg-[#F4FAF9]">
               <SymbolIcon name="search" size={18} />
             </button>
-            <Link href="/features" aria-label="開啟功能總覽" className="focus-ring rounded-xl border border-[#7CC7E8] bg-white px-2.5 py-2 text-xs font-bold text-[#0B6FA4] hover:bg-[#E3F3FB] max-[359px]:hidden">
+            <Link href="/features" aria-label="開啟功能總覽" className="focus-ring rounded-xl border border-[#0E9F8A]/30 bg-white px-2.5 py-2 text-xs font-bold text-[#0B7A6B] hover:bg-[#EAF7F5] max-[359px]:hidden">
               功能總覽
             </Link>
-            <Link href="/profile?tab=nova" className="focus-ring hidden items-center gap-1 rounded-xl border border-[#B45309]/30 bg-[#FEF3C7] px-2.5 py-2 text-xs text-[#B45309] sm:flex">
+            <Link href="/profile?tab=nova" className="focus-ring hidden items-center gap-1 rounded-xl border border-[#0E9F8A]/30 bg-[#D9F2EE] px-2.5 py-2 text-xs text-[#0B7A6B] sm:flex">
               <SymbolIcon name="nova" size={15} /> {nova}
             </Link>
-            <Link href="/invite" aria-label="分享給好友" className="focus-ring hidden items-center gap-1 rounded-xl border border-[#7CC7E8] bg-white px-2.5 py-2 text-xs font-bold text-[#0B6FA4] hover:bg-[#E3F3FB] sm:flex">
+            <Link href="/invite" aria-label="分享給好友" className="focus-ring hidden items-center gap-1 rounded-xl border border-[#0E9F8A]/30 bg-white px-2.5 py-2 text-xs font-bold text-[#0B7A6B] hover:bg-[#EAF7F5] sm:flex">
               <SymbolIcon name="share" size={15} /> 分享
             </Link>
             <button onClick={() => setNotifOpen(true)} aria-label="通知" className="focus-ring relative rounded-xl border border-[var(--line)] px-2.5 py-2 text-sm hover:bg-[#F4FAF9]">
@@ -645,9 +645,9 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 aria-label="開啟帳號選單"
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
-                className={`focus-ring flex items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-[#F4FAF9] ${user.isPro ? "border-2 border-[#B45309]" : "border-[var(--line)]"}`}
+                className={`focus-ring flex items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-[#F4FAF9] ${user.isPro ? "border-2 border-[#0E9F8A]" : "border-[var(--line)]"}`}
               >
-                <span className={`grid h-6 w-6 place-items-center rounded-full border text-[11px] font-bold shadow-sm ${user.isTester ? "tester-avatar" : user.isPro ? "border-[#B45309] bg-[#FEF3C7] text-[#B45309]" : "border-cyan-200/40 bg-[#8b5cf6] text-white"}`}>
+                <span className={`grid h-6 w-6 place-items-center rounded-full border text-[11px] font-bold shadow-sm ${user.isTester ? "tester-avatar" : user.isPro ? "border-[#0E9F8A] bg-[#D9F2EE] text-[#0B7A6B]" : "border-[#0E9F8A]/40 bg-[#0E9F8A] text-white"}`}>
                   {user.displayName.slice(0, 1)}
                 </span>
                 <span className={`hidden max-w-[90px] truncate sm:inline ${user.isPro ? "pro-name font-semibold" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</span>
@@ -693,7 +693,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                     >
                       <span>我的單字</span><span aria-hidden="true">→</span>
                     </Link>
-                    {user.isPro && <div className="px-3 py-2 text-xs text-[#92400e]">PRO 剩餘 {proDays === null ? "∞" : `${proDays} 天`}</div>}
+                    {user.isPro && <div className="px-3 py-2 text-xs text-[#0B7A6B]">PRO 剩餘 {proDays === null ? "∞" : `${proDays} 天`}</div>}
                     <button
                       type="button"
                       role="menuitem"
@@ -793,8 +793,8 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 >
                   {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#0E9F8A]" aria-hidden="true" />}
                   {isExamVocabulary && <span className="absolute right-[17%] top-[2px] text-[10px] text-[#E85A4A]" aria-hidden="true">✦</span>}
-                  {isEnglishReader ? <img src="/brand/english-reader-feature.png" alt="英文雜誌閱讀器" className="english-reader-nav-image" /> : isPk ? <img src="/brand/pk-icon-beta.webp" alt="PK" className="pk-nav-image" /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="段考衝刺中心" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0 sm:h-5 sm:w-5" /></span>}
-                  {isExamPrep || isExamVocabulary ? null : <span className="max-w-full truncate">{item.label}</span>}{(item.featured && !isEnglishReader) && <span className="absolute right-1 top-0 rounded-full bg-[#E5484D] px-1 text-[8px] font-black text-slate-950">NEW</span>}{isExamVocabulary && <span className="absolute left-1/2 top-[1px] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#7CC7E8] px-[5px] py-px text-[7px] font-black leading-[1.2] text-[#0B3D36]">新內容</span>}
+                  {isEnglishReader ? <img src="/brand/english-reader-feature.png" alt="英文雜誌閱讀器" className="english-reader-nav-image" /> : isPk ? <SymbolIcon name="duel" size={18} active={active} /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="段考衝刺中心" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0 sm:h-5 sm:w-5" /></span>}
+                  <span className="max-w-full truncate">{item.label}</span>{(item.featured && !isEnglishReader) && <span className="absolute right-1 top-0 rounded-full bg-[#E5484D] px-1 text-[8px] font-black text-slate-950">NEW</span>}{isExamVocabulary && <span className="absolute left-1/2 top-[1px] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#7CC7E8] px-[5px] py-px text-[7px] font-black leading-[1.2] text-[#0B3D36]">新內容</span>}
                   {isEnglishReader && <span className="english-reader-nav-badge">PRO・朗讀</span>}
                   {isPk && <span className="pk-beta-badge pk-beta-mobile">BETA</span>}
                   {closingSoon && !isExamPrep && <span className="exam-nav-countdown">即將結束</span>}
@@ -814,7 +814,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">Novi 小助理</p>
                 <p className="text-[11px] text-muted">Lv.{level}・你的專屬 AI 學習夥伴</p>
-                <p className="mt-1 text-[11px] text-[#0b6fa4]">{pagePrompt}</p>
+                <p className="mt-1 text-[11px] text-[#0B7A6B]">{pagePrompt}</p>
               </div>
               <button onClick={() => setNoviOpen(false)} aria-label="收起 Novi" className="focus-ring rounded-lg px-1.5 text-muted hover:bg-[#F4FAF9]">
                 ✕

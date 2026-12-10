@@ -219,9 +219,9 @@ export default function ZonePk({ zone, setId, setTitle, attemptId, onStartListen
               padding: "10px 16px",
               minHeight: 48,
               borderRadius: 999,
-              background: zone === "ielts" ? "var(--mint-sky-soft)" : "#ede9fe",
-              border: zone === "ielts" ? "1px solid #7cc7e8" : "1px solid #c4b5fd",
-              color: zone === "ielts" ? "#0b6fa4" : "#6d28d9",
+              background: "var(--mint-teal-soft)",
+              border: "1px solid #0e9f8a",
+              color: "#0b7a6b",
               fontWeight: 700,
               cursor: busy || !setId ? "not-allowed" : "pointer",
             }}

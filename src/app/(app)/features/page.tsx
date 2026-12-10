@@ -81,7 +81,7 @@ function FeatureCard({ feature, disabled, reserved }: { feature: Feature; disabl
         <span className="flex items-center gap-1.5 text-xs font-bold text-[#1E293B] sm:text-sm">
           {feature.title}
           {disabled && <b className="rounded-full bg-[#E2E8F0] px-1.5 py-0.5 text-[8px] font-bold text-[#64748B]">尚未完成</b>}
-          {reserved && !disabled && <b className="rounded-full bg-[#FEF3C7] px-1.5 py-0.5 text-[8px] font-bold text-[#92400E]">預留</b>}
+          {reserved && !disabled && <b className="rounded-full bg-[#D9F2EE] px-1.5 py-0.5 text-[8px] font-bold text-[#0B7A6B]">預留</b>}
           {feature.isNew && <b className="rounded-full bg-[#E85A4A] px-1.5 py-0.5 text-[8px] font-bold text-white">NEW</b>}
         </span>
         <span className="mt-1 block text-[10px] leading-4 text-muted sm:text-xs sm:leading-5">{feature.description}</span>
@@ -114,12 +114,12 @@ export default function FeaturesPage() {
       {isAdmin && (
         <section aria-label="管理後台功能列表" className="mt-10">
           <header className="mb-4 border-b border-[#E2E8F0] pb-4">
-            <p className="text-[11px] font-semibold uppercase tracking-[.22em] text-[#6D28D9]/80">Admin</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[.22em] text-[#0B7A6B]/80">Admin</p>
             <h2 className="mt-1 text-2xl font-black tracking-tight text-[#1E293B] sm:text-3xl">管理後台</h2>
             <p className="mt-1 text-sm text-muted">僅管理員可見；入口與後台左側導覽共用同一份清單（nav-sections.ts）</p>
           </header>
           <div className="mb-3 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
-            <FeatureCard feature={{ href: "/admin", icon: "admin", title: "管理後台總覽", description: "服務、使用者與待處理數量", tone: "violet" }} />
+            <FeatureCard feature={{ href: "/admin", icon: "admin", title: "管理後台總覽", description: "服務、使用者與待處理數量", tone: "teal" }} />
           </div>
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="mt-6">
@@ -127,7 +127,7 @@ export default function FeaturesPage() {
               <p className="mb-3 text-xs text-muted">{group.description}</p>
               <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
                 {group.items.map((item) => (
-                  <FeatureCard key={item.href} feature={{ href: item.href, icon: item.icon, title: item.label, description: item.description ?? "", tone: "violet" }} />
+                  <FeatureCard key={item.href} feature={{ href: item.href, icon: item.icon, title: item.label, description: item.description ?? "", tone: "teal" }} />
                 ))}
               </div>
             </div>

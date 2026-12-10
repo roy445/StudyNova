@@ -160,7 +160,7 @@ export default function DashboardPage() {
       <section aria-label="今日狀態" className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFE4E0] px-3 py-1.5 text-sm font-extrabold text-[#7A2E25]"><span aria-hidden="true">🔥</span>連勝 {data.streak} 天</span>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF7F5] px-3 py-1.5 text-sm font-extrabold text-[#0B7A6B]"><span aria-hidden="true">✦</span>本週目標 {data.weeklyTask.progress}/{data.weeklyTask.target}</span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-1.5 text-sm font-extrabold text-[#92400E]"><span aria-hidden="true">⭐</span>Nova {data.nova}</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D9F2EE] px-3 py-1.5 text-sm font-extrabold text-[#0B7A6B]"><span aria-hidden="true">⭐</span>Nova {data.nova}</span>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-extrabold text-[#1E293B] ring-1 ring-[#E2E8F0]">Novi Lv.{data.novi?.level ?? 1}・{data.novi?.xp ?? 0} XP</span>
       </section>
 

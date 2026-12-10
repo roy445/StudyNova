@@ -14,11 +14,7 @@ import Link from "next/link";
 export default function ZoneNotReady({ zone }: { zone: "ielts" | "toeic" }) {
   const isIelts = zone === "ielts";
   const zoneName = isIelts ? "IELTS" : "TOEIC";
-  const accent = isIelts ? "cyan" : "violet";
-  const pillClass =
-    accent === "cyan"
-      ? "border-[#7dd3fc] bg-[#ddf4ff] text-[#0b6fa4]"
-      : "border-[#c4b5fd] bg-[#ede9fe] text-[#6d28d9]";
+  const pillClass = "border-[#0e9f8a] bg-[#d9f2ee] text-[#0b7a6b]";
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col items-center justify-center bg-white px-5 py-10 text-center">
       <div className="w-full rounded-[24px] border-[1.5px] border-dashed border-[var(--mint-line-strong)] bg-[var(--mint-teal-softer)] px-6 py-10">

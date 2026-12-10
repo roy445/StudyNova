@@ -41,13 +41,13 @@ const ZONE_TONE: Record<ZoneAssistantZone, { avatar: string; symbol: "ielts-coac
     avatar: IELTS_COACH_AVATAR,
     symbol: "ielts-coach",
     hint: "問雅思聽力、閱讀、寫作、口說：講解題目、分析錯誤、給備考策略。",
-    chip: "bg-[var(--mint-sky-soft)] text-[#0b6fa4]",
+    chip: "bg-[#d9f2ee] text-[#0b7a6b]",
   },
   toeic: {
     avatar: TOEIC_COACH_AVATAR,
     symbol: "toeic-coach",
     hint: "問多益聽力、閱讀：講解題目、商務詞彙、估計分數（僅供參考）。",
-    chip: "bg-[#ede9fe] text-[#6d28d9]",
+    chip: "bg-[#d9f2ee] text-[#0b7a6b]",
   },
 };
 
