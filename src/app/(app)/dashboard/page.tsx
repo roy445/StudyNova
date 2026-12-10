@@ -9,6 +9,7 @@ import { NoviAvatar } from "@/components/brand";
 import { apiPost, useApi } from "@/lib/api";
 import { NovaCostNotice } from "@/components/NovaCostNotice";
 import { WordsPanel } from "@/features/study/panels-c";
+import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
 import { formatTaipeiDate, formatTaipeiDateTime } from "@/lib/date-time";
 
 type SubjectStat = {
@@ -201,6 +202,8 @@ export default function DashboardPage() {
           })()}
         </div>
       </section>
+
+      <ExamVocabularyReviewSection />
 
       <section aria-label="今日推薦練習" className="space-y-3">
         <h2 className="text-lg font-black text-[#1E293B]">今日推薦練習</h2>

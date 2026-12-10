@@ -13,6 +13,7 @@ const FEATURES: Array<{ icon: SymbolName; eyebrow: string; title: string; desc: 
   { icon: "nova", eyebrow: "遇到問題時", title: "Novi AI 助理", desc: "針對題目、教材與學習方法提問，從目前的內容開始理解。", href: "/login?next=%2Fai", tone: "blue" },
   { icon: "question", eyebrow: "練習與複習", title: "AI 出題與錯題本", desc: "從教材建立練習，留下錯題，讓下一次複習更有方向。", href: "/login?next=%2Fstudy", tone: "gold" },
   { icon: "weekly", eyebrow: "段考準備", title: "段考與每週小考", desc: "依照目前開放的考試內容，使用單字、題目與測驗功能準備。", href: "/login?next=%2Fexam-prep", tone: "cyan" },
+  { icon: "tag", eyebrow: "段考準備", title: "段考單字總複習", desc: "段考英文單字：記憶卡翻面背誦、克漏字與模擬考，複習進度依 FSRS 排程。", href: "/login?next=%2Fexam-vocabulary", tone: "cyan" },
   { icon: "audio", eyebrow: "語音學習", title: "朗讀與背誦練習", desc: "使用現有的語音工具練習文章、單字與口說內容。", href: "/login?next=%2Fstudy", tone: "violet" },
 ];
 

@@ -60,6 +60,7 @@ export const NAV_GROUPS: AdminNavGroup[] = [
     { href: "/admin/exam-appeals", label: "段考日期異議申請", description: "學生申請改段考日期，審核用", icon: "inbox" },
     { href: "/admin/previous-exams", label: "歷屆試題", description: "歷屆刷題與科目", icon: "file" },
     { href: "/admin/exam-vocabulary", label: "英文段考單字", description: "單字單元與匯入工作", icon: "translate" },
+    { href: "/admin/exam-vocab-generation", label: "單字自動出題", description: "選單字範圍，自動產生段考題目", icon: "spark" },
     { href: "/admin/weekly", label: "英文隨堂考", description: "範本、考試與題目", icon: "weekly" },
   ] },
   { label: "活動與競賽", description: "挑戰、PK 和獎勵活動", items: [

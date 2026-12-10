@@ -1,0 +1,108 @@
+"use client";
+
+import Link from "next/link";
+import { Progress, Skeleton } from "@/components/ui";
+import { SymbolIcon } from "@/components/Symbol";
+import { useApi } from "@/lib/api";
+import {
+  isCatalogReady,
+  summarizeSetProgress,
+  type ExamVocabCatalog,
+  type ExamVocabProgress,
+} from "@/lib/exam-vocabulary-review";
+
+/**
+ * 單一單字集的複習列：標題、範圍、字數與真實 FSRS 進度。
+ * 進度來自 GET /exam-vocabulary/:id/progress；尚未載入時只顯示「同步中」，
+ * 不把 0 當成已複習。0 字的單字集不給「開始複習」按鈕，只說尚無單字。
+ */
+function ExamVocabSetRow({ set }: { set: ExamVocabCatalog["sets"][number] }) {
+  const progress = useApi<ExamVocabProgress>(`/exam-vocabulary/${set.id}/progress`);
+  const summary = summarizeSetProgress(progress.data, set.itemCount);
+  return (
+    <div className="rounded-3xl border border-[#E2E8F0] bg-white p-4">
+      <div className="flex items-start gap-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#0E9F8A] text-white">
+          <SymbolIcon name="tag" size={22} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-black text-[#1E293B] sm:text-base">{set.title}</p>
+          <p className="mt-0.5 text-xs text-muted">
+            {set.examLabel}・{set.unitCount} 單元・{set.itemCount} 字
+          </p>
+        </div>
+      </div>
+      {set.itemCount === 0 ? (
+        <p className="mt-3 text-xs leading-5 text-muted">這個範圍尚無單字，請管理員上傳後再來複習。</p>
+      ) : progress.loading && !progress.data ? (
+        <p className="mt-3 text-xs text-muted">複習進度同步中…</p>
+      ) : (
+        <div className="mt-3">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#0B7A6B]">
+              已複習 {summary.reviewed} / {summary.total} 字（{summary.percent}%）
+            </span>
+            <span className="text-muted">待複習 {summary.due} 字{summary.mistakes > 0 ? `・錯題 ${summary.mistakes} 字` : ""}</span>
+          </div>
+          <div className="mt-2">
+            <Progress value={summary.reviewed} max={Math.max(summary.total, 1)} tone="teal" />
+          </div>
+        </div>
+      )}
+      {set.itemCount > 0 && (
+        <Link
+          href={`/exam-vocabulary?set=${encodeURIComponent(set.id)}`}
+          className="focus-ring mt-3 inline-flex items-center gap-1 rounded-full bg-[#0E9F8A] px-4 py-2 text-xs font-bold text-white hover:bg-[#0B7A6B]"
+        >
+          開始複習 →
+        </Link>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 首頁（dashboard）開放區的「段考單字總複習」入口，與刷題並列。
+ * 單字集與字數全部來自 GET /exam-vocabulary/catalog 的真實資料；
+ * 目錄尚未開放時顯示誠實的空狀態，不編造任何單字集。
+ */
+export function ExamVocabularyReviewSection() {
+  const catalog = useApi<ExamVocabCatalog>("/exam-vocabulary/catalog");
+  return (
+    <section aria-label="段考單字總複習" className="space-y-3">
+      <div className="flex items-end justify-between gap-3">
+        <h2 className="text-lg font-black text-[#1E293B]">段考單字總複習</h2>
+        <Link href="/exam-vocabulary" className="text-xs font-bold text-[#0B7A6B] underline">
+          全部單字 →
+        </Link>
+      </div>
+      {catalog.loading && <Skeleton lines={3} />}
+      {!catalog.loading && catalog.error && (
+        <p className="text-sm text-muted">
+          單字集載入失敗，請稍後再試。
+          <button type="button" onClick={catalog.reload} className="ml-2 font-bold text-[#0B7A6B] underline">
+            再試一次
+          </button>
+        </p>
+      )}
+      {!catalog.loading && !catalog.error && !isCatalogReady(catalog.data) && (
+        <div className="mint-card-soft p-4 text-sm text-muted">
+          <p className="font-semibold text-[#1E293B]">英文段考總單字尚在準備中</p>
+          <p className="mt-1 text-xs leading-5">管理員開放後，這裡會顯示單元與段考全範圍。</p>
+        </div>
+      )}
+      {isCatalogReady(catalog.data) && (
+        <>
+          <p className="text-xs leading-5 text-muted">
+            記憶卡翻面背誦・單字卡・中翻英・英翻中・克漏字・模擬考 — 共 {catalog.data.totalItems} 字
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {catalog.data.sets.map((set) => (
+              <ExamVocabSetRow key={set.id} set={set} />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

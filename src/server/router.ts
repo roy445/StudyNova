@@ -142,6 +142,7 @@ async function loadRoutes(): Promise<Compiled[]> {
     import("./routes/pk-routes"),
     import("./routes/chemistry-routes"),
     import("./routes/exam-vocabulary-routes"),
+    import("./routes/exam-vocab-generation-routes"),
     import("./routes/listening-routes"),
     import("./routes/zone-reading-routes"),
     import("./routes/zone-assistant-routes"),

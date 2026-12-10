@@ -13,6 +13,7 @@ import {
 import { consumeFeature } from "./economy";
 import { analyzeQuestionWithAi } from "./question-analysis";
 import { generateExamQuestion } from "./exam-question-generation";
+import { VOCAB_GENERATION_JOB_KIND, buildVocabDraft, validateVocabDraft, type VocabGenerationContext, type VocabGenerationPlanItem, type VocabWordInput } from "./exam-vocab-generation";
 import { runAiJson } from "./ai";
 import { chooseIllustration, normalizeVisualNote, renderVisualNote } from "./visual-note";
 import { deleteObject, putObject } from "./storage";
@@ -200,6 +201,30 @@ async function processItem(job: typeof aiBackgroundJobs.$inferSelect, item: type
     if (counts && Number(counts.total) === Number(counts.done)) await db.update(examQuestionGenerationJobs).set({ status: Number(counts.failed) ? "partially_failed" : "ready", qualitySummary: { total: counts.total, failed: counts.failed }, updatedAt: new Date() }).where(eq(examQuestionGenerationJobs.id, job.input?.generationJobId as string));
     return result;
   }
+  if (job.kind === VOCAB_GENERATION_JOB_KIND) {
+    // 單字自動出題：題目由已匯入的單字資料決定性產生（不由 AI 寫題幹），
+    // 這裡只做既有的 Zod／品質／來源出處驗證，通過才進草稿匣等管理員審核。
+    const generationItemId = typeof input.generationItemId === "string" ? input.generationItemId : "";
+    const generationJobId = typeof job.input?.generationJobId === "string" ? job.input.generationJobId : "";
+    const plan = Array.isArray(job.input?.plan) ? job.input.plan as VocabGenerationPlanItem[] : [];
+    const words = Array.isArray(job.input?.words) ? job.input.words as VocabWordInput[] : [];
+    const requirements = (job.input?.requirements ?? {}) as Parameters<typeof generateExamQuestion>[0]["requirements"];
+    const context = (job.input?.context ?? {}) as VocabGenerationContext;
+    const entry = plan.find((item) => item.itemIndex === Number(input.itemIndex ?? -1));
+    if (!generationItemId || !generationJobId || !entry || !requirements.subject) throw new AiBackgroundError("AI_INPUT_INVALID", "缺少單字出題必要資料。", false);
+    const wordsById = new Map(words.map((word) => [word.id, word]));
+    const materialWords = [entry.targetWordId, ...entry.distractorWordIds].map((id) => wordsById.get(id)).filter((word): word is VocabWordInput => Boolean(word));
+    const draft = buildVocabDraft(entry, wordsById, requirements, context);
+    const validation = validateVocabDraft(draft, materialWords, requirements);
+    if (!validation.ok || !validation.draft) {
+      await db.update(examQuestionGenerationItems).set({ draft: draft as unknown as Record<string, unknown>, quality: { passed: false, failed: ["vocab_validation"], errors: validation.ok ? validation.quality?.failed ?? [] : [validation.errors ?? "驗證失敗"], sourceSupport: validation.ok ? validation.sourceSupport : undefined }, analysis: (draft.analysis ?? {}) as Record<string, unknown>, sourceMetadata: (draft.sourceMetadata ?? {}) as Record<string, unknown>, status: "quality_failed", updatedAt: new Date() }).where(eq(examQuestionGenerationItems.id, generationItemId));
+    } else {
+      await db.update(examQuestionGenerationItems).set({ draft: validation.draft, quality: validation.quality, analysis: (validation.draft.analysis ?? {}) as Record<string, unknown>, sourceMetadata: (validation.draft.sourceMetadata ?? {}) as Record<string, unknown>, status: "generated", updatedAt: new Date() }).where(eq(examQuestionGenerationItems.id, generationItemId));
+    }
+    const counts = (await db.select({ total: sql<number>`count(*)::int`, done: sql<number>`count(*) filter (where ${examQuestionGenerationItems.status} in ('generated','quality_failed','answer_conflict'))::int`, failed: sql<number>`count(*) filter (where ${examQuestionGenerationItems.status} in ('quality_failed','answer_conflict'))::int` }).from(examQuestionGenerationItems).where(eq(examQuestionGenerationItems.jobId, generationJobId)))[0];
+    if (counts && Number(counts.total) === Number(counts.done)) await db.update(examQuestionGenerationJobs).set({ status: Number(counts.failed) ? "partially_failed" : "ready", qualitySummary: { total: counts.total, failed: counts.failed }, updatedAt: new Date() }).where(eq(examQuestionGenerationJobs.id, generationJobId));
+    return { draft, quality: validation.ok ? validation.quality : null, sourceSupport: validation.ok ? validation.sourceSupport : null };
+  }
   throw new AiBackgroundError("AI_PROCESSOR_NOT_REGISTERED", `尚未註冊背景分析類型：${job.kind}`);
 }
 
@@ -209,6 +234,7 @@ async function claimUsage(job: typeof aiBackgroundJobs.$inferSelect, item: typeo
     content_understanding: "material_organize",
     question_analysis: "question_analysis",
     exam_question_generation: "exam_question_generation",
+    exam_vocab_question_generation: "exam_question_generation",
   };
   const quotaFeature = quotaByKind[job.kind];
   const units = 1;
