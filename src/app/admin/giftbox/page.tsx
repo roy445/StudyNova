@@ -133,7 +133,7 @@ function PrizeTableEditor({ prizes, onChange }: { prizes: GiftPrize[]; onChange:
       ))}
       <div className="flex flex-wrap items-center gap-3">
         <Button size="sm" variant="ghost" onClick={() => onChange([...prizes, { id: newPrizeId(), label: "新獎品", kind: "nova", nova: 10, probability: 0 }])}>新增獎品</Button>
-        <span className={`text-xs font-bold tabular-nums ${Math.abs(total - 100) < 0.001 ? "text-[#2f7a00]" : "text-[#d33131]"}`}>機率合計：{total}%{Math.abs(total - 100) < 0.001 ? "（正確）" : "（必須是 100%）"}</span>
+        <span className={`text-xs font-bold tabular-nums ${Math.abs(total - 100) < 0.001 ? "text-[#0B3D36]" : "text-[#C92A2E]"}`}>機率合計：{total}%{Math.abs(total - 100) < 0.001 ? "（正確）" : "（必須是 100%）"}</span>
       </div>
     </div>
   );
@@ -286,11 +286,11 @@ export default function AdminGiftboxPage() {
         action={<Button size="sm" onClick={() => { setEditingId(null); setForm(defaultForm(savedPrizes)); setShowPreview(false); }}>新增活動</Button>}
       >
         {eventsApi.error ? (
-          <p className="text-xs leading-5 text-[#d33131]">讀取失敗：{eventsApi.error}（若資料表尚未建立，請先套用 0143 遷移。）</p>
+          <p className="text-xs leading-5 text-[#C92A2E]">讀取失敗：{eventsApi.error}（若資料表尚未建立，請先套用 0143 遷移。）</p>
         ) : (
           <div className="space-y-2">
             {eventsApi.data?.events.map((event) => (
-              <div key={event.id} className={`rounded-xl border p-3 ${selectedId === event.id ? "border-[#ffc800]/60 bg-[#ffc800]/5" : "border-[var(--line)]"}`}>
+              <div key={event.id} className={`rounded-xl border p-3 ${selectedId === event.id ? "border-[#B45309]/60 bg-[#B45309]/5" : "border-[var(--line)]"}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setSelectedId(selectedId === event.id ? null : event.id)}>
                     <span className="text-sm font-bold">{event.title}</span>
@@ -338,7 +338,7 @@ export default function AdminGiftboxPage() {
               <Button variant="ghost" onClick={() => { setForm(null); setEditingId(null); setShowPreview(false); }}>取消</Button>
             </div>
             {showPreview && previewEvent && (
-              <div className="rounded-xl border border-[#ffc800]/50 p-3">
+              <div className="rounded-xl border border-[#B45309]/50 p-3">
                 <p className="mb-2 text-xs font-bold text-[#92400e]">預覽（使用者在我的頁面禮物盒看到的樣子，預覽不會真的抽獎）</p>
                 <GiftEventCard event={previewEvent} upcoming={null} canOpen={false} myClaim={null} onOpened={() => undefined} preview />
               </div>
@@ -350,7 +350,7 @@ export default function AdminGiftboxPage() {
       {selected && (
         <Card title={`📊 抽獎分析 — ${selected.title}`} subtitle="這個活動的抽獎統計。">
           {analytics.error ? (
-            <p className="text-xs text-[#d33131]">讀取失敗：{analytics.error}</p>
+            <p className="text-xs text-[#C92A2E]">讀取失敗：{analytics.error}</p>
           ) : !analytics.data ? (
             <p className="text-xs text-muted">載入中…</p>
           ) : (
@@ -375,7 +375,7 @@ export default function AdminGiftboxPage() {
                 {analytics.data.distribution.length === 0 ? <p className="text-xs text-muted">還沒有人抽獎。</p> : analytics.data.distribution.map((row) => (
                   <div key={row.prizeId} className="flex items-center gap-2 py-1 text-xs">
                     <span className="min-w-0 flex-1 truncate">{row.prizeLabel}</span>
-                    <span className="h-3 rounded-full bg-[#ffc800]" style={{ width: `${Math.max(4, row.percent)}%` }} />
+                    <span className="h-3 rounded-full bg-[#B45309]" style={{ width: `${Math.max(4, row.percent)}%` }} />
                     <span className="shrink-0 tabular-nums">{row.count} 次 · {row.percent}%</span>
                   </div>
                 ))}
@@ -387,7 +387,7 @@ export default function AdminGiftboxPage() {
 
       <Card title={selected ? `中獎紀錄 — ${selected.title}` : "中獎紀錄（全部活動，最近 100 筆）"} subtitle={selected ? "這個活動大家抽到了什麼。" : "所有使用者開禮物盒的中獎紀錄。點上面活動可以只看該活動。"}>
         {eventWinners.error || allWinners.error ? (
-          <p className="text-xs leading-5 text-[#d33131]">讀取失敗（若資料表尚未建立，請先套用 0143 遷移。）</p>
+          <p className="text-xs leading-5 text-[#C92A2E]">讀取失敗（若資料表尚未建立，請先套用 0143 遷移。）</p>
         ) : (
           <div className="max-h-96 space-y-1 overflow-y-auto scroll-thin">
             {winners.map((row) => (

@@ -106,17 +106,28 @@ describe("Symbols, navigation and logos", () => {
   it("features page lists both zones with the right href, icon and tone", () => {
     const features = read("src/app/(app)/features/page.tsx");
     expect(features).toContain('{ href: "/ielts", icon: "ielts", title: "IELTS 專區"');
-    expect(features).toContain('tone: "cyan"');
+    // Mint rebuild renamed the tone palette: cyan -> sky (same IELTS blue).
+    expect(features).toContain('tone: "sky"');
     expect(features).toContain('{ href: "/toeic", icon: "toeic", title: "TOEIC 專區"');
     expect(features).toContain('tone: "violet"');
   });
 
-  it("dashboard main-features grid links to both zones", () => {
+  it("dashboard no longer carries zone cards; its only zone-adjacent link is the sprint-hub 公民 card", () => {
+    // Mint rebuild (plan §2.1): the dashboard feature grid is gone — the
+    // homepage shows 刷題 + 社會科 only. Zone entries live on the features
+    // page (see the test above and zone-closed-to-non-admin.test.ts). The
+    // dashboard's only route into a zone-adjacent surface is the 公民
+    // subject card, which links to its sprint hub (/exam-hubs/<id>,
+    // migration 0163) when /exam-hubs/available returns the 公民 hub with
+    // questionCount > 0. The old admin-only reading API is gone entirely.
     const dashboard = read("src/app/(app)/dashboard/page.tsx");
-    expect(dashboard).toContain('href="/ielts"');
-    expect(dashboard).toContain('href="/toeic"');
-    expect(dashboard).toContain("IELTS 專區");
-    expect(dashboard).toContain("TOEIC 專區");
+    expect(dashboard).not.toContain('href="/ielts"');
+    expect(dashboard).not.toContain('href="/toeic"');
+    expect(dashboard).not.toContain("IELTS 專區{!isAdmin &&");
+    expect(dashboard).not.toContain("TOEIC 專區{!isAdmin &&");
+    expect(dashboard).not.toContain('"/reading/passages?zone=toeic&category=civics"');
+    expect(dashboard).toContain('hub.formalScope?.subject === "公民"');
+    expect(dashboard).toContain("`/exam-hubs/${civicsHub.id}`");
   });
 
   it("both zone logo files exist in public/", () => {

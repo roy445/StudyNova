@@ -29,7 +29,7 @@ export function ShareActions({ shareId, kind, loggedIn, returnPath }: { shareId:
   }
 
   if (kind === "vocabulary") {
-    return <div className="mt-4 flex flex-wrap justify-center gap-2">{loggedIn ? <Button size="sm" loading={busy} onClick={() => void importVocabulary()}>加入我的單字庫</Button> : <Link href={`/login?next=${encodeURIComponent(returnPath)}`} className="focus-ring inline-flex min-h-9 items-center rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[#0b6fa4]">登入後加入我的單字庫</Link>}</div>;
+    return <div className="mt-4 flex flex-wrap justify-center gap-2">{loggedIn ? <Button size="sm" loading={busy} onClick={() => void importVocabulary()}>加入我的單字庫</Button> : <Link href={`/login?next=${encodeURIComponent(returnPath)}`} className="focus-ring inline-flex min-h-9 items-center rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs font-medium text-[var(--mint-teal-dark)]">登入後加入我的單字庫</Link>}</div>;
   }
 
   return <div className="mt-4 flex flex-wrap justify-center gap-2"><Button size="sm" variant="outline" loading={busy} onClick={() => void copy("reference")}>加入學習庫</Button><Button size="sm" loading={busy} onClick={() => void copy("note")}>複製成筆記參考</Button></div>;

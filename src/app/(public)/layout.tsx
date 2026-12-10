@@ -17,13 +17,13 @@ export default async function PublicLayout({ children }: { children: React.React
   return (
     <div className="min-h-dvh">
       {maintenance.enabled && <MaintenanceNotice state={maintenance} />}
-      <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[color:var(--bg)]/88 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-[color:var(--bg)]/88 ">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2 px-4 py-2.5">
           <Link href="/" className="focus-ring rounded-lg">
             <Wordmark size={42} />
           </Link>
           <nav className="ml-auto flex justify-end">
-            <Link href="/dashboard" className="focus-ring shrink-0 rounded-xl bg-[#58cc02] px-3 py-1.5 text-xs font-medium text-[#123400]">
+            <Link href="/dashboard" className="focus-ring shrink-0 rounded-full bg-[var(--mint-teal)] px-3 py-1.5 text-xs font-medium text-white">
               進入平台
             </Link>
           </nav>

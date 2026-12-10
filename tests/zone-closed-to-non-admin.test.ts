@@ -107,30 +107,46 @@ describe("zone closure: zone APIs are admin-only", () => {
 describe("zone closure: dashboard hero + feature grid", () => {
   const dashboard = read("src/app/(app)/dashboard/page.tsx");
 
-  it("dashboard reads the role from the existing /auth/me endpoint", () => {
-    expect(dashboard).toContain('useApi<{ user: { role: string } | null }>("/auth/me")');
-    expect(dashboard).toContain("isAdminRole(me.data?.user?.role)");
+  it("dashboard's 公民 card is student-visible through the sprint hub (no admin-only API, no /auth/me role check)", () => {
+    // Mint rebuild (plan §2.1): the dashboard no longer renders IELTS/TOEIC
+    // zone cards and no longer reads /auth/me at all. Its 公民 subject card
+    // links to the sprint hub (/exam-hubs/<id>, migration 0163) when
+    // /exam-hubs/available — an auth: "user" endpoint — returns the 公民
+    // hub with questionCount > 0. The old admin-only reading API is gone,
+    // so a non-admin no longer gets a 403 that closes the card. The server
+    // gate on /toeic itself (ZoneNotReady) remains the backstop for the zones.
+    expect(dashboard).not.toContain("/auth/me");
+    expect(dashboard).not.toContain("isAdminRole");
+    expect(dashboard).not.toContain('"/reading/passages?zone=toeic&category=civics"');
+    expect(dashboard).not.toContain('href="/toeic"');
+    expect(dashboard).toContain('hub.formalScope?.subject === "公民"');
+    expect(dashboard).toContain("const civicsOpen = Boolean(civicsHub) && civicsCount > 0;");
+    expect(dashboard).toContain("`/exam-hubs/${civicsHub.id}`");
+    expect(dashboard).toContain("return subject.open && subject.href ? (");
   });
 
-  it("zone entries are greyed, labelled 尚未完成 and unclickable for non-admins (campus style: faded + dashed, no grayscale)", () => {
+  it("closed subject cards are non-links labelled 題目準備中 (mint style: faded, no grayscale)", () => {
     // Campus redesign: the rotating hero carousel (and its zone slides) was
     // removed; the zone entries now live only in the dashboard feature grid.
     expect(dashboard).not.toContain("heroSlides");
-    for (const zone of ["ielts", "toeic"]) {
-      const at = dashboard.indexOf(`href="/${zone}"`);
-      expect(at).toBeGreaterThan(-1);
-      const card = dashboard.slice(at, dashboard.indexOf("</Link>", at));
-      expect(card).toContain("aria-disabled={!isAdmin}");
-      expect(card).toContain("event.preventDefault()");
-      expect(card).toContain("pointer-events-none opacity-75 border-dashed");
-      expect(card).not.toContain("grayscale");
-      expect(card).toContain("尚未完成");
-    }
+    // No IELTS entry point on the dashboard at all.
+    expect(dashboard).not.toContain('href="/ielts"');
+    expect(dashboard).not.toContain("grayscale");
+    // The closed branch is a plain div, not a Link: aria-disabled + faded.
+    expect(dashboard).toContain('<div key={subject.name} aria-disabled="true"');
+    expect(dashboard).toContain("opacity-75");
+    expect(dashboard).toContain('"題目準備中"');
+    // The "今日推薦練習" sprint-hub card only renders when the student-
+    // visible /exam-hubs/available returns the 公民 hub with questions;
+    // otherwise the honest empty state shows.
+    expect(dashboard).toContain("if (!civicsHub || civicsCount <= 0) {");
+    expect(dashboard).toContain("目前還沒有可以練習的題目");
   });
 
-  it("the dashboard feature-grid zone cards get the same treatment", () => {
-    expect(dashboard).toContain("IELTS 專區{!isAdmin &&");
-    expect(dashboard).toContain("TOEIC 專區{!isAdmin &&");
+  it("geography and history cards are always closed; there are no IELTS/TOEIC zone cards", () => {
+    expect(dashboard).toContain('open: false, status: "題目準備中"');
+    expect(dashboard).not.toContain("IELTS 專區{!isAdmin &&");
+    expect(dashboard).not.toContain("TOEIC 專區{!isAdmin &&");
   });
 
   it("DB announcements stay visible as static links under the hero (no carousel)", () => {
@@ -153,7 +169,8 @@ describe("zone closure: 功能總覽 (features page)", () => {
     expect(features).toContain("const disabled = closed && !isAdmin");
     expect(features).toContain("aria-disabled={disabled}");
     expect(features).toContain("event.preventDefault()");
-    expect(features).toContain("pointer-events-none opacity-75 border-dashed");
+    // Mint rebuild: same three classes, different order (bg token added).
+    expect(features).toContain("pointer-events-none border-dashed bg-[#F8FAFC] opacity-75");
     expect(features).not.toContain("grayscale");
     expect(features).toContain("尚未完成");
   });
@@ -172,8 +189,13 @@ describe("zone closure: every /ielts and /toeic entry point is covered", () => {
     ];
     // Dashboard links literally; the features page renders its FEATURES
     // array through one shared Link (href={feature.href}).
-    expect(gated[0]).toContain('href="/ielts"');
-    expect(gated[0]).toContain('href="/toeic"');
+    // Mint rebuild: the dashboard has no /ielts link at all and no /toeic
+    // link either — its 公民 card links to the sprint hub
+    // (/exam-hubs/<id>) instead; the features page keeps the role-gated
+    // zone entries.
+    expect(gated[0]).not.toContain('href="/ielts"');
+    expect(gated[0]).not.toContain('href="/toeic"');
+    expect(gated[0]).not.toContain('"/reading/passages?zone=toeic&category=civics"');
     expect(gated[1]).toContain('href: "/ielts"');
     expect(gated[1]).toContain('href: "/toeic"');
     // No nav, search, invite or PK surface links straight into a zone:

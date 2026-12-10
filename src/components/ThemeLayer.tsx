@@ -29,15 +29,15 @@ const DEFAULT_THEME: ChristmasTheme = {
   decorations: true,
   particles: true,
   sound: false,
-  intensity: "balanced",
+  intensity: "soft",
   title: "StudyNova Winter Festival",
   subtitle: "今年冬天，一起把知識裝進聖誕禮物裡。",
   reindeer: true,
   reindeerNova: 8,
   reindeerXp: 12,
-  primary: "#2ecc71",
-  accent: "#ffc800",
-  red: "#e0393e",
+  primary: "#0e9f8a",
+  accent: "#ff7a6b",
+  red: "#e5484d",
 };
 
 type ActiveThemeResponse = {
@@ -125,7 +125,8 @@ function Snowflake({ flake }: { flake: SnowflakeConfig }) {
           viewBox="0 0 100 100"
           className="christmas-snowflake-svg"
           style={{
-            color: flake.tone === "gold" ? "#ffc800" : "#ffffff",
+            // Snowfall is light grey-white on the white page; no gold flakes.
+            color: flake.tone === "gold" ? "#e2e8f0" : "#ffffff",
             opacity: flake.opacity,
             animationDuration: `${flake.spinSeconds}s`,
             animationDirection: flake.spinReverse ? "reverse" : "normal",

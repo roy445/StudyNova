@@ -85,7 +85,7 @@ export default function AiJobsPage() {
                   <span className="font-semibold">{progress?.completedItems ?? 0} / {progress?.totalItems ?? 0}</span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]" aria-label={`完成度 ${percent}%`}>
-                  <div className="h-full rounded-full bg-cyan-400 transition-[width]" style={{ width: `${percent}%` }} />
+                  <div className="h-full rounded-full bg-teal-400 transition-[width]" style={{ width: `${percent}%` }} />
                 </div>
                 <div className="flex flex-wrap justify-between gap-2 text-xs text-muted">
                   <span>{percent}% · 剩餘 {progress?.remainingItems ?? 0} 項</span>

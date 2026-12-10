@@ -2,6 +2,18 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+/* ---------------------------------------------------------------
+   Mint primitives (fresh-teal rebuild, plan §1).
+   White cards, teal #0E9F8A primary, coral #FF7A6B highlights,
+   sky #7CC7E8 details, dark slate text. No gradients, no glass blur,
+   no neon glow. Contrast: white text on #0E9F8A is ~3.3:1, so it is
+   only used at ≥15px / font-extrabold (large-text AA); smaller text
+   uses the darker teal #0B7A6B (~4.6:1). Coral never takes white text.
+   Legacy prop names ("gold", "green", "blue", "rose") are kept as
+   mint-styled aliases because other pages still pass them; their
+   colours are mint, not the old Duolingo green/yellow.
+   --------------------------------------------------------------- */
+
 /* --------------------------------------------------------------- toast */
 
 type Toast = { id: number; kind: "success" | "error" | "info"; text: string };
@@ -26,10 +38,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             role="status"
             className={`anim-pop pointer-events-auto rounded-2xl border-2 border-l-4 bg-white px-4 py-3 text-sm font-medium text-[#1e293b] shadow-[0_12px_32px_rgba(30,41,59,0.16)] ${
               t.kind === "success"
-                ? "border-[#58cc02] border-l-[#58cc02]"
+                ? "border-[#0e9f8a] border-l-[#0e9f8a]"
                 : t.kind === "error"
-                  ? "border-[#ff4b4b] border-l-[#ff4b4b]"
-                  : "border-[#1cb0f6] border-l-[#1cb0f6]"
+                  ? "border-[#e5484d] border-l-[#e5484d]"
+                  : "border-[#4aa8d8] border-l-[#4aa8d8]"
             }`}
           >
             {t.text}
@@ -48,7 +60,7 @@ type ButtonProps = {
   children: ReactNode;
   onClick?: () => void | Promise<void>;
   type?: "button" | "submit";
-  variant?: "primary" | "ghost" | "outline" | "danger" | "gold" | "blue" | "secondary";
+  variant?: "primary" | "ghost" | "outline" | "danger" | "gold" | "blue" | "secondary" | "sky" | "coral";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
   disabled?: boolean;
@@ -71,18 +83,26 @@ export function Button({
 }: ButtonProps) {
   const [busy, setBusy] = useState(false);
   const isBusy = loading || busy;
-  // Green #58CC02 + white text fails WCAG AA (~2.0:1); use dark text #123400.
   const base =
-    "focus-ring inline-flex items-center justify-center gap-2 rounded-[14px] font-extrabold transition-all active:translate-y-1 active:shadow-none disabled:cursor-not-allowed disabled:border-[#e2e8f0] disabled:bg-[#e2e8f0] disabled:text-[#94a3b8] disabled:shadow-none";
-  const sizes = { sm: "px-3 py-1.5 text-xs min-h-[36px]", md: "px-4 py-2.5 text-sm min-h-[48px]", lg: "px-6 py-3 text-base min-h-[56px] rounded-[16px]" };
-  const variants = {
-    primary: "bg-[#58cc02] text-[#123400] shadow-[0_4px_0_#46a302] hover:bg-[#6ee300] hover:-translate-y-px",
-    blue: "bg-[#1cb0f6] text-white shadow-[0_4px_0_#1899d6] hover:brightness-105 hover:-translate-y-px",
-    secondary: "bg-white text-[#1e293b] border-2 border-[#e2e8f0] shadow-[0_4px_0_#e2e8f0] hover:bg-[#f7f9fc]",
-    ghost: "bg-transparent text-[#1e293b] hover:bg-[#f1f5f9]",
-    outline: "border-2 border-[#e2e8f0] bg-white text-[#1e293b] shadow-[0_4px_0_#e2e8f0] hover:bg-[#f7f9fc]",
-    danger: "bg-[#ff4b4b] text-white shadow-[0_4px_0_#d33131] hover:brightness-105 hover:-translate-y-px",
-    gold: "bg-[#ffc800] text-[#1e293b] shadow-[0_4px_0_#cc9f00] hover:brightness-105 hover:-translate-y-px",
+    "focus-ring inline-flex items-center justify-center gap-2 rounded-[14px] font-extrabold transition-all disabled:cursor-not-allowed disabled:border-[#e2e8f0] disabled:bg-[#e2e8f0] disabled:text-[#94a3b8] disabled:shadow-none";
+  const sizes = { sm: "px-3 py-1.5 text-xs min-h-[36px]", md: "px-4 py-2.5 text-[15px] min-h-[48px]", lg: "px-6 py-3 text-base min-h-[56px] rounded-[16px]" };
+  // Primary: md/lg use #0E9F8A with white 800 text at ≥15px (large-text AA);
+  // sm text is smaller, so it uses the darker teal #0B7A6B (AA at any size).
+  const primary = size === "sm" ? "bg-[#0b7a6b] text-white shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#0e9f8a]" : "bg-[#0e9f8a] text-white shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#0b7a6b]";
+  const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
+    primary,
+    // "blue" is the old name for the sky variant; kept as an alias.
+    blue: "bg-[#4aa8d8] text-white shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#0e9f8a]",
+    sky: "bg-[#4aa8d8] text-white shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#0e9f8a]",
+    // Coral never takes white text: dark text on the coral fill.
+    coral: "bg-[#ff7a6b] text-[#7a2e25] shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#ff8f82]",
+    secondary: "bg-white text-[#1e293b] border-2 border-[#e2e8f0] shadow-[0_1px_2px_rgba(30,41,59,0.08)] hover:bg-[#f4faf9]",
+    ghost: "bg-transparent text-[#1e293b] hover:bg-[#f4faf9]",
+    outline: "border-2 border-[#e2e8f0] bg-white text-[#1e293b] shadow-[0_1px_2px_rgba(30,41,59,0.08)] hover:bg-[#f4faf9]",
+    danger: "bg-[#e5484d] text-white shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#c62f33]",
+    // "gold" is the old name for the Pro/amber variant; kept as an alias.
+    // Amber fill takes dark text, never white.
+    gold: "bg-[#fef3c7] text-[#92400e] border-2 border-[#fcd34d] shadow-[0_1px_2px_rgba(30,41,59,0.08)] hover:bg-[#fde68a]",
   };
   return (
     <button
@@ -110,7 +130,7 @@ export function Button({
 
 export function Card({ children, className = "", title, subtitle, action, delay = 0 }: { children?: ReactNode; className?: string; title?: ReactNode; subtitle?: ReactNode; action?: ReactNode; delay?: number }) {
   return (
-    <section className={`campus-card anim-in min-w-0 max-w-full p-4 sm:p-5 ${className}`} style={{ animationDelay: `${delay}ms` }}>
+    <section className={`mint-card anim-in min-w-0 max-w-full p-4 sm:p-5 ${className}`} style={{ animationDelay: `${delay}ms` }}>
       {(title || action) && (
         <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
@@ -128,12 +148,13 @@ export function Card({ children, className = "", title, subtitle, action, delay 
 export function Stat({ label, value, hint, tone = "default" }: { label: string; value: ReactNode; hint?: string; tone?: "default" | "gold" | "cyan" | "violet" }) {
   const tones = {
     default: "text-[#1e293b]",
-    gold: "text-[#92400e]",
+    // "gold" = Pro/amber tone (mint-amber #B45309); "cyan" = IELTS blue-dark #0B6FA4.
+    gold: "text-[#b45309]",
     cyan: "text-[#0b6fa4]",
     violet: "text-[#6d28d9]",
   };
   return (
-    <div className="campus-card-soft p-3">
+    <div className="mint-card-soft p-3">
       <p className="truncate text-[11px] font-bold uppercase tracking-wide text-[#64748b]">{label}</p>
       <p className={`mt-1 text-xl font-black tabular-nums sm:text-2xl ${tones[tone]}`}>{value}</p>
       {hint && <p className="mt-0.5 truncate text-[11px] text-[#64748b]">{hint}</p>}
@@ -148,7 +169,7 @@ export function Field({ label, children, hint, required }: { label: string; chil
     <label className="block">
       <span className="mb-1.5 flex items-center gap-1 text-xs font-bold text-[#334155]">
         {label}
-        {required && <span className="text-[#ff4b4b]">*</span>}
+        {required && <span className="text-[#e5484d]">*</span>}
       </span>
       {children}
       {hint && <span className="mt-1 block text-[11px] text-[#64748b]">{hint}</span>}
@@ -157,7 +178,7 @@ export function Field({ label, children, hint, required }: { label: string; chil
 }
 
 const inputBase =
-  "focus-ring w-full rounded-[14px] border-2 border-[#cbd5e1] bg-white px-3.5 py-3 text-sm text-[#1e293b] placeholder:text-[#94a3b8] transition focus:border-[#1cb0f6] focus:shadow-[0_0_0_3px_#ddf4ff]";
+  "focus-ring w-full rounded-[14px] border-2 border-[#cbd5e1] bg-white px-3.5 py-3 text-sm text-[#1e293b] placeholder:text-[#94a3b8] transition focus:border-[#0e9f8a] focus:shadow-[0_0_0_3px_#d9f2ee]";
 
 export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   const { className = "", ...rest } = props;
@@ -180,27 +201,37 @@ export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
 
 /* ---------------------------------------------------------------- misc */
 
-export function Badge({ children, tone = "violet" }: { children: ReactNode; tone?: "violet" | "cyan" | "gold" | "green" | "rose" | "muted" | "streak" | "locked" }) {
+export function Badge({ children, tone = "violet" }: { children: ReactNode; tone?: "violet" | "cyan" | "gold" | "green" | "rose" | "muted" | "streak" | "locked" | "teal" | "coral" | "sky" | "amber" | "red" }) {
   const tones = {
     violet: "bg-[#ede9fe] text-[#6d28d9] border-[#c4b5fd]",
-    cyan: "bg-[#ddf4ff] text-[#0b6fa4] border-[#7dd3fc]",
+    cyan: "bg-[#e3f3fb] text-[#0b6fa4] border-[#7cc7e8]",
+    sky: "bg-[#e3f3fb] text-[#0b6fa4] border-[#7cc7e8]",
+    teal: "bg-[#d9f2ee] text-[#0b7a6b] border-[#0e9f8a]",
+    green: "bg-[#d9f2ee] text-[#0b7a6b] border-[#0e9f8a]",
     gold: "bg-[#fef3c7] text-[#92400e] border-[#fcd34d]",
-    green: "bg-[#d7ffb8] text-[#2f7a00] border-[#86efac]",
-    rose: "bg-[#ffdfe0] text-[#d33131] border-[#fca5a5]",
+    amber: "bg-[#fef3c7] text-[#92400e] border-[#fcd34d]",
+    rose: "bg-[#ffdfe0] text-[#b42318] border-[#fca5a5]",
+    red: "bg-[#ffdfe0] text-[#b42318] border-[#fca5a5]",
+    coral: "bg-[#ffe4e0] text-[#7a2e25] border-[#ff7a6b]",
     muted: "bg-[#f1f5f9] text-[#64748b] border-[#e2e8f0]",
-    streak: "bg-[#ffe6cc] text-[#ea7a1f] border-[#fdba74]",
+    streak: "bg-[#ffe4e0] text-[#9a3412] border-[#ff7a6b]",
     locked: "bg-[#f1f5f9] text-[#64748b] border-dashed border-[#cbd5e1]",
   };
   return <span className={`inline-flex items-center gap-1 rounded-full border-[1.5px] px-2.5 py-0.5 text-[11px] font-extrabold ${tones[tone]}`}>{children}</span>;
 }
 
-export function Progress({ value, max = 100, tone = "violet" }: { value: number; max?: number; tone?: "violet" | "gold" | "cyan" | "green" }) {
+export function Progress({ value, max = 100, tone = "violet" }: { value: number; max?: number; tone?: "violet" | "gold" | "cyan" | "green" | "teal" | "sky" | "amber" | "coral" }) {
   const pct = Math.max(0, Math.min(100, (value / (max || 1)) * 100));
+  // Solid colours only, no gradients.
   const tones = {
     violet: "bg-[#8b5cf6]",
-    gold: "bg-[#ffc800]",
-    cyan: "bg-[#1cb0f6]",
-    green: "bg-[#58cc02]",
+    gold: "bg-[#b45309]",
+    amber: "bg-[#b45309]",
+    cyan: "bg-[#4aa8d8]",
+    sky: "bg-[#4aa8d8]",
+    green: "bg-[#0e9f8a]",
+    teal: "bg-[#0e9f8a]",
+    coral: "bg-[#ff7a6b]",
   };
   return (
     <div className="h-3 w-full overflow-hidden rounded-full bg-[#e2e8f0]">
@@ -221,8 +252,8 @@ export function Skeleton({ lines = 3, className = "" }: { lines?: number; classN
 
 export function EmptyState({ icon = "◇", title, hint, action }: { icon?: ReactNode; title: string; hint?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-[24px] border-[1.5px] border-dashed border-[#cbd5e1] bg-[#f7f9fc] px-4 py-8 text-center">
-      <span className="grid h-14 w-14 place-items-center rounded-full bg-[#eff6ff] text-3xl text-[#1cb0f6]">{icon}</span>
+    <div className="flex flex-col items-center gap-2 rounded-[24px] border-[1.5px] border-dashed border-[#cbd5e1] bg-[#f4faf9] px-4 py-8 text-center">
+      <span className="grid h-14 w-14 place-items-center rounded-full bg-[#eaf7f5] text-3xl text-[#0b7a6b]">{icon}</span>
       <p className="text-sm font-extrabold text-[#1e293b]">{title}</p>
       {hint && <p className="max-w-sm text-xs text-[#64748b]">{hint}</p>}
       {action}
@@ -232,8 +263,8 @@ export function EmptyState({ icon = "◇", title, hint, action }: { icon?: React
 
 export function ErrorState({ message, onRetry, code, requestId }: { message: string; onRetry?: () => void; code?: string | null; requestId?: string | null }) {
   return (
-    <div role="alert" className="rounded-[24px] border-2 border-[#ff4b4b] bg-[#ffdfe0]/40 p-4 text-sm text-[#1e293b]">
-      <p className="font-bold"><span className="mr-1 text-[#d33131]">!</span>{message}</p>
+    <div role="alert" className="rounded-[24px] border-2 border-[#e5484d] bg-[#ffdfe0]/40 p-4 text-sm text-[#1e293b]">
+      <p className="font-bold"><span className="mr-1 text-[#e5484d]">!</span>{message}</p>
       {(code || requestId) && (
         <p className="mt-1 font-mono text-[11px] text-[#64748b]">
           {code ? `錯誤代碼：${code}` : ""}
@@ -248,13 +279,13 @@ export function ErrorState({ message, onRetry, code, requestId }: { message: str
           </Button>
         )}
         {code && (
-          <a href={`/faq?code=${encodeURIComponent(code)}`} className="focus-ring inline-flex items-center rounded-xl border-2 border-[#fca5a5] px-3 py-1.5 text-xs font-bold text-[#d33131]">
+          <a href={`/faq?code=${encodeURIComponent(code)}`} className="focus-ring inline-flex items-center rounded-xl border-2 border-[#fca5a5] px-3 py-1.5 text-xs font-bold text-[#b42318]">
             查看這個代碼
           </a>
         )}
         <a
           href={`/support?code=${encodeURIComponent(code ?? "")}${requestId ? `&requestId=${encodeURIComponent(requestId)}` : ""}`}
-          className="focus-ring inline-flex items-center rounded-xl border-2 border-[#fca5a5] px-3 py-1.5 text-xs font-bold text-[#d33131]"
+          className="focus-ring inline-flex items-center rounded-xl border-2 border-[#fca5a5] px-3 py-1.5 text-xs font-bold text-[#b42318]"
         >
           回報問題
         </a>
@@ -306,7 +337,8 @@ export function Tabs({ tabs, active, onChange }: { tabs: Array<{ key: string; la
           key={t.key}
           onClick={() => onChange(t.key)}
           className={`focus-ring shrink-0 rounded-full px-3.5 py-2 text-xs font-extrabold transition sm:text-sm ${
-            active === t.key ? "bg-[#58cc02] text-[#123400] shadow-[0_3px_0_#46a302]" : t.featured ? "border-[1.5px] border-[#1cb0f6] bg-[#ddf4ff] text-[#0b6fa4]" : "border-[1.5px] border-[#e2e8f0] bg-white text-[#64748b] hover:text-[#1e293b]"
+            // Active pill: darker teal so small white text stays AA.
+            active === t.key ? "bg-[#0b7a6b] text-white shadow-[0_1px_2px_rgba(30,41,59,0.12)]" : t.featured ? "border-[1.5px] border-[#7cc7e8] bg-[#e3f3fb] text-[#0b6fa4]" : "border-[1.5px] border-[#e2e8f0] bg-white text-[#64748b] hover:text-[#1e293b]"
           }`}
         >
           {t.icon && <span className="mr-1">{t.icon}</span>}

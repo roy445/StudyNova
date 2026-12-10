@@ -106,18 +106,18 @@ export function AIStudyWorkspace({ onNavigate }: { onNavigate: (tab: string) => 
   const pkg = workspace?.latestPackage;
   const understanding = workspace?.understanding;
   return <section className="space-y-4" aria-label="StudyNova AI 教材工作區">
-    <Card className="!overflow-hidden !p-0 border-2 border-cyan-300/35 bg-[radial-gradient(circle_at_90%_0%,rgba(55,211,255,.24),transparent_35%),linear-gradient(135deg,rgba(11,35,67,.98),rgba(35,22,72,.96))]">
-      <div className="p-5 sm:p-7"><div className="flex flex-wrap items-center gap-2"><Badge tone="cyan">StudyNova AI 教材工作區</Badge><Badge tone="violet">真實教材來源</Badge></div><h2 className="mt-3 text-2xl font-black text-white sm:text-4xl">一份教材，完成整套學習動作</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-700">上傳或選取你已經有的教材，StudyNova 會在同一個工作區整理摘要、章節與重點，再讓你選擇講義、單字、測驗、Novi、朗讀或複習。不需要重複上傳。</p><div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => setUploadOpen(true)}>＋ 匯入教材</Button><NovaCostNotice cost={materialCost} action="AI 教材整理" /></div></div>
+    <Card className="!overflow-hidden !p-0 border-2 border-[var(--mint-line)] bg-[var(--mint-teal-soft)]">
+      <div className="p-5 sm:p-7"><div className="flex flex-wrap items-center gap-2"><Badge tone="cyan">StudyNova AI 教材工作區</Badge><Badge tone="violet">真實教材來源</Badge></div><h2 className="mt-3 text-2xl font-black sm:text-4xl">一份教材，完成整套學習動作</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--mint-ink-2)]">上傳或選取你已經有的教材，StudyNova 會在同一個工作區整理摘要、章節與重點，再讓你選擇講義、單字、測驗、Novi、朗讀或複習。不需要重複上傳。</p><div className="mt-4 flex flex-wrap gap-2"><Button onClick={() => setUploadOpen(true)}>＋ 匯入教材</Button><NovaCostNotice cost={materialCost} action="AI 教材整理" /></div></div>
     </Card>
     <div className="grid gap-4 lg:grid-cols-[minmax(220px,0.8fr)_minmax(0,1.8fr)]">
-      <Card title="選取教材" subtitle="只會顯示你自己的真實教材。"><div className="space-y-2">{materials.loading && <Skeleton lines={4} />}{!materials.loading && !materials.data?.materials.length && <EmptyState icon="📁" title="還沒有教材" hint="先匯入一份 PDF、文字或圖片教材。" action={<Button size="sm" onClick={() => setUploadOpen(true)}>匯入第一份教材</Button>} />}{materials.data?.materials.map((item) => <button type="button" key={item.id} onClick={() => setSelectedId(item.id)} className={`w-full rounded-xl border p-3 text-left transition ${selectedId === item.id ? "border-cyan-300/70 bg-cyan-300/10" : "border-[var(--line)] bg-white/[.025] hover:border-cyan-300/40"}`}><div className="flex items-start justify-between gap-2"><span className="min-w-0 truncate text-sm font-semibold">{item.title}</span><Badge tone={item.status === "ready" ? "green" : item.status === "failed" ? "rose" : "cyan"}>{item.status}</Badge></div><p className="mt-1 text-[11px] text-muted">{item.subject}・{item.kind.toUpperCase()}・教材 ID 已綁定</p></button>)}</div></Card>
+      <Card title="選取教材" subtitle="只會顯示你自己的真實教材。"><div className="space-y-2">{materials.loading && <Skeleton lines={4} />}{!materials.loading && !materials.data?.materials.length && <EmptyState icon="📁" title="還沒有教材" hint="先匯入一份 PDF、文字或圖片教材。" action={<Button size="sm" onClick={() => setUploadOpen(true)}>匯入第一份教材</Button>} />}{materials.data?.materials.map((item) => <button type="button" key={item.id} onClick={() => setSelectedId(item.id)} className={`w-full rounded-xl border p-3 text-left transition ${selectedId === item.id ? "border-[var(--mint-teal)]/70 bg-[var(--mint-teal)]/10" : "border-[var(--line)] bg-[var(--mint-surface-2)] hover:border-[var(--mint-teal)]/40"}`}><div className="flex items-start justify-between gap-2"><span className="min-w-0 truncate text-sm font-semibold">{item.title}</span><Badge tone={item.status === "ready" ? "green" : item.status === "failed" ? "rose" : "cyan"}>{item.status}</Badge></div><p className="mt-1 text-[11px] text-muted">{item.subject}・{item.kind.toUpperCase()}・教材 ID 已綁定</p></button>)}</div></Card>
       <Card title={material ? `目前教材：${material.title}` : "等待選取教材"} subtitle={material ? `${material.subject}・${material.kind.toUpperCase()}・所有輸出都會保留來源教材 ID` : "從左側選取教材後開始"}>
         {workspaceLoading && <Skeleton lines={5} />}
         {!workspaceLoading && !material && <EmptyState icon="✦" title="選一份教材開始" hint="工作區不會建立假資料；所有摘要、單字與測驗都從你選取的教材產生。" />}
-        {!workspaceLoading && material && <div className="space-y-4"><div className="grid gap-2 sm:grid-cols-3"><div className="glass-soft rounded-xl p-3"><p className="text-[11px] text-muted">教材狀態</p><p className="mt-1 font-bold">{material.status}</p></div><div className="glass-soft rounded-xl p-3"><p className="text-[11px] text-muted">內容理解</p><p className="mt-1 font-bold">{understanding?.document ? `${understanding.document.status}・${understanding.blocks.length} 區塊` : "尚未開始"}</p></div><div className="glass-soft rounded-xl p-3"><p className="text-[11px] text-muted">目前學習包</p><p className="mt-1 font-bold">{pkg ? `${packageStatusLabel(pkg.status)}・${pkg.progress}%` : "尚未建立"}</p></div></div><div className="flex flex-wrap gap-2"><Button loading={packageBusy} disabled={material.status !== "ready" || isPackageActive(pkg?.status ?? "")} onClick={startPackage}>✨ 一鍵整理整份教材</Button><Button size="sm" variant="ghost" onClick={() => onNavigate("materials")}>教材詳細內容</Button></div>{pkg && <div className="rounded-xl border border-cyan-300/20 bg-cyan-300/[.04] p-3"><div className="flex items-center justify-between text-xs"><span>學習包進度・{packageStatusLabel(pkg.status)}</span><b>{pkg.progress}%</b></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-[#1cb0f6] transition-all" style={{ width: `${pkg.progress}%` }} /></div>{Object.keys(pkg.errors ?? {}).length > 0 && <p className="mt-2 break-words text-xs text-[#d33131]">{Object.values(pkg.errors)[0]}</p>}</div>}{understanding?.document?.summary && <div className="glass-soft rounded-xl p-3"><p className="text-xs font-semibold text-[#0b6fa4]">內容理解摘要</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{understanding.document.summary}</p></div>}<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{WORKSPACE_ACTIONS.map((action) => <button type="button" key={action.key} onClick={() => { if (action.key === "voice") { speakMaterial(material.content); return; } if (action.key === "novi") { window.location.assign(`/ai?materialId=${encodeURIComponent(material.id)}`); return; } if (action.key === "quiz") { window.location.assign(`/study?tab=quiz&materialId=${encodeURIComponent(material.id)}`); return; } onNavigate(action.key === "review" ? "quick-memory" : action.key === "handout" ? "visual-notes" : action.key === "vocabulary" ? "my-vocabulary" : action.key); }} className="flex min-h-[92px] items-start gap-3 rounded-xl border border-[var(--line)] bg-white/[.025] p-3 text-left transition hover:-translate-y-0.5 hover:border-cyan-300/45"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-cyan-300/10 text-lg text-[#0b6fa4]">{action.icon}</span><span><b className="block text-sm">{action.title}</b><span className="mt-1 block text-[11px] leading-4 text-muted">{action.description}</span></span></button>)}</div><div className="rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-3 text-xs leading-5 text-muted"><b className="text-white">來源保留：</b>教材 ID {material.id}・原文 {material.content.length.toLocaleString()} 字・理解區塊 {understanding?.blocks.length ?? 0} 個。AI 失敗會保留錯誤狀態，不會把失敗當成完成。</div></div>}
+        {!workspaceLoading && material && <div className="space-y-4"><div className="grid gap-2 sm:grid-cols-3"><div className="glass-soft rounded-xl p-3"><p className="text-[11px] text-muted">教材狀態</p><p className="mt-1 font-bold">{material.status}</p></div><div className="glass-soft rounded-xl p-3"><p className="text-[11px] text-muted">內容理解</p><p className="mt-1 font-bold">{understanding?.document ? `${understanding.document.status}・${understanding.blocks.length} 區塊` : "尚未開始"}</p></div><div className="glass-soft rounded-xl p-3"><p className="text-[11px] text-muted">目前學習包</p><p className="mt-1 font-bold">{pkg ? `${packageStatusLabel(pkg.status)}・${pkg.progress}%` : "尚未建立"}</p></div></div><div className="flex flex-wrap gap-2"><Button loading={packageBusy} disabled={material.status !== "ready" || isPackageActive(pkg?.status ?? "")} onClick={startPackage}>✨ 一鍵整理整份教材</Button><Button size="sm" variant="ghost" onClick={() => onNavigate("materials")}>教材詳細內容</Button></div>{pkg && <div className="rounded-xl border border-[var(--mint-teal)]/20 bg-[var(--mint-teal)]/5 p-3"><div className="flex items-center justify-between text-xs"><span>學習包進度・{packageStatusLabel(pkg.status)}</span><b>{pkg.progress}%</b></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--mint-surface-2)]"><div className="h-full rounded-full bg-[var(--mint-teal)] transition-all" style={{ width: `${pkg.progress}%` }} /></div>{Object.keys(pkg.errors ?? {}).length > 0 && <p className="mt-2 break-words text-xs text-[var(--mint-red)]">{Object.values(pkg.errors)[0]}</p>}</div>}{understanding?.document?.summary && <div className="glass-soft rounded-xl p-3"><p className="text-xs font-semibold text-[var(--mint-teal-dark)]">內容理解摘要</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{understanding.document.summary}</p></div>}<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{WORKSPACE_ACTIONS.map((action) => <button type="button" key={action.key} onClick={() => { if (action.key === "voice") { speakMaterial(material.content); return; } if (action.key === "novi") { window.location.assign(`/ai?materialId=${encodeURIComponent(material.id)}`); return; } if (action.key === "quiz") { window.location.assign(`/study?tab=quiz&materialId=${encodeURIComponent(material.id)}`); return; } onNavigate(action.key === "review" ? "quick-memory" : action.key === "handout" ? "visual-notes" : action.key === "vocabulary" ? "my-vocabulary" : action.key); }} className="flex min-h-[92px] items-start gap-3 rounded-xl border border-[var(--line)] bg-[var(--mint-surface-2)] p-3 text-left transition hover:-translate-y-0.5 hover:border-[var(--mint-teal)]/45"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--mint-teal)]/10 text-lg text-[var(--mint-teal-dark)]">{action.icon}</span><span><b className="block text-sm">{action.title}</b><span className="mt-1 block text-[11px] leading-4 text-muted">{action.description}</span></span></button>)}</div><div className="rounded-xl border border-[var(--mint-line)] bg-[var(--mint-surface-2)] p-3 text-xs leading-5 text-muted"><b className="text-[var(--mint-teal-dark)]">來源保留：</b>教材 ID {material.id}・原文 {material.content.length.toLocaleString()} 字・理解區塊 {understanding?.blocks.length ?? 0} 個。AI 失敗會保留錯誤狀態，不會把失敗當成完成。</div></div>}
       </Card>
     </div>
-    <Modal open={uploadOpen} onClose={() => setUploadOpen(false)} title="匯入教材到 AI 教材工作區"><div className="space-y-3"><p className="rounded-xl border border-cyan-300/25 bg-cyan-300/10 p-3 text-xs leading-5 text-[#0b6fa4]">匯入後會建立一筆真實教材資料；之後所有工作區操作都沿用同一個教材 ID，不會重複建立。</p><Field label="教材標題" required><Input value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} placeholder="例如：英文第三冊 Unit 4" /></Field><Field label="檔案（PDF／TXT／Markdown／圖片）"><input type="file" accept=".pdf,.txt,.md,image/*" onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)} className="w-full rounded-xl border border-[var(--line)] bg-[#f1f5f9] px-3 py-2 text-xs" /></Field><Field label="或貼上教材文字"><Textarea value={uploadContent} onChange={(e) => setUploadContent(e.target.value)} placeholder="貼上課文或講義內容…" /></Field><Button full loading={uploading} onClick={upload}>匯入並開啟工作區</Button></div></Modal>
+    <Modal open={uploadOpen} onClose={() => setUploadOpen(false)} title="匯入教材到 AI 教材工作區"><div className="space-y-3"><p className="rounded-xl border border-[var(--mint-teal)]/25 bg-[var(--mint-teal)]/10 p-3 text-xs leading-5 text-[var(--mint-teal-dark)]">匯入後會建立一筆真實教材資料；之後所有工作區操作都沿用同一個教材 ID，不會重複建立。</p><Field label="教材標題" required><Input value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} placeholder="例如：英文第三冊 Unit 4" /></Field><Field label="檔案（PDF／TXT／Markdown／圖片）"><input type="file" accept=".pdf,.txt,.md,image/*" onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)} className="w-full rounded-xl border border-[var(--line)] bg-[var(--mint-surface-2)] px-3 py-2 text-xs" /></Field><Field label="或貼上教材文字"><Textarea value={uploadContent} onChange={(e) => setUploadContent(e.target.value)} placeholder="貼上課文或講義內容…" /></Field><Button full loading={uploading} onClick={upload}>匯入並開啟工作區</Button></div></Modal>
   </section>;
 }
 
@@ -330,7 +330,7 @@ export function MaterialsPanel() {
               <Badge tone={m.status === "ready" ? "green" : m.status === "failed" ? "rose" : "cyan"}>{m.status}</Badge>
             </div>
             {m.summary && <p className="mt-1.5 line-clamp-2 text-xs text-muted">{m.summary}</p>}
-            <div className="mt-2 flex items-center gap-2"><div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-cyan-400" style={{ width: `${readingProgress[m.id] ?? 0}%` }} /></div><span className="text-[10px] text-muted">閱讀 {readingProgress[m.id] ?? 0}%</span></div>
+            <div className="mt-2 flex items-center gap-2"><div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--mint-surface-2)]"><div className="h-full rounded-full bg-[var(--mint-teal)]" style={{ width: `${readingProgress[m.id] ?? 0}%` }} /></div><span className="text-[10px] text-muted">閱讀 {readingProgress[m.id] ?? 0}%</span></div>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <Button size="sm" variant="ghost" onClick={() => { setDetail(m); setAnalysis(null); }}>
                 查看
@@ -360,14 +360,14 @@ export function MaterialsPanel() {
 
       <Modal open={open} onClose={() => setOpen(false)} title="新增教材">
         <div className="space-y-3">
-          <div className="rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 text-xs text-[#0b6fa4]">可上傳 PDF、TXT、Markdown 或圖片；上傳後可直接提供給 AI幫你出。</div>
+          <div className="rounded-xl border border-[var(--mint-teal)]/25 bg-[var(--mint-teal)]/10 px-3 py-2 text-xs text-[var(--mint-teal-dark)]">可上傳 PDF、TXT、Markdown 或圖片；上傳後可直接提供給 AI幫你出。</div>
           <div className="grid grid-cols-2 gap-3"><Field label="標題" required><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例如：物理第三章" /></Field><Field label="科目"><Select value={subject} onChange={(e) => setSubject(e.target.value)}>{SUBJECTS.map((item) => <option key={item}>{item}</option>)}</Select></Field></div>
           <Field label="檔案（PDF / TXT / 圖片）" hint="圖片與 PDF 會使用 AI 進行文字擷取，會消耗「教材整理」額度">
             <input
               type="file"
               accept=".pdf,.txt,.md,image/*"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="w-full rounded-xl border border-[var(--line)] bg-[#f1f5f9] px-3 py-2 text-xs"
+              className="w-full rounded-xl border border-[var(--line)] bg-[var(--mint-surface-2)] px-3 py-2 text-xs"
             />
           </Field>
           <Field label="或直接貼上教材文字">
@@ -385,18 +385,18 @@ export function MaterialsPanel() {
           <div className="space-y-3">
             <p className="text-xs text-muted">勾選要建立的內容；系統會一次整理教材，再逐項保存。若失敗會顯示原因，並可單獨重試。</p>
             <div className="grid gap-2 sm:grid-cols-2">
-              {PACKAGE_STEPS.map((step) => <label key={step.key} className="flex items-center gap-2 rounded-xl border border-[var(--line)] px-3 py-2 text-xs"><input type="checkbox" checked={packageSteps.includes(step.key)} onChange={(e) => setPackageSteps((current) => e.target.checked ? [...current, step.key] : current.filter((item) => item !== step.key))} className="accent-[#8b5cf6]" />{step.label}</label>)}
+              {PACKAGE_STEPS.map((step) => <label key={step.key} className="flex items-center gap-2 rounded-xl border border-[var(--line)] px-3 py-2 text-xs"><input type="checkbox" checked={packageSteps.includes(step.key)} onChange={(e) => setPackageSteps((current) => e.target.checked ? [...current, step.key] : current.filter((item) => item !== step.key))} className="accent-[var(--mint-teal)]" />{step.label}</label>)}
             </div>
             <Button full disabled={!packageSteps.length || packageBusy} loading={packageBusy} onClick={startLearningPackage}>開始建立學習包</Button>
           </div>
         ) : (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs"><span>處理進度</span><b>{learningPackage.progress}%</b></div>
-            <div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-[#1cb0f6] transition-all" style={{ width: `${learningPackage.progress}%` }} /></div>
+            <div className="h-2 overflow-hidden rounded-full bg-[var(--mint-surface-2)]"><div className="h-full rounded-full bg-[var(--mint-teal)] transition-all" style={{ width: `${learningPackage.progress}%` }} /></div>
             <p className="text-xs text-muted" aria-live="polite">
               {learningPackage.status === "queued" ? "已送出，等待生成工作開始。" : learningPackage.status === "processing" ? `正在處理：${PACKAGE_STEPS.find((item) => item.key === learningPackage.currentStep)?.label ?? "教材內容"}。` : learningPackage.status === "completed" ? "學習包建立完成。" : learningPackage.status === "failed" ? "生成失敗，請查看下方原因並重試。" : "部分步驟尚未完成，可重試失敗項目。"}
             </p>
-            {learningPackage.errors?._request && <p className="rounded-lg border border-rose-400/30 bg-rose-400/10 p-2 text-xs text-[#d33131]">{learningPackage.errors._request}</p>}
+            {learningPackage.errors?._request && <p className="rounded-lg border border-[var(--mint-red)]/30 bg-[var(--mint-red)]/10 p-2 text-xs text-[var(--mint-red)]">{learningPackage.errors._request}</p>}
             <div className="space-y-2">
               {learningPackage.selectedSteps.map((step) => {
                 const error = learningPackage.errors?.[step];
@@ -404,12 +404,12 @@ export function MaterialsPanel() {
                 const active = learningPackage.status === "processing" && learningPackage.currentStep === step;
                 return <div key={step} className="rounded-xl border border-[var(--line)] px-3 py-2 text-xs">
                   <div className="flex items-center justify-between gap-2"><span>{PACKAGE_STEPS.find((item) => item.key === step)?.label ?? step}</span>{error ? <Button size="sm" variant="ghost" loading={retryingPackageStep === step} disabled={Boolean(retryingPackageStep)} onClick={() => void retryPackageStep(step)}>重試</Button> : <Badge tone={active ? "cyan" : done ? "green" : "muted"}>{active ? "處理中" : done ? "完成" : learningPackage.status === "queued" ? "等待中" : "尚未完成"}</Badge>}</div>
-                  {error && <p className="mt-2 break-words text-[11px] leading-5 text-[#d33131]" role="alert">{error}</p>}
+                  {error && <p className="mt-2 break-words text-[11px] leading-5 text-[var(--mint-red)]" role="alert">{error}</p>}
                 </div>;
               })}
             </div>
-            {Boolean(handout?.completedAt) && <div className="relative overflow-hidden rounded-2xl border-2 border-amber-200/35 bg-[linear-gradient(135deg,rgba(255,251,235,.98),rgba(254,243,199,.94))] p-4 text-slate-900 shadow-[4px_5px_0_rgba(251,191,36,.35)]"><div className="pointer-events-none absolute -right-4 -top-5 rotate-12 text-6xl opacity-20">✎</div><div className="relative"><div className="flex flex-wrap items-center gap-2"><Badge tone="gold">AI 手繪講義精華</Badge><Badge tone="muted">來源已保存</Badge></div><h3 className="mt-2 text-lg font-black">{String(handout?.title ?? "教材手繪重點")}</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6">{String(handout?.summary ?? "")}</p>{Array.isArray(handout?.keyPoints) && <ul className="mt-3 space-y-2 text-sm leading-6">{handout.keyPoints.map((item, index) => <li key={`${String(item)}-${index}`} className="rounded-xl border border-amber-300/45 bg-[#f1f5f9]5 px-3 py-2"><span className="mr-2 font-black text-amber-700">{index + 1}.</span>{String(item)}</li>)}</ul>}<p className="mt-3 border-t border-amber-400/30 pt-2 text-[11px] leading-5 text-slate-600">{String(handout?.disclaimer ?? "AI 生成內容，僅供學習參考；請以原始教材與老師說明為準。")}<br />來源教材 ID：{String(handout?.sourceMaterialId ?? "")}</p></div></div>}
-            {learningPackage.status === "completed" && <p className="text-xs text-[#2f7a00]">建立完成：手繪講義、筆記、單字、題目與複習資料已寫入你的帳號。</p>}
+            {Boolean(handout?.completedAt) && <div className="relative overflow-hidden rounded-2xl border-2 border-[var(--mint-amber)]/35 bg-[var(--mint-amber-bg)] p-4 text-slate-900 shadow-[4px_5px_0_rgba(251,191,36,.35)]"><div className="pointer-events-none absolute -right-4 -top-5 rotate-12 text-6xl opacity-20">✎</div><div className="relative"><div className="flex flex-wrap items-center gap-2"><Badge tone="gold">AI 手繪講義精華</Badge><Badge tone="muted">來源已保存</Badge></div><h3 className="mt-2 text-lg font-black">{String(handout?.title ?? "教材手繪重點")}</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6">{String(handout?.summary ?? "")}</p>{Array.isArray(handout?.keyPoints) && <ul className="mt-3 space-y-2 text-sm leading-6">{handout.keyPoints.map((item, index) => <li key={`${String(item)}-${index}`} className="rounded-xl border border-[var(--mint-amber)]/45 bg-[var(--mint-surface-2)] px-3 py-2"><span className="mr-2 font-black text-[var(--mint-amber)]">{index + 1}.</span>{String(item)}</li>)}</ul>}<p className="mt-3 border-t border-[var(--mint-amber)]/30 pt-2 text-[11px] leading-5 text-[var(--mint-muted)]">{String(handout?.disclaimer ?? "AI 生成內容，僅供學習參考；請以原始教材與老師說明為準。")}<br />來源教材 ID：{String(handout?.sourceMaterialId ?? "")}</p></div></div>}
+            {learningPackage.status === "completed" && <p className="text-xs text-[var(--mint-teal-dark)]">建立完成：手繪講義、筆記、單字、題目與複習資料已寫入你的帳號。</p>}
           </div>
         )}
       </Modal>
@@ -433,8 +433,8 @@ export function MaterialsPanel() {
               </div>
             )}
             <div className="flex min-w-0 flex-wrap items-center gap-2"><Button size="sm" variant="ghost" onClick={() => addHighlight(detail.id)}>標註選取文字</Button><Button size="sm" variant="ghost" loading={understandingBusy} onClick={() => void understand(detail)}>內容理解</Button><BrowserSpeechControls key={detail.id} text={detail.content} /><label className="flex min-w-[180px] flex-1 items-center gap-2 text-[11px] text-muted"><span>閱讀進度</span><input type="range" min="0" max="100" value={readingProgress[detail.id] ?? 0} onChange={(e) => saveReadingProgress(detail.id, Number(e.target.value))} className="min-w-0 flex-1" /></label></div>
-            <div className="max-h-64 overflow-y-auto scroll-thin whitespace-pre-wrap rounded-xl bg-black/25 p-3 text-xs leading-relaxed select-text">{detail.content || "（沒有文字內容）"}</div>
-            {understanding[detail.id]?.blocks?.length ? <div className="max-h-72 space-y-2 overflow-y-auto rounded-xl border border-cyan-300/20 bg-cyan-300/5 p-3 text-xs">{understanding[detail.id].blocks.map((block) => <div key={block.id} className="rounded-lg bg-black/15 p-2"><Badge tone="cyan">{block.blockType}</Badge>{block.headingPath?.length ? <p className="mt-1 text-[10px] text-muted">{block.headingPath.join(" / ")}</p> : null}<p className="mt-1 whitespace-pre-wrap leading-5">{block.plainText}</p></div>)}</div> : null}
+            <div className="max-h-64 overflow-y-auto scroll-thin whitespace-pre-wrap rounded-xl bg-[var(--mint-surface-2)] p-3 text-xs leading-relaxed select-text">{detail.content || "（沒有文字內容）"}</div>
+            {understanding[detail.id]?.blocks?.length ? <div className="max-h-72 space-y-2 overflow-y-auto rounded-xl border border-[var(--mint-teal)]/20 bg-[var(--mint-teal)]/5 p-3 text-xs">{understanding[detail.id].blocks.map((block) => <div key={block.id} className="rounded-lg bg-[var(--mint-surface-2)] p-2"><Badge tone="cyan">{block.blockType}</Badge>{block.headingPath?.length ? <p className="mt-1 text-[10px] text-muted">{block.headingPath.join(" / ")}</p> : null}<p className="mt-1 whitespace-pre-wrap leading-5">{block.plainText}</p></div>)}</div> : null}
             {(highlights[detail.id] ?? []).length > 0 && <div className="glass-soft space-y-1 p-3 text-xs"><p className="font-medium">我的閱讀標註</p>{(highlights[detail.id] ?? []).map((item, index) => <p key={`${item}-${index}`} className="rounded-lg bg-yellow-300/10 p-2 text-yellow-100">{item}</p>)}</div>}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" loading={analyzing} onClick={() => analyze(detail)}>
@@ -455,7 +455,7 @@ export function MaterialsPanel() {
               </Button>
             </div>
             {detail.visibility === "link" && detail.shareSlug && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-300/20 bg-cyan-300/5 p-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--mint-teal)]/20 bg-[var(--mint-teal)]/5 p-3 text-xs">
                 <span className="break-all text-muted">持有此連結的登入使用者可查看</span>
                 <Button size="sm" variant="ghost" onClick={async () => {
                   try {
@@ -505,7 +505,7 @@ type OcrDoc = { id: string; title: string; subject: string; status: string; comb
 
 const HIGHLIGHT_COLORS = [
   { key: "yellow", label: "黃：本次考試", css: "#facc15" },
-  { key: "green", label: "綠：重要", css: "#4ade80" },
+  { key: "green", label: "綠：重要", css: "var(--mint-teal)" },
   { key: "blue", label: "藍：句子", css: "#60a5fa" },
   { key: "pink", label: "粉：單字", css: "#f472b6" },
   { key: "orange", label: "橘：注意", css: "#fb923c" },
@@ -879,14 +879,14 @@ export function OcrPanel() {
               </option>
             ))}
           </Select>
-          <span className="rounded-xl border border-cyan-300/30 bg-cyan-300/10 px-3 py-1.5 text-xs text-[#0b6fa4]">OCR 僅英文</span>
+          <span className="rounded-xl border border-[var(--mint-teal)]/30 bg-[var(--mint-teal)]/10 px-3 py-1.5 text-xs text-[var(--mint-teal-dark)]">OCR 僅英文</span>
           <Button size="sm" loading={busy} onClick={createDoc}>
             ＋ 新英文 OCR 文件
           </Button>
         </div>
       }
     >
-      <div className="space-y-2 rounded-xl bg-black/15 p-2"><Input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="搜尋分析紀錄，例如 environment、二次函數…" />{searchTerm.trim() && <div className="max-h-32 space-y-1 overflow-y-auto scroll-thin">{history.loading && <p className="text-xs text-muted">搜尋中…</p>}{history.data?.documents.map((d) => <button key={d.id} onClick={() => { setActiveId(d.id); setSearchTerm(""); }} className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs hover:bg-[#f1f5f9]"><span className="truncate">{d.title}・{d.subject}</span><span className="text-muted">{d.analysis_kind}</span></button>)}{!history.loading && !history.data?.documents.length && <p className="text-xs text-muted">找不到符合的私人分析紀錄。</p>}</div>}</div>
+      <div className="space-y-2 rounded-xl bg-[var(--mint-surface-2)] p-2"><Input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="搜尋分析紀錄，例如 environment、二次函數…" />{searchTerm.trim() && <div className="max-h-32 space-y-1 overflow-y-auto scroll-thin">{history.loading && <p className="text-xs text-muted">搜尋中…</p>}{history.data?.documents.map((d) => <button key={d.id} onClick={() => { setActiveId(d.id); setSearchTerm(""); }} className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs hover:bg-[var(--mint-surface-2)]"><span className="truncate">{d.title}・{d.subject}</span><span className="text-muted">{d.analysis_kind}</span></button>)}{!history.loading && !history.data?.documents.length && <p className="text-xs text-muted">找不到符合的私人分析紀錄。</p>}</div>}</div>
       {!activeId && <EmptyState icon="📷" title="建立一份辨識文件開始" hint="可一次上傳多張課本、考卷或黑板照片。" />}
 
                 {activeId && (
@@ -900,11 +900,11 @@ export function OcrPanel() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label className="focus-ring cursor-pointer rounded-xl border border-[var(--line)] px-3 py-2 text-xs hover:bg-[#f1f5f9]">
+            <label className="focus-ring cursor-pointer rounded-xl border border-[var(--line)] px-3 py-2 text-xs hover:bg-[var(--mint-surface-2)]">
               📁 選擇圖片（可多選）
               <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if ((e.target.files?.length ?? 0) > 5) toast.push("info", "建議每批最多 3–5 張；3 張通常是速度與辨識品質的最佳平衡。仍可分批上傳更多圖片。"); uploadImages(e.target.files); }} />
             </label>
-            <label className="focus-ring cursor-pointer rounded-xl border border-[var(--line)] px-3 py-2 text-xs hover:bg-[#f1f5f9]">
+            <label className="focus-ring cursor-pointer rounded-xl border border-[var(--line)] px-3 py-2 text-xs hover:bg-[var(--mint-surface-2)]">
               📸 拍照
               <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => uploadImages(e.target.files)} />
             </label>
@@ -913,7 +913,7 @@ export function OcrPanel() {
             </Button>
             {(detail.data?.pages.length ?? 0) > 1 && <Button size="sm" variant="outline" loading={busy} onClick={() => runOcr(true)}>辨識全部 {detail.data?.pages.length} 張</Button>}
             <FileImportProgress progress={ocrProgress} />
-            <span className="w-full rounded-lg border border-amber-300/25 bg-amber-300/10 px-2 py-1.5 text-[11px] text-[#92400e]">目前僅分析英文科目。其他科目圖片可能無法正確分析；如要解題，請前往解題專區或詢問 Novi。</span>
+            <span className="w-full rounded-lg border border-[var(--mint-amber)]/25 bg-[var(--mint-amber)]/10 px-2 py-1.5 text-[11px] text-[var(--mint-amber)]">目前僅分析英文科目。其他科目圖片可能無法正確分析；如要解題，請前往解題專區或詢問 Novi。</span>
             <Button size="sm" variant="ghost" disabled={!detail.data?.document.combinedText.trim()} onClick={addOcrToMaterial}>
               加入我的教材
             </Button>
@@ -926,19 +926,19 @@ export function OcrPanel() {
               <option value="questions">只分析題目</option>
             </Select>
             <label className="flex items-center gap-1.5 rounded-lg border border-[var(--line)] px-2 py-1.5 text-xs">
-              <input type="checkbox" checked={highlightPriorityEnabled} onChange={(e) => setHighlightPriorityEnabled(e.target.checked)} className="accent-[#8b5cf6]" />
+              <input type="checkbox" checked={highlightPriorityEnabled} onChange={(e) => setHighlightPriorityEnabled(e.target.checked)} className="accent-[var(--mint-teal)]" />
               螢光筆優先分析
             </label>
-            {highlightPriorityEnabled && <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#f9c74f]/30 px-2 py-1.5 text-xs">
+            {highlightPriorityEnabled && <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--mint-amber)]/30 px-2 py-1.5 text-xs">
               <span className="text-muted">顏色用途：</span>
-              {([['vocabulary', '單字'], ['sentence', '句子'], ['keypoint', '重點']] as const).map(([key, label]) => <label key={key} className="flex items-center gap-1"><span>{label}</span><select value={highlightPrefs[key]} onChange={(e) => setHighlightPrefs((old) => ({ ...old, [key]: e.target.value }))} className="rounded bg-[#f1f5f9] px-1 py-0.5"><option value="yellow">黃</option><option value="green">綠</option><option value="blue">藍</option><option value="pink">粉</option><option value="orange">橘</option><option value="purple">紫</option></select></label>)}
+              {([['vocabulary', '單字'], ['sentence', '句子'], ['keypoint', '重點']] as const).map(([key, label]) => <label key={key} className="flex items-center gap-1"><span>{label}</span><select value={highlightPrefs[key]} onChange={(e) => setHighlightPrefs((old) => ({ ...old, [key]: e.target.value }))} className="rounded bg-[var(--mint-surface-2)] px-1 py-0.5"><option value="yellow">黃</option><option value="green">綠</option><option value="blue">藍</option><option value="pink">粉</option><option value="orange">橘</option><option value="purple">紫</option></select></label>)}
             </div>}
             <Button size="sm" variant="ghost" onClick={() => setCameraOpen(true)}>開啟取景器</Button>
             <div className="hidden">
-              <button onClick={() => setMode("highlight")} className={`rounded-lg px-2 py-1 ${mode === "highlight" ? "bg-[#8b5cf6]/30" : "bg-[#f1f5f9]"}`}>
+              <button onClick={() => setMode("highlight")} className={`rounded-lg px-2 py-1 ${mode === "highlight" ? "bg-[var(--mint-teal)]/30" : "bg-[var(--mint-surface-2)]"}`}>
                 螢光筆
               </button>
-              <button onClick={() => setMode("crop")} className={`rounded-lg px-2 py-1 ${mode === "crop" ? "bg-[#8b5cf6]/30" : "bg-[#f1f5f9]"}`}>
+              <button onClick={() => setMode("crop")} className={`rounded-lg px-2 py-1 ${mode === "crop" ? "bg-[var(--mint-teal)]/30" : "bg-[var(--mint-surface-2)]"}`}>
                 裁切
               </button>
               {mode === "highlight" &&
@@ -955,9 +955,9 @@ export function OcrPanel() {
           </div>
 
           {cameraOpen && (
-            <div className="solid-data-surface fixed inset-3 z-50 flex max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-3xl border border-cyan-300/30 p-3 shadow-2xl sm:inset-8">
+            <div className="solid-data-surface fixed inset-3 z-50 flex max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-3xl border border-[var(--mint-teal)]/30 p-3 shadow-2xl sm:inset-8">
               <div className="flex items-center justify-between gap-2"><div><p className="font-semibold">AI 鏡頭取景</p><p className="text-xs text-muted">把題目、單字或筆記放入框內，拍攝後可先檢查再分析。</p></div><Button size="sm" variant="ghost" onClick={() => setCameraOpen(false)}>關閉</Button></div>
-              <div className="relative my-3 min-h-0 flex-1 overflow-hidden rounded-2xl bg-black"><video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-contain" /><div className="pointer-events-none absolute inset-[8%] rounded-2xl border-2 border-dashed border-cyan-300/90 shadow-[0_2px_0_#e2e8f0]" /><p className="absolute left-1/2 top-[9%] -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs text-white">請將內容放在框內</p></div>
+              <div className="relative my-3 min-h-0 flex-1 overflow-hidden rounded-2xl bg-black"><video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-contain" /><div className="pointer-events-none absolute inset-[8%] rounded-2xl border-2 border-dashed border-[var(--mint-teal)]/90 shadow-[0_2px_0_var(--mint-line)]" /><p className="absolute left-1/2 top-[9%] -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs text-white">請將內容放在框內</p></div>
               <div className="flex flex-wrap justify-center gap-2"><Button size="sm" variant="ghost" onClick={() => setCameraFacing((value) => value === "environment" ? "user" : "environment")}>切換鏡頭</Button><Button size="sm" variant="ghost" onClick={toggleTorch}>{torchOn ? "關閉閃光燈" : "開啟閃光燈"}</Button><Button onClick={captureCamera}>拍照並加入分析</Button></div>
             </div>
           )}
@@ -977,7 +977,7 @@ export function OcrPanel() {
                         await apiPatch(`/ocr/pages/${p.id}`, { orderIndex: Math.max(0, p.orderIndex - 1) });
                         await detail.reload();
                       }}
-                      className="rounded px-1.5 hover:bg-[#f1f5f9]"
+                      className="rounded px-1.5 hover:bg-[var(--mint-surface-2)]"
                       title="上移"
                     >
                       ↑
@@ -987,7 +987,7 @@ export function OcrPanel() {
                         await apiPatch(`/ocr/pages/${p.id}`, { orderIndex: p.orderIndex + 1 });
                         await detail.reload();
                       }}
-                      className="rounded px-1.5 hover:bg-[#f1f5f9]"
+                      className="rounded px-1.5 hover:bg-[var(--mint-surface-2)]"
                       title="下移"
                     >
                       ↓
@@ -997,7 +997,7 @@ export function OcrPanel() {
                         await apiPatch(`/ocr/pages/${p.id}`, { rotation: (p.rotation + 90) % 360 });
                         await detail.reload();
                       }}
-                      className="rounded px-1.5 hover:bg-[#f1f5f9]"
+                      className="rounded px-1.5 hover:bg-[var(--mint-surface-2)]"
                       title="旋轉"
                     >
                       ⟳
@@ -1007,7 +1007,7 @@ export function OcrPanel() {
                         await apiPatch(`/ocr/pages/${p.id}`, { highlights: [], crop: null });
                         await detail.reload();
                       }}
-                      className="rounded px-1.5 hover:bg-[#f1f5f9]"
+                      className="rounded px-1.5 hover:bg-[var(--mint-surface-2)]"
                       title="清除標記"
                     >
                       ⌫
@@ -1017,7 +1017,7 @@ export function OcrPanel() {
                         await apiDelete(`/ocr/pages/${p.id}`);
                         await detail.reload();
                       }}
-                      className="rounded px-1.5 text-[#d33131] hover:bg-[#f1f5f9]"
+                      className="rounded px-1.5 text-[var(--mint-red)] hover:bg-[var(--mint-surface-2)]"
                       title="刪除"
                     >
                       ✕
@@ -1088,7 +1088,7 @@ export function OcrPanel() {
 
           {result && <TransformResultView action={result.action} result={result.result} />}
           {activeId && detail.data?.pages.length ? (
-            <div className="solid-data-surface space-y-3 rounded-2xl border border-cyan-300/20 p-3">
+            <div className="solid-data-surface space-y-3 rounded-2xl border border-[var(--mint-teal)]/20 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold">AI 鏡頭智慧分析</p>
@@ -1100,14 +1100,14 @@ export function OcrPanel() {
                 <div className="space-y-2 text-xs">
                   <p className="font-medium">圖片品質與偵測結果</p>
                   {Array.isArray(visionPreflight.pages) && (visionPreflight.pages as Array<Record<string, unknown>>).map((p, i) => (
-                    <div key={String(p.pageId ?? i)} className="rounded-xl bg-[#f1f5f9] p-2">
+                    <div key={String(p.pageId ?? i)} className="rounded-xl bg-[var(--mint-surface-2)] p-2">
                       <div className="flex flex-wrap items-center justify-between gap-2"><span>第 {i + 1} 頁</span><Badge tone={p.canAnalyze === false ? "rose" : "green"}>{p.canAnalyze === false ? "建議重新拍攝" : "可分析"}</Badge></div>
                       {Array.isArray(p.issues) && <p className="mt-1 text-muted">{(p.issues as unknown[]).map(String).join("；") || "未發現明顯問題"}</p>}
                       {p.canAnalyze === false && <Button size="sm" variant="ghost" onClick={() => setCameraOpen(true)}>重新拍攝</Button>}
                       {Array.isArray(p.items) && <div className="mt-2 space-y-1">{(p.items as Array<Record<string, unknown>>).map((item) => {
                         const id = String(item.id ?? "");
                         const checked = selectedVisionItems.includes(id);
-                        return <label key={id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 hover:bg-[#f1f5f9]"><input type="checkbox" checked={checked} onChange={() => setSelectedVisionItems((old) => checked ? old.filter((x) => x !== id) : [...old, id])} /><span>{String(item.label ?? item.kind ?? "內容")}</span><span className="ml-auto text-muted">信心 {Math.round(Number(item.confidence ?? 0) * 100)}%</span></label>;
+                        return <label key={id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 hover:bg-[var(--mint-surface-2)]"><input type="checkbox" checked={checked} onChange={() => setSelectedVisionItems((old) => checked ? old.filter((x) => x !== id) : [...old, id])} /><span>{String(item.label ?? item.kind ?? "內容")}</span><span className="ml-auto text-muted">信心 {Math.round(Number(item.confidence ?? 0) * 100)}%</span></label>;
                       })}</div>}
                     </div>
                   ))}
@@ -1130,7 +1130,7 @@ function TransformResultView({ action, result }: { action: string; result: Recor
   const questions = Array.isArray(result.questions) ? result.questions as Array<Record<string, unknown>> : [];
   const tasks = Array.isArray(result.tasks) ? result.tasks as unknown[] : [];
   const title = action === "flashcards" ? "記憶卡" : action === "questions" ? "練習題" : action === "notes" ? "整理筆記" : action === "keypoints" ? "重點整理" : action === "plan" ? "複習計畫" : "AI 學習結果";
-  return <div className="glass-soft max-h-[55vh] overflow-y-auto scroll-thin p-3 text-xs"><div className="mb-3 flex items-center justify-between"><p className="font-semibold">{title}</p><Badge tone="cyan">已整理成學習內容</Badge></div>{cards.length > 0 && <><p className="mb-2 text-muted">共分析 {cards.length} 張記憶卡</p><div className="grid gap-2 sm:grid-cols-2">{cards.map((card, index) => <article key={index} className="rounded-xl border border-[#1cb0f6]/20 bg-[#1cb0f6]/5 p-3"><p className="font-semibold">{String(card.front ?? `卡片 ${index + 1}`)}</p><p className="mt-2 text-muted">{String(card.back ?? "")}</p></article>)}</div></>}{vocabulary.length > 0 && <><p className="mb-2 text-muted">共分析 {vocabulary.length} 個單字／片語</p><div className="grid gap-2 sm:grid-cols-2">{vocabulary.map((item, index) => <article key={index} className="rounded-xl bg-[#f1f5f9] p-2"><p className="font-semibold">{String(item.word ?? item.phrase ?? "")}</p><p className="mt-1 text-[#0b6fa4]">{String(item.meaning ?? "")}</p><p className="mt-1 text-muted">{String(item.example ?? "")}</p></article>)}</div></>}{questions.length > 0 && <><p className="mb-2 text-muted">共分析 {questions.length} 題</p>{questions.map((question, index) => <article key={index} className="mb-2 rounded-xl bg-[#f1f5f9] p-3"><p className="font-semibold">{index + 1}. {String(question.stem ?? question.question ?? "")}</p><p className="mt-1 text-muted">答案：{String(question.answer ?? "待作答")}</p></article>)}</>}{tasks.length > 0 && <><p className="mb-2 text-muted">共整理 {tasks.length} 個複習步驟</p><ol className="list-decimal space-y-1 pl-5">{tasks.map((task, index) => <li key={index}>{String(task)}</li>)}</ol></>}{body && <div className="whitespace-pre-wrap leading-relaxed">{body}</div>}{!body && !cards.length && !vocabulary.length && !questions.length && !tasks.length && <p className="text-muted">這次沒有找到適合整理的內容，請改選其他功能或重新選擇頁面。</p>}</div>;
+  return <div className="glass-soft max-h-[55vh] overflow-y-auto scroll-thin p-3 text-xs"><div className="mb-3 flex items-center justify-between"><p className="font-semibold">{title}</p><Badge tone="cyan">已整理成學習內容</Badge></div>{cards.length > 0 && <><p className="mb-2 text-muted">共分析 {cards.length} 張記憶卡</p><div className="grid gap-2 sm:grid-cols-2">{cards.map((card, index) => <article key={index} className="rounded-xl border border-[var(--mint-teal)]/20 bg-[var(--mint-teal)]/5 p-3"><p className="font-semibold">{String(card.front ?? `卡片 ${index + 1}`)}</p><p className="mt-2 text-muted">{String(card.back ?? "")}</p></article>)}</div></>}{vocabulary.length > 0 && <><p className="mb-2 text-muted">共分析 {vocabulary.length} 個單字／片語</p><div className="grid gap-2 sm:grid-cols-2">{vocabulary.map((item, index) => <article key={index} className="rounded-xl bg-[var(--mint-surface-2)] p-2"><p className="font-semibold">{String(item.word ?? item.phrase ?? "")}</p><p className="mt-1 text-[var(--mint-teal-dark)]">{String(item.meaning ?? "")}</p><p className="mt-1 text-muted">{String(item.example ?? "")}</p></article>)}</div></>}{questions.length > 0 && <><p className="mb-2 text-muted">共分析 {questions.length} 題</p>{questions.map((question, index) => <article key={index} className="mb-2 rounded-xl bg-[var(--mint-surface-2)] p-3"><p className="font-semibold">{index + 1}. {String(question.stem ?? question.question ?? "")}</p><p className="mt-1 text-muted">答案：{String(question.answer ?? "待作答")}</p></article>)}</>}{tasks.length > 0 && <><p className="mb-2 text-muted">共整理 {tasks.length} 個複習步驟</p><ol className="list-decimal space-y-1 pl-5">{tasks.map((task, index) => <li key={index}>{String(task)}</li>)}</ol></>}{body && <div className="whitespace-pre-wrap leading-relaxed">{body}</div>}{!body && !cards.length && !vocabulary.length && !questions.length && !tasks.length && <p className="text-muted">這次沒有找到適合整理的內容，請改選其他功能或重新選擇頁面。</p>}</div>;
 }
 
 function VisionAnalysisResult({ data, onAction, onBatchVocabulary, onBatchLearning, onCreateQuiz }: { data: Record<string, unknown>; onAction: (action: "vocabulary" | "note" | "question", item: Record<string, unknown>) => void; onBatchVocabulary: (items: Array<Record<string, unknown>>) => void; onBatchLearning: (action: "vocabulary" | "note" | "sentence" | "question", items: Array<Record<string, unknown>>) => void; onCreateQuiz: () => void }) {
@@ -1146,10 +1146,10 @@ function VisionAnalysisResult({ data, onAction, onBatchVocabulary, onBatchLearni
   const questionItems = items.filter((item) => item.kind === "question");
   const counts = { vocabulary: vocabularyItems.length, sentence: sentenceItems.length, note: noteItems.length, question: questionItems.length, article: items.filter((item) => item.kind === "article").length };
   return (
-      <div className="max-h-[55vh] space-y-2 overflow-y-auto scroll-thin text-xs"><div className="rounded-xl border border-cyan-300/20 bg-cyan-300/10 p-3"><p className="font-semibold">本次分析結果</p><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5"><span>單字／片語：<b>{counts.vocabulary}</b></span><span>句子：<b>{counts.sentence}</b></span><span>重點／筆記：<b>{counts.note}</b></span><span>題目：<b>{counts.question}</b></span><span>文章：<b>{counts.article}</b></span></div><div className="mt-3 flex flex-wrap gap-1.5"><Button size="sm" variant="ghost" disabled={!counts.vocabulary} onClick={() => onBatchLearning("vocabulary", vocabularyItems)}>加入全部單字</Button><Button size="sm" variant="ghost" disabled={!counts.sentence} onClick={() => onBatchLearning("sentence", sentenceItems)}>加入全部句子</Button><Button size="sm" variant="ghost" disabled={!counts.note} onClick={() => onBatchLearning("note", noteItems)}>加入全部重點／筆記</Button><Button size="sm" variant="ghost" disabled={!counts.question} onClick={() => onBatchLearning("question", questionItems)}>加入全部題目</Button><Button size="sm" variant="ghost" onClick={onCreateQuiz}>建立題目練習</Button>{items.some((item) => item.kind === "article") && <Button size="sm" variant="ghost" onClick={() => onBatchVocabulary(items.filter((item) => item.kind === "article").flatMap((item) => { const article = item.article && typeof item.article === "object" ? item.article as Record<string, unknown> : {}; return Array.isArray(article.importantVocabulary) ? (article.importantVocabulary as unknown[]).map((word) => ({ word: String(word), sourcePageIds: item.sourcePageIds, subject: item.subject })) : []; }))}>重要單字加入單字本</Button>}</div><p className="mt-2 text-muted">完整 OCR 文字可使用上方「加入我的教材」，分析後再選擇要保存的類型。</p></div>
-      <div className="rounded-xl bg-cyan-400/10 p-2"><p className="font-medium">分析摘要</p><p className="mt-1 whitespace-pre-wrap text-muted">{String(data.documentSummary ?? "未提供摘要")}</p><p className="mt-1 text-muted">內容類型：{Array.isArray(data.contentTypes) ? (data.contentTypes as unknown[]).map(String).join("、") || "未判斷" : "未判斷"}</p></div>
-      {uncertainties.length > 0 && <div className="rounded-xl bg-amber-400/10 p-2"><p className="font-medium text-[#92400e]">需要確認的內容</p>{uncertainties.map((u, i) => <p key={i} className="mt-1 text-muted">{String(u.location ?? "未知位置")}：{String(u.text ?? "")} {Array.isArray(u.alternatives) ? `（可能是：${(u.alternatives as unknown[]).map(String).join("／")}）` : ""}</p>)}</div>}
-      {!items.length && <p className="rounded-xl bg-[#f1f5f9] p-3 text-muted">沒有取得可確認的內容，請檢查圖片或重新拍攝。</p>}
+      <div className="max-h-[55vh] space-y-2 overflow-y-auto scroll-thin text-xs"><div className="rounded-xl border border-[var(--mint-teal)]/20 bg-[var(--mint-teal)]/10 p-3"><p className="font-semibold">本次分析結果</p><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5"><span>單字／片語：<b>{counts.vocabulary}</b></span><span>句子：<b>{counts.sentence}</b></span><span>重點／筆記：<b>{counts.note}</b></span><span>題目：<b>{counts.question}</b></span><span>文章：<b>{counts.article}</b></span></div><div className="mt-3 flex flex-wrap gap-1.5"><Button size="sm" variant="ghost" disabled={!counts.vocabulary} onClick={() => onBatchLearning("vocabulary", vocabularyItems)}>加入全部單字</Button><Button size="sm" variant="ghost" disabled={!counts.sentence} onClick={() => onBatchLearning("sentence", sentenceItems)}>加入全部句子</Button><Button size="sm" variant="ghost" disabled={!counts.note} onClick={() => onBatchLearning("note", noteItems)}>加入全部重點／筆記</Button><Button size="sm" variant="ghost" disabled={!counts.question} onClick={() => onBatchLearning("question", questionItems)}>加入全部題目</Button><Button size="sm" variant="ghost" onClick={onCreateQuiz}>建立題目練習</Button>{items.some((item) => item.kind === "article") && <Button size="sm" variant="ghost" onClick={() => onBatchVocabulary(items.filter((item) => item.kind === "article").flatMap((item) => { const article = item.article && typeof item.article === "object" ? item.article as Record<string, unknown> : {}; return Array.isArray(article.importantVocabulary) ? (article.importantVocabulary as unknown[]).map((word) => ({ word: String(word), sourcePageIds: item.sourcePageIds, subject: item.subject })) : []; }))}>重要單字加入單字本</Button>}</div><p className="mt-2 text-muted">完整 OCR 文字可使用上方「加入我的教材」，分析後再選擇要保存的類型。</p></div>
+      <div className="rounded-xl bg-[var(--mint-teal)]/10 p-2"><p className="font-medium">分析摘要</p><p className="mt-1 whitespace-pre-wrap text-muted">{String(data.documentSummary ?? "未提供摘要")}</p><p className="mt-1 text-muted">內容類型：{Array.isArray(data.contentTypes) ? (data.contentTypes as unknown[]).map(String).join("、") || "未判斷" : "未判斷"}</p></div>
+      {uncertainties.length > 0 && <div className="rounded-xl bg-[var(--mint-amber)]/10 p-2"><p className="font-medium text-[var(--mint-amber)]">需要確認的內容</p>{uncertainties.map((u, i) => <p key={i} className="mt-1 text-muted">{String(u.location ?? "未知位置")}：{String(u.text ?? "")} {Array.isArray(u.alternatives) ? `（可能是：${(u.alternatives as unknown[]).map(String).join("／")}）` : ""}</p>)}</div>}
+      {!items.length && <p className="rounded-xl bg-[var(--mint-surface-2)] p-3 text-muted">沒有取得可確認的內容，請檢查圖片或重新拍攝。</p>}
       {items.map((item, index) => {
         const answer = (item.answer ?? {}) as Record<string, unknown>;
         const elements = (item.elements ?? {}) as Record<string, unknown>;
@@ -1157,15 +1157,15 @@ function VisionAnalysisResult({ data, onAction, onBatchVocabulary, onBatchLearni
         const article = (item.article ?? {}) as Record<string, unknown>;
         const handwriting = (item.handwriting ?? {}) as Record<string, unknown>;
         const certainty = String(answer.certainty ?? "");
-        return <details key={String(item.id ?? index)} className="group rounded-xl bg-[#f1f5f9] p-2" open={index === 0}>
+        return <details key={String(item.id ?? index)} className="group rounded-xl bg-[var(--mint-surface-2)] p-2" open={index === 0}>
           <summary className="flex cursor-pointer list-none items-center gap-2 font-medium"><span>{String(item.label ?? `內容 ${index + 1}`)}</span><Badge tone={certainty === "uncertain" || certainty === "not-found" ? "rose" : "cyan"}>{String(item.kind ?? item.type ?? "內容")}</Badge><span className="ml-auto text-muted">{Math.round(Number(item.confidence ?? 0) * 100)}%</span></summary>
-          <div className="mt-2 space-y-2 border-t border-[#e2e8f0] pt-2">
+          <div className="mt-2 space-y-2 border-t border-[var(--mint-line)] pt-2">
             <p className="whitespace-pre-wrap">{String(item.rawText ?? "")}</p>
             {String(item.subject ?? "") && <p className="text-muted">{String(item.subject)}・{String(item.type ?? "")}・難度：{String(item.difficulty ?? "不確定")}</p>}
             {Array.isArray((elements as { options?: unknown[] }).options) && <div><p className="font-medium">選項分析</p>{((elements.options ?? []) as Array<Record<string, unknown>>).map((o, i) => <p key={i} className="mt-1">{String(o.label ?? "")}：{String(o.isCorrect === true ? "正確" : o.isCorrect === false ? "未判定為正確" : "不確定")}。{String(o.analysis ?? "")}</p>)}</div>}
             {String(answer.value ?? "") && <div><p className="font-medium">答案／解題</p><p>答案：{String(answer.value)}</p><p>已知：{String(answer.given ?? "未提供")}</p><p>求：{String(answer.asked ?? "未提供")}</p><p>概念：{String(answer.concept ?? "未提供")}</p>{Array.isArray(answer.steps) && <ol className="list-decimal space-y-1 pl-5">{(answer.steps as unknown[]).map((s, i) => <li key={i}>{String(s)}</li>)}</ol>}<p>{String(answer.finalReason ?? "")}</p></div>}
-            {String(language.translationNatural ?? "") && <div><p className="font-medium">英文語言分析</p><p>自然翻譯：{String(language.translationNatural)}</p><p>結構理解：{String(language.translationStructural ?? "")}</p>{Array.isArray(language.grammar) && <p>文法：{(language.grammar as Array<Record<string, unknown>>).map((g) => `${String(g.name)}（${String(g.explanation)}）`).join("；")}</p>}{Array.isArray(language.phrases) && <p>重要片語：{(language.phrases as Array<Record<string, unknown>>).map((p) => `${String(p.phrase)}：${String(p.meaning)}`).join("；")}</p>}{Array.isArray(language.vocabulary) && <div><p className="font-medium">單字分析（可逐一加入單字本）</p><div className="mt-1 grid gap-1.5 sm:grid-cols-2">{(language.vocabulary as Array<Record<string, unknown>>).map((v, i) => { const meanings = Array.isArray(v.meanings) ? (v.meanings as Array<Record<string, unknown>>).map((m) => `${String(m.meaning ?? "")}（${String(m.context ?? "語境") }）`).join("；") : String(v.meaning ?? ""); const confusables = Array.isArray(v.confusables) ? (v.confusables as Array<Record<string, unknown>>).map((c) => `${String(c.word)}：${String(c.difference)}`).join("；") : ""; const collocations = Array.isArray(v.collocations) ? (v.collocations as unknown[]).map(String).join("、") : ""; return <div key={`${String(v.word ?? "word")}-${i}`} className="rounded-lg bg-[#f1f5f9] p-2"><div className="flex items-start justify-between gap-2"><div><p className="font-semibold">{String(v.word ?? "")}</p><p className="text-muted">{String(v.partOfSpeech ?? "")}・{meanings}</p></div><Button size="sm" variant="ghost" onClick={() => onAction("vocabulary", { ...v, sourcePageIds: item.sourcePageIds, subject: item.subject })}>加入</Button></div><p className="mt-1 text-muted">音標：{String(v.phonetic ?? "未提供")}　英：{String(v.uk ?? "未提供")}　美：{String(v.us ?? "未提供")}</p>{collocations && <p className="text-muted">搭配：{collocations}</p>}{confusables && <p className="text-muted">容易搞混：{confusables}</p>}{Boolean(v.root && typeof v.root === "object" && (v.root as Record<string, unknown>).reliable === true) && <p className="text-muted">可靠字根：{String((v.root as Record<string, unknown>).text ?? "")}</p>}{String(v.learningAssociation ?? "") && <p className="text-muted">學習聯想：{String(v.learningAssociation)}</p>}</div>; })}</div></div>}</div>}
-            {String(article.summary ?? "") && <div><p className="font-medium">文章分析</p><p>摘要：{String(article.summary)}</p>{Array.isArray(article.paragraphs) && (article.paragraphs as Array<Record<string, unknown>>).map((p, i) => <div key={i} className="mt-1 rounded-lg bg-[#f1f5f9] p-2"><p>第 {i + 1} 段：{String(p.mainIdea ?? "")}</p><p className="text-muted">重點：{Array.isArray(p.keyInformation) ? (p.keyInformation as unknown[]).map(String).join("；") : ""}</p></div>)}</div>}
+            {String(language.translationNatural ?? "") && <div><p className="font-medium">英文語言分析</p><p>自然翻譯：{String(language.translationNatural)}</p><p>結構理解：{String(language.translationStructural ?? "")}</p>{Array.isArray(language.grammar) && <p>文法：{(language.grammar as Array<Record<string, unknown>>).map((g) => `${String(g.name)}（${String(g.explanation)}）`).join("；")}</p>}{Array.isArray(language.phrases) && <p>重要片語：{(language.phrases as Array<Record<string, unknown>>).map((p) => `${String(p.phrase)}：${String(p.meaning)}`).join("；")}</p>}{Array.isArray(language.vocabulary) && <div><p className="font-medium">單字分析（可逐一加入單字本）</p><div className="mt-1 grid gap-1.5 sm:grid-cols-2">{(language.vocabulary as Array<Record<string, unknown>>).map((v, i) => { const meanings = Array.isArray(v.meanings) ? (v.meanings as Array<Record<string, unknown>>).map((m) => `${String(m.meaning ?? "")}（${String(m.context ?? "語境") }）`).join("；") : String(v.meaning ?? ""); const confusables = Array.isArray(v.confusables) ? (v.confusables as Array<Record<string, unknown>>).map((c) => `${String(c.word)}：${String(c.difference)}`).join("；") : ""; const collocations = Array.isArray(v.collocations) ? (v.collocations as unknown[]).map(String).join("、") : ""; return <div key={`${String(v.word ?? "word")}-${i}`} className="rounded-lg bg-[var(--mint-surface-2)] p-2"><div className="flex items-start justify-between gap-2"><div><p className="font-semibold">{String(v.word ?? "")}</p><p className="text-muted">{String(v.partOfSpeech ?? "")}・{meanings}</p></div><Button size="sm" variant="ghost" onClick={() => onAction("vocabulary", { ...v, sourcePageIds: item.sourcePageIds, subject: item.subject })}>加入</Button></div><p className="mt-1 text-muted">音標：{String(v.phonetic ?? "未提供")}　英：{String(v.uk ?? "未提供")}　美：{String(v.us ?? "未提供")}</p>{collocations && <p className="text-muted">搭配：{collocations}</p>}{confusables && <p className="text-muted">容易搞混：{confusables}</p>}{Boolean(v.root && typeof v.root === "object" && (v.root as Record<string, unknown>).reliable === true) && <p className="text-muted">可靠字根：{String((v.root as Record<string, unknown>).text ?? "")}</p>}{String(v.learningAssociation ?? "") && <p className="text-muted">學習聯想：{String(v.learningAssociation)}</p>}</div>; })}</div></div>}</div>}
+            {String(article.summary ?? "") && <div><p className="font-medium">文章分析</p><p>摘要：{String(article.summary)}</p>{Array.isArray(article.paragraphs) && (article.paragraphs as Array<Record<string, unknown>>).map((p, i) => <div key={i} className="mt-1 rounded-lg bg-[var(--mint-surface-2)] p-2"><p>第 {i + 1} 段：{String(p.mainIdea ?? "")}</p><p className="text-muted">重點：{Array.isArray(p.keyInformation) ? (p.keyInformation as unknown[]).map(String).join("；") : ""}</p></div>)}</div>}
             {String(handwriting.organizedNotes ?? "") && <div><p className="font-medium">手寫筆記整理（原稿不會被覆蓋）</p><p>OCR：{String(handwriting.ocrText ?? "")}</p><p>整理版：{String(handwriting.organizedNotes)}</p><p>摘要：{String(handwriting.summary ?? "")}</p></div>}
             <div className="flex flex-wrap gap-1.5 pt-1"><Button size="sm" variant="ghost" onClick={() => onAction(item.kind === "vocabulary" ? "vocabulary" : item.kind === "question" ? "question" : "note", item)}>{item.kind === "vocabulary" ? "加入單字本" : item.kind === "question" ? "加入題目資料" : "加入筆記"}</Button>{item.kind === "article" && <Button size="sm" variant="ghost" onClick={() => onAction("note", item)}>保存文章整理</Button>}</div>
           </div>
@@ -1199,7 +1199,7 @@ export function NotesPanel() {
       {!loading && !data?.notes.length && <EmptyState icon="📝" title="還沒有筆記" hint="可手動建立，或讓 AI 從教材／OCR 產生。" />}
       <div className="grid gap-2 sm:grid-cols-2">
         {data?.notes.map((n) => (
-          <button key={n.id} onClick={() => setEditing(n)} className="glass-soft focus-ring p-3 text-left hover:bg-[#f1f5f9]">
+          <button key={n.id} onClick={() => setEditing(n)} className="glass-soft focus-ring p-3 text-left hover:bg-[var(--mint-surface-2)]">
             <p className="truncate text-sm font-medium">{n.title}</p>
             <p className="text-[11px] text-muted">
               {n.subject}・{new Date(n.updatedAt).toLocaleDateString("zh-TW")}
@@ -1264,7 +1264,7 @@ export function NotesPanel() {
                 <Input value={(editing.tags ?? []).join(", ")} onChange={(e) => setEditing({ ...editing, tags: e.target.value.split(",").map((tag) => tag.trim()).filter(Boolean) })} />
               </Field>
             </div>
-            <div className="rounded-xl border border-[var(--line)] bg-[#f1f5f9] p-2 text-[11px] text-muted">{(editing.backlinks ?? []).length ? `已連結 ${(editing.backlinks ?? []).length} 個學習內容：${(editing.backlinks ?? []).join("、")}` : "尚未建立 backlink；儲存後可由知識圖譜 API 連結教材、單字、錯題或知識點。"}</div>
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--mint-surface-2)] p-2 text-[11px] text-muted">{(editing.backlinks ?? []).length ? `已連結 ${(editing.backlinks ?? []).length} 個學習內容：${(editing.backlinks ?? []).join("、")}` : "尚未建立 backlink；儲存後可由知識圖譜 API 連結教材、單字、錯題或知識點。"}</div>
             <Textarea value={editing.body} onChange={(e) => setEditing({ ...editing, body: e.target.value })} className="!min-h-[300px] text-xs" />
             <div className="flex flex-wrap gap-2">
               <Button

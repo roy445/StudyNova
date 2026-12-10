@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lte, or, gt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lte, or, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createHash, randomUUID } from "node:crypto";
 import { db } from "@/db";
@@ -46,7 +46,13 @@ async function matchingUserHubs(userId: string) {
 export const routes: RouteDef[] = [
   route({ method: "GET", path: "/exam-hubs/available", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser(); const result = await matchingUserHubs(user.userId);
-    return { hubs: result.hubs, profileComplete: Boolean(result.settings?.schoolLevel && result.settings.schoolName && result.settings.grade), needsProfile: !result.settings?.schoolName };
+    // Published-question count per hub bank (0 when the hub has no bank):
+    // the dashboard's subject cards count from the sprint bank, never a
+    // hardcoded number.
+    const bankIds = result.hubs.map((hub) => hub.questionBankId).filter((id): id is string => Boolean(id));
+    const counts = bankIds.length ? await db.select({ bankId: questionBankMemberships.bankId, count: sql<number>`count(*)::int` }).from(questionBankMemberships).innerJoin(questions, eq(questionBankMemberships.questionId, questions.id)).where(and(inArray(questionBankMemberships.bankId, bankIds), eq(questions.status, "published"))).groupBy(questionBankMemberships.bankId) : [];
+    const countByBank = new Map(counts.map((row) => [row.bankId, row.count]));
+    return { hubs: result.hubs.map((hub) => ({ ...hub, questionCount: hub.questionBankId ? (countByBank.get(hub.questionBankId) ?? 0) : 0 })), profileComplete: Boolean(result.settings?.schoolLevel && result.settings.schoolName && result.settings.grade), needsProfile: !result.settings?.schoolName };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-start", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
@@ -95,7 +101,13 @@ export const routes: RouteDef[] = [
     if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的段考題庫");
     requireHubFeature(hub, "allowTimedExam");
     const rows = await db.select({ question: questions }).from(questionBankMemberships).innerJoin(questionBanks, eq(questionBankMemberships.bankId, questionBanks.id)).innerJoin(questions, eq(questionBankMemberships.questionId, questions.id)).where(and(eq(questionBankMemberships.bankId, hub.questionBankId), eq(questionBanks.scope, `exam:${hub.id}`), eq(questionBanks.status, "published"), eq(questions.status, "published"))).orderBy(asc(questions.createdAt));
-    return { scope: `exam:${hub.id}`, questions: rows.map(({ question }) => ({ id: question.id, subject: question.subject, topic: question.topic, chapter: question.chapter, unit: question.unit, type: question.type, stem: question.stem, options: question.options, points: question.points, estimatedSeconds: question.estimatedSeconds })) };
+    return { scope: `exam:${hub.id}`, questions: rows.map(({ question }) => {
+      // Question figures (e.g. Civics Q31 圖1/圖2) live in metadata.images;
+      // a missing file hides silently on the client — never a broken icon.
+      const rawImages = (question.metadata as Record<string, unknown> | null)?.images;
+      const images = Array.isArray(rawImages) ? rawImages.filter((img): img is { src: string; alt: string } => typeof img === "object" && img !== null && typeof (img as { src?: unknown }).src === "string" && typeof (img as { alt?: unknown }).alt === "string").map((img) => ({ src: img.src, alt: img.alt })) : [];
+      return { id: question.id, subject: question.subject, topic: question.topic, chapter: question.chapter, unit: question.unit, type: question.type, stem: question.stem, options: question.options, points: question.points, estimatedSeconds: question.estimatedSeconds, images };
+    }) };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-attempt", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();

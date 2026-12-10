@@ -437,7 +437,7 @@ export default function IeltsZonePage() {
           <button type="button" onClick={exitExam} className="zone-back">
             ← 離開測驗
           </button>
-          <span className="rounded-full border border-cyan-300/40 bg-cyan-300/10 px-3 py-1 text-xs font-bold text-[#0b6fa4]">
+          <span className="rounded-full border border-[#7cc7e8] bg-[var(--mint-sky-soft)] px-3 py-1 text-xs font-bold text-[#0b6fa4]">
             正式測驗・專注模式
           </span>
         </div>
@@ -472,7 +472,7 @@ export default function IeltsZonePage() {
                       {showTranscript ? "隱藏逐字稿" : "顯示逐字稿"}
                     </Button>
                     {showTranscript && (
-                      <div className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-4 text-sm leading-7 text-[#334155]">
+                      <div className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[var(--mint-line)] bg-[var(--mint-bg-soft)] p-4 text-sm leading-7 text-[#334155]">
                         {set.script}
                       </div>
                     )}
@@ -482,7 +482,7 @@ export default function IeltsZonePage() {
                 {!result && (
                   <div className="space-y-4">
                     {mode !== "relaxed" && playerStatus === "playing" && timeLeft !== null && (
-                      <p className="rounded-xl border border-[#e2e8f0] bg-[#f7f9fc] px-3 py-2 text-sm font-bold tabular-nums" aria-live="polite">
+                      <p className="rounded-xl border border-[var(--mint-line)] bg-white px-3 py-2 text-sm font-bold tabular-nums" aria-live="polite">
                         第 {currentQ + 1} 題剩餘時間：{timeLeft} 秒
                         {mode === "exam" ? "（時間到會鎖定這題並自動切到下一題）" : "（只是建議配速，時間到不會鎖定）"}
                       </p>
@@ -497,7 +497,7 @@ export default function IeltsZonePage() {
                           ref={(el) => {
                             questionRefs.current.set(q.qIndex, el);
                           }}
-                          className={`rounded-2xl border p-4 ${isCurrent ? "border-cyan-300/70 bg-cyan-300/[.06] ring-2 ring-cyan-300/50" : focusedQ === q.qIndex ? "border-amber-300/70 bg-amber-300/[.05] ring-2 ring-amber-300/50" : "border-[#e2e8f0] bg-[#f7f9fc]"}`}
+                          className={`rounded-2xl border p-4 ${isCurrent ? "border-[#1cb0f6] bg-[var(--mint-sky-soft)] ring-2 ring-[#7cc7e8]" : focusedQ === q.qIndex ? "border-amber-300/70 bg-amber-300/[.05] ring-2 ring-amber-300/50" : "border-[var(--mint-line)] bg-white"}`}
                         >
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="min-w-0 flex-1 break-words text-sm font-bold leading-6">
@@ -517,7 +517,7 @@ export default function IeltsZonePage() {
                                   key={option}
                                   disabled={locked}
                                   onClick={() => pickAnswer(q.qIndex, option)}
-                                  className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${picked ? "border-cyan-300/70 bg-cyan-300/15 text-[#0b6fa4]" : "border-[#e2e8f0] hover:border-cyan-300/50"}`}
+                                  className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${picked ? "border-[#0b6fa4] bg-[#0b6fa4] text-white" : "border-[var(--mint-line)] hover:border-[#7cc7e8]"}`}
                                 >
                                   {option}
                                 </button>
@@ -526,7 +526,7 @@ export default function IeltsZonePage() {
                           </div>
                           {feedbackBusy[q.qIndex] && <p className="mt-2 text-xs text-muted">檢查中…</p>}
                           {fb && (
-                            <div className={`mt-3 rounded-xl border p-3 text-sm leading-6 ${fb.correct ? "border-emerald-300/30 bg-emerald-300/[.06]" : "border-red-300/30 bg-red-300/[.06]"}`}>
+                            <div className={`mt-3 rounded-xl border p-3 text-sm leading-6 ${fb.correct ? "border-[#a7f3d0] bg-[#ecfdf5]" : "border-[#fecaca] bg-[#fef2f2]"}`}>
                               <p className="font-bold">{fb.correct ? "✓ 答對了" : `✗ 答錯了，正確答案：${fb.correctAnswer}`}</p>
                               {fb.explanation && <p className="mt-1 text-xs text-muted">解析：{fb.explanation}</p>}
                             </div>
@@ -535,7 +535,7 @@ export default function IeltsZonePage() {
                       );
                     })}
                     {set.questions.length === 0 && <EmptyState title="這份練習目前沒有題目" hint="請選擇其他練習，或等管理員補上題目。" />}
-                    {submitError && <p className="rounded-xl bg-red-300/10 p-3 text-sm text-red-100">{submitError}</p>}
+                    {submitError && <p className="rounded-xl bg-[var(--mint-red-soft)] p-3 text-sm text-[#b3261e]">{submitError}</p>}
                     <div className="flex flex-wrap gap-2">
                       <Button disabled={set.questions.length === 0} loading={submitBusy} onClick={() => void submit()}>
                         {mode === "relaxed" ? "完成聽力" : "交卷"}
@@ -550,7 +550,7 @@ export default function IeltsZonePage() {
                   <div className="space-y-4">
                     {mode === "relaxed" ? (
                       <div>
-                        <p className="text-2xl font-black text-[#2f7a00]">完成了這份聽力，輕鬆聽就是進步</p>
+                        <p className="text-2xl font-black text-[var(--mint-teal-dark)]">完成了這份聽力，輕鬆聽就是進步</p>
                         <p className="mt-2 text-sm leading-6 text-muted">
                           這次答對 {result.score} / {result.total} 題（{result.total > 0 ? Math.round((result.score / result.total) * 100) : 0}%）。無壓力模式不計入正式紀錄，錯題也不會進入錯題本。
                         </p>
@@ -569,7 +569,7 @@ export default function IeltsZonePage() {
                         const item = result.results.find((entry) => entry.qIndex === q.qIndex);
                         const picked = answers[q.qIndex];
                         return (
-                          <div key={q.qIndex} className={`rounded-xl border p-3 text-sm leading-6 ${item?.correct ? "border-emerald-300/30" : "border-red-300/30"}`}>
+                          <div key={q.qIndex} className={`rounded-xl border p-3 text-sm leading-6 ${item?.correct ? "border-[#a7f3d0] bg-[#ecfdf5]" : "border-[#fecaca] bg-[#fef2f2]"}`}>
                             <p className="break-words font-semibold">
                               第 {q.qIndex + 1} 題・{q.question}
                             </p>
@@ -581,7 +581,7 @@ export default function IeltsZonePage() {
                         );
                       })}
                     </div>
-                    <div className="rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-4">
+                    <div className="rounded-xl border border-[var(--mint-line)] bg-[var(--mint-bg-soft)] p-4">
                       <p className="text-sm font-bold text-[#0b6fa4]">逐字稿</p>
                       <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-[#334155]">{set.script}</p>
                     </div>
@@ -629,16 +629,16 @@ export default function IeltsZonePage() {
         </Link>
       </div>
 
-      <Card className="overflow-hidden border-cyan-300/35 bg-[radial-gradient(circle_at_90%_0%,rgba(55,211,255,.22),transparent_35%),linear-gradient(135deg,rgba(16,39,70,.98),rgba(23,15,52,.98))]" title="IELTS 專區" subtitle="雅思聽力練習、核心單字與每日 VOA 聽力。">
+      <Card className="overflow-hidden border border-[var(--mint-line)] border-t-[6px] border-t-[#1cb0f6] bg-white" title="IELTS 專區" subtitle="雅思聽力練習、核心單字與每日 VOA 聽力。">
         <div className="flex flex-wrap items-start gap-4">
-          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-cyan-300/15 text-[#0b6fa4] sm:h-20 sm:w-20">
+          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-[var(--mint-sky-soft)] text-[#0b6fa4] sm:h-20 sm:w-20">
             <SymbolIcon name="ielts" size={44} />
           </span>
           {logoOk && (
             <img src="/ielts-zone-logo.webp" alt="IELTS 專區標誌" onError={() => setLogoOk(false)} className="h-16 w-auto rounded-xl object-cover sm:h-20" />
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-sm leading-6 text-slate-700">依 Part 1–4 分類的聽力練習，搭配 IELTS 核心單字與 VOA 每日聽力，每天練一點。</p>
+            <p className="text-sm leading-6 text-[#334155]">依 Part 1–4 分類的聽力練習，搭配 IELTS 核心單字與 VOA 每日聽力，每天練一點。</p>
             <p className="mt-2 text-xs leading-5 text-[#92400e]">非官方教材，與 British Council／IDP／Cambridge 無關；分數為練習預估，僅供參考。</p>
             <p className="mt-1 text-xs leading-5 text-muted">本專區分數僅顯示答對題數與百分比，不換算雅思級分。</p>
           </div>
@@ -652,7 +652,7 @@ export default function IeltsZonePage() {
               <p className="text-sm leading-6 text-muted">還沒設定考試日期。設定後這裡會顯示距離考試還有幾天。</p>
               <label className="flex items-center gap-2 text-sm">
                 設定考試日期
-                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-white/15 bg-[#f1f5f9] px-3 py-2 text-sm" />
+                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-[var(--mint-line)] bg-white px-3 py-2 text-sm" />
               </label>
             </div>
           ) : daysLeft > 0 ? (
@@ -663,7 +663,7 @@ export default function IeltsZonePage() {
               <span className="text-xs text-muted">目標日期：{examDate}</span>
               <label className="flex items-center gap-2 text-sm">
                 更改日期
-                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-white/15 bg-[#f1f5f9] px-3 py-2 text-sm" />
+                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-[var(--mint-line)] bg-white px-3 py-2 text-sm" />
               </label>
               <Button size="sm" variant="ghost" onClick={() => changeExamDate("")}>
                 清除日期
@@ -681,7 +681,7 @@ export default function IeltsZonePage() {
               <p className="text-sm leading-6 text-muted">設定的考試日期（{examDate}）已經過了，請設定下一次考試日期。</p>
               <label className="flex items-center gap-2 text-sm">
                 設定考試日期
-                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-white/15 bg-[#f1f5f9] px-3 py-2 text-sm" />
+                <input type="date" value={examDate} onChange={(event) => changeExamDate(event.target.value)} className="max-w-full min-h-11 rounded-xl border border-[var(--mint-line)] bg-white px-3 py-2 text-sm" />
               </label>
             </div>
           )}
@@ -739,7 +739,7 @@ export default function IeltsZonePage() {
                           type="button"
                           aria-pressed={selectedPart === part}
                           onClick={() => setSelectedPart(part)}
-                          className={`min-h-11 rounded-full border px-4 text-sm font-bold transition ${selectedPart === part ? "border-cyan-300/70 bg-cyan-300/15 text-[#0b6fa4]" : "border-[#e2e8f0] bg-[#f7f9fc] text-slate-700 hover:border-white/25"}`}
+                          className={`min-h-11 rounded-full border px-4 text-sm font-bold transition ${selectedPart === part ? "border-[#1cb0f6] bg-[var(--mint-sky-soft)] text-[#0b6fa4]" : "border-[var(--mint-line)] bg-white text-[#334155] hover:border-[#cbd5e1]"}`}
                         >
                           {label}
                         </button>
@@ -760,7 +760,7 @@ export default function IeltsZonePage() {
                           <button
                             key={entry.id}
                             onClick={() => openSet(entry.id)}
-                            className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${selectedSetId === entry.id ? "border-cyan-300/70 bg-cyan-300/10" : "border-[#e2e8f0] bg-[#f7f9fc] hover:border-cyan-300/35"}`}
+                            className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${selectedSetId === entry.id ? "border-[#1cb0f6] bg-[var(--mint-sky-soft)]" : "border-[var(--mint-line)] bg-white hover:border-[#7cc7e8]"}`}
                           >
                             <p className="break-words font-bold">{entry.title}</p>
                             <p className="mt-1 text-xs text-muted">
@@ -773,7 +773,7 @@ export default function IeltsZonePage() {
                   })()}
                   {selectedSetId && detail.loading && <Skeleton lines={2} />}
                   {selectedSetId && set && (
-                    <div className="rounded-2xl border border-cyan-300/40 bg-cyan-300/[.06] p-4">
+                    <div className="rounded-2xl border border-[#7cc7e8] bg-[var(--mint-sky-soft)] p-4">
                       <p className="text-sm font-bold">已選：{set.title}</p>
                       <p className="mt-1 text-xs text-muted">
                         {set.questions.length} 題・{DIFFICULTY_LABEL[set.difficulty] ?? set.difficulty}
@@ -793,7 +793,7 @@ export default function IeltsZonePage() {
                             type="button"
                             aria-pressed={selected}
                             onClick={() => switchMode(m)}
-                            className={`min-h-11 rounded-2xl border p-3 text-left transition ${selected ? "border-cyan-300/70 bg-cyan-300/10" : "border-[#e2e8f0] bg-[#f7f9fc] hover:border-cyan-300/35"}`}
+                            className={`min-h-11 rounded-2xl border p-3 text-left transition ${selected ? "border-[#1cb0f6] bg-[var(--mint-sky-soft)]" : "border-[var(--mint-line)] bg-white hover:border-[#7cc7e8]"}`}
                           >
                             <span className="block text-sm font-black">{meta.label}</span>
                             <span className="mt-1 block text-xs leading-5 text-muted">{meta.tagline}</span>
@@ -835,14 +835,14 @@ export default function IeltsZonePage() {
                     <>
                       <p className="text-xs text-muted">共 {wrongQuery.data.total} 題錯題（最近 50 次作答內，最多顯示 100 題）。</p>
                       {wrongQuery.data.items.map((item) => (
-                        <div key={`${item.attemptId}-${item.qIndex}`} className="rounded-2xl border border-red-300/25 bg-red-300/[.04] p-4">
+                        <div key={`${item.attemptId}-${item.qIndex}`} className="rounded-2xl border border-[#fecaca] bg-[#fef2f2] p-4">
                           <p className="break-words text-sm font-bold leading-6">
                             第 {item.qIndex + 1} 題・{item.question}
                           </p>
                           <p className="mt-1 text-xs leading-5 text-muted">{item.setTitle}</p>
                           <p className="mt-2 text-sm leading-6">你的答案：{item.userAnswer}</p>
                           <p className="mt-1 text-sm leading-6">
-                            正確答案：<span className="font-bold text-[#2f7a00]">{item.correctAnswer}</span>
+                            正確答案：<span className="font-bold text-[var(--mint-teal-dark)]">{item.correctAnswer}</span>
                           </p>
                           {item.explanation && <p className="mt-1 text-xs leading-5 text-muted">解析：{item.explanation}</p>}
                           <div className="mt-3">
@@ -984,7 +984,7 @@ export default function IeltsZonePage() {
                   checked={sharingQuery.data.shareProgress}
                   disabled={sharingBusy}
                   onChange={(event) => void toggleSharing(event.target.checked)}
-                  className="mt-1 h-4 w-4 shrink-0 accent-cyan-300"
+                  className="mt-1 h-4 w-4 shrink-0 accent-[#1cb0f6]"
                 />
                 <span>允許好友查看我的專區進度</span>
               </label>

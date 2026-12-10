@@ -76,7 +76,7 @@ export default function SolvePage() {
   return (
     <div className="min-w-0 space-y-4">
       <Card title="✦ 解題專區" subtitle="支援各科目題目。你可以輸入文字或上傳題目圖片，讓 Novi 陪你一步一步理解。">
-        <div className="rounded-2xl border border-cyan-300/25 bg-cyan-300/10 p-3 text-xs leading-5 text-[#0b6fa4]">
+        <div className="rounded-2xl border border-teal-300/25 bg-teal-300/10 p-3 text-xs leading-5 text-[#0b6fa4]">
           英文圖片 OCR 會在學習中心處理；這裡是跨科解題入口，國文、數學、自然、社會與其他科目都可以使用。若題目不適合圖片分析，也可以直接詢問 Novi。
         </div>
         <NovaCostNotice cost={cost} action="解題專區 AI 分析" className="mt-3" />
@@ -100,13 +100,13 @@ export default function SolvePage() {
               <Button variant="ghost" onClick={() => { setQuestion(""); setFiles([]); setResult(null); setError(null); if (inputRef.current) inputRef.current.value = ""; }}>清除</Button>
               <Button variant="ghost" onClick={() => router.push("/ai")}>直接詢問 Novi</Button>
             </div>
-            {uploadProgress && <div className="rounded-xl border border-cyan-300/30 bg-cyan-300/5 px-3 py-2"><div className="mb-1 flex justify-between gap-2 text-xs"><span>{uploadProgress.label}</span><span>{uploadProgress.value}%</span></div><div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-[#1cb0f6] transition-all" style={{ width: `${uploadProgress.value}%` }} /></div></div>}
-            {error && <div className="rounded-xl border border-rose-300/30 bg-rose-400/10 px-3 py-2 text-xs leading-5 text-[#d33131]">{error}</div>}
+            {uploadProgress && <div className="rounded-xl border border-teal-300/30 bg-teal-300/5 px-3 py-2"><div className="mb-1 flex justify-between gap-2 text-xs"><span>{uploadProgress.label}</span><span>{uploadProgress.value}%</span></div><div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-[#1cb0f6] transition-all" style={{ width: `${uploadProgress.value}%` }} /></div></div>}
+            {error && <div className="rounded-xl border border-rose-300/30 bg-rose-400/10 px-3 py-2 text-xs leading-5 text-[#C92A2E]">{error}</div>}
           </div>
           <div className="space-y-2">
             <p className="text-xs font-semibold text-[#0b6fa4]">解題方式</p>
             {MODES.map((item) => (
-              <button key={item.key} type="button" onClick={() => setMode(item.key)} className={`w-full rounded-xl border p-3 text-left transition ${mode === item.key ? "border-cyan-300/60 bg-cyan-300/10" : "border-[var(--line)] bg-white/[0.02] hover:bg-[#f1f5f9]"}`}>
+              <button key={item.key} type="button" onClick={() => setMode(item.key)} className={`w-full rounded-xl border p-3 text-left transition ${mode === item.key ? "border-teal-300/60 bg-teal-300/10" : "border-[var(--line)] bg-white hover:bg-[#f1f5f9]"}`}>
                 <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">{item.label}</span>{mode === item.key && <Badge tone="cyan">目前</Badge>}</div>
                 <p className="mt-1 text-xs text-muted">{item.description}</p>
               </button>
@@ -119,10 +119,10 @@ export default function SolvePage() {
       {result && !busy && (
         <Card title="解題結果" subtitle={result.needsCrop ? "偵測到多題內容，建議裁切成單題後再分析。" : `已使用 ${result.segmentsUsed ?? 0} 個圖片內容區塊。`}>
           <div className="min-w-0 space-y-4 text-sm leading-7 [overflow-wrap:anywhere]">
-            {result.reply && <div className="break-words whitespace-pre-wrap rounded-xl bg-[#f7f9fc] p-3">{result.reply}</div>}
+            {result.reply && <div className="break-words whitespace-pre-wrap rounded-xl bg-[#F4FAF9] p-3">{result.reply}</div>}
             {result.hint && <section><h2 className="font-semibold text-[#0b6fa4]">提示</h2><p className="whitespace-pre-wrap text-muted">{result.hint}</p></section>}
             {result.steps?.length ? <section><h2 className="font-semibold text-[#0b6fa4]">解題步驟</h2><ol className="mt-1 list-decimal space-y-1 pl-5">{result.steps.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}</ol></section> : null}
-            {result.answer && <section className="rounded-xl border border-emerald-300/25 bg-emerald-300/10 p-3"><h2 className="font-semibold text-[#2f7a00]">答案</h2><p className="whitespace-pre-wrap">{result.answer}</p></section>}
+            {result.answer && <section className="rounded-xl border border-teal-300/25 bg-teal-300/10 p-3"><h2 className="font-semibold text-[#0B3D36]">答案</h2><p className="whitespace-pre-wrap">{result.answer}</p></section>}
           </div>
         </Card>
       )}

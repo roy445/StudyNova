@@ -8,14 +8,14 @@ export type NoviState = "idle" | "thinking" | "happy" | "cheer" | "analyze" | "s
 const STATE_COLOR: Record<NoviState, string> = {
   idle: "#1cb0f6",
   thinking: "#8b5cf6",
-  happy: "#4ade80",
-  cheer: "#ffc800",
+  happy: "#0e9f8a",
+  cheer: "#ff7a6b",
   analyze: "#1cb0f6",
   speak: "#22d3ee",
   success: "#34d399",
   error: "#fb7185",
-  remind: "#f59e0b",
-  levelup: "#ffc800",
+  remind: "#b45309",
+  levelup: "#ff7a6b",
 };
 
 const STATE_LABEL: Record<NoviState, string> = {
@@ -81,11 +81,12 @@ export function NoviAvatar({
   const badge = Math.max(12, Math.round(size * 0.24));
   return (
     <div className={`relative select-none ${float === "float-hover" ? "anim-float" : ""}`} style={{ width: size, height: size, animationDuration: float === "float-hover" ? "2.6s" : undefined }} aria-label={`Novi 狀態：${STATE_LABEL[state]}，新版星旅外觀`}>
-      <div className="absolute inset-0 rounded-full bg-[#4d63ff]/35 blur-xl" />
-      <Image src="/brand/novi-stellar-avatar.png" width={size} height={size} alt="Novi AI" sizes={`${size}px`} className="relative h-full w-full rounded-full object-cover shadow-[0_2px_0_#e2e8f0] ring-1 ring-[#9cc7ff]/70" />
+      {/* Mint avatar: white background with a teal edge; the art itself is untouched. */}
+      <div className="absolute inset-0 rounded-full bg-[#d9f2ee]" />
+      <Image src="/brand/novi-stellar-avatar.png" width={size} height={size} alt="Novi AI" sizes={`${size}px`} className="relative h-full w-full rounded-full bg-white object-cover shadow-[0_2px_0_#e2e8f0] ring-2 ring-[#0e9f8a]/60" />
       <span
         title={`Novi 狀態：${STATE_LABEL[state]}`}
-        className={`absolute bottom-0 right-0 rounded-full border-2 border-[#061020] ${PULSING_STATES.includes(state) ? "anim-pulse" : ""}`}
+        className={`absolute bottom-0 right-0 rounded-full border-2 border-white shadow-[0_1px_3px_rgba(30,41,59,0.25)] ${PULSING_STATES.includes(state) ? "anim-pulse" : ""}`}
         style={{ width: badge, height: badge, background: STATE_COLOR[state] }}
       />
     </div>
@@ -105,8 +106,8 @@ export function StarField({ count = 26 }: { count?: number }) {
       {seeds.map((s, i) => (
         <span
           key={i}
-          className="anim-pulse absolute rounded-full bg-white"
-          style={{ left: `${s.x}%`, top: `${s.y}%`, width: s.s, height: s.s, animationDelay: `${s.d}s`, opacity: 0.7 }}
+          className="anim-pulse absolute rounded-full bg-[#0e9f8a]"
+          style={{ left: `${s.x}%`, top: `${s.y}%`, width: s.s, height: s.s, animationDelay: `${s.d}s`, opacity: 0.3 }}
         />
       ))}
     </div>

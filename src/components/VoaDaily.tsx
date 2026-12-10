@@ -131,7 +131,7 @@ export default function VoaDaily() {
           <button
             type="button"
             onClick={enterFormal}
-            className="w-full rounded-2xl border border-[#e2e8f0] bg-[#f7f9fc] p-4 text-left transition hover:-translate-y-0.5 hover:border-cyan-300/35"
+            className="w-full rounded-2xl border border-[var(--mint-line)] bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[var(--mint-teal)]"
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
@@ -192,7 +192,7 @@ export default function VoaDaily() {
               const fb = feedback[q.qIndex];
               const chosen = picked[q.qIndex];
               return (
-                <div key={q.qIndex} className="rounded-2xl border border-[#e2e8f0] bg-[#f7f9fc] p-4">
+                <div key={q.qIndex} className="rounded-2xl border border-[var(--mint-line)] bg-white p-4">
                   <p className="break-words text-sm font-bold leading-6">
                     第 {q.qIndex + 1} 題・{q.question}
                   </p>
@@ -205,7 +205,7 @@ export default function VoaDaily() {
                           type="button"
                           disabled={Boolean(fb) || Boolean(quizResult)}
                           onClick={() => void checkOne(q.qIndex, option)}
-                          className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${isPicked ? (fb ? (fb.correct ? "border-emerald-300/70 bg-emerald-300/10" : "border-red-300/70 bg-red-300/10") : "border-cyan-300/70 bg-cyan-300/15") : "border-[#e2e8f0] hover:border-cyan-300/50"}`}
+                          className={`min-h-11 rounded-xl border px-3 py-3 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${isPicked ? (fb ? (fb.correct ? "border-emerald-300/70 bg-emerald-300/10" : "border-red-300/70 bg-red-300/10") : "border-[var(--mint-teal)] bg-[var(--mint-teal-soft)]") : "border-[var(--mint-line)] hover:border-[var(--mint-teal)]"}`}
                         >
                           {option}
                         </button>
@@ -249,7 +249,7 @@ export default function VoaDaily() {
               </Button>
             </div>
             {story.sourceUrl && (
-              <a href={story.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-[#0b6fa4] underline">
+              <a href={story.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-[var(--mint-teal-dark)] underline">
                 在 VOA 官網查看原文 →
               </a>
             )}

@@ -72,5 +72,8 @@ const paths: Record<SymbolName, string> = {
 };
 
 export function SymbolIcon({ name, size = 20, active, className, ...props }: Props) {
-  return <svg {...props} className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.35 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
+  // Icons inherit currentColor from their parent; when no colour is given,
+  // default to dark slate on white (teal when active) so strokes stay readable.
+  const fallback = active ? "text-[#0b7a6b]" : "text-[#1e293b]";
+  return <svg {...props} className={className ?? fallback} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.35 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }

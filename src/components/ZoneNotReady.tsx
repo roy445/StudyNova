@@ -8,6 +8,8 @@ import Link from "next/link";
  * progress, no launch date or countdown — just the plain statement that the
  * zone is not finished yet, plus the one way out (back to the dashboard).
  * Campus style: light card, dashed border, grey 尚未完成 badge, green pill CTA.
+ * Fresh-teal rebuild: light teal-tint dashed card, zone logo without glow,
+ * grey 尚未完成 badge, teal pill CTA.
  */
 export default function ZoneNotReady({ zone }: { zone: "ielts" | "toeic" }) {
   const isIelts = zone === "ielts";
@@ -19,7 +21,7 @@ export default function ZoneNotReady({ zone }: { zone: "ielts" | "toeic" }) {
       : "border-[#c4b5fd] bg-[#ede9fe] text-[#6d28d9]";
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col items-center justify-center bg-white px-5 py-10 text-center">
-      <div className="w-full rounded-[24px] border-[1.5px] border-dashed border-[#cbd5e1] bg-[#f8fafc] px-6 py-10">
+      <div className="w-full rounded-[24px] border-[1.5px] border-dashed border-[var(--mint-line-strong)] bg-[var(--mint-teal-softer)] px-6 py-10">
         <img
           src={isIelts ? "/ielts-zone-logo.webp" : "/toeic-zone-logo.webp"}
           alt={`${zoneName} 專區`}
@@ -38,7 +40,7 @@ export default function ZoneNotReady({ zone }: { zone: "ielts" | "toeic" }) {
         <div className="mt-6">
           <Link
             href="/dashboard"
-            className="inline-flex items-center justify-center rounded-full bg-[#58cc02] px-6 py-3 text-sm font-black text-[#123400] shadow-[0_4px_0_#46a302] transition hover:bg-[#6ee300] active:translate-y-1 active:shadow-none"
+            className="inline-flex items-center justify-center rounded-full bg-[var(--mint-teal)] px-6 py-3 text-sm font-black text-white shadow-[0_4px_0_var(--mint-teal-dark)] transition hover:bg-[var(--mint-teal-dark)] active:translate-y-1 active:shadow-none"
           >
             ← 返回首頁
           </Link>

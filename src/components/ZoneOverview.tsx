@@ -33,7 +33,7 @@ export function ZoneSection({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className="min-h-11 shrink-0 rounded-xl border border-white/15 bg-[#f1f5f9] px-3 text-sm font-bold text-[#334155]"
+          className="min-h-11 shrink-0 rounded-xl border border-[var(--mint-line)] bg-white px-3 text-sm font-bold text-[#334155]"
         >
           {open ? "收起 ▾" : "展開 ▸"}
         </button>

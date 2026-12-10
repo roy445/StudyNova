@@ -19,6 +19,9 @@ export function canPlayListening(mode: ListeningMode, hasPlayed: boolean): boole
 export type ListeningRate = 0.75 | 1 | 1.25;
 export const LISTENING_RATES: ListeningRate[] = [0.75, 1, 1.25];
 
+/** Selected-state style for the read-questions toggle and speed buttons. */
+const TEAL_SEL = "border-[var(--mint-teal)] bg-[var(--mint-teal-soft)] text-[var(--mint-teal-dark)]";
+
 type ListeningPlayerProps = {
   /** One segment per question, in order, on a single timeline. */
   segments: ListeningSegment[];
@@ -513,7 +516,7 @@ export default function ListeningPlayer({
             aria-pressed={readQuestions}
             disabled={mode === "exam" && hasPlayed}
             onClick={toggleReadQuestions}
-            className={`min-h-11 rounded-xl border px-4 text-sm font-bold ${readQuestions ? "border-cyan-300/70 bg-cyan-300/15 text-[#0b6fa4]" : "border-white/15 bg-[#f1f5f9]"}`}
+            className={`min-h-11 rounded-xl border px-4 text-sm font-bold ${readQuestions ? TEAL_SEL : "border-[var(--mint-line)] bg-white"}`}
           >
             {readQuestions ? "✓ 朗讀題目：開" : "朗讀題目：關"}
           </button>
@@ -521,7 +524,7 @@ export default function ListeningPlayer({
         </div>
       ) : null}
       {readingQuestionIdx !== null ? (
-        <p aria-live="polite" className="text-sm font-semibold text-[#0b6fa4]">
+        <p aria-live="polite" className="text-sm font-semibold text-[var(--mint-teal-dark)]">
           正在朗讀第 {readingQuestionIdx + 1} 題題目（瀏覽器語音）…
         </p>
       ) : null}
@@ -532,7 +535,7 @@ export default function ListeningPlayer({
           onClick={play}
           disabled={!canPlay}
           aria-label={status === "playing" ? "播放中" : mode === "exam" && hasPlayed ? "模仿考試模式僅能播放一次" : "播放聽力"}
-          className="min-h-14 w-full rounded-2xl bg-cyan-400 px-5 text-base font-bold text-slate-950 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          className="min-h-14 w-full rounded-full bg-[var(--mint-teal-dark)] px-5 text-base font-bold text-white transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
           {status === "playing" ? "播放中…" : mode === "exam" && hasPlayed ? "模仿考試模式僅能播放一次" : "▶ 播放聽力"}
         </button>
@@ -570,14 +573,14 @@ export default function ListeningPlayer({
               }}
               className="block h-11 w-full cursor-pointer"
             >
-              <span className="block h-2 overflow-hidden rounded-full bg-white/15">
-                <span className="block h-full rounded-full bg-cyan-300" style={{ width: `${progressPct}%` }} />
+              <span className="block h-3 overflow-hidden rounded-full bg-[var(--mint-line)]">
+                <span className="block h-full rounded-full bg-[var(--mint-sky)]" style={{ width: `${progressPct}%` }} />
               </span>
             </button>
           ) : (
             <div className="flex h-11 w-full items-center" aria-label={`播放進度 ${Math.round(progressPct)}%`}>
-              <span className="block h-2 w-full overflow-hidden rounded-full bg-white/15">
-                <span className="block h-full rounded-full bg-cyan-300" style={{ width: `${progressPct}%` }} />
+              <span className="block h-3 w-full overflow-hidden rounded-full bg-[var(--mint-line)]">
+                <span className="block h-full rounded-full bg-[var(--mint-sky)]" style={{ width: `${progressPct}%` }} />
               </span>
             </div>
           )}
@@ -598,7 +601,7 @@ export default function ListeningPlayer({
             const isPast = i < currentIdx;
             const label = `第 ${i + 1} 段${isCurrent ? "・播放中" : isPast ? "・已播放" : ""}（約 ${Math.max(1, Math.round(segment.endSec - segment.startSec))} 秒）`;
             const classes = `flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm ${
-              isCurrent ? "border-cyan-300/70 bg-cyan-300/10 font-bold text-[#0b6fa4]" : "border-[#e2e8f0] bg-[#f7f9fc] text-slate-700"
+              isCurrent ? "border-[var(--mint-teal)] bg-[var(--mint-teal-soft)] font-bold text-[var(--mint-teal-dark)]" : "border-[var(--mint-line)] bg-white text-[#334155]"
             }`;
             return (
               <li key={segment.qIndex}>
@@ -628,7 +631,7 @@ export default function ListeningPlayer({
             aria-pressed={speed === value}
             aria-label={`播放速度 ${value} 倍`}
             onClick={() => changeSpeed(value)}
-            className={`min-h-11 min-w-11 rounded-xl border px-3 text-sm font-bold ${speed === value ? "border-cyan-300/70 bg-cyan-300/15 text-[#0b6fa4]" : "border-white/15 bg-[#f1f5f9]"}`}
+            className={`min-h-11 min-w-11 rounded-full border px-3 text-sm font-bold ${speed === value ? TEAL_SEL : "border-[var(--mint-line)] bg-white"}`}
           >
             {value}x
           </button>
@@ -636,15 +639,15 @@ export default function ListeningPlayer({
       </div>
 
       {!effectiveUseAudio && voiceChoice ? <p className="text-xs text-muted">{voiceChoice.note}</p> : null}
-      {unsupported ? <p role="alert" className="rounded-xl bg-red-300/10 p-3 text-sm text-red-100">此裝置不支援語音播放</p> : null}
-      {error ? <p role="alert" className="rounded-xl bg-red-300/10 p-3 text-sm text-red-100">{error}</p> : null}
+      {unsupported ? <p role="alert" className="rounded-xl bg-[var(--mint-red-soft)] p-3 text-sm text-[#b3261e]">此裝置不支援語音播放</p> : null}
+      {error ? <p role="alert" className="rounded-xl bg-[var(--mint-red-soft)] p-3 text-sm text-[#b3261e]">{error}</p> : null}
       {audioFailed ? (
         <div className="space-y-2 rounded-xl border border-amber-300/40 bg-amber-300/10 p-3">
           <p className="text-sm text-[#92400e]">可以改用瀏覽器朗讀繼續練習（裝置語音合成，不是預錄音檔）。</p>
           <button
             type="button"
             onClick={playTtsFallback}
-            className="min-h-11 rounded-xl bg-cyan-400 px-4 text-sm font-bold text-slate-950 transition active:scale-[0.98]"
+            className="min-h-11 rounded-full bg-[var(--mint-teal-dark)] px-4 text-sm font-bold text-white transition active:scale-[0.98]"
           >
             改用瀏覽器朗讀
           </button>

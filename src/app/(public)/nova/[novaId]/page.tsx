@@ -50,10 +50,10 @@ export default function PublicNoviPage() {
       {data && (
         <div className="space-y-4">
           <Card className="overflow-hidden !p-0">
-            <div className="relative flex flex-col items-center gap-4 bg-[#ddf4ff] p-6 text-center sm:flex-row sm:text-left">
+            <div className="relative flex flex-col items-center gap-4 bg-[var(--mint-sky-soft)] p-6 text-center sm:flex-row sm:text-left">
               <div className="flex items-end gap-3">
-                <UserAvatar userId={data.userId} avatarSeed={data.avatarSeed} displayName={data.displayName} size={72} className="ring-2 ring-white/20" />
-                <div className="rounded-3xl border border-white/15 bg-[#f1f5f9] px-4 pt-2 shadow-[0_2px_0_#e2e8f0]">
+                <UserAvatar userId={data.userId} avatarSeed={data.avatarSeed} displayName={data.displayName} size={72} className="ring-2 ring-[var(--mint-line)]" />
+                <div className="rounded-3xl border border-[var(--mint-line)] bg-[var(--mint-surface-2)] px-4 pt-2 shadow-[0_2px_0_var(--mint-line)]">
                   <NoviAvatar size={112} float={data.float} state="happy" />
                 </div>
               </div>
@@ -64,7 +64,7 @@ export default function PublicNoviPage() {
                   {data.title && <Badge tone="violet">{data.title}</Badge>}
                   {data.badge && <Badge tone="cyan">{data.badge}</Badge>}
                 </div>
-                <p className="mt-1 tracking-[0.2em] text-[#0b6fa4]">{data.novaId}</p>
+                <p className="mt-1 tracking-[0.2em] text-[var(--mint-teal-dark)]">{data.novaId}</p>
                 {data.bio && <p className="mt-3 max-w-xl text-sm text-muted">{data.bio}</p>}
                 <div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
                   <Button size="sm" onClick={share}>分享這張 NOVA 卡</Button>
@@ -80,7 +80,7 @@ export default function PublicNoviPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <Card title="✦ 裝備展示" subtitle="這是對方目前公開展示的 Novi 外觀與效果。">
               <div className="grid grid-cols-2 gap-2 text-xs">
-                {[['外觀', data.skin], ['核心', data.core], ['特效', data.effect], ['漂浮', data.float]].map(([label, value]) => <div key={label} className="glass-soft p-3"><p className="text-muted">{label}</p><p className="mt-1 font-semibold text-[#1e293b]">{value === "none" ? "預設" : value}</p></div>)}
+                {[['外觀', data.skin], ['核心', data.core], ['特效', data.effect], ['漂浮', data.float]].map(([label, value]) => <div key={label} className="glass-soft p-3"><p className="text-muted">{label}</p><p className="mt-1 font-semibold text-[var(--mint-ink)]">{value === "none" ? "預設" : value}</p></div>)}
               </div>
             </Card>
             <Card title="▧ 收藏櫃" subtitle={`已解鎖 ${data.inventory.length} 件 Novi 商品，繼續努力也能打造自己的風格。`}>

@@ -305,7 +305,7 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
         // eslint-disable-next-line @next/next/no-img-element
         <img src={SPEAKING_HERO_IMAGE_URL} alt="口說練習" className="h-36 w-full rounded-2xl object-cover" onError={() => setHeroFailed(true)} />
       ) : (
-        <div className="flex h-36 w-full flex-col items-start justify-end rounded-2xl bg-[#ddf4ff] p-4">
+        <div className="flex h-36 w-full flex-col items-start justify-end rounded-2xl bg-[var(--mint-teal-softer)] p-4">
           <p className="text-sm text-muted">口說練習主視覺尚未上傳（Wei 會上傳 /speaking-practice-hero.webp）。</p>
         </div>
       )}
@@ -396,7 +396,7 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
               {session.transcript.length === 0 && <p className="text-sm text-muted">還沒有對話。按麥克風開始說話，或在下方輸入第一句話。</p>}
               {session.transcript.map((turn, i) => (
                 <div key={i} className={turn.role === "user" ? "text-right" : "text-left"}>
-                  <span className={`inline-block max-w-[85%] rounded-xl px-3 py-2 text-sm ${turn.role === "user" ? "bg-cyan-500/20" : "bg-[#f1f5f9]"}`}>
+                  <span className={`inline-block max-w-[85%] rounded-xl px-3 py-2 text-sm ${turn.role === "user" ? "bg-[var(--mint-teal-soft)]" : "border border-[var(--mint-line)] bg-white"}`}>
                     <span className="block text-[11px] text-muted">{turn.role === "user" ? "你" : assistantName}</span>
                     {turn.text}
                   </span>
@@ -410,7 +410,7 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
                 onClick={toggleListening}
                 disabled={busy}
                 aria-label={listening ? "停止聆聽" : "開始說話（麥克風）"}
-                className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full text-sm font-bold text-white shadow-lg transition active:scale-95 disabled:opacity-50 ${listening ? "bg-rose-500" : zone === "ielts" ? "bg-cyan-500" : "bg-violet-500"}`}
+                className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full text-sm font-bold text-white transition active:scale-95 disabled:opacity-50 ${listening ? "bg-[var(--mint-coral-dark)]" : "bg-[var(--mint-teal)]"}`}
               >
                 {listening ? "停止" : "說話"}
                 <span className="text-[10px] font-normal">{listening ? "聆聽中" : "麥克風"}</span>

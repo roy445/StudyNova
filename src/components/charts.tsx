@@ -4,7 +4,7 @@ import { useMemo } from "react";
 
 type Point = { label: string; value: number };
 
-export function LineChart({ series, height = 180, suffix = "", color = "#1cb0f6" }: { series: Point[]; height?: number; suffix?: string; color?: string }) {
+export function LineChart({ series, height = 180, suffix = "", color = "#0e9f8a" }: { series: Point[]; height?: number; suffix?: string; color?: string }) {
   const { path, area, points, min, max } = useMemo(() => {
     if (!series.length) return { path: "", area: "", points: [] as Array<{ x: number; y: number; p: Point }>, min: 0, max: 0 };
     const values = series.map((s) => s.value);
@@ -66,7 +66,7 @@ export function BarChart({ series, height = 160, suffix = "" }: { series: Point[
         <div key={`${s.label}-${i}`} className="flex min-w-[26px] flex-1 flex-col items-center justify-end gap-1">
           <span className="text-[10px] tabular-nums text-muted">{s.value > 0 ? `${s.value}${suffix}` : ""}</span>
           <div
-            className="w-full rounded-t-lg bg-[#1cb0f6] transition-all"
+            className="w-full rounded-t-lg bg-[var(--mint-teal)] transition-all"
             style={{ height: `${Math.max(3, (s.value / max) * (height - 40))}px` }}
             title={`${s.label}: ${s.value}${suffix}`}
           />
@@ -79,7 +79,7 @@ export function BarChart({ series, height = 160, suffix = "" }: { series: Point[
 
 export function DonutChart({ data, size = 150 }: { data: Array<{ label: string; value: number }>; size?: number }) {
   const total = data.reduce((a, b) => a + b.value, 0);
-  const palette = ["#8b5cf6", "#1cb0f6", "#ffc800", "#4ade80", "#fb7185", "#8b5cf6", "#22d3ee"];
+  const palette = ["#0e9f8a", "#7cc7e8", "#ff7a6b", "#0b7a6b", "#e85a4a", "#4aa8d8", "#b45309"];
   if (!total) return <p className="py-6 text-center text-xs text-muted">尚無資料</p>;
   const r = 38;
   const c = 2 * Math.PI * r;
@@ -120,7 +120,7 @@ export function DonutChart({ data, size = 150 }: { data: Array<{ label: string; 
   );
 }
 
-export function Sparkline({ values, color = "#4ade80" }: { values: number[]; color?: string }) {
+export function Sparkline({ values, color = "#0e9f8a" }: { values: number[]; color?: string }) {
   if (values.length < 2) return null;
   const lo = Math.min(...values);
   const hi = Math.max(...values);

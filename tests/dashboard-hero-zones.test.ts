@@ -4,11 +4,17 @@ import { existsSync, readFileSync } from "node:fs";
 /**
  * Campus redesign (2026-12-10): the rotating dashboard hero carousel was
  * removed. The dashboard hero is now a single static "今日主行動" card with
- * one 開始模考 CTA; the IELTS / TOEIC zone entries live in the dashboard
- * feature grid (admin-only while unfinished, greyed + 尚未完成 for
- * non-admins — see zone-closed-to-non-admin.test.ts). Zone promo copy with
- * real counts (24 sets, real vocab sizes) still lives on the Features page
- * and in the zone pages themselves.
+ * one 開始模考 CTA.
+ *
+ * Mint rebuild (2026-12-10): the dashboard feature grid is gone too — the
+ * homepage shows 刷題 + 社會科 only. The IELTS / TOEIC zone entries live
+ * on the Features page (reserved area; admin-only while unfinished, greyed
+ * + 尚未完成 for non-admins — see zone-closed-to-non-admin.test.ts). The
+ * dashboard's only zone-adjacent surface is the 公民 subject card, which
+ * links to /exam-hubs/<id> when the student-visible sprint hub (migration
+ * 0163) has questions — no admin-only reading API any more.
+ * Zone promo copy with real counts (24 sets, real vocab sizes) still lives
+ * on the Features page and in the zone pages themselves.
  */
 describe("dashboard hero: IELTS / TOEIC zone entries (campus redesign)", () => {
   const source = readFileSync("src/app/(app)/dashboard/page.tsx", "utf8");
@@ -27,16 +33,25 @@ describe("dashboard hero: IELTS / TOEIC zone entries (campus redesign)", () => {
     expect(source).toContain("mockHref");
   });
 
-  it("keeps the zone entries in the feature grid with logos, links and zone colours", () => {
-    for (const zone of ["ielts", "toeic"]) {
-      const at = source.indexOf(`href="/${zone}"`);
-      expect(at).toBeGreaterThan(-1);
-      const card = source.slice(at, source.indexOf("</Link>", at));
-      expect(card).toContain(`SymbolIcon name="${zone}"`);
-      expect(card).toContain("尚未完成");
-    }
-    expect(source).toContain("IELTS 專區");
-    expect(source).toContain("TOEIC 專區");
+  it("has no zone entries in a dashboard feature grid — zones live in the reserved area now", () => {
+    // Mint rebuild (plan §2.1): the dashboard feature grid is gone. The
+    // homepage shows 刷題 + 社會科 only; IELTS / TOEIC zone entries live on
+    // the features page (reserved area), role-gated there — see
+    // zone-closed-to-non-admin.test.ts. The dashboard's only zone-adjacent
+    // surface is the 公民 subject card, which links to its sprint hub
+    // (/exam-hubs/<id>, migration 0163) when /exam-hubs/available returns
+    // the 公民 hub with questionCount > 0. No reading API is called: the
+    // sprint bank is student-visible, so no 403 can close the card.
+    expect(source).not.toContain("IELTS 專區{!isAdmin &&");
+    expect(source).not.toContain("TOEIC 專區{!isAdmin &&");
+    expect(source).not.toContain('href="/ielts"');
+    expect(source).not.toContain('href="/toeic"');
+    expect(source).not.toContain('"/reading/passages?zone=toeic&category=civics"');
+    expect(source).toContain('hub.formalScope?.subject === "公民"');
+    expect(source).toContain("const civicsOpen = Boolean(civicsHub) && civicsCount > 0;");
+    expect(source).toContain("`/exam-hubs/${civicsHub.id}`");
+    expect(source).toContain('<div key={subject.name} aria-disabled="true"');
+    expect(source).toContain('"題目準備中"');
   });
 
   it("shows top announcements as static links under the hero, not slides", () => {

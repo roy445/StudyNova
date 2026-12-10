@@ -41,13 +41,13 @@ const ZONE_TONE: Record<ZoneAssistantZone, { avatar: string; symbol: "ielts-coac
     avatar: IELTS_COACH_AVATAR,
     symbol: "ielts-coach",
     hint: "問雅思聽力、閱讀、寫作、口說：講解題目、分析錯誤、給備考策略。",
-    chip: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300",
+    chip: "bg-[var(--mint-sky-soft)] text-[#0b6fa4]",
   },
   toeic: {
     avatar: TOEIC_COACH_AVATAR,
     symbol: "toeic-coach",
     hint: "問多益聽力、閱讀：講解題目、商務詞彙、估計分數（僅供參考）。",
-    chip: "bg-violet-500/10 text-violet-700 dark:text-[#6d28d9]",
+    chip: "bg-[#ede9fe] text-[#6d28d9]",
   },
 };
 
@@ -111,12 +111,12 @@ export default function ZoneAssistant({ zone, context, onClose, className = "" }
   }
 
   return (
-    <div className={`flex flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] ${className}`}>
-      <div className="flex items-center gap-3 border-b border-[var(--line)] px-4 py-3">
+    <div className={`flex flex-col overflow-hidden rounded-2xl border border-[var(--mint-line)] bg-white ${className}`}>
+      <div className="flex items-center gap-3 border-b border-[var(--mint-line)] px-4 py-3">
         <CoachAvatar zone={zone} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{name}</p>
-          <p className="truncate text-xs text-[var(--muted)]">{config.hint}</p>
+          <p className="truncate text-xs text-[var(--mint-muted)]">{config.hint}</p>
         </div>
         {hasContext && (
           <Button
@@ -128,7 +128,7 @@ export default function ZoneAssistant({ zone, context, onClose, className = "" }
           </Button>
         )}
         {onClose && (
-          <button type="button" onClick={onClose} aria-label="關閉助理" className="min-h-11 min-w-11 shrink-0 rounded-lg px-2 py-1 text-lg leading-none text-[var(--muted)] hover:bg-[var(--line)]">
+          <button type="button" onClick={onClose} aria-label="關閉助理" className="min-h-11 min-w-11 shrink-0 rounded-lg px-2 py-1 text-lg leading-none text-[var(--mint-muted)] hover:bg-[var(--mint-bg-soft)]">
             ×
           </button>
         )}
@@ -138,7 +138,7 @@ export default function ZoneAssistant({ zone, context, onClose, className = "" }
         {messages.length === 0 && (
           <div className="flex items-start gap-3">
             <CoachAvatar zone={zone} size={32} />
-            <div className="rounded-2xl rounded-tl-sm bg-[var(--line)]/60 px-3 py-2 text-sm whitespace-pre-wrap">
+            <div className="rounded-2xl rounded-tl-sm bg-[var(--mint-bg-soft)] px-3 py-2 text-sm whitespace-pre-wrap">
               你好，我是{name}。把題目或聽力稿貼給我，或按「問這題」直接問目前這題，我會引用題目原文講解；不確定的地方我會直接說不知道，不會亂猜。
             </div>
           </div>
@@ -146,10 +146,10 @@ export default function ZoneAssistant({ zone, context, onClose, className = "" }
         {messages.map((msg, index) => (
           <div key={index} className={`flex items-start gap-3 ${msg.role === "user" ? "flex-row-reverse" : ""}`}>
             {msg.role === "assistant" && <CoachAvatar zone={zone} size={32} />}
-            <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap ${msg.role === "user" ? "rounded-tr-sm bg-[var(--accent)] text-white" : "rounded-tl-sm bg-[var(--line)]/60"}`}>
+            <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap ${msg.role === "user" ? "rounded-tr-sm bg-[var(--mint-teal-dark)] text-white" : "rounded-tl-sm bg-[var(--mint-bg-soft)]"}`}>
               {msg.content}
               {msg.citedEvidence && (
-                <div className="mt-2 border-t border-[var(--line)] pt-2 text-xs opacity-80">
+                <div className="mt-2 border-t border-[var(--mint-line)] pt-2 text-xs opacity-80">
                   <p className="font-semibold">引用依據</p>
                   <p className="whitespace-pre-wrap">{msg.citedEvidence}</p>
                 </div>
@@ -157,11 +157,11 @@ export default function ZoneAssistant({ zone, context, onClose, className = "" }
             </div>
           </div>
         ))}
-        {sending && <p className="text-xs text-[var(--muted)]">{name}思考中…</p>}
+        {sending && <p className="text-xs text-[var(--mint-muted)]">{name}思考中…</p>}
         {error && <p className="text-xs text-red-500">{error}</p>}
       </div>
 
-      <div className="flex gap-2 border-t border-[var(--line)] px-3 py-3">
+      <div className="flex gap-2 border-t border-[var(--mint-line)] px-3 py-3">
         <input
           value={input}
           onChange={(event) => setInput(event.target.value)}
@@ -170,7 +170,7 @@ export default function ZoneAssistant({ zone, context, onClose, className = "" }
           }}
           placeholder={`問${name}…`}
           aria-label="輸入問題"
-          className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--line)] bg-transparent px-3 text-sm outline-none focus:border-[var(--accent)]"
+          className="h-11 min-w-0 flex-1 rounded-xl border border-[var(--mint-line)] bg-white px-3 text-sm outline-none focus:border-[var(--mint-teal)]"
         />
         <Button className="min-h-11" onClick={() => void send(input)} disabled={sending || !input.trim()}>
           送出

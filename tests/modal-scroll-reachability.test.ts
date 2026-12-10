@@ -66,7 +66,10 @@ describe("modal / overlay scroll reachability", () => {
 
   it("exam-prep PK overlays scroll and centre with m-auto", () => {
     const examPrep = readSource("src/app/(app)/exam-prep/page.tsx");
-    expect(examPrep).toContain('fixed inset-0 z-[80] grid overflow-y-auto bg-black/70 p-4 backdrop-blur-sm');
+    // Mint rebuild: the scrim lost its glass blur (plan bans backdrop-blur)
+    // and lightened bg-black/70 -> bg-black/50. Scroll + m-auto centring
+    // is the logic under test and is unchanged.
+    expect(examPrep).toContain('fixed inset-0 z-[80] grid overflow-y-auto bg-black/50 p-4');
     expect(examPrep).not.toContain("grid place-items-center");
     expect(examPrep).toContain('m-auto w-full max-w-lg');
     expect(examPrep).toContain('m-auto w-full max-w-md');
@@ -74,7 +77,9 @@ describe("modal / overlay scroll reachability", () => {
 
   it("usage-rules overlay scrolls and centres with m-auto", () => {
     const shell = readSource("src/components/AppShell.tsx");
-    expect(shell).toContain('fixed inset-0 z-[120] flex justify-center overflow-y-auto bg-white/95');
+    // Mint rebuild: the scrim changed from bg-white/95 to a dark slate
+    // scrim bg-[#1E293B]/40. Scroll + m-auto centring is unchanged.
+    expect(shell).toContain('fixed inset-0 z-[120] flex justify-center overflow-y-auto bg-[#1E293B]/40 p-3 sm:p-5');
     expect(shell).toContain('m-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden');
   });
 
@@ -113,7 +118,9 @@ describe("modal / overlay scroll reachability", () => {
 
   it("admin mobile drawer nav scrolls internally (audit guard)", () => {
     const shell = readSource("src/app/admin/admin-shell.tsx");
-    expect(shell).toContain('className="min-h-0 flex-1 overflow-y-auto px-3 py-4"');
+    // Mint rebuild added the .admin-nav-scroll hook class; the scroll
+    // behaviour itself (min-h-0 flex-1 overflow-y-auto) is unchanged.
+    expect(shell).toContain('className="admin-nav-scroll min-h-0 flex-1 overflow-y-auto px-3 py-4"');
   });
 
   it("word detail sheet scrolls its content area internally (audit guard)", () => {

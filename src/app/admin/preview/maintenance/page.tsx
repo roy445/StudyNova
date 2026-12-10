@@ -14,7 +14,7 @@ export default async function AdminMaintenancePreviewPage() {
   return (
     <div className="relative">
       <MaintenanceScreen state={state} />
-      <p className="fixed bottom-4 right-4 z-[100] rounded-full border border-amber-300/40 bg-black/75 px-3 py-1.5 text-xs font-bold text-[#92400e] shadow-lg backdrop-blur">
+      <p className="fixed bottom-4 right-4 z-[100] rounded-full border border-amber-300/40 bg-white px-3 py-1.5 text-xs font-bold text-[#92400e] shadow-lg">
         預覽：維護畫面（僅管理員可見）
       </p>
     </div>

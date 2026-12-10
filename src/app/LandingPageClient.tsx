@@ -35,8 +35,6 @@ export default function LandingPageClient() {
 
   return (
     <div className={`landing-page ${ready ? "landing-ready" : ""}`}>
-      <div className="landing-orbit landing-orbit-one" aria-hidden="true" />
-      <div className="landing-orbit landing-orbit-two" aria-hidden="true" />
       <header className="landing-nav">
         <Link href="/" className="landing-brand focus-ring" aria-label="StudyNova 首頁"><Wordmark size={38} /></Link>
         <nav className="hidden items-center gap-7 md:flex" aria-label="首頁導覽">
@@ -91,7 +89,7 @@ export default function LandingPageClient() {
 
         <section id="start" className="landing-section landing-start-section">
           <div className="landing-section-heading"><div><p className="landing-kicker">A SIMPLE START</p><h2>第一次使用，從這裡開始</h2></div><p>不需要先熟悉所有功能，照著自己的需要選擇下一步即可。</p></div>
-          <div className="landing-steps">{STEPS.map(([number, title, desc]) => <div key={number} className="landing-step"><span>{number}</span><div><h3>{title}</h3><p>{desc}</p></div></div>)}</div>
+          <div className="landing-steps">{STEPS.map(([number, title, desc]) => <div key={number} className="landing-step"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#0E9F8A] font-mono text-xs font-bold !text-white">{number}</span><div><h3>{title}</h3><p>{desc}</p></div></div>)}</div>
         </section>
 
         <section className="landing-cta"><div><p className="landing-kicker">READY WHEN YOU ARE</p><h2>準備好開始了嗎？</h2><p>建立帳號，從一個科目或一份教材開始。</p></div><div className="landing-cta-actions"><Link href="/register" className="landing-primary focus-ring">免費註冊 <span aria-hidden="true">→</span></Link><Link href="/login" className="landing-cta-login focus-ring">登入帳號</Link></div></section>

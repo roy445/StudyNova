@@ -117,13 +117,13 @@ export default function InvitePage() {
                 <Link href="/dashboard"><Button size="sm" variant="ghost">回儀表板</Button></Link>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
-                <a href={lineUrl} target="_blank" rel="noreferrer" onClick={() => logShare("shared", "line")} className="focus-ring rounded-xl border border-[#06c755]/40 px-3 py-2 text-xs font-semibold text-[#7be495] hover:bg-[#06c755]/10">LINE 分享</a>
-                <a href={whatsappUrl} target="_blank" rel="noreferrer" onClick={() => logShare("shared", "whatsapp")} className="focus-ring rounded-xl border border-[#25d366]/40 px-3 py-2 text-xs font-semibold text-[#7be495] hover:bg-[#25d366]/10">WhatsApp 分享</a>
+                <a href={lineUrl} target="_blank" rel="noreferrer" onClick={() => logShare("shared", "line")} className="focus-ring rounded-xl border border-[#0E9F8A]/40 px-3 py-2 text-xs font-semibold text-[#0E9F8A] hover:bg-[#0E9F8A]/10">LINE 分享</a>
+                <a href={whatsappUrl} target="_blank" rel="noreferrer" onClick={() => logShare("shared", "whatsapp")} className="focus-ring rounded-xl border border-[#0E9F8A]/40 px-3 py-2 text-xs font-semibold text-[#0E9F8A] hover:bg-[#0E9F8A]/10">WhatsApp 分享</a>
                 <a href={facebookUrl} target="_blank" rel="noreferrer" onClick={() => logShare("shared", "facebook")} className="focus-ring rounded-xl border border-[#1877f2]/40 px-3 py-2 text-xs font-semibold text-[#8db4f5] hover:bg-[#1877f2]/10">Facebook 分享</a>
               </div>
               <p className="mt-2 text-[11px] text-muted">點連結就會自動帶入你的邀請碼，對方用連結註冊就算是你邀請的。</p>
             </div>
-            <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[#f7f9fc] p-4 text-sm leading-7">
+            <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[#F4FAF9] p-4 text-sm leading-7">
               <p className="font-semibold">獎勵怎麼算</p>
               <p className="mt-1 text-muted">
                 好友透過你的連結註冊並完成帳號後，你獲得 {mine.data.rewards.inviterNova} Nova
@@ -163,7 +163,7 @@ export default function InvitePage() {
               {mine.data.tiers.map((tier) => {
                 const reached = mine.data!.tierProgress.rewardedCount >= tier.friends;
                 return (
-                  <div key={tier.id} className={`glass-soft flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 ${reached ? "border-[#ffc800]/50" : ""}`}>
+                  <div key={tier.id} className={`glass-soft flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 ${reached ? "border-[#B45309]/50" : ""}`}>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold">
                         {tier.id.toUpperCase()}・{tier.friends} 位好友

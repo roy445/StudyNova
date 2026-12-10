@@ -25,5 +25,5 @@ export default async function ZonesLayout({ children }: { children: React.ReactN
   if (!session) redirect("/login");
   const maintenance = await getMaintenanceState();
   if (maintenance.enabled) return <MaintenanceScreen state={maintenance} />;
-  return <main className="zone-shell min-h-dvh">{children}</main>;
+  return <main className="zone-shell min-h-dvh bg-white">{children}</main>;
 }

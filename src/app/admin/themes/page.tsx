@@ -221,8 +221,8 @@ export default function AdminThemesPage() {
               </Badge>
               <Swatches
                 primary={asColor(resolved.theme.primary, resolvedMeta?.primary ?? "#1cb0f6")}
-                accent={asColor(resolved.theme.accent, resolvedMeta?.accent ?? "#ffc800")}
-                red={asColor(resolved.theme.red, resolvedMeta?.red ?? "#e0526e")}
+                accent={asColor(resolved.theme.accent, resolvedMeta?.accent ?? "#B45309")}
+                red={asColor(resolved.theme.red, resolvedMeta?.red ?? "#E5484D")}
               />
             </div>
             {resolved.source === "schedule" && resolved.schedule && (
@@ -232,7 +232,7 @@ export default function AdminThemesPage() {
             )}
             {resolved.resolvedFestival !== "default" && typeof resolved.theme.title === "string" && resolved.theme.title ? (
               <p className="text-xs leading-5 text-muted">
-                橫幅標題：<span className="font-semibold text-white/85">{resolved.theme.title}</span>
+                橫幅標題：<span className="font-semibold text-slate-600">{resolved.theme.title}</span>
                 {typeof resolved.theme.subtitle === "string" && resolved.theme.subtitle ? `　${resolved.theme.subtitle}` : ""}
               </p>
             ) : (
@@ -278,7 +278,7 @@ export default function AdminThemesPage() {
             const meta = FESTIVAL_META[key];
             const isActive = resolved?.resolvedFestival === key;
             return (
-              <div key={key} className={`rounded-2xl border p-3 ${isActive ? "border-cyan-300/50 bg-cyan-300/5" : "border-[var(--line)]"}`}>
+              <div key={key} className={`rounded-2xl border p-3 ${isActive ? "border-teal-300/50 bg-teal-300/5" : "border-[var(--line)]"}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-bold">{FESTIVAL_LABELS[key]}</span>
                   {isActive && <Badge tone="cyan">生效中</Badge>}
@@ -388,7 +388,7 @@ export default function AdminThemesPage() {
             </div>
           )}
           {draft ? (
-            <div className="space-y-3 rounded-2xl border border-cyan-300/20 bg-cyan-300/5 p-3">
+            <div className="space-y-3 rounded-2xl border border-teal-300/20 bg-teal-300/5 p-3">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Field label="主題">
                   <Select value={draft.festival} onChange={(e) => setDraft({ ...draft, festival: e.target.value as SchedulableFestivalKey })}>

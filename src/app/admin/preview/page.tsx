@@ -101,7 +101,7 @@ export default function AdminPreviewPage() {
                         key={item.path}
                         type="button"
                         onClick={() => goTo(item.path, item.label)}
-                        className={`focus-ring block w-full rounded-xl border px-3 py-2 text-left text-sm transition ${active ? "border-cyan-300/50 bg-cyan-300/10 font-bold" : "border-[var(--line)] bg-white/[0.02] hover:bg-[#f1f5f9]"}`}
+                        className={`focus-ring block w-full rounded-xl border px-3 py-2 text-left text-sm transition ${active ? "border-teal-300/50 bg-teal-300/10 font-bold" : "border-[var(--line)] bg-white hover:bg-[#f1f5f9]"}`}
                         aria-current={active ? "true" : undefined}
                       >
                         {item.label}

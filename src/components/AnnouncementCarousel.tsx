@@ -106,41 +106,47 @@ export default function AnnouncementCarousel({ items, directLinks = false }: { i
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
+      <style>{`
+        @keyframes announcement-slide-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+        .announcement-slide { animation: announcement-slide-in 450ms cubic-bezier(0.23, 1, 0.32, 1); }
+        @media (prefers-reduced-motion: reduce) { .announcement-slide { animation: none; } }
+      `}</style>
       <div className="landing-carousel-viewport" aria-live="off">
         <Link
           key={active.id}
           href={directLinks ? `/announcements/${active.id}` : `/login?next=${encodeURIComponent(`/announcements/${active.id}`)}`}
-          className="landing-carousel-slide focus-ring"
+          className="announcement-slide focus-ring block rounded-[24px] border-[1.5px] border-[var(--mint-line)] bg-white p-4 shadow-[0_2px_0_var(--mint-line),0_8px_24px_rgba(30,41,59,0.06)] transition hover:-translate-y-0.5 hover:border-[#0E9F8A]/50"
           role="group"
           aria-roledescription="slide"
           aria-label={`第 ${safeIndex + 1} 則公告，共 ${total} 則`}
         >
           <div className="flex flex-wrap items-center gap-2">
-            {active.pinned && <span className="rounded-full bg-[#1cb0f6]/15 px-2 py-0.5 text-[11px] font-bold text-[#0b6fa4]">置頂</span>}
-            <span className="text-[11px] text-[#8197b1]">{new Date(active.startsAt).toLocaleDateString("zh-TW")}</span>
+            {active.pinned && <span className="rounded-full bg-[#D9F2EE] px-2 py-0.5 text-[11px] font-bold text-[#0B3D36]">置頂</span>}
+            {safeIndex === 0 && <span className="rounded-full bg-[#FFE4E0] px-2 py-0.5 text-[11px] font-bold text-[#7A2E25]">最新</span>}
+            <span className="text-[11px] text-[#64748B]">{new Date(active.startsAt).toLocaleDateString("zh-TW")}</span>
           </div>
-          <h3 className="mt-2 text-base font-bold text-[#edf5ff]">{active.title}</h3>
-          <p className="mt-1 line-clamp-2 text-sm leading-6 text-[#8197b1]">{active.body}</p>
-          <p className="mt-2 text-xs font-bold text-[#0b6fa4]">查看完整詳情 →</p>
+          <h3 className="mt-2 text-base font-bold text-[#1e293b]">{active.title}</h3>
+          <p className="mt-1 line-clamp-2 text-sm leading-6 text-[#64748B]">{active.body}</p>
+          <p className="mt-2 text-xs font-bold text-[#0B7A6B]">查看完整詳情 →</p>
         </Link>
       </div>
       {showControls && (
-        <div className="landing-carousel-controls">
+        <div className="mt-3 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => setIndex((current) => prevCarouselIndex(current, total))}
-            className="landing-carousel-arrow focus-ring"
+            className="focus-ring grid size-9 shrink-0 place-items-center rounded-full border border-[#e2e8f0] bg-white text-lg leading-none text-[#64748b] transition hover:border-[#0E9F8A] hover:text-[#0B7A6B]"
             aria-label="上一則公告"
           >
             ‹
           </button>
-          <div className="landing-carousel-dots" aria-label="選擇公告">
+          <div className="flex items-center gap-2" aria-label="選擇公告">
             {items.map((item, i) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setIndex(i)}
-                className={`landing-carousel-dot${i === safeIndex ? " landing-carousel-dot-active" : ""}`}
+                className={`h-2 rounded-full transition ${i === safeIndex ? "w-6 bg-[#0E9F8A]" : "w-2 bg-[#cbd5e1] hover:bg-[#7CC7E8]"}`}
                 aria-label={`第 ${i + 1} 則公告：${item.title}`}
                 aria-current={i === safeIndex ? true : undefined}
               />
@@ -149,7 +155,7 @@ export default function AnnouncementCarousel({ items, directLinks = false }: { i
           <button
             type="button"
             onClick={() => setIndex((current) => nextCarouselIndex(current, total))}
-            className="landing-carousel-arrow focus-ring"
+            className="focus-ring grid size-9 shrink-0 place-items-center rounded-full border border-[#e2e8f0] bg-white text-lg leading-none text-[#64748b] transition hover:border-[#0E9F8A] hover:text-[#0B7A6B]"
             aria-label="下一則公告"
           >
             ›

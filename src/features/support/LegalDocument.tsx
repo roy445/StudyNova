@@ -37,7 +37,7 @@ export function LegalDocument({ slug }: { slug: "privacy" | "terms" }) {
       <div className="max-w-3xl space-y-5">
         {document.body.map(([heading, paragraph]) => (
           <section key={heading}>
-            <h2 className="mb-2 border-l-2 border-[#8b5cf6] pl-3 text-base font-semibold text-[var(--text)]">{heading}</h2>
+            <h2 className="mb-2 border-l-2 border-[var(--mint-teal)] pl-3 text-base font-semibold text-[var(--text)]">{heading}</h2>
             <p className="text-sm leading-8 text-muted">{paragraph}</p>
           </section>
         ))}

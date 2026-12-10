@@ -414,13 +414,13 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
   }, [modelType, autoRotate, wireframe, zoom, activePart]);
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-cyan-300/25 bg-[radial-gradient(circle_at_50%_20%,rgba(56,189,248,.12),transparent_60%),linear-gradient(135deg,rgba(15,23,42,.95),rgba(15,23,42,.98))] p-4 sm:p-5">
+    <div className="relative overflow-hidden rounded-2xl border border-teal-300/25 bg-[#EAF7F5] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2e8f0] pb-3">
         <div className="flex items-center gap-2">
           <span className="text-xl">🧬</span>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-base font-bold text-white">{info.title}</h3>
+              <h3 className="text-base font-bold text-[#1e293b]">{info.title}</h3>
               {isPro ? (
                 <Badge tone="cyan">PRO 3D 解剖</Badge>
               ) : (
@@ -436,21 +436,21 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
             <button
               type="button"
               onClick={() => setAutoRotate(!autoRotate)}
-              className={`rounded-lg border px-2.5 py-1 text-xs transition ${autoRotate ? "border-cyan-300 bg-cyan-300/15 text-[#0b6fa4]" : "border-white/15 bg-[#f1f5f9] text-muted"}`}
+              className={`rounded-lg border px-2.5 py-1 text-xs transition ${autoRotate ? "border-teal-300 bg-teal-300/15 text-[#0b6fa4]" : "border-[#e2e8f0] bg-white text-muted"}`}
             >
               {autoRotate ? "■ 暫停旋轉" : "▶ 自動旋轉"}
             </button>
             <button
               type="button"
               onClick={() => setWireframe(!wireframe)}
-              className={`rounded-lg border px-2.5 py-1 text-xs transition ${wireframe ? "border-violet-300 bg-violet-300/15 text-[#6d28d9]" : "border-white/15 bg-[#f1f5f9] text-muted"}`}
+              className={`rounded-lg border px-2.5 py-1 text-xs transition ${wireframe ? "border-violet-300 bg-violet-300/15 text-[#6d28d9]" : "border-[#e2e8f0] bg-white text-muted"}`}
             >
               透視模式
             </button>
             <button
               type="button"
               onClick={() => setZoom(1)}
-              className="rounded-lg border border-white/15 bg-[#f1f5f9] px-2 py-1 text-xs text-muted hover:text-white"
+              className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 text-xs text-muted hover:text-[#0B7A6B]"
             >
               重置
             </button>
@@ -476,14 +476,14 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
 
           {/* Locked Overlay for Free Users */}
           {!isPro && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-white/70 p-6 text-center backdrop-blur-sm">
+            <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-white/90 p-6 text-center">
               <div className="grid h-12 w-12 place-items-center rounded-2xl border border-amber-300/40 bg-amber-400/15 text-2xl shadow-[0_2px_0_#e2e8f0]">
                 🔒
               </div>
               <h4 className="mt-3 text-base font-black text-[#92400e]">
                 Nova Pro 尊榮解鎖：3D 沉浸式生物解剖模型
               </h4>
-              <p className="mt-2 max-w-sm text-xs leading-5 text-slate-300">
+              <p className="mt-2 max-w-sm text-xs leading-5 text-slate-600">
                 PRO 會員可享受 360° 自由拖曳旋轉、內部嵴微觀切面透視、高倍縮放與各構造考點即時高亮解說。
               </p>
               <div className="mt-4 flex gap-2">
@@ -508,8 +508,8 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
                 aria-label={`選取模型部件：${part.name}`}
                 className={`rounded-xl border p-2.5 text-left transition ${
                   activePart === index
-                    ? "border-cyan-300 bg-cyan-300/15"
-                    : "border-[#e2e8f0] bg-white/[0.02] hover:border-white/30"
+                    ? "border-teal-300 bg-teal-300/15"
+                    : "border-[#e2e8f0] bg-white hover:border-teal-300/40"
                 }`}
               >
                 <div className="flex items-center gap-1.5">
@@ -517,7 +517,7 @@ export function Bio3DViewer({ modelType, isPro = false }: Bio3DViewerProps) {
                     className="h-2 w-2 rounded-full"
                     style={{ backgroundColor: part.color }}
                   />
-                  <p className="text-xs font-bold text-white">{part.name}</p>
+                  <p className="text-xs font-bold text-[#1e293b]">{part.name}</p>
                 </div>
                 <p className="mt-1 line-clamp-2 text-[10px] leading-4 text-muted">
                   {part.desc}

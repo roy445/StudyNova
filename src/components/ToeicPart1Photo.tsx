@@ -40,7 +40,7 @@ export default function ToeicPart1Photo({
   const failed = image !== null && failedSrc === image.src;
   if (!image || failed) return null;
   return (
-    <figure className="overflow-hidden rounded-2xl border border-[#e2e8f0]">
+    <figure className="overflow-hidden rounded-2xl border border-[var(--mint-line)]">
       {/* eslint-disable-next-line @next/next/no-img-element -- 專區圖片是 Wei 上傳的靜態 webp，不需要 next/image 的最佳化管線 */}
       <img
         src={image.src}

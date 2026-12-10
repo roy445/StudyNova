@@ -18,9 +18,9 @@ function getServerClockSnapshot() {
 
 function ClockUnit({ value, label }: { value: string; label: string }) {
   return (
-    <div className="min-w-0 rounded-xl border border-amber-200/15 bg-[#080d1c]/80 px-2 py-2 sm:px-3">
+    <div className="min-w-0 rounded-xl border border-amber-200/15 bg-white px-2 py-2 sm:px-3">
       <span className="block font-mono text-2xl font-black tabular-nums tracking-wider text-[#92400e] sm:text-3xl">{value}</span>
-      <span className="mt-0.5 block text-[10px] font-semibold text-slate-400">{label}</span>
+      <span className="mt-0.5 block text-[10px] font-semibold text-[#64748B]">{label}</span>
     </div>
   );
 }
@@ -30,7 +30,7 @@ function TickingCountdown({ targetAt }: { targetAt: string }) {
 
   const parts = now === 0 ? null : getMaintenanceCountdownParts(targetAt, now);
   if (now !== 0 && !parts) {
-    return <p role="status" className="mt-4 text-xs text-[#d33131]">預計恢復時間資料無效，請管理員檢查設定。</p>;
+    return <p role="status" className="mt-4 text-xs text-[#E5484D]">預計恢復時間資料無效，請管理員檢查設定。</p>;
   }
 
   const values = parts
@@ -55,8 +55,8 @@ export function MaintenanceCountdown({ targetAt }: { targetAt: string | null }) 
   if (!targetAt) {
     return (
       <div className="mx-auto mt-5 w-full max-w-xl rounded-2xl border border-[#e2e8f0] bg-[#f7f9fc] p-4 text-center sm:p-5" role="status">
-        <p className="text-sm font-bold text-slate-700">預計恢復時間尚未公告</p>
-        <p className="mt-1 text-xs leading-5 text-slate-400">目前尚未公告恢復時間，維護完成後請重新整理查看。</p>
+        <p className="text-sm font-bold text-[#1E293B]">預計恢復時間尚未公告</p>
+        <p className="mt-1 text-xs leading-5 text-[#64748B]">目前尚未公告恢復時間，維護完成後請重新整理查看。</p>
       </div>
     );
   }

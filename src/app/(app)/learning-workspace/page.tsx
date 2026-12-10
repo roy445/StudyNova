@@ -10,13 +10,13 @@ export default function LearningWorkspacePage() {
 
   return (
     <main className="mx-auto w-full max-w-7xl space-y-5 pb-[calc(6rem+env(safe-area-inset-bottom))]">
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-cyan-300/25 bg-cyan-300/[.04] p-4 sm:p-5">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-300/25 bg-teal-300/[.04] p-4 sm:p-5">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="cyan">StudyNova v1.2.0</Badge>
             <Badge tone="violet">獨立 AI 專區</Badge>
           </div>
-          <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">AI 教材工作區</h1>
+          <h1 className="mt-2 text-2xl font-black text-[#1e293b] sm:text-3xl">AI 教材工作區</h1>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-muted">這是一個獨立工作區。從教材匯入、內容理解到摘要、講義、單字、測驗、Novi、朗讀與複習，都在這裡完成；不會和學習中心其他工具混在同一個畫面。</p>
         </div>
         <Link href="/study" className="shrink-0"><Button size="sm" variant="ghost">回到學習中心</Button></Link>

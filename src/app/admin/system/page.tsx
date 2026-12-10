@@ -114,14 +114,14 @@ export default function AdminSystemPage() {
       <Card title="⚡ 維護快捷中心" subtitle={service.data?.enabled === false ? "目前網站維護中；任何變更都必須先完成詳細設定。" : "目前網站正常運作；開始或結束維護前會先顯示完整設定確認。"} action={<Button size="sm" variant="ghost" onClick={service.reload}>重新整理</Button>}>
         <div className="grid gap-3 md:grid-cols-2">
           <div className="rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] p-4"><p className="text-xs font-semibold uppercase tracking-wider text-[#92400e]">網站維護</p><p className="mt-2 text-sm font-semibold">開始維護模式</p><p className="mt-1 text-xs leading-5 text-muted">設定維護標題、使用者提示、預計恢復時間與維護期間顯示內容。</p><Button className="mt-3" variant="gold" onClick={() => setMaintenanceAction("start")}>設定並開始維護</Button></div>
-          <div className="rounded-2xl border border-emerald-300/25 bg-emerald-300/[0.06] p-4"><p className="text-xs font-semibold uppercase tracking-wider text-[#2f7a00]">服務恢復</p><p className="mt-2 text-sm font-semibold">恢復網站並通知</p><p className="mt-1 text-xs leading-5 text-muted">設定恢復後的公告內容，確認後才會解除維護並發送站內通知與推播。</p><Button className="mt-3" variant="outline" onClick={() => setMaintenanceAction("restore")}>設定並恢復網站</Button></div>
+          <div className="rounded-2xl border border-teal-300/25 bg-teal-300/[0.06] p-4"><p className="text-xs font-semibold uppercase tracking-wider text-[#0B3D36]">服務恢復</p><p className="mt-2 text-sm font-semibold">恢復網站並通知</p><p className="mt-1 text-xs leading-5 text-muted">設定恢復後的公告內容，確認後才會解除維護並發送站內通知與推播。</p><Button className="mt-3" variant="outline" onClick={() => setMaintenanceAction("restore")}>設定並恢復網站</Button></div>
         </div>
-        {service.data && <div className="mt-3 grid gap-1 rounded-xl border border-[var(--line)] bg-[#f7f9fc] p-3 text-xs text-muted sm:grid-cols-3"><span>全站總開關：<b className={service.data.enabled ? "text-[#2f7a00]" : "text-[#92400e]"}>{service.data.enabled ? "正常運作" : "維護中"}</b></span><span>預計恢復：{service.data.estimatedRecoveryAt ? formatTaipeiDateTime(service.data.estimatedRecoveryAt) : "未設定"}</span><span>最後修改：{service.data.updatedByName ?? "—"} · {service.data.updatedAt ? formatTaipeiDateTime(service.data.updatedAt) : "時間未提供"}</span></div>}
+        {service.data && <div className="mt-3 grid gap-1 rounded-xl border border-[var(--line)] bg-[#F4FAF9] p-3 text-xs text-muted sm:grid-cols-3"><span>全站總開關：<b className={service.data.enabled ? "text-[#0B3D36]" : "text-[#92400e]"}>{service.data.enabled ? "正常運作" : "維護中"}</b></span><span>預計恢復：{service.data.estimatedRecoveryAt ? formatTaipeiDateTime(service.data.estimatedRecoveryAt) : "未設定"}</span><span>最後修改：{service.data.updatedByName ?? "—"} · {service.data.updatedAt ? formatTaipeiDateTime(service.data.updatedAt) : "時間未提供"}</span></div>}
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs"><span className="text-muted">目前運作資訊：</span>{health.data?.services.slice(0, 5).map((item) => <Badge key={item.name} tone={item.status === "healthy" ? "green" : item.status === "warning" ? "gold" : "rose"}>{item.name} · {item.status}</Badge>)}<Button size="sm" variant="ghost" onClick={() => { setTab("health"); void health.reload(); }}>查看完整健康檢查</Button></div>
       </Card>
       <Card title="維護公告歷史" subtitle="保存每次維護開始、公告原因、預計恢復及實際恢復時間。" action={<Button size="sm" variant="ghost" onClick={maintenanceHistory.reload}>重新整理</Button>}>
         <div className="max-h-[55vh] space-y-2 overflow-y-auto">
-          {maintenanceHistory.data?.records.map((record) => <article key={record.id} className="rounded-xl border border-[var(--line)] bg-white/[0.025] p-3">
+          {maintenanceHistory.data?.records.map((record) => <article key={record.id} className="rounded-xl border border-[var(--line)] bg-white p-3">
             <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><Badge tone={record.endedAt ? "muted" : "gold"}>{record.endedAt ? "已結束" : "進行中"}</Badge><Badge tone="cyan">{maintenanceCategoryLabel(record.category)}</Badge><strong className="text-sm">{record.title}</strong></div><span className="text-xs text-muted">開始：{formatTaipeiDateTime(record.startedAt)}</span></div>
             {record.reason && <p className="mt-2 text-sm">原因：{record.reason}</p>}
             <p className="mt-1 whitespace-pre-line text-xs leading-5 text-muted">{record.description}</p>
@@ -227,14 +227,14 @@ export default function AdminSystemPage() {
               <Stat label="PNG 中文字形 Raster" value={cjk.data.image.rendered && cjk.data.image.glyphRasterVerified ? "PASS" : "FAIL"} tone={cjk.data.image.rendered && cjk.data.image.glyphRasterVerified ? "cyan" : "gold"} />
               <Stat label="SVG 字型嵌入" value={cjk.data.svg.embedded ? "PASS" : "FAIL"} tone={cjk.data.svg.embedded ? "cyan" : "gold"} />
             </div>
-            <div className="rounded-xl border border-[var(--line)] bg-[#f7f9fc] p-3 text-xs leading-6">
+            <div className="rounded-xl border border-[var(--line)] bg-[#F4FAF9] p-3 text-xs leading-6">
               <p><b>Family：</b>{cjk.data.family}・<b>Glyphs：</b>{cjk.data.glyphs}・<b>大小：</b>{Math.round(cjk.data.bytes / 1024 / 1024)} MB</p>
               <p><b>Raster glyph 像素差異：</b>{cjk.data.image.distinctGlyphRasterChannels.toLocaleString()} channels（「國」「文」須為不同字形）</p>
               <p><b>測試文字：</b>這是一段繁體中文測試文字。國文、英文、數學、自然、社會、AI 學習助手、錯題本、智慧複習、線上 PK、回報專員 StudyNova</p>
-              {cjk.data.missingGlyphs.length > 0 && <p className="text-[#d33131]"><b>Missing glyph：</b>{cjk.data.missingGlyphs.join("、")}</p>}
-              {cjk.data.pdf.error && <p className="text-[#d33131]"><b>PDF：</b>{cjk.data.pdf.error}</p>}
-              {cjk.data.image.error && <p className="text-[#d33131]"><b>Image：</b>{cjk.data.image.error}</p>}
-              {cjk.data.svg.error && <p className="text-[#d33131]"><b>SVG：</b>{cjk.data.svg.error}</p>}
+              {cjk.data.missingGlyphs.length > 0 && <p className="text-[#C92A2E]"><b>Missing glyph：</b>{cjk.data.missingGlyphs.join("、")}</p>}
+              {cjk.data.pdf.error && <p className="text-[#C92A2E]"><b>PDF：</b>{cjk.data.pdf.error}</p>}
+              {cjk.data.image.error && <p className="text-[#C92A2E]"><b>Image：</b>{cjk.data.image.error}</p>}
+              {cjk.data.svg.error && <p className="text-[#C92A2E]"><b>SVG：</b>{cjk.data.svg.error}</p>}
             </div>
           </div>}
         </Card>
@@ -265,7 +265,7 @@ export default function AdminSystemPage() {
             <p className="mb-3 text-sm font-semibold">↥ 匯出資料、格式與 Nova 政策</p>
             <div className="grid gap-3 sm:grid-cols-2"><Field label="匯出功能"><label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--line)] px-3 text-sm"><input id="export-enabled" type="checkbox" defaultChecked={exportConfig.enabled !== false} className="accent-[#8b5cf6]" /> 開放匯出</label></Field><Field label="會員限制"><label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--line)] px-3 text-sm"><input id="export-pro-only" type="checkbox" defaultChecked={exportConfig.proOnly === true} className="accent-[#8b5cf6]" /> 僅限 PRO</label></Field><Field label="最低 Nova（保留設定）"><Input id="export-min-nova" type="number" min={0} defaultValue={String(exportConfig.minimumNova ?? 0)} /></Field><Field label="限時免費截止（台灣時間，留空代表不限期）"><Input id="export-free-until" type="datetime-local" defaultValue={formatTaipeiDateTimeInput(exportConfig.freeUntil)} /></Field></div>
             <p className="mt-4 text-xs font-semibold text-muted">允許匯出的資料類型</p><div className="mt-2 grid gap-2 sm:grid-cols-3">{EXPORT_DATASETS.map(([key, label]) => <label key={key} className="flex items-center gap-2 text-sm"><input id={`export-kind-${key}`} type="checkbox" defaultChecked={exportConfig.allowedKinds?.includes(key) ?? true} className="accent-[#8b5cf6]" />{label}</label>)}</div>
-            <p className="mt-4 text-xs font-semibold text-muted">允許格式、每次扣點與限時免費</p><div className="mt-2 space-y-2">{EXPORT_FORMATS.map(([key, label]) => <div key={key} className="grid items-center gap-2 rounded-xl border border-[var(--line)] p-2 sm:grid-cols-[1fr_110px_auto]"><label className="flex items-center gap-2 text-sm"><input id={`export-format-${key}`} type="checkbox" defaultChecked={exportConfig.allowedFormats?.includes(key) ?? true} className="accent-[#8b5cf6]" />{label}</label><Input id={`export-cost-${key}`} type="number" min={0} step={1} defaultValue={String(exportConfig.costs?.[key] ?? ({ pdf: 800, docx: 600, xlsx: 500, csv: 200, json: 100, txt: 100, md: 100, zip: 1000 }[key] ?? 0))} /><label className="flex items-center gap-2 text-xs text-[#92400e]"><input id={`export-free-${key}`} type="checkbox" defaultChecked={exportConfig.freeFormats?.includes(key) ?? false} className="accent-[#ffc800]" />限時免費</label></div>)}</div>
+            <p className="mt-4 text-xs font-semibold text-muted">允許格式、每次扣點與限時免費</p><div className="mt-2 space-y-2">{EXPORT_FORMATS.map(([key, label]) => <div key={key} className="grid items-center gap-2 rounded-xl border border-[var(--line)] p-2 sm:grid-cols-[1fr_110px_auto]"><label className="flex items-center gap-2 text-sm"><input id={`export-format-${key}`} type="checkbox" defaultChecked={exportConfig.allowedFormats?.includes(key) ?? true} className="accent-[#8b5cf6]" />{label}</label><Input id={`export-cost-${key}`} type="number" min={0} step={1} defaultValue={String(exportConfig.costs?.[key] ?? ({ pdf: 800, docx: 600, xlsx: 500, csv: 200, json: 100, txt: 100, md: 100, zip: 1000 }[key] ?? 0))} /><label className="flex items-center gap-2 text-xs text-[#92400e]"><input id={`export-free-${key}`} type="checkbox" defaultChecked={exportConfig.freeFormats?.includes(key) ?? false} className="accent-[#B45309]" />限時免費</label></div>)}</div>
             <Button className="mt-3" onClick={async () => { const allowedKinds = EXPORT_DATASETS.filter(([key]) => (document.getElementById(`export-kind-${key}`) as HTMLInputElement).checked).map(([key]) => key); const allowedFormats = EXPORT_FORMATS.filter(([key]) => (document.getElementById(`export-format-${key}`) as HTMLInputElement).checked).map(([key]) => key); const freeFormats = EXPORT_FORMATS.filter(([key]) => (document.getElementById(`export-free-${key}`) as HTMLInputElement).checked).map(([key]) => key); const costs = Object.fromEntries(EXPORT_FORMATS.map(([key]) => [key, Number((document.getElementById(`export-cost-${key}`) as HTMLInputElement).value)])); const freeUntil = (document.getElementById("export-free-until") as HTMLInputElement).value; const freeUntilUtc = parseTaipeiDateTimeInput(freeUntil); if (freeUntil && !freeUntilUtc) { toast.push("error", "請輸入有效的台灣時間"); return; } try { await apiPut("/admin/settings/learning_exports", { value: { enabled: (document.getElementById("export-enabled") as HTMLInputElement).checked, proOnly: (document.getElementById("export-pro-only") as HTMLInputElement).checked, minimumNova: Number((document.getElementById("export-min-nova") as HTMLInputElement).value), freeUntil: freeUntilUtc, allowedKinds, allowedFormats, freeFormats, costs } }); toast.push("success", "匯出資料、格式與收費政策已更新"); await settings.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存匯出政策</Button>
           </div>
           <div className="mt-6 border-t border-[var(--line)] pt-4">
@@ -333,14 +333,14 @@ export default function AdminSystemPage() {
             {cron.data?.jobs.map((j) => (
               <div key={j.id} className="flex items-center justify-between border-b border-[var(--line)] py-1">
                 <span>{j.name}</span>
-                <span className={j.status === "failed" ? "text-[#d33131]" : "text-muted"}>
+                <span className={j.status === "failed" ? "text-[#C92A2E]" : "text-muted"}>
                   {j.status}
                   {j.lastError ? `・${j.lastError.slice(0, 60)}` : ""}
                 </span>
               </div>
             ))}
           </div>
-          <p className="mt-3 rounded-xl bg-black/25 p-2 text-[11px] text-muted">
+          <p className="mt-3 rounded-xl bg-[#F4FAF9] p-2 text-[11px] text-muted">
             外部排程呼叫方式：<code>POST /api/v1/system/cron?task=daily_tasks_refresh&amp;uid=YYYY-MM-DD</code>，需帶 <code>x-cron-secret</code> 標頭。
           </p>
         </Card>
@@ -394,11 +394,11 @@ export default function AdminSystemPage() {
         </div>
       </Modal>
       <Modal open={maintenancePreviewOpen} onClose={() => setMaintenancePreviewOpen(false)} title="維護頁預覽（尚未儲存）" wide>
-        <div className="mx-auto max-h-[65vh] max-w-3xl overflow-y-auto rounded-2xl border border-amber-200/20 bg-white p-5 text-center text-white sm:p-8">
+        <div className="mx-auto max-h-[65vh] max-w-3xl overflow-y-auto rounded-2xl border border-amber-200/20 bg-white p-5 text-center text-[#1e293b] sm:p-8">
           <p className="text-xs font-black uppercase tracking-[.2em] text-[#92400e]">StudyNova · {maintenanceCategoryLabel(maintenanceForm.category)} · {maintenanceForm.badgeText}</p>
           <h2 className="mt-3 text-2xl font-black">{maintenanceForm.title || "StudyNova 正在進行系統維護"}</h2>
           {maintenanceForm.reason && <p className="mt-2 text-sm font-semibold text-[#92400e]">維護原因：{maintenanceForm.reason}</p>}
-          <p className="mx-auto mt-3 max-w-xl whitespace-pre-line text-sm leading-7 text-slate-300">{maintenanceForm.description}</p>
+          <p className="mx-auto mt-3 max-w-xl whitespace-pre-line text-sm leading-7 text-slate-600">{maintenanceForm.description}</p>
           <p className="mx-auto mt-4 max-w-xl rounded-xl border border-amber-200/15 bg-amber-300/[0.07] p-3 text-sm text-[#92400e]">{maintenanceForm.message}</p>
           {parseTaipeiDateTimeInput(maintenanceForm.estimatedRecoveryAt) && <><p className="mt-4 text-xs text-[#92400e]">預計恢復時間（台灣時間）：{formatTaipeiDateTime(parseTaipeiDateTimeInput(maintenanceForm.estimatedRecoveryAt)!)}</p><MaintenanceCountdown targetAt={parseTaipeiDateTimeInput(maintenanceForm.estimatedRecoveryAt)} /></>}
           <p className="mt-5 text-xs text-[#0b6fa4]/70">你的帳號與學習資料會保留。</p>

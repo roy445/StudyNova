@@ -171,42 +171,42 @@ export default function ZonePk({ zone, setId, setTitle, attemptId, onStartListen
     : null;
 
   return (
-    <section aria-label="專區 PK" style={{ border: "1px solid var(--border, #ddd)", borderRadius: 12, padding: 16 }}>
+    <section aria-label="專區 PK" className="rounded-[24px] border border-[var(--mint-line)] bg-white p-4 sm:p-5">
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
         <div>
-          <h2 style={{ margin: 0 }}>⚔️ {zone.toUpperCase()} PK — 邀請朋友</h2>
-          {setTitle ? <p style={{ margin: "4px 0 0" }}>{setTitle}</p> : null}
-          <p style={{ margin: "8px 0 0", fontWeight: 600 }}>{ZONE_PK_ASYNC_LABEL}</p>
-          <p style={{ margin: "4px 0 0", fontSize: 14 }}>{ZONE_PK_ASYNC_NOTE}</p>
-          {online !== null ? <p style={{ margin: "4px 0 0", fontSize: 13 }}>目前線上 {online} 人</p> : null}
+          <h2 style={{ margin: 0, color: "#1e293b" }}>⚔️ {zone.toUpperCase()} PK — 邀請朋友</h2>
+          {setTitle ? <p style={{ margin: "4px 0 0", color: "#334155" }}>{setTitle}</p> : null}
+          <p style={{ margin: "8px 0 0", fontWeight: 600, color: "#1e293b" }}>{ZONE_PK_ASYNC_LABEL}</p>
+          <p style={{ margin: "4px 0 0", fontSize: 14, color: "#64748b" }}>{ZONE_PK_ASYNC_NOTE}</p>
+          {online !== null ? <p style={{ margin: "4px 0 0", fontSize: 13, color: "#64748b" }}>目前線上 {online} 人</p> : null}
         </div>
         {onClose ? (
-          <button type="button" onClick={onClose} aria-label="關閉 PK" style={{ minHeight: 44, minWidth: 44 }}>
+          <button type="button" onClick={onClose} aria-label="關閉 PK" style={{ minHeight: 44, minWidth: 44, borderRadius: 12, border: "1px solid var(--mint-line)", background: "#ffffff", color: "#64748b" }}>
             ✕
           </button>
         ) : null}
       </header>
 
       {error ? (
-        <p role="alert" style={{ color: "#b3261e" }}>
+        <p role="alert" style={{ color: "#b3261e", background: "var(--mint-red-soft)", borderRadius: 12, padding: "8px 12px" }}>
           {error}
         </p>
       ) : null}
 
       {!challenge ? (
         <div style={{ marginTop: 16 }}>
-          <label style={{ display: "block" }}>
+          <label style={{ display: "block", color: "#1e293b", fontWeight: 600 }}>
             加入朋友的房號（留空＝建立新房間）
             <input
               value={friendCode}
               onChange={(e) => setFriendCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6))}
               placeholder="例如 AB12CD"
               maxLength={6}
-              style={{ display: "block", marginTop: 4, padding: 8, width: "100%", maxWidth: 220, textTransform: "uppercase" }}
+              style={{ display: "block", marginTop: 4, padding: 8, width: "100%", maxWidth: 220, textTransform: "uppercase", borderRadius: 12, border: "1px solid var(--mint-line-strong)", background: "#ffffff", color: "#1e293b" }}
             />
           </label>
 
-          <p style={{ fontSize: 13, margin: "12px 0 0" }}>
+          <p style={{ fontSize: 13, margin: "12px 0 0", color: "#64748b" }}>
             建立房間後把連結分享給朋友，對方加入同一場比賽，各自完成同一份聽力後比真實成績。
           </p>
           <button
@@ -218,53 +218,53 @@ export default function ZonePk({ zone, setId, setTitle, attemptId, onStartListen
               marginTop: 12,
               padding: "10px 16px",
               minHeight: 48,
-              borderRadius: 8,
-              background: zone === "ielts" ? "rgba(34,211,238,.18)" : "rgba(167,139,250,.18)",
-              border: zone === "ielts" ? "1px solid rgba(34,211,238,.6)" : "1px solid rgba(167,139,250,.6)",
-              color: zone === "ielts" ? "#a5f3fc" : "#ddd6fe",
+              borderRadius: 999,
+              background: zone === "ielts" ? "var(--mint-sky-soft)" : "#ede9fe",
+              border: zone === "ielts" ? "1px solid #7cc7e8" : "1px solid #c4b5fd",
+              color: zone === "ielts" ? "#0b6fa4" : "#6d28d9",
               fontWeight: 700,
               cursor: busy || !setId ? "not-allowed" : "pointer",
             }}
           >
             {busy ? "建立中……" : friendCode.trim() ? "加入好友房" : "建立好友房"}
           </button>
-          {!setId ? <p style={{ fontSize: 13 }}>請先選擇一份聽力練習。</p> : null}
+          {!setId ? <p style={{ fontSize: 13, color: "#64748b" }}>請先選擇一份聽力練習。</p> : null}
         </div>
       ) : (
         <div style={{ marginTop: 16 }}>
           {challenge.roomCode && challenge.status !== "finished" ? (
             <div style={{ marginBottom: 12 }}>
-              <p style={{ margin: "0 0 4px" }}>
+              <p style={{ margin: "0 0 4px", color: "#1e293b" }}>
                 房號：<strong>{challenge.roomCode}</strong>
               </p>
-              <button type="button" onClick={() => void copyRoomLink()}>
+              <button type="button" onClick={() => void copyRoomLink()} style={{ minHeight: 44, borderRadius: 999, border: "1px solid var(--mint-line)", background: "#ffffff", padding: "8px 16px", fontWeight: 700, color: "#1e293b" }}>
                 {copied ? "已複製連結 ✓" : "複製邀請連結"}
               </button>
-              <p style={{ fontSize: 13, margin: "4px 0 0" }}>
+              <p style={{ fontSize: 13, margin: "4px 0 0", color: "#64748b" }}>
                 連結：/{zone}/pk?room={challenge.roomCode}（一個房號只對應這一場比賽）
               </p>
             </div>
           ) : null}
 
           <div className="zone-pk-scores">
-            <div style={{ border: "1px solid var(--border, #ddd)", borderRadius: 8, padding: 12 }}>
-              <p style={{ margin: 0, fontWeight: 600 }}>{challenge.hostDisplayName}</p>
-              <p style={{ margin: "8px 0 0", fontSize: 24 }}>
+            <div style={{ border: "1px solid var(--mint-line)", borderRadius: 16, padding: 16, background: "#ffffff" }}>
+              <p style={{ margin: 0, fontWeight: 600, color: "#1e293b" }}>{challenge.hostDisplayName}</p>
+              <p style={{ margin: "8px 0 0", fontSize: 32, fontWeight: 900, color: "#1e293b" }}>
                 {challenge.hostEntry ? `${challenge.hostEntry.score} / ${challenge.hostEntry.total}` : "尚未完成"}
               </p>
-              <p style={{ margin: "4px 0 0", fontSize: 13 }}>成績來自真實作答紀錄</p>
+              <p style={{ margin: "4px 0 0", fontSize: 13, color: "#64748b" }}>成績來自真實作答紀錄</p>
             </div>
-            <div style={{ border: "1px solid var(--border, #ddd)", borderRadius: 8, padding: 12 }}>
-              <p style={{ margin: 0, fontWeight: 600 }}>{opponentName}</p>
-              <p style={{ margin: "8px 0 0", fontSize: 24 }}>
+            <div style={{ border: "1px solid var(--mint-line)", borderRadius: 16, padding: 16, background: "#ffffff" }}>
+              <p style={{ margin: 0, fontWeight: 600, color: "#1e293b" }}>{opponentName}</p>
+              <p style={{ margin: "8px 0 0", fontSize: 32, fontWeight: 900, color: "#1e293b" }}>
                 {opponentScore !== null && opponentTotal !== null ? `${opponentScore} / ${opponentTotal}` : "尚未完成"}
               </p>
-              <p style={{ margin: "4px 0 0", fontSize: 13 }}>對方完成後，成績會在這裡出現（每 5 秒更新）</p>
+              <p style={{ margin: "4px 0 0", fontSize: 13, color: "#64748b" }}>對方完成後，成績會在這裡出現（每 5 秒更新）</p>
             </div>
           </div>
 
           {finished && winnerName ? (
-            <p role="status" style={{ marginTop: 12, fontSize: 18, fontWeight: 700 }}>
+            <p role="status" style={{ marginTop: 12, fontSize: 18, fontWeight: 700, color: "#1e293b" }}>
               {challenge.isDraw ? "🤝 平手！" : `🏆 ${winnerName} 獲勝！`}
             </p>
           ) : null}
@@ -272,20 +272,20 @@ export default function ZonePk({ zone, setId, setTitle, attemptId, onStartListen
           {!finished ? (
             <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
               {onStartListening ? (
-                <button type="button" onClick={onStartListening}>
+                <button type="button" onClick={onStartListening} style={{ minHeight: 44, borderRadius: 999, border: "none", background: "var(--mint-teal-dark)", color: "#ffffff", padding: "8px 16px", fontWeight: 700 }}>
                   去做聽力
                 </button>
               ) : null}
-              <button type="button" onClick={() => void submitMyScore()} disabled={busy || !attemptId || Boolean(challenge.hostEntry)}>
+              <button type="button" onClick={() => void submitMyScore()} disabled={busy || !attemptId || Boolean(challenge.hostEntry)} style={{ minHeight: 44, borderRadius: 999, border: "1px solid var(--mint-line)", background: "#ffffff", padding: "8px 16px", fontWeight: 700, color: "#1e293b" }}>
                 {challenge.hostEntry ? "成績已送出" : attemptId ? "送出我的成績" : "完成聽力後再送出成績"}
               </button>
-              <button type="button" onClick={() => void loadChallenge(challenge.id)} disabled={busy}>
+              <button type="button" onClick={() => void loadChallenge(challenge.id)} disabled={busy} style={{ minHeight: 44, borderRadius: 999, border: "1px solid var(--mint-line)", background: "#ffffff", padding: "8px 16px", fontWeight: 700, color: "#1e293b" }}>
                 重新整理
               </button>
             </div>
           ) : null}
           {!finished && challenge.status === "waiting" ? (
-            <p style={{ fontSize: 13 }}>等待朋友加入……本頁每 5 秒自動更新一次。</p>
+            <p style={{ fontSize: 13, color: "#64748b" }}>等待朋友加入……本頁每 5 秒自動更新一次。</p>
           ) : null}
         </div>
       )}

@@ -125,7 +125,7 @@ export function BrowserSpeechControls({ text, className = "" }: { text: string; 
       {playback !== "idle" && <Button size="sm" variant="ghost" onClick={stop}>停止</Button>}
       <label className="flex items-center gap-1 text-[11px] text-muted">
         <span>語言</span>
-        <select value={language} onChange={(event) => setLanguage(event.target.value as BrowserSpeechLanguage)} disabled={playback !== "idle"} className="max-w-28 rounded-lg border border-[var(--line)] bg-[#f1f5f9] px-1.5 py-1 text-xs text-[var(--text)]">
+        <select value={language} onChange={(event) => setLanguage(event.target.value as BrowserSpeechLanguage)} disabled={playback !== "idle"} className="max-w-28 rounded-lg border border-[var(--line)] bg-[var(--mint-surface-2)] px-1.5 py-1 text-xs text-[var(--text)]">
           <option value="auto">自動</option>
           <option value="en-US">English</option>
           <option value="zh-TW">繁體中文</option>
@@ -134,7 +134,7 @@ export function BrowserSpeechControls({ text, className = "" }: { text: string; 
       </label>
       <label className="flex items-center gap-1 text-[11px] text-muted">
         <span>語速</span>
-        <select value={rate} onChange={(event) => setRate(Number(event.target.value))} disabled={playback !== "idle"} className="rounded-lg border border-[var(--line)] bg-[#f1f5f9] px-1.5 py-1 text-xs text-[var(--text)]">
+        <select value={rate} onChange={(event) => setRate(Number(event.target.value))} disabled={playback !== "idle"} className="rounded-lg border border-[var(--line)] bg-[var(--mint-surface-2)] px-1.5 py-1 text-xs text-[var(--text)]">
           <option value={0.8}>慢</option>
           <option value={1}>正常</option>
           <option value={1.2}>快</option>

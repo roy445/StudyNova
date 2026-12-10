@@ -103,7 +103,7 @@ export default function ReportPage() {
                 <LineChart
                   series={[...data.attempts].reverse().map((a) => ({ label: a.submittedAt?.slice(5, 10) ?? "", value: a.score }))}
                   suffix="分"
-                  color="#ffc800"
+                  color="#B45309"
                 />
               ) : (
                 <EmptyState icon="▤" title="這段期間沒有測驗紀錄" />

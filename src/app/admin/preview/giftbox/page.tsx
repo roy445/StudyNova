@@ -113,7 +113,7 @@ export default function AdminGiftboxPreviewPage() {
                   <div className="text-xs text-muted">{prize.probability}%</div>
                 </div>
                 <div className="h-2 w-40 overflow-hidden rounded-full bg-[#f1f5f9]">
-                  <div className="h-full rounded-full bg-[#ffc800]" style={{ width: `${Math.max(prize.probability, 1)}%` }} />
+                  <div className="h-full rounded-full bg-[#B45309]" style={{ width: `${Math.max(prize.probability, 1)}%` }} />
                 </div>
               </div>
             ))}

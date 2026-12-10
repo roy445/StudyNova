@@ -10,7 +10,6 @@ import { apiPost, useApi } from "@/lib/api";
 import { NovaCostNotice } from "@/components/NovaCostNotice";
 import { WordsPanel } from "@/features/study/panels-c";
 import { formatTaipeiDate, formatTaipeiDateTime } from "@/lib/date-time";
-import { isAdminRole } from "@/lib/is-admin";
 
 type SubjectStat = {
   subject: string;
@@ -86,15 +85,9 @@ export default function DashboardPage() {
   const conceptMastery = useApi<ConceptMasteryResponse>("/learning/concept-mastery");
   const alerts = useApi<{ alerts: Array<{ id: string; title: string; body: string; evidence: Record<string, unknown> }>; enabled: boolean }>("/ai/alerts");
   const patterns = useApi<{ patterns: Array<{ subject: string; reason: string; count: number; questionCount: number; evidence: string }>; enoughData: boolean }>("/learning/error-patterns");
-  const examHubs = useApi<{ hubs: Array<{ id: string; name: string; examNumber: string; closeAt: string | null }> }>("/exam-hubs/available");
+  const examHubs = useApi<{ hubs: Array<{ id: string; name: string; examNumber: string; closeAt: string | null; formalScope: { subject?: string } | null; questionCount: number }> }>("/exam-hubs/available");
   const examPrep = useApi<{ activities: Array<{ id: string; name: string; closeAt: string | null; effectiveStatus: string; subjects: Array<{ subject: string }> }> }>("/exam-prep/available");
-  const examVocabulary = useApi<{ enabled: boolean; totalItems: number }>("/exam-vocabulary/catalog");
   const examPolicies = useApi<{ policies: Array<{ id: string; schoolName: string; educationLevel: string; grade: number; term: string; examName: string; examDate: string; daysLeft: number }> }>("/exam-date-policies");
-  const me = useApi<{ user: { role: string } | null }>("/auth/me");
-  // Zones are admin-only while they are unfinished: non-admins see the
-  // IELTS / TOEIC entries greyed out with 尚未完成 and cannot click them.
-  // Defaults to non-admin until /auth/me proves otherwise (fail closed).
-  const isAdmin = isAdminRole(me.data?.user?.role);
   const [appealExam, setAppealExam] = useState<Dashboard["upcomingExams"][number] | null>(null);
   const [appealDate, setAppealDate] = useState("");
   const [appealReason, setAppealReason] = useState("");
@@ -136,10 +129,10 @@ export default function DashboardPage() {
         const hasMock = Boolean(openPrep || firstHub);
         const topAnnouncements = data.announcements.filter((announcement) => announcement.importance === "high" || announcement.importance === "critical" || announcement.pinned).slice(0, 2);
         return (
-          <section aria-label="今日主行動" className="campus-card overflow-hidden !p-0">
-            <div className="flex flex-col gap-4 bg-[#d7ffb8] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <section aria-label="今日主行動" className="mint-card overflow-hidden !p-0">
+            <div className="flex flex-col gap-4 bg-gradient-to-br from-[#D9F2EE] to-[#EAF7F5] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
               <div>
-                <p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#2f7a00]">{data.greeting}・{data.today}</p>
+                <p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#0B7A6B]">{data.greeting}・{data.today}</p>
                 <h1 className="mt-1 text-2xl font-black text-[#1e293b] sm:text-3xl">今天，先完成一件小事</h1>
                 <p className="mt-1 text-sm text-[#334155]">{hasMock ? `正在開放：${mockLabel}` : "目前沒有開放的模考，先去每週小考練一練。"}</p>
               </div>
@@ -153,8 +146,8 @@ export default function DashboardPage() {
             {topAnnouncements.length > 0 && (
               <div className="divide-y divide-[#e2e8f0]">
                 {topAnnouncements.map((announcement) => (
-                  <Link key={announcement.id} href={`/announcements/${announcement.id}`} className="block px-5 py-3 text-sm font-semibold text-[#1e293b] hover:bg-[#f7f9fc]">
-                    <span className="mr-2 rounded-full bg-[#ddf4ff] px-2 py-0.5 text-[11px] font-extrabold text-[#0b6fa4]">公告</span>
+                  <Link key={announcement.id} href={`/announcements/${announcement.id}`} className="block px-5 py-3 text-sm font-semibold text-[#1e293b] hover:bg-[#F4FAF9]">
+                    <span className="mr-2 rounded-full bg-[#E3F3FB] px-2 py-0.5 text-[11px] font-extrabold text-[#0b6fa4]">公告</span>
                     {announcement.title}
                   </Link>
                 ))}
@@ -163,24 +156,82 @@ export default function DashboardPage() {
           </section>
         );
       })()}
-      <section aria-label="今日狀態" className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className="campus-card-soft p-3 text-center">
-          <p className="text-xs font-bold text-[#64748b]">🔥 連勝</p>
-          <p className="mt-1 text-2xl font-black tabular-nums text-[#ea7a1f]">{data.streak} 天</p>
-          <p className="mt-0.5 text-[11px] text-[#64748b]">{data.streak > 0 ? "每天完成任一學習即可累積" : "今天完成一項學習就開始累積"}</p>
+      <section aria-label="今日狀態" className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFE4E0] px-3 py-1.5 text-sm font-extrabold text-[#7A2E25]"><span aria-hidden="true">🔥</span>連勝 {data.streak} 天</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF7F5] px-3 py-1.5 text-sm font-extrabold text-[#0B7A6B]"><span aria-hidden="true">✦</span>本週目標 {data.weeklyTask.progress}/{data.weeklyTask.target}</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-1.5 text-sm font-extrabold text-[#92400E]"><span aria-hidden="true">⭐</span>Nova {data.nova}</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-extrabold text-[#1E293B] ring-1 ring-[#E2E8F0]">Novi Lv.{data.novi?.level ?? 1}・{data.novi?.xp ?? 0} XP</span>
+      </section>
+
+      <section aria-label="科目複習" className="space-y-3">
+        <div className="flex items-end justify-between gap-3">
+          <h2 className="text-lg font-black text-[#1E293B]">科目複習</h2>
+          <span className="text-xs text-muted">只顯示社會科</span>
         </div>
-        <div className="campus-card-soft p-3 text-center">
-          <p className="text-xs font-bold text-[#64748b]">⭐ Nova</p>
-          <p className="mt-1 text-2xl font-black tabular-nums text-[#92400e]">{data.nova}</p>
-          <p className="mt-0.5 text-[11px] text-[#64748b]">可用於 Novi 商店</p>
-        </div>
-        <div className="campus-card-soft p-3 text-center">
-          <p className="text-xs font-bold text-[#64748b]">Novi 等級</p>
-          <p className="mt-1 text-2xl font-black tabular-nums text-[#1e293b]">Lv.{data.novi?.level ?? 1}</p>
-          <p className="mt-0.5 text-[11px] text-[#64748b]">{data.novi?.xp ?? 0} XP</p>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          {(() => {
+            // 公民題目：段考衝刺專區（migration 0163，sprint 題庫）。學生用
+            // /exam-hubs/available 就能看到，不再走管理員限定的閱讀 API。
+            // 題數一律用回傳的 questionCount，絕不寫死 50。
+            const civicsHub = examHubs.data?.hubs.find((hub) => hub.formalScope?.subject === "公民");
+            const civicsCount = civicsHub?.questionCount ?? 0;
+            const civicsOpen = Boolean(civicsHub) && civicsCount > 0;
+            const subjects = [
+              { name: "公民", icon: "school" as const, tint: "bg-[#D9F2EE]", iconBg: "bg-[#0E9F8A]", open: civicsOpen, status: examHubs.loading ? "確認題目中…" : civicsOpen ? `共 ${civicsCount} 題` : "題目準備中", detail: civicsOpen && civicsHub ? civicsHub.name : undefined, href: civicsOpen && civicsHub ? `/exam-hubs/${civicsHub.id}` : undefined },
+              { name: "地理", icon: "book" as const, tint: "bg-[#E3F3FB]", iconBg: "bg-[#4AA8D8]", open: false, status: "題目準備中", detail: undefined, href: undefined },
+              { name: "歷史", icon: "history" as const, tint: "bg-[#FFE4E0]", iconBg: "bg-[#E85A4A]", open: false, status: "題目準備中", detail: undefined, href: undefined },
+            ];
+            return subjects.map((subject) => {
+              const inner = (
+                <>
+                  <span className={`grid h-11 w-11 place-items-center rounded-2xl text-white sm:h-12 sm:w-12 ${subject.iconBg}`}><SymbolIcon name={subject.icon} size={22} /></span>
+                  <span className="mt-2 block text-base font-black text-[#1E293B] sm:text-lg">{subject.name}</span>
+                  <span className="mt-0.5 block text-[11px] leading-4 text-[#64748B] sm:text-xs">{subject.status}</span>
+                  {subject.detail && <span className="mt-1 block truncate text-[11px] leading-4 text-[#64748B]">{subject.detail}</span>}
+                  {subject.open && <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-[#0E9F8A] px-3 py-1.5 text-xs font-bold text-white">開始練習 →</span>}
+                </>
+              );
+              const cardClass = `rounded-3xl border border-[#E2E8F0] p-3 sm:p-4 ${subject.tint}`;
+              return subject.open && subject.href ? (
+                <Link key={subject.name} href={subject.href} className={`${cardClass} transition hover:-translate-y-0.5 hover:border-[#0E9F8A] hover:shadow-[0_8px_24px_rgba(30,41,59,0.06)]`}>{inner}</Link>
+              ) : (
+                <div key={subject.name} aria-disabled="true" className={`${cardClass} opacity-75`}>{inner}</div>
+              );
+            });
+          })()}
         </div>
       </section>
 
+      <section aria-label="今日推薦練習" className="space-y-3">
+        <h2 className="text-lg font-black text-[#1E293B]">今日推薦練習</h2>
+        {(() => {
+          const civicsHub = examHubs.data?.hubs.find((hub) => hub.formalScope?.subject === "公民");
+          const civicsCount = civicsHub?.questionCount ?? 0;
+          if (!civicsHub || civicsCount <= 0) {
+            return (
+              <div className="mint-card-soft p-4 text-sm text-muted">
+                <p className="font-semibold text-[#1E293B]">目前還沒有可以練習的題目</p>
+                <p className="mt-1 text-xs leading-5">公民、地理、歷史的題目準備好後會出現在這裡。</p>
+              </div>
+            );
+          }
+          return (
+            <div className="space-y-2">
+              <div className="mint-card flex items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#1E293B] sm:text-base">{civicsHub.name}</p>
+                  <p className="mt-0.5 text-xs text-muted">共 {civicsCount} 題</p>
+                </div>
+                <Link href={`/exam-hubs/${civicsHub.id}`} className="focus-ring shrink-0 rounded-full bg-[#0E9F8A] px-4 py-2 text-sm font-bold text-white hover:bg-[#0B7A6B]">開始</Link>
+              </div>
+            </div>
+          );
+        })()}
+      </section>
+
+      <details className="mint-card p-4 sm:p-5" open={false}>
+        <summary className="cursor-pointer text-base font-extrabold text-[#1e293b]">更多：學習分析、成績與提醒</summary>
+        <div className="mt-4 space-y-4">
       <section aria-label="每日與每週任務" className="grid gap-4 lg:grid-cols-2">
         <Card title="☀️ 今日任務" subtitle="挑幾個簡單目標完成，完成後記得領取 Nova 與 XP。">
           <div className="space-y-2">{data.tasks.slice(0, 4).map((task) => { const done = task.progress >= task.target; const claimed = Boolean(task.claimedAt); return <div key={task.id} className="glass-soft rounded-xl p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-sm font-semibold">{task.title}</p><p className="mt-1 text-xs text-muted">{Math.min(task.progress, task.target)} / {task.target}・獎勵 {task.rewardNova} Nova + {task.rewardXp} XP</p></div>{claimed ? <Badge tone="green">已領取</Badge> : done ? <Button size="sm" onClick={async () => { try { await apiPost(`/tasks/daily/${task.id}/claim`, {}); toast.push("success", "任務獎勵已領取！"); await reload(); } catch (err) { toast.push("error", err instanceof Error ? err.message : "領取失敗"); } }}>領取</Button> : <span className="text-xs text-muted">進行中</span>}</div><Progress value={Math.min(task.progress, task.target)} max={task.target} tone={done ? "green" : "cyan"} /></div>; })}{!data.tasks.length && <p className="text-sm text-muted">今日任務正在準備中，重新整理即可載入。</p>}</div>
@@ -189,25 +240,10 @@ export default function DashboardPage() {
           <div className="glass-soft rounded-xl p-4"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{data.weeklyTask.title}</p><p className="mt-1 text-xs text-muted">完成每日任務即可累積本週進度；每日任務的 Nova 與 XP 會在完成後直接領取。</p></div><Badge tone={data.weeklyTask.progress >= data.weeklyTask.target ? "green" : "violet"}>{data.weeklyTask.progress >= data.weeklyTask.target ? "已完成" : "進行中"}</Badge></div><div className="mt-3 flex items-center gap-3"><Progress value={data.weeklyTask.progress} max={data.weeklyTask.target} tone="violet" /><span className="shrink-0 text-xs tabular-nums text-muted">{data.weeklyTask.progress}/{data.weeklyTask.target}</span></div><Link href="/weekly" className="mt-3 inline-block text-sm text-[#0b6fa4] underline">前往每週小考，繼續學習 →</Link></div>
         </Card>
       </section>
-
-      <section aria-label="StudyNova 主打功能" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <Link href="/learning-workspace" className="group col-span-2 flex items-center justify-between rounded-2xl border-2 border-cyan-300/45 bg-[#ddf4ff] p-4 transition hover:-translate-y-0.5 hover:border-cyan-200/80 sm:p-5"><div><Badge tone="cyan">主打功能</Badge><h2 className="mt-2 text-xl font-black text-[#1e293b] sm:text-2xl">StudyNova AI 教材工作區</h2><p className="mt-1 text-xs leading-5 text-slate-700 sm:text-sm">一份教材集中整理摘要、手繪講義、單字、測驗與複習。</p></div><span className="text-5xl opacity-80 sm:text-6xl">✦</span></Link>
-        <Link href="/study?tab=ocr" className="group rounded-2xl border border-emerald-300/35 bg-emerald-300/[0.06] p-3 transition hover:-translate-y-0.5 hover:border-emerald-200/75 sm:p-4"><span className="text-3xl">▧</span><h3 className="mt-2 font-black">圖片 OCR</h3><p className="mt-1 text-xs leading-5 text-muted">拍照辨識講義與題目。</p></Link>
-        <Link href="/learning" className="group rounded-2xl border border-cyan-300/30 bg-cyan-300/[0.06] p-3 transition hover:-translate-y-0.5 hover:border-cyan-200/75 sm:p-4"><span className="text-3xl">📚</span><h3 className="mt-2 font-black">繼續學習</h3><p className="mt-1 text-xs leading-5 text-muted">回到線上課程與教材。</p></Link>
-        <Link href="/study?tab=quiz" className="group rounded-2xl border border-amber-300/30 bg-amber-300/[0.05] p-3 transition hover:-translate-y-0.5 hover:border-amber-200/75 sm:p-4"><span className="text-3xl">✓</span><h3 className="mt-2 font-black">練習與單字</h3><p className="mt-1 text-xs leading-5 text-muted">測驗、錯題與單字複習。</p></Link>
-        <Link href="/ielts" aria-disabled={!isAdmin} onClick={isAdmin ? undefined : (event) => event.preventDefault()} tabIndex={isAdmin ? undefined : -1} className={`group rounded-2xl border border-cyan-300/30 bg-cyan-300/[0.06] p-3 transition hover:-translate-y-0.5 hover:border-cyan-200/75 sm:p-4 ${isAdmin ? "" : " pointer-events-none opacity-75 border-dashed bg-[#f8fafc]"}`}><span className="text-[#0b6fa4]"><SymbolIcon name="ielts" size={30} /></span><h3 className="mt-2 font-black">IELTS 專區{!isAdmin && <span className="ml-2 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-slate-500">尚未完成</span>}</h3><p className="mt-1 text-xs leading-5 text-muted">雅思聽力 Part 1–4 練習與核心單字。</p></Link>
-        <Link href="/toeic" aria-disabled={!isAdmin} onClick={isAdmin ? undefined : (event) => event.preventDefault()} tabIndex={isAdmin ? undefined : -1} className={`group rounded-2xl border border-violet-300/30 bg-violet-300/[0.06] p-3 transition hover:-translate-y-0.5 hover:border-violet-200/75 sm:p-4 ${isAdmin ? "" : " pointer-events-none opacity-75 border-dashed bg-[#f8fafc]"}`}><span className="text-[#6d28d9]"><SymbolIcon name="toeic" size={30} /></span><h3 className="mt-2 font-black">TOEIC 專區{!isAdmin && <span className="ml-2 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-slate-500">尚未完成</span>}</h3><p className="mt-1 text-xs leading-5 text-muted">多益聽力 Part 1–4 練習與核心單字。</p></Link>
-        <Link href="/ai-question-converter" className="group col-span-2 rounded-2xl border border-fuchsia-300/35 bg-fuchsia-300/[0.06] p-3 transition hover:-translate-y-0.5 hover:border-fuchsia-200/75 sm:p-4"><span className="text-3xl">🧩</span><h3 className="mt-2 font-black">AI 題目互動化</h3><p className="mt-1 text-xs leading-5 text-muted">上傳含答案的 PDF，先預覽再轉成互動題組。</p></Link>
-        <Link href="/invite" className="group col-span-2 rounded-2xl border border-amber-300/35 bg-amber-300/[0.06] p-3 transition hover:-translate-y-0.5 hover:border-amber-200/75 sm:p-4"><span className="text-3xl">🎁</span><h3 className="mt-2 font-black">邀請好友</h3><p className="mt-1 text-xs leading-5 text-muted">好友透過你的連結註冊，你拿 Nova＋Pro 體驗，對方也拿迎新 Nova。</p></Link>
-      </section>
-
-      <details className="campus-card p-4 sm:p-5" open={false}>
-        <summary className="cursor-pointer text-base font-extrabold text-[#1e293b]">更多：學習分析、成績與提醒</summary>
-        <div className="mt-4 space-y-4">
       {/* Novi greeting */}
       <Card className="!p-0 overflow-hidden">
-        <div className="flex flex-col gap-3 bg-[#1cb0f6]">
-          {data.countdowns?.[0] && <div className={`order-first rounded-2xl border px-4 py-2 text-center sm:order-last sm:min-w-[150px] ${data.countdowns[0].urgent ? "border-rose-300/70 bg-rose-500/15" : "border-cyan-300/40 bg-cyan-500/10"}`}><p className="text-[10px] font-semibold text-muted">{data.countdowns[0].name}</p><strong className="block text-4xl font-black tabular-nums text-[#1e293b]">{data.countdowns[0].daysLeft}</strong><span className="text-xs text-muted">天倒數</span></div>}
+        <div className="flex flex-col gap-3 bg-[#D9F2EE]">
+          {data.countdowns?.[0] && <div className={`order-first rounded-2xl border px-4 py-2 text-center sm:order-last sm:min-w-[150px] ${data.countdowns[0].urgent ? "border-[#E5484D]/40 bg-[#FFDFE0]" : "border-[#7CC7E8]/50 bg-[#E3F3FB]"}`}><p className="text-[10px] font-semibold text-muted">{data.countdowns[0].name}</p><strong className="block text-4xl font-black tabular-nums text-[#1e293b]">{data.countdowns[0].daysLeft}</strong><span className="text-xs text-muted">天倒數</span></div>}
           <NoviAvatar size={76} state={data.dueWrong > 0 ? "remind" : "happy"} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -216,7 +252,7 @@ export default function DashboardPage() {
               {!data.aiEnabled && <Badge tone="muted">AI 未設定</Badge>}
             </div>
             <p className="mt-1 text-sm leading-relaxed text-muted">可從學習中心、錯題複習、單字或線上課程選擇下一步。</p>
-            {data.countdowns?.some((countdown) => countdown.daysLeft < 5) && <p className="mt-2 rounded-lg bg-rose-400/10 px-2 py-1 text-xs font-semibold text-[#d33131]">距離重要考試不到 5 天，今天請優先完成複習任務。</p>}
+            {data.countdowns?.some((countdown) => countdown.daysLeft < 5) && <p className="mt-2 rounded-lg bg-rose-400/10 px-2 py-1 text-xs font-semibold text-[#E5484D]">距離重要考試不到 5 天，今天請優先完成複習任務。</p>}
             <div className="mt-3 flex flex-wrap gap-2">
               <Link href="/study?tab=plan">
                 <Button size="sm">看看今天可以做什麼</Button>
@@ -236,7 +272,7 @@ export default function DashboardPage() {
           <div className="mb-3 grid grid-cols-3 gap-2 text-center text-xs">
             <Link href="/review" className="glass-soft block rounded-xl p-2 transition hover:border-cyan-300/50 hover:bg-cyan-300/10" aria-label="前往今日複習"><p className="text-muted">到期複習{adaptive.data.metrics.reviewsDue > 0 ? "・開始複習 →" : ""}</p><p className="mt-1 text-lg font-bold text-[#0b6fa4]">{adaptive.data.metrics.reviewsDue}</p></Link>
             <div className="glass-soft rounded-xl p-2"><p className="text-muted">近 30 天活動</p><p className="mt-1 text-lg font-bold text-[#6d28d9]">{adaptive.data.metrics.activeDays30d} 天</p></div>
-            <div className="glass-soft rounded-xl p-2"><p className="text-muted">近 30 天正確</p><p className="mt-1 text-lg font-bold text-[#2f7a00]">{adaptive.data.metrics.correctEvents30d}</p></div>
+            <div className="glass-soft rounded-xl p-2"><p className="text-muted">近 30 天正確</p><p className="mt-1 text-lg font-bold text-[#0B7A6B]">{adaptive.data.metrics.correctEvents30d}</p></div>
           </div>
           <div className="space-y-2">
             {adaptive.data.recommendations.slice(0, 4).map((item) => (
@@ -250,7 +286,7 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      <div className="campus-card-soft px-4 py-3 text-sm text-[#334155]">
+      <div className="mint-card-soft px-4 py-3 text-sm text-[#334155]">
         <span className="font-extrabold text-[#1e293b]">今日已學習 {data.minutes} 分鐘</span>
         <span className="text-[#64748b]">（目標 {data.goal} 分鐘・專注 {data.focusMinutes} 分鐘）</span>
       </div>
@@ -267,7 +303,7 @@ export default function DashboardPage() {
           {!radar.loading && !radar.data?.metrics.length && <EmptyState title="還沒有足夠資料" hint="完成題目、單字複習或考試後，這裡會使用真實紀錄更新。" />}
         </Card>
         <Card title="🔍 Novi 發現的錯誤模式" subtitle="只顯示有資料證據的重複錯誤，不憑感覺猜測。">
-          <div className="space-y-2">{patterns.data?.patterns.map((pattern) => <div key={`${pattern.subject}-${pattern.reason}`} className="glass-soft rounded-xl p-3"><p className="text-sm font-semibold">{pattern.subject}・{pattern.reason}</p><p className="mt-1 text-xs text-muted">{pattern.evidence}</p><Link href="/study?tab=wrong" className="mt-2 inline-block text-xs text-[#1cb0f6] underline">針對這個問題開始訓練 →</Link></div>)}{patterns.data && !patterns.data.patterns.length && <EmptyState title="目前沒有重複錯誤模式" hint="累積至少幾次錯題分析後，Novi 才會建立證據。" />}</div>
+          <div className="space-y-2">{patterns.data?.patterns.map((pattern) => <div key={`${pattern.subject}-${pattern.reason}`} className="glass-soft rounded-xl p-3"><p className="text-sm font-semibold">{pattern.subject}・{pattern.reason}</p><p className="mt-1 text-xs text-muted">{pattern.evidence}</p><Link href="/study?tab=wrong" className="mt-2 inline-block text-xs text-[#0B7A6B] underline">針對這個問題開始訓練 →</Link></div>)}{patterns.data && !patterns.data.patterns.length && <EmptyState title="目前沒有重複錯誤模式" hint="累積至少幾次錯題分析後，Novi 才會建立證據。" />}</div>
         </Card>
       </div>
 
@@ -286,7 +322,7 @@ export default function DashboardPage() {
               </div>
             ))}
             <p className="text-[11px] text-muted">分數來自每項複習的 FSRS 記憶狀態（可提取性、複習次數、遺忘次數與穩定度），不是考試分數；沒複習過的概念不會出現在這裡。</p>
-            <Link href="/review" className="inline-block text-xs text-[#1cb0f6] underline">前往今日複習，更新精熟度 →</Link>
+            <Link href="/review" className="inline-block text-xs text-[#0B7A6B] underline">前往今日複習，更新精熟度 →</Link>
           </div>
         )}
         {!conceptMastery.loading && !(conceptMastery.data?.concepts ?? []).length && (
@@ -301,12 +337,12 @@ export default function DashboardPage() {
       {data.countdowns?.length > 0 && (
         <section className="grid gap-3 sm:grid-cols-2" aria-label="重要倒數">
           {data.countdowns.map((countdown) => (
-            <div key={countdown.type} className={`relative overflow-hidden rounded-2xl border p-5 ${countdown.urgent ? "border-[#ff6b8a]/70 bg-[#1cb0f6]" : "border-[#1cb0f6]/35 bg-[#1cb0f6]"}`}>
-              <p className={`text-xs font-semibold tracking-[0.24em] ${countdown.urgent ? "text-[#d33131]" : "text-[#0b6fa4]"}`}>{countdown.urgent ? "⚠ 最後衝刺" : "✦ 重要倒數"}</p>
+            <div key={countdown.type} className={`relative overflow-hidden rounded-2xl border p-5 ${countdown.urgent ? "border-[#E5484D]/50 bg-[#FFDFE0]" : "border-[#7CC7E8]/50 bg-[#E3F3FB]"}`}>
+              <p className={`text-xs font-semibold tracking-[0.24em] ${countdown.urgent ? "text-[#E5484D]" : "text-[#0b6fa4]"}`}>{countdown.urgent ? "⚠ 最後衝刺" : "✦ 重要倒數"}</p>
               <p className="mt-1 text-sm text-muted">{countdown.name}</p>
-              <div className="mt-1 flex items-end gap-2"><strong className={`text-5xl font-black tabular-nums ${countdown.urgent ? "text-[#d33131]" : "text-[#1e293b]"}`}>{countdown.daysLeft}</strong><span className="pb-1 text-lg text-muted">天</span></div>
+              <div className="mt-1 flex items-end gap-2"><strong className={`text-5xl font-black tabular-nums ${countdown.urgent ? "text-[#E5484D]" : "text-[#1e293b]"}`}>{countdown.daysLeft}</strong><span className="pb-1 text-lg text-muted">天</span></div>
               <p className="mt-1 text-xs text-muted">日期：{countdown.date}</p>
-              {countdown.urgent && <p className="mt-3 text-xs font-semibold text-[#d33131]">這是依照你設定的考試日期顯示的提醒。</p>}
+              {countdown.urgent && <p className="mt-3 text-xs font-semibold text-[#E5484D]">這是依照你設定的考試日期顯示的提醒。</p>}
             </div>
           ))}
         </section>
@@ -322,7 +358,7 @@ export default function DashboardPage() {
                     <p className="text-xs text-muted">{e.examDate}</p>
                     <button type="button" className="mt-1 text-[11px] text-[#0b6fa4] underline" onClick={() => { setAppealExam(e); setAppealDate(e.examDate); setAppealReason(""); }}>日期不符？提出異議</button>
                   </div>
-                  <span className={`shrink-0 text-lg font-bold tabular-nums ${e.daysLeft <= 7 ? "text-[#ffc800]" : "text-[#1cb0f6]"}`}>{e.daysLeft} 天</span>
+                  <span className={`shrink-0 text-lg font-bold tabular-nums ${e.daysLeft <= 7 ? "text-[#E5484D]" : "text-[#0B7A6B]"}`}>{e.daysLeft} 天</span>
                 </div>
               ))}
             </div>
@@ -384,8 +420,8 @@ export default function DashboardPage() {
 
         <Card title="▤ 每週小考">
           {data.openWeek ? (
-            <Link href="/weekly" className="glass-soft focus-ring block px-3 py-2.5 text-sm hover:bg-[#f1f5f9]">
-              <div className="flex items-center justify-between gap-2"><span>▦ {data.openWeek.title} 開放中</span><span className="text-[#1cb0f6]">前往 →</span></div>
+            <Link href="/weekly" className="glass-soft focus-ring block px-3 py-2.5 text-sm hover:bg-[#F4FAF9]">
+              <div className="flex items-center justify-between gap-2"><span>▦ {data.openWeek.title} 開放中</span><span className="text-[#0B7A6B]">前往 →</span></div>
               <NovaCostNotice cost={data.openWeek.novaCost} action="開始本週小考" className="mt-2" />
             </Link>
           ) : (

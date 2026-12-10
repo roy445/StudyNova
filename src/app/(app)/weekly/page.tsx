@@ -143,7 +143,7 @@ export default function WeeklyPage() {
           <button
             key={w.id}
             onClick={() => { setActiveId(w.id); setReview(null); setMemoryMode(false); setTab("recite"); }}
-            className={`glass-soft focus-ring p-3 text-left transition hover:bg-[#f1f5f9] ${activeId === w.id ? "border border-[#1cb0f6]/60" : ""}`}
+            className={`glass-soft focus-ring p-3 text-left transition hover:bg-[#f1f5f9] ${activeId === w.id ? "border border-[var(--mint-teal)]" : ""}`}
           >
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-sm font-medium">{w.title}</p>
@@ -190,7 +190,7 @@ export default function WeeklyPage() {
                     <p className="text-xs text-muted">依序完成 5 個階段，結束後可獲得 Nova 與 XP。</p>
                     <div className="mt-2 space-y-1.5">
                       {QUICK_STEPS.map((s, i) => (
-                        <div key={s.label} className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${i === quickStep ? "border-[#1cb0f6] bg-[#1cb0f6]/10" : "border-[var(--line)]"}`}>
+                        <div key={s.label} className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${i === quickStep ? "border-[var(--mint-teal)] bg-[var(--mint-teal-soft)]" : "border-[var(--line)]"}`}>
                           <span>
                             {i + 1}. {s.label}
                           </span>
@@ -241,13 +241,13 @@ export default function WeeklyPage() {
                           <Button size="sm" variant="ghost" onClick={() => speak(detail.words[flashIndex]?.word ?? "")}>🔊 朗讀</Button>
                           {flipped && (
                         <>
-                          <div className="mt-1 flex items-center justify-center gap-2 text-[#1cb0f6]"><p>{detail.words[flashIndex]?.meaning}</p><Button size="sm" variant="ghost" onClick={() => speak(detail.words[flashIndex]?.meaning ?? "", "zh-TW")}>🔊 中文</Button></div>
-                          <div className="mt-1 flex items-center justify-center gap-2 text-xs text-[#dcecff]"><p>{detail.words[flashIndex]?.example || "該單字目前尚未有例句"}</p><Button size="sm" variant="ghost" onClick={() => speak(detail.words[flashIndex]?.example ?? "")}>🔊 例句</Button></div>
+                          <div className="mt-1 flex items-center justify-center gap-2 text-[var(--mint-teal-dark)]"><p>{detail.words[flashIndex]?.meaning}</p><Button size="sm" variant="ghost" onClick={() => speak(detail.words[flashIndex]?.meaning ?? "", "zh-TW")}>🔊 中文</Button></div>
+                          <div className="mt-1 flex items-center justify-center gap-2 text-xs text-[var(--mint-ink-2)]"><p>{detail.words[flashIndex]?.example || "該單字目前尚未有例句"}</p><Button size="sm" variant="ghost" onClick={() => speak(detail.words[flashIndex]?.example ?? "")}>🔊 例句</Button></div>
                         </>
                           )}
                           {showMore && (
                             <div className="mt-2 rounded-xl bg-[#f1f5f9] p-3 text-left text-xs">
-                              <p className="font-semibold text-[#f9c74f]">更多單字知識</p>
+                              <p className="font-semibold text-[var(--mint-amber)]">更多單字知識</p>
                               <p className="mt-1">易錯提醒：注意這個字與相近拼字或相似意思單字在語境中的差異。</p>
                               <p className="mt-1">文法／搭配：{grammarHint(detail.words[flashIndex]?.example ?? "")}</p>
                               <p className="mt-1 text-muted">建議：先看英文例句，再嘗試用自己的句子重述。</p>
@@ -301,7 +301,7 @@ export default function WeeklyPage() {
                             {w.word} <Badge tone="violet">{detail.week.highlightMap[w.highlightColor] ?? w.highlightColor}</Badge>
                           </p><Button size="sm" variant="ghost" onClick={() => speak(w.word)}>🔊</Button></div>
                           <div className="mt-1 flex items-center justify-between gap-2"><p className="text-xs text-muted">{w.meaning}</p><Button size="sm" variant="ghost" onClick={() => speak(w.meaning, "zh-TW")}>🔊 中文</Button></div>
-                          <div className="mt-1 flex items-center justify-between gap-2"><p className="text-[11px] text-[#dcecff]">{w.example || "該單字目前尚未有例句"}</p>{w.example && <Button size="sm" variant="ghost" onClick={() => speak(w.example)}>🔊 例句</Button>}</div>
+                          <div className="mt-1 flex items-center justify-between gap-2"><p className="text-[11px] text-[var(--mint-ink-2)]">{w.example || "該單字目前尚未有例句"}</p>{w.example && <Button size="sm" variant="ghost" onClick={() => speak(w.example)}>🔊 例句</Button>}</div>
                           <p className="mt-2 text-[11px] text-muted">易錯／文法：{grammarHint(w.example)}</p>
                         </div>
                       ))}
@@ -348,7 +348,7 @@ export default function WeeklyPage() {
                       ) : (
                         <div className="mt-4 flex gap-2"><Input value={miniInput} onChange={(e) => setMiniInput(e.target.value)} placeholder={miniMode === "en2zh" ? "輸入中文意思" : "輸入英文答案"} onKeyDown={(e) => { if (e.key === "Enter") checkMini(miniInput); }} /><Button onClick={() => checkMini(miniInput)}>作答</Button></div>
                       )}
-                      {miniChecked && <div className={`mt-3 rounded-xl p-3 text-sm ${miniResult ? "bg-emerald-400/10 text-[#2f7a00]" : "bg-rose-400/10 text-[#d33131]"}`}><p>{miniResult ? "答對了！" : `再複習一下：${currentMini.word} — ${currentMini.meaning}`}</p>{currentMini.example && <p className="mt-1 text-xs text-muted">例句：{currentMini.example}</p>}<Button size="sm" className="mt-2" onClick={() => { if (miniIndex + 1 >= miniQuestions.length) { setMiniStarted(false); toast.push("success", `測驗完成！得分 ${miniScore + (miniResult ? 0 : 0)}/${miniQuestions.length}`); } else { setMiniIndex((i) => i + 1); setMiniInput(""); setMiniChecked(false); setMiniResult(null); } }}>下一題</Button></div>}
+                      {miniChecked && <div className={`mt-3 rounded-xl p-3 text-sm ${miniResult ? "bg-emerald-400/10 text-[var(--mint-teal-dark)]" : "bg-rose-400/10 text-[#d33131]"}`}><p>{miniResult ? "答對了！" : `再複習一下：${currentMini.word} — ${currentMini.meaning}`}</p>{currentMini.example && <p className="mt-1 text-xs text-muted">例句：{currentMini.example}</p>}<Button size="sm" className="mt-2" onClick={() => { if (miniIndex + 1 >= miniQuestions.length) { setMiniStarted(false); toast.push("success", `測驗完成！得分 ${miniScore + (miniResult ? 0 : 0)}/${miniQuestions.length}`); } else { setMiniIndex((i) => i + 1); setMiniInput(""); setMiniChecked(false); setMiniResult(null); } }}>下一題</Button></div>}
                     </div>
                   )}
                 </div>
@@ -358,7 +358,7 @@ export default function WeeklyPage() {
                 <div className="space-y-3">
                   {detail.result ? (
                     <div className="glass-soft p-3">
-                      <p className="text-lg font-bold text-[#1cb0f6]">你的成績：{detail.result.score} 分</p>
+                      <p className="text-lg font-bold text-[var(--mint-teal-dark)]">你的成績：{detail.result.score} 分</p>
                       <p className="text-xs text-muted">
                         答對 {detail.result.correctCount}/{detail.result.total} 題
                       </p>
@@ -394,7 +394,7 @@ export default function WeeklyPage() {
                           <div className="mt-2 space-y-1.5">
                             {q.options.length ? (
                               q.options.map((o) => (
-                                <label key={o} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm ${answers[q.id]?.[0] === o ? "border-[#1cb0f6] bg-[#1cb0f6]/10" : "border-[var(--line)]"}`}>
+                                <label key={o} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm ${answers[q.id]?.[0] === o ? "border-[var(--mint-teal)] bg-[var(--mint-teal-soft)]" : "border-[var(--line)]"}`}>
                                   <input
                                     type="radio"
                                     name={q.id}
@@ -403,7 +403,7 @@ export default function WeeklyPage() {
                                       setAnswers((a) => ({ ...a, [q.id]: [o] }));
                                       await apiPost(`/weekly/attempts/${attemptId}/save`, { questionId: q.id, response: [o] });
                                     }}
-                                    className="accent-[#1cb0f6]"
+                                    className="accent-[var(--mint-teal)]"
                                   />
                                   {o}
                                 </label>
@@ -441,7 +441,7 @@ export default function WeeklyPage() {
 
                   {review && (
                     <div className="space-y-2">
-                      <p className="text-lg font-bold text-[#1cb0f6]">
+                      <p className="text-lg font-bold text-[var(--mint-teal-dark)]">
                         {review.score} 分（{review.correct}/{review.total}）
                       </p>
                       {review.review.map((r, i) => (
@@ -449,8 +449,8 @@ export default function WeeklyPage() {
                           <p className="text-sm">
                             {i + 1}. {r.stem}
                           </p>
-                          <p className={r.isCorrect ? "text-[#2f7a00]" : "text-[#d33131]"}>你的答案：{r.response.join("、") || "（未作答）"}</p>
-                          {!r.isCorrect && <p className="text-[#2f7a00]">正解：{r.answer.join("、")}</p>}
+                          <p className={r.isCorrect ? "text-[var(--mint-teal-dark)]" : "text-[#d33131]"}>你的答案：{r.response.join("、") || "（未作答）"}</p>
+                          {!r.isCorrect && <p className="text-[var(--mint-teal-dark)]">正解：{r.answer.join("、")}</p>}
                           {r.explanation && <p className="text-muted">{r.explanation}</p>}
                         </div>
                       ))}

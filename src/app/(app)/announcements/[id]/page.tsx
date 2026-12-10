@@ -20,10 +20,10 @@ export default function AnnouncementDetailPage() {
       {item.image && <img src={item.image} alt="" className="h-44 w-full object-cover sm:h-60" />}
       <div className="p-5 sm:p-8"><div className="mb-5 flex items-center gap-3"><Wordmark size={28} /><span className="text-xs font-semibold tracking-[.18em] text-[#0b6fa4]">VERSION UPDATE</span></div>
         <div className="flex flex-wrap items-center gap-2"><Badge tone="cyan">重要公告</Badge><Badge tone={item.importance === "critical" ? "rose" : "violet"}>{item.category || "更新"}</Badge></div>
-        <h1 className="mt-3 text-2xl font-black text-white sm:text-4xl">{item.title}</h1>
+        <h1 className="mt-3 text-2xl font-black text-[#1e293b] sm:text-4xl">{item.title}</h1>
         <p className="mt-2 text-xs text-muted">發布時間：{new Date(item.startsAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })}</p>
         <p className="mt-6 whitespace-pre-wrap text-sm leading-8 text-slate-700">{item.body}</p>
-        {item.tags?.length > 0 && <div className="mt-5 flex flex-wrap gap-2">{item.tags.map((tag) => <span key={tag} className="rounded-full bg-cyan-300/10 px-3 py-1 text-xs text-[#0b6fa4]">#{tag}</span>)}</div>}
+        {item.tags?.length > 0 && <div className="mt-5 flex flex-wrap gap-2">{item.tags.map((tag) => <span key={tag} className="rounded-full bg-teal-300/10 px-3 py-1 text-xs text-[#0b6fa4]">#{tag}</span>)}</div>}
         {item.link && item.link !== "/dashboard" && <Link href={item.link} className="mt-7 inline-block"><Button>{item.ctaLabel || "前往功能 →"}</Button></Link>}
       </div>
     </Card>

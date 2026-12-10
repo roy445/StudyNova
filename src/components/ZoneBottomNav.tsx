@@ -30,7 +30,9 @@ const ITEMS: Array<{ key: ZoneNavCategory; label: string; icon: SymbolName }> = 
 export default function ZoneBottomNav({ zone, active, onSelect, onOpenAssistant }: ZoneBottomNavProps) {
   const accent = zone === "ielts" ? "cyan" : "violet";
   const activeClass =
-    accent === "cyan" ? "bg-cyan-300/15 text-[#0b6fa4]" : "bg-violet-300/15 text-[#6d28d9]";
+    accent === "cyan"
+      ? "rounded-full bg-[var(--mint-sky-soft)] text-[#0b6fa4]"
+      : "rounded-full bg-[#ede9fe] text-[#6d28d9]";
   const coachIcon: SymbolName = zone === "ielts" ? "ielts-coach" : "toeic-coach";
   const assistantName = zone === "ielts" ? "Ivy" : "Victor";
 
@@ -44,7 +46,7 @@ export default function ZoneBottomNav({ zone, active, onSelect, onOpenAssistant 
             type="button"
             aria-current={selected ? "page" : undefined}
             onClick={() => onSelect(item.key)}
-            className={`zone-bottom-nav-item ${selected ? activeClass : "text-slate-300"}`}
+            className={`zone-bottom-nav-item ${selected ? activeClass : "text-[var(--mint-muted)]"}`}
           >
             <SymbolIcon name={item.icon} size={22} active={selected} />
             <span>{item.label}</span>
@@ -55,12 +57,12 @@ export default function ZoneBottomNav({ zone, active, onSelect, onOpenAssistant 
         type="button"
         onClick={onOpenAssistant}
         aria-label={`開啟${assistantName}助理`}
-        className="zone-bottom-nav-item text-slate-300"
+        className="zone-bottom-nav-item text-[var(--mint-muted)]"
       >
         <SymbolIcon name={coachIcon} size={22} />
         <span>助手</span>
       </button>
-      <Link href="/dashboard" aria-label="返回儀表板" className="zone-bottom-nav-item text-slate-300">
+      <Link href="/dashboard" aria-label="返回儀表板" className="zone-bottom-nav-item text-[var(--mint-muted)]">
         <SymbolIcon name="home" size={22} />
         <span>返回</span>
       </Link>

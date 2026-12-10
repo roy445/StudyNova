@@ -54,7 +54,7 @@ export default function AdminAiJobsPage() {
                   <span>Provider：{job.provider || "沿用現有分析器"}</span>
                   <span>模型：{job.model || "沿用現有設定"}</span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-cyan-400" style={{ width: `${progress?.percent ?? 0}%` }} /></div>
+                <div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-teal-400" style={{ width: `${progress?.percent ?? 0}%` }} /></div>
                 <div className="flex flex-wrap justify-between gap-2 text-xs text-muted">
                   <span>{job.completedItems} / {job.totalItems} 完成 · 失敗 {job.failedItems} · 剩餘 {progress?.remainingItems ?? 0}</span>
                   <span>平均耗時：{progress?.averageItemMs ? `${progress.averageItemMs} ms / 項` : "尚無完成樣本"}</span>

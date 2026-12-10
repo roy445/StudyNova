@@ -27,8 +27,8 @@ export default function ZoneCategoryTabs({ zone, counts, active, onSelect }: Zon
   const accent = zone === "ielts" ? "cyan" : "violet";
   const activeClass =
     accent === "cyan"
-      ? "border-cyan-300/70 bg-cyan-300/15 text-[#0b6fa4]"
-      : "border-violet-300/70 bg-violet-300/15 text-[#6d28d9]";
+      ? "border-[#7cc7e8] bg-[var(--mint-sky-soft)] text-[#0b6fa4]"
+      : "border-[#c4b5fd] bg-[#ede9fe] text-[#6d28d9]";
   const barBg =
     accent === "cyan" ? "bg-white" : "bg-white";
 
@@ -48,7 +48,7 @@ export default function ZoneCategoryTabs({ zone, counts, active, onSelect }: Zon
               type="button"
               aria-pressed={selected}
               onClick={() => onSelect(category.key)}
-              className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-3 py-2 text-sm font-bold transition ${
+              className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3 py-2 text-sm font-bold transition ${
                 selected ? activeClass : "border-transparent text-slate-700 hover:border-[#e2e8f0] hover:text-[#1e293b]"
               }`}
             >

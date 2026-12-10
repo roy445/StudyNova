@@ -22,7 +22,7 @@ export function UserAvatar({ userId, avatarSeed, displayName, size = 40, classNa
     <span
       role="img"
       aria-label={`${displayName?.trim() || "使用者"}的個人頭像`}
-      className={`relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-[#8b5cf6] font-bold text-white shadow-sm ${className}`}
+      className={`relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--mint-teal)] font-bold text-white shadow-sm ${className}`}
       style={{ width: size, height: size }}
     >
       {showImage && imageUrl ? (
