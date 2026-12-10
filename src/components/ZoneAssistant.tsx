@@ -1,23 +1,20 @@
 "use client";
 
-import Image from "next/image";
 import { useRef, useState } from "react";
+import { NoviAvatar } from "@/components/brand";
 import { Button } from "@/components/ui";
-import { SymbolIcon } from "@/components/Symbol";
 import { apiPost, errorMessage } from "@/lib/api";
 import { ZONE_ASSISTANT_NAMES, type ZoneAssistantZone } from "@/lib/zone-assistant";
 
 /**
- * IELTS / TOEIC 專區助理聊天室（獨立於 Novi：沒有 Novi 品牌、沒有 Novi 頭像）。
+ * IELTS / TOEIC 專區助理聊天室。
  * 顯示名稱來自 ZONE_ASSISTANT_NAMES：IELTS 助理是 Ivy，TOEIC 助理是 Victor。
- * 問候語「你好，我是 Ivy / Victor」由該名稱動態帶入。
- * 頭像：Wei 另外生成兩張教練頭像（IELTS 青色學術教練、TOEIC 紫色商務教練），
- * 目前尚未提供。下列常數是未來圖片的路徑；Wei 把 WebP 檔上傳到 public/ 後，
- * 元件會優先顯示圖片，圖片載入失敗時自動退回 Symbol 圖示備援。
- * 待上傳：public/ielts-coach-avatar.webp、public/toeic-coach-avatar.webp
+ * 問候語「你好，我是 Ivy / Victor」由該名稱動態帶入；提示語與系統提示詞
+ * 也維持各專區的教練設定不變。
+ * 頭像：全站統一用小機器人 Novi（style A）——專區助理的臉也是 Novi，
+ * 透過共用的 NoviAvatar 元件顯示 /brand/novi-stellar-avatar.png；
+ * 不再使用另外兩張教練頭像（IELTS 青色學術教練、TOEIC 紫色商務教練）。
  */
-export const IELTS_COACH_AVATAR = "/ielts-coach-avatar.webp";
-export const TOEIC_COACH_AVATAR = "/toeic-coach-avatar.webp";
 
 export type ZoneAssistantContext = {
   setId?: string;
@@ -36,43 +33,23 @@ export type ZoneAssistantProps = {
 
 type ChatMessage = { role: "user" | "assistant"; content: string; citedEvidence?: string };
 
-const ZONE_TONE: Record<ZoneAssistantZone, { avatar: string; symbol: "ielts-coach" | "toeic-coach"; hint: string; chip: string }> = {
+const ZONE_TONE: Record<ZoneAssistantZone, { hint: string }> = {
   ielts: {
-    avatar: IELTS_COACH_AVATAR,
-    symbol: "ielts-coach",
     hint: "問雅思聽力、閱讀、寫作、口說：講解題目、分析錯誤、給備考策略。",
-    chip: "bg-[#d9f2ee] text-[#0b7a6b]",
   },
   toeic: {
-    avatar: TOEIC_COACH_AVATAR,
-    symbol: "toeic-coach",
     hint: "問多益聽力、閱讀：講解題目、商務詞彙、估計分數（僅供參考）。",
-    chip: "bg-[#d9f2ee] text-[#0b7a6b]",
   },
 };
 
-function CoachAvatar({ zone, size = 40 }: { zone: ZoneAssistantZone; size?: number }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const config = ZONE_TONE[zone];
-  if (!imageFailed) {
-    return (
-      <Image
-        src={config.avatar}
-        alt={ZONE_ASSISTANT_NAMES[zone]}
-        width={size}
-        height={size}
-        className="shrink-0 rounded-full object-cover"
-        onError={() => setImageFailed(true)}
-      />
-    );
-  }
+/**
+ * 專區助理的頭像：全站統一用小機器人 Novi（style A），與 NoviAvatar 共用
+ * 同一個圖檔；名稱仍顯示 Ivy／Victor，提示語與系統提示詞也不變。
+ */
+function CoachAvatar({ size = 40 }: { size?: number }) {
   return (
-    <span
-      className={`flex shrink-0 items-center justify-center rounded-full ${config.chip}`}
-      style={{ width: size, height: size }}
-      aria-label={ZONE_ASSISTANT_NAMES[zone]}
-    >
-      <SymbolIcon name={config.symbol} size={Math.round(size * 0.6)} />
+    <span className="shrink-0">
+      <NoviAvatar size={size} />
     </span>
   );
 }
@@ -113,7 +90,7 @@ export default function ZoneAssistant({ zone, context, onClose, className = "" }
   return (
     <div className={`flex flex-col overflow-hidden rounded-2xl border border-[var(--mint-line)] bg-white ${className}`}>
       <div className="flex items-center gap-3 border-b border-[var(--mint-line)] px-4 py-3">
-        <CoachAvatar zone={zone} />
+        <CoachAvatar />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{name}</p>
           <p className="truncate text-xs text-[var(--mint-muted)]">{config.hint}</p>
@@ -137,7 +114,7 @@ export default function ZoneAssistant({ zone, context, onClose, className = "" }
       <div ref={listRef} className="zone-assistant-list max-h-[480px] min-h-[240px] flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {messages.length === 0 && (
           <div className="flex items-start gap-3">
-            <CoachAvatar zone={zone} size={32} />
+            <CoachAvatar size={32} />
             <div className="rounded-2xl rounded-tl-sm bg-[var(--mint-bg-soft)] px-3 py-2 text-sm whitespace-pre-wrap">
               你好，我是{name}。把題目或聽力稿貼給我，或按「問這題」直接問目前這題，我會引用題目原文講解；不確定的地方我會直接說不知道，不會亂猜。
             </div>
@@ -145,7 +122,7 @@ export default function ZoneAssistant({ zone, context, onClose, className = "" }
         )}
         {messages.map((msg, index) => (
           <div key={index} className={`flex items-start gap-3 ${msg.role === "user" ? "flex-row-reverse" : ""}`}>
-            {msg.role === "assistant" && <CoachAvatar zone={zone} size={32} />}
+            {msg.role === "assistant" && <CoachAvatar size={32} />}
             <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap ${msg.role === "user" ? "rounded-tr-sm bg-[var(--mint-teal-dark)] text-white" : "rounded-tl-sm bg-[var(--mint-bg-soft)]"}`}>
               {msg.content}
               {msg.citedEvidence && (
@@ -199,7 +176,6 @@ export function ZoneAssistantFab({
   onOpenChange: (open: boolean) => void;
 }) {
   const name = ZONE_ASSISTANT_NAMES[zone];
-  const config = ZONE_TONE[zone];
   return (
     <>
       {open && (
@@ -217,7 +193,7 @@ export function ZoneAssistantFab({
         {open ? (
           <span aria-hidden="true" className="text-2xl leading-none">×</span>
         ) : (
-          <SymbolIcon name={config.symbol} size={28} />
+          <NoviAvatar size={44} />
         )}
       </button>
     </>

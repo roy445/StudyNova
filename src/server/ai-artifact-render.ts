@@ -85,7 +85,7 @@ async function loadLogoBytes(): Promise<Buffer | null> {
 
 let cachedStickerBytes: Buffer | null | undefined;
 /**
- * 星旅貼圖 PNG（方形、深色底）：用 sharp 切成圓形（透明角），跟聊天室的
+ * Novi 貼圖 PNG（方形、淺色底）：用 sharp 切成圓形（透明角），跟聊天室的
  * 圓形貼圖長一樣。檔案讀不到時回傳 null，檔案照常產生、只是沒有貼圖，
  * 不要為了裝飾擋下整份檔案。
  */
@@ -238,7 +238,7 @@ export async function renderArtifactPdf(title: string, body: string, options: Re
   };
 
   /**
-   * 在第一頁標題區畫一張貼圖：中央是圓形星旅頭像，配件對照
+   * 在第一頁標題區畫一張貼圖：中央是圓形 Novi 頭像，配件對照
    * NoviStickers.tsx 的 120x120 座標空間（泡泡／星星／彩帶／月亮）。
    * (x, yBottom) 是貼圖左下角；SVG 的 y 向下、PDF 的 y 向上，sy 要換算。
    */

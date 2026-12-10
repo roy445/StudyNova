@@ -4,7 +4,7 @@ import Image from "next/image";
 
 export type NoviState = "idle" | "thinking" | "happy" | "cheer" | "analyze" | "speak" | "success" | "error" | "remind" | "levelup";
 
-/** 狀態點的顏色：星旅是靜態圖，臉不會變，狀態改用右下角的彩色狀態點表示。 */
+/** 狀態點的顏色：小機器人是靜態圖，臉不會變，狀態改用右下角的彩色狀態點表示。 */
 const STATE_COLOR: Record<NoviState, string> = {
   idle: "#0E9F8A",
   thinking: "#7CC7E8",
@@ -63,10 +63,11 @@ export function Wordmark({ size = 26 }: { size?: number }) {
 }
 
 /**
- * Novi —— 全站唯一的 AI 助理外觀：新版星旅太空人。
- * 不管主題是什麼（包含聖誕主題），永遠都是這一個樣子；沒有舊版、沒有主題限定的替換。
- * 舊的外觀偏好不再被讀取，留著也不會生效。
- * 星旅是靜態圖，臉不會變：狀態改用右下角的彩色狀態點表示（思考／分析／說話時會脈衝），
+ * Novi —— 全站唯一的 AI 助理外觀：小機器人（style A，薄荷綠＋白色，星星天線，肚子上有小書徽章）。
+ * 頭像圖檔是 /brand/novi-stellar-avatar.png，全站所有 Novi 頭像都走這個元件、
+ * 同一個圖檔；不管主題是什麼（包含聖誕主題），永遠都是這一個樣子，沒有舊版、
+ * 沒有主題限定的替換。舊的外觀偏好不再被讀取，留著也不會生效。
+ * 小機器人是靜態圖，臉不會變：狀態改用右下角的彩色狀態點表示（思考／分析／說話時會脈衝），
  * 無障礙標籤也會讀出目前狀態。
  */
 export function NoviAvatar({
@@ -80,10 +81,10 @@ export function NoviAvatar({
 }) {
   const badge = Math.max(12, Math.round(size * 0.24));
   return (
-    <div className={`relative select-none ${float === "float-hover" ? "anim-float" : ""}`} style={{ width: size, height: size, animationDuration: float === "float-hover" ? "2.6s" : undefined }} aria-label={`Novi 狀態：${STATE_LABEL[state]}，新版星旅外觀`}>
-      {/* Mint avatar: white background with a teal edge; the art itself is untouched. */}
-      <div className="absolute inset-0 rounded-full bg-[#d9f2ee]" />
-      <Image src="/brand/novi-stellar-avatar.png" width={size} height={size} alt="Novi AI" sizes={`${size}px`} className="relative h-full w-full rounded-full bg-white object-cover shadow-[0_2px_0_#e2e8f0] ring-2 ring-[#0e9f8a]/60" />
+    <div className={`relative select-none ${float === "float-hover" ? "anim-float" : ""}`} style={{ width: size, height: size, animationDuration: float === "float-hover" ? "2.6s" : undefined }} aria-label={`Novi 狀態：${STATE_LABEL[state]}，小機器人外觀`}>
+      {/* Mint avatar: soft teal-to-sky halo behind the robot; the art itself is untouched. */}
+      <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#d9f2ee] via-white to-[#dceffb]" />
+      <Image src="/brand/novi-stellar-avatar.png" width={size} height={size} alt="Novi AI" sizes={`${size}px`} className="relative h-full w-full rounded-full bg-white object-cover shadow-[0_2px_8px_rgba(14,159,138,0.25)] ring-2 ring-[#0e9f8a]/70" />
       <span
         title={`Novi 狀態：${STATE_LABEL[state]}`}
         className={`absolute bottom-0 right-0 rounded-full border-2 border-white shadow-[0_1px_3px_rgba(30,41,59,0.25)] ${PULSING_STATES.includes(state) ? "anim-pulse" : ""}`}

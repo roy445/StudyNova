@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { NoviAvatar } from "@/components/brand";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Progress, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, Field, Input, Progress, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "@/components/ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useApi } from "@/lib/api";
 import { computeTotalUsage } from "@/lib/plan-limit-text";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
@@ -46,21 +45,24 @@ function ProfileInner() {
   // The gift box tab was removed (gift events now pop up on login /
   // online, and a notification is sent at publish time); an old
   // ?tab=giftbox link falls back to the profile tab.
+  // 個人設定只留帳號基本項目：個人資料、Nova 紀錄、我的通行證。
+  // 舊連結（?tab=footprint / novi / shop / achievements / giftbox）一律回到個人資料。
   const [tab, setTab] = useState(() => {
     const t = params.get("tab") ?? "profile";
-    return t === "giftbox" ? "profile" : t;
+    // An old ?tab=giftbox link falls back to the profile tab; any other
+    // unknown tab (footprint / novi / shop / achievements) does too.
+    const fallback = t === "giftbox" ? "profile" : t;
+    return ["profile", "nova", "pass"].includes(fallback) ? fallback : "profile";
   });
   const me = useApi<{ user: { userId: string; novaId: string; displayName: string; avatarSeed: string; email: string; role: string; isPro: boolean; proExpiresAt: string | null }; settings: Record<string, unknown> | null; nova: number }>("/auth/me");
   const novi = useApi<Novi>("/novi");
   const nova = useApi<{ account: { balance: number; lifetimeEarned: number; lifetimeSpent: number }; ledger: Array<{ id: string; amount: number; reason: string; createdAt: string; balanceAfter: number }>; xp: Array<{ id: string; amount: number; reason: string; createdAt: string }> }>("/nova");
-  const achievements = useApi<{ achievements: Array<{ id: string; code: string; title: string; description: string; icon: string; target: number; progress: number; unlockedAt: string | null; rewardNova: number }> }>("/achievements");
   const membership = useApi<{ membership: { tier: string; expiresAt: string | null } | null; isPro: boolean; quotas: Array<{ feature: string; label: string; used: number; limit: number; unlimited: boolean; proOnly: boolean }>; comparison: Array<{ feature: string; label: string; free: number; pro: number; proOnly: boolean }>; history: Array<{ id: string; action: string; days: number; reason: string; createdAt: string }> }>("/membership");
   const aiUsage = useApi<AiUsage>("/ai/usage");
   const renewal = useApi<{ membership: { expiresAt: string | null } | null; isPro: boolean; daysRemaining: number | null; request: { wantsRenewal: boolean; reason: string; requestedFeatures: string[]; otherFeedback: string } | null }>("/membership/renewal");
   const proPlans = useApi<{ enabled: boolean; plans: Array<{ id: string; days: number; priceNova: number }> }>("/membership/pro-exchange-plans");
   const push = useApi<{ configured: boolean; publicKey: string; subscriptions: number }>("/push/config");
   const settings = useApi<{ settings: Record<string, unknown> }>("/account/settings");
-  const timeline = useApi<{ items: Array<{ id: string; type: string; kind: string; subject: string; title: string; detail: Record<string, unknown>; minutes: number; occurredAt: string; source: string }>; filter: string }>("/learning/timeline?limit=60");
 
   const [displayName, setDisplayName] = useState("");
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -80,12 +82,6 @@ function ProfileInner() {
   const [pwd, setPwd] = useState({ current: "", next: "" });
 
   const profile = novi.data?.profile;
-
-  useEffect(() => {
-    // URL tab state must be corrected after the commerce setting loads.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (tab === "shop" && novi.data && !novi.data.shopEnabled) setTab("profile");
-  }, [tab, novi.data]);
 
   useEffect(() => {
     const linkedCoupon = params.get("coupon");
@@ -193,11 +189,7 @@ function ProfileInner() {
       <Tabs
         tabs={[
           { key: "profile", label: "個人資料", icon: "◎" },
-          { key: "footprint", label: "學習足跡", icon: "◷" },
-          { key: "novi", label: "Novi 養成", icon: "✦" },
-          ...(novi.data?.shopEnabled ? [{ key: "shop", label: "商店", icon: "▧" }] : []),
           { key: "nova", label: "Nova 紀錄", icon: "✦" },
-          { key: "achievements", label: "成就", icon: "◇" },
           { key: "pass", label: "我的通行證", icon: "▤" },
         ]}
         active={tab}
@@ -248,7 +240,7 @@ function ProfileInner() {
             </div>
           </Card>
 
-          <Card title="⌁ 學習設定" subtitle="修改後會立即影響每日單字、AI 建議與讀書計畫">
+          <Card title="⌁ 學習設定" subtitle="修改後會立即影響每日單字量">
             {settings.loading && <Skeleton lines={4} />}
             {settings.data && (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -383,157 +375,6 @@ function ProfileInner() {
         </div>
       )}
 
-      {tab === "footprint" && (
-        <div className="space-y-4">
-          <Card title="◷ 學習足跡" subtitle="查看最近完成的學習、測驗、錯題、AI 使用與專注紀錄。">
-            {timeline.loading && <Skeleton lines={6} />}
-            {timeline.error && <ErrorState message={timeline.error} onRetry={timeline.reload} />}
-            {!timeline.loading && !timeline.error && !timeline.data?.items.length && <EmptyState icon="◷" title="還沒有學習足跡" hint="完成一次學習、測驗或專注活動後，紀錄會顯示在這裡。" />}
-            {!!timeline.data?.items.length && (
-              <div className="space-y-2">
-                {timeline.data.items.map((item) => (
-                  <div key={`${item.source}-${item.id}`} className="flex gap-3 rounded-2xl border border-[var(--line)] bg-white p-3">
-                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1cb0f6]/10 text-[#0b6fa4]">{item.type === "quiz" ? "✓" : item.type === "ai" ? "✦" : item.type === "wrong" ? "!" : item.type === "focus" ? "◉" : "▸"}</div>
-                    <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{item.title}</p><span className="text-xs text-muted">{new Date(item.occurredAt).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></div><p className="mt-1 text-xs text-muted">{item.subject} ・ {item.minutes > 0 ? `${item.minutes} 分鐘` : "學習紀錄"} ・ {item.kind}</p></div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
-        </div>
-      )}
-
-      {tab === "novi" && (
-        <Card title="✦ Novi 養成">
-          {novi.loading && <Skeleton lines={4} />}
-          {novi.error && <ErrorState message={novi.error} onRetry={novi.reload} />}
-          {novi.data && (
-            <div className="space-y-4">
-              <div className="flex flex-col items-center gap-3 sm:flex-row">
-                <NoviAvatar size={110} state="cheer" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-lg font-bold">
-                    {profile?.name} · Lv.{profile?.level} {novi.data.levels.find((l) => l.level === profile?.level)?.name}
-                  </p>
-                  <p className="text-xs text-muted">{novi.data.levels.find((l) => l.level === profile?.level)?.ability}</p>
-                  {novi.data.nextLevel && (
-                    <div className="mt-2">
-                      <Progress value={profile?.xp ?? 0} max={novi.data.nextLevel.requiredXp} tone="violet" />
-                      <p className="mt-1 text-xs text-muted">
-                        升級到 Lv.{novi.data.nextLevel.level}「{novi.data.nextLevel.name}」需要 {novi.data.nextLevel.requiredXp} XP 與 {novi.data.nextLevel.upgradeCostNova} Nova
-                      </p>
-                      <Button
-                        size="sm"
-                        className="mt-2"
-                        onClick={async () => {
-                          const nextLevel = novi.data?.nextLevel;
-                          if (!nextLevel || !confirmNovaSpend(`升級 Novi 到 Lv.${nextLevel.level}`, nextLevel.upgradeCostNova, nova.data?.account.balance ?? null)) return;
-                          try {
-                            await apiPost("/novi/upgrade");
-                            toast.push("success", "Novi 升級成功！");
-                            await novi.reload();
-                            await nova.reload();
-                          } catch (err) {
-                            toast.push("error", errorMessage(err));
-                          }
-                        }}
-                      >
-                        升級 Novi
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                {(["frame", "title", "badge"] as const).map((cat) => (
-                    <Field key={cat} label={{ frame: "頭像框", title: "稱號", badge: "徽章" }[cat]}>
-                    <Select
-                      value={String(profile?.[cat] ?? "none")}
-                      onChange={async (e) => {
-                        try {
-                          await apiPatch("/novi", { [cat]: e.target.value });
-                          toast.push("success", "已更換");
-                          await novi.reload();
-                        } catch (err) {
-                          toast.push("error", errorMessage(err));
-                        }
-                      }}
-                    >
-                      <option value={cat === "frame" ? "frame-default" : "none"}>預設</option>
-                      {novi.data?.items.filter((i) => i.category === cat && i.owned).map((i) => (
-                        <option key={i.id} value={i.code}>
-                          {i.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                ))}
-              </div>
-
-              <div className="space-y-1.5">
-                {novi.data.levels.map((l) => (
-                  <div key={l.level} className={`glass-soft flex items-center justify-between px-3 py-2 text-xs ${(profile?.level ?? 1) >= l.level ? "" : "opacity-60"}`}>
-                    <span>
-                      Lv.{l.level} {l.name}
-                    </span>
-                    <span className="text-muted">
-                      {l.requiredXp} XP・{l.ability}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </Card>
-      )}
-
-      {tab === "shop" && novi.data?.shopEnabled && (
-        <Card title="▧ Novi 商店" subtitle={`目前 Nova 餘額：${novi.data?.balance ?? 0}`} action={<Button size="sm" variant="ghost" onClick={() => void novi.reload()}>重新整理商品</Button>}>
-          <div className="mb-3 rounded-xl border border-[#1cb0f6]/20 bg-[#1cb0f6]/5 px-3 py-2 text-xs text-muted">商品下架後會立即從這裡消失；PRO 商品會先顯示資格要求，購買時後端也會再次驗證。每件商品的 Nova 價格會在購買前再次確認。</div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {novi.data?.items.map((item) => (
-              <div key={item.id} className="glass-soft p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2"><Badge tone="cyan">{{ badge: "徽章", title: "稱號", frame: "頭像框" }[item.category] ?? "商品"}</Badge><p className="truncate text-sm font-medium">{item.name}</p></div>
-                  {item.proOnly && <Badge tone="gold">Pro</Badge>}
-                </div>
-                  <p className="mt-0.5 text-[11px] text-muted">{item.description}</p>
-                  <p className="mt-1 text-[11px] text-muted">需要 Lv.{item.requiredLevel}{item.proOnly ? "・需要 Nova Pro" : ""}</p>
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[#92400e]">✦ {item.priceNova}</span>
-                    <div className="flex items-center gap-1.5">
-                      {item.owned ? (
-                        <Badge tone="green">已擁有</Badge>
-                      ) : (
-                        <Button
-                          size="sm"
-                          disabled={Boolean(item.proOnly && !novi.data?.isPro)}
-                          onClick={async () => {
-                            if (item.proOnly && !novi.data?.isPro) return toast.push("error", "這是 Nova Pro 專屬商品，請先升級資格");
-                            if (!confirmNovaSpend(`購買「${item.name}」`, item.priceNova, novi.data?.balance ?? null)) return;
-                            try {
-                              await apiPost(`/novi/shop/${item.id}/buy`);
-                              toast.push("success", `已購買 ${item.name}`);
-                              await novi.reload();
-                              await nova.reload();
-                            } catch (err) {
-                              toast.push("error", errorMessage(err));
-                            }
-                          }}
-                    >
-                      {item.proOnly && !novi.data?.isPro ? "需 Pro" : "購買"}
-                    </Button>
-                  )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-          </div>
-        </Card>
-      )}
-
-
       {tab === "nova" && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="✦ Nova 帳戶">
@@ -568,44 +409,6 @@ function ProfileInner() {
         </div>
       )}
 
-      {tab === "achievements" && (
-        <Card title="◇ 成就">
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {achievements.data?.achievements.map((a) => (
-              <div key={a.id} className={`glass-soft p-3 ${a.unlockedAt ? "" : "opacity-70"}`}>
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium">
-                    {a.icon} {a.title}
-                  </p>
-                  {a.unlockedAt ? <Badge tone="green">已解鎖</Badge> : <Badge tone="muted">未解鎖</Badge>}
-                </div>
-                <p className="mt-0.5 text-[11px] text-muted">{a.description}</p>
-                <div className="mt-1.5">
-                  <Progress value={Math.min(a.progress, a.target)} max={a.target} tone={a.unlockedAt ? "green" : "violet"} />
-                </div>
-                <p className="mt-1 text-[11px] text-muted">
-                  {Math.min(a.progress, a.target)}/{a.target}・獎勵 {a.rewardNova} Nova
-                </p>
-                {a.unlockedAt && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="mt-1.5"
-                    onClick={async () => {
-                      const res = await apiPost<{ url: string }>("/shares", { kind: "achievement", title: `我解鎖了「${a.title}」`, payload: { icon: a.icon, description: a.description } });
-                      const out = await shareContent({ title: "StudyNova 成就", text: `我解鎖了「${a.title}」！`, url: `${window.location.origin}${res.url}` });
-                      toast.push("success", out === "copied" ? "已複製分享連結" : "已開啟分享");
-                    }}
-                  >
-                    分享成果卡
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
       {tab === "pass" && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="▤ 我的通行證">
@@ -619,12 +422,6 @@ function ProfileInner() {
                     <li><span className="mr-1 text-[#92400e]">✓</span>學習獎勵雙倍 Nova 與 XP</li>
                     <li><span className="mr-1 text-[#92400e]">✓</span>金色流動身分與專屬徽章</li>
                     <li><span className="mr-1 text-[#92400e]">✓</span>進階 AI 額度與較長對話</li>
-                    <li><span className="mr-1 text-[#92400e]">✓</span>AI 題目分析與詳解教學</li>
-                    <li><span className="mr-1 text-[#92400e]">✓</span>優先參加 PRO 每週小考</li>
-                    <li><span className="mr-1 text-[#92400e]">✓</span>每週小考專屬排名標記</li>
-                    <li><span className="mr-1 text-[#92400e]">✓</span>限定活動、挑戰與競賽</li>
-                    <li><span className="mr-1 text-[#92400e]">✓</span>Novi PRO 表情與核心特效</li>
-                    <li><span className="mr-1 text-[#92400e]">✓</span>錯題與學習報告進階洞察</li>
                     <li><span className="mr-1 text-[#92400e]">✓</span>限定公告與專屬獎勵</li>
                   </ul>
               )}
@@ -662,7 +459,7 @@ function ProfileInner() {
               <div className="mt-4 rounded-2xl border border-[#B45309]/40 bg-[#B45309]/10 p-4">
                 <p className="font-semibold text-[#92400E]">Nova Pro 還有 {renewal.data.daysRemaining} 天到期</p>
                 <p className="mt-1 text-xs leading-6 text-muted">Nova Pro 只能由管理員授予或延長。你可以留下續約意願與回饋，管理員會在後台處理。</p>
-                <div className="mt-3 grid gap-2"><Field label="是否希望續約"><Select value={renewal.data.request?.wantsRenewal ? "yes" : "no"} onChange={(e) => { const wants = e.target.value === "yes"; void apiPost("/membership/renewal", { wantsRenewal: wants, reason: renewalReason, requestedFeatures: renewalFeatures, otherFeedback: renewalFeedback }).then(() => { toast.push("success", "續約意願已送出"); void renewal.reload(); }).catch((err) => toast.push("error", errorMessage(err))); }}><option value="yes">我想續約</option><option value="no">目前不需要</option></Select></Field><Field label="原因／回饋"><Textarea value={renewalReason || renewal.data.request?.reason || ""} onChange={(e) => setRenewalReason(e.target.value)} placeholder="例如：希望繼續使用 AI 題目分析" /></Field><Field label="想使用的功能"><Input value={renewalFeatures.join("、")} onChange={(e) => setRenewalFeatures(e.target.value.split(/[、,]/).map((v) => v.trim()).filter(Boolean))} placeholder="AI 分析、錯題洞察、每週小考" /></Field><Field label="其他意見"><Textarea value={renewalFeedback || renewal.data.request?.otherFeedback || ""} onChange={(e) => setRenewalFeedback(e.target.value)} /></Field><Button size="sm" onClick={async () => { try { await apiPost("/membership/renewal", { wantsRenewal: true, reason: renewalReason, requestedFeatures: renewalFeatures, otherFeedback: renewalFeedback }); toast.push("success", "續約意願已送出"); await renewal.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>送出續約意願</Button></div>
+                <div className="mt-3 grid gap-2"><Field label="是否希望續約"><Select value={renewal.data.request?.wantsRenewal ? "yes" : "no"} onChange={(e) => { const wants = e.target.value === "yes"; void apiPost("/membership/renewal", { wantsRenewal: wants, reason: renewalReason, requestedFeatures: renewalFeatures, otherFeedback: renewalFeedback }).then(() => { toast.push("success", "續約意願已送出"); void renewal.reload(); }).catch((err) => toast.push("error", errorMessage(err))); }}><option value="yes">我想續約</option><option value="no">目前不需要</option></Select></Field><Field label="原因／回饋"><Textarea value={renewalReason || renewal.data.request?.reason || ""} onChange={(e) => setRenewalReason(e.target.value)} placeholder="例如：希望繼續使用 Nova Pro" /></Field><Field label="想使用的功能"><Input value={renewalFeatures.join("、")} onChange={(e) => setRenewalFeatures(e.target.value.split(/[、,]/).map((v) => v.trim()).filter(Boolean))} placeholder="例如：更多 Nova 獎勵" /></Field><Field label="其他意見"><Textarea value={renewalFeedback || renewal.data.request?.otherFeedback || ""} onChange={(e) => setRenewalFeedback(e.target.value)} /></Field><Button size="sm" onClick={async () => { try { await apiPost("/membership/renewal", { wantsRenewal: true, reason: renewalReason, requestedFeatures: renewalFeatures, otherFeedback: renewalFeedback }); toast.push("success", "續約意願已送出"); await renewal.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>送出續約意願</Button></div>
               </div>
             )}
             <div className="mt-3 space-y-1 text-xs text-muted">
@@ -677,9 +474,6 @@ function ProfileInner() {
 
           <Card title="✦ 取得 Nova 點數">
             <div className="grid gap-2 text-sm sm:grid-cols-2">
-              <div className="rounded-xl border border-[var(--line)] bg-[#F4FAF9] p-3"><p className="font-semibold text-[#92400E]">學習與任務</p><p className="mt-1 text-xs leading-5 text-muted">完成每日任務、專注學習與測驗，依活動規則領取 Nova。</p></div>
-              <div className="rounded-xl border border-[var(--line)] bg-[#F4FAF9] p-3"><p className="font-semibold text-[#92400E]">成就與挑戰</p><p className="mt-1 text-xs leading-5 text-muted">完成成就、活動或好友挑戰；同一獎勵不會重複發放。</p></div>
-              <div className="rounded-xl border border-[var(--line)] bg-[#F4FAF9] p-3"><p className="font-semibold text-[#92400E]">分享邀請</p><p className="mt-1 text-xs leading-5 text-muted">使用有效邀請連結完成註冊，依活動規則讓邀請雙方取得獎勵。</p></div>
               <div className="rounded-xl border border-[var(--line)] bg-[#F4FAF9] p-3"><p className="font-semibold text-[#92400E]">兌換碼與管理員獎勵</p><p className="mt-1 text-xs leading-5 text-muted">輸入管理員發放的 Nova 兌換碼，或由管理員直接贈送；商店與刷卡目前關閉。</p></div>
             </div>
           </Card>

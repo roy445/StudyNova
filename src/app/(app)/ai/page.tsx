@@ -25,6 +25,14 @@ const MODES = [
   { key: "quick", label: "快速模式", description: "用最短的回答，快速處理一個明確問題。" },
 ];
 
+/** 聊天室空白時的快速建議：點一下就直接送出，走同一條 send 流程，不新增端點。 */
+const QUICK_SUGGESTIONS = [
+  "幫我規劃今天的讀書計畫",
+  "分析我最近的弱點",
+  "幫我翻譯這段英文",
+  "出 5 題單字測驗考我",
+];
+
 const CONTEXT_OPTIONS = [
   { key: "settings", label: "學習設定" },
   { key: "grades", label: "成績" },
@@ -182,9 +190,9 @@ export default function AiPage() {
       .catch((err) => toast.push("error", errorMessage(err)));
   }, [workspaceMaterialId, convs.loading, reloadConversations, toast]);
 
-  async function send() {
-    if (!activeId || (!input.trim() && !attachments.length)) return;
-    const content = input.trim();
+  async function send(contentOverride?: string) {
+    if (!activeId || (!(contentOverride ?? input).trim() && !attachments.length)) return;
+    const content = (contentOverride ?? input).trim();
     setInput("");
     const sentAttachment = attachment;
     const sentAttachments = attachments;
@@ -306,7 +314,7 @@ async function executeAction(messageId: string, actionOverride?: Message["action
         {!convs.data?.aiEnabled && <p className="mb-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-[#92400e]">AI 尚未設定 API Key，請聯絡管理員。</p>}
         <div className="max-h-[46vh] space-y-1.5 overflow-y-auto scroll-thin lg:max-h-[60vh]">
           {convs.data?.conversations.filter((c) => !c.archived).map((c) => (
-            <div key={c.id} className={`glass-soft flex items-center gap-1 px-2 py-2 text-sm ${activeId === c.id ? "border border-[#1cb0f6]/50" : ""}`}>
+            <div key={c.id} className={`glass-soft flex items-center gap-1 px-2 py-2 text-sm ${activeId === c.id ? "border-2 border-[#0E9F8A]/60 bg-[#EAF7F5]" : ""}`}>
               <button onClick={() => setActiveId(c.id)} className="min-w-0 flex-1 truncate text-left">
                 {c.title}
               </button>
@@ -339,8 +347,8 @@ async function executeAction(messageId: string, actionOverride?: Message["action
           ))}
           {!convs.loading && !convs.data?.conversations.length && <EmptyState icon="◌" title="還沒有對話" hint="建立一個對話開始問 Novi。" />}
         </div>
-        <div className="mt-3 rounded-xl border border-[#4AA8D8]/25 bg-[#4AA8D8]/[.06] p-2.5">
-          <div className="flex items-center gap-2"><NoviAvatar size={28} state="idle" /><div><p className="text-xs font-semibold">Novi 最新版</p><p className="text-[10px] text-muted">全站使用新版星旅外觀 Novi</p></div></div>
+        <div className="mt-3 rounded-2xl border border-[#0E9F8A]/25 bg-[#EAF7F5] p-2.5">
+          <div className="flex items-center gap-2"><NoviAvatar size={28} state="idle" /><div><p className="text-xs font-semibold">Novi 最新版</p><p className="text-[10px] text-muted">全站使用新版小機器人外觀 Novi</p></div></div>
         </div>
         <Button size="sm" variant="ghost" className="mt-2" full onClick={() => setShowMemory(true)}>
           ✦ Novi 記憶（{memory.data?.memory.length ?? 0}）
@@ -351,7 +359,7 @@ async function executeAction(messageId: string, actionOverride?: Message["action
         {!activeId ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
             <NoviSticker kind={lateNight ? "night" : "hello"} size={96} />
-            <p className="text-xl font-semibold text-[#0b6fa4]">{lateNight ? "夜深了，先好好休息。" : "嗨，我是 Novi！"}</p>
+            <p className="text-xl font-bold text-[#0B7A6B]">{lateNight ? "夜深了，先好好休息。" : "嗨，我是 Novi！"}</p>
             <p className="text-sm font-medium">選擇左側對話，或建立新對話</p>
             <p className="max-w-sm text-xs text-muted">Novi 支援八種模式，並且只有在你授權後才會讀取成績、錯題、計畫等資料。要求明確時，我會直接幫你完成；不清楚的地方，我會先問清楚再做。</p>
             <Button onClick={createConversation}>開始新對話</Button>
@@ -402,7 +410,7 @@ async function executeAction(messageId: string, actionOverride?: Message["action
                         await apiPatch(`/ai/conversations/${activeId}`, { allowContext: next });
                         setConv((c) => (c ? { ...c, allowContext: next } : c));
                       }}
-                      className={`rounded-lg border px-2 py-1 text-[11px] ${on ? "border-[#1cb0f6] bg-[#1cb0f6]/15 text-[#0b6fa4]" : "border-[var(--line)] text-muted"}`}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${on ? "border-[#0E9F8A] bg-[#EAF7F5] text-[#0B7A6B]" : "border-[var(--line)] text-muted"}`}
                       title="授權 Novi 讀取這類資料"
                     >
                       {on ? "✓ " : ""}
@@ -412,7 +420,7 @@ async function executeAction(messageId: string, actionOverride?: Message["action
                 })}
               </div>
             </div>
-            <div className="mb-3 rounded-xl border border-[#8b5cf6]/25 bg-[#8b5cf6]/8 px-3 py-2 text-xs leading-5 text-muted"><span className="font-semibold text-[#6d28d9]">{activeMode.label}的用途：</span> {activeMode.description}</div>
+            <div className="mb-3 rounded-2xl border border-[#7CC7E8]/50 bg-[#E3F3FB] px-3 py-2 text-xs leading-5 text-muted"><span className="font-semibold text-[#0B7A6B]">{activeMode.label}的用途：</span> {activeMode.description}</div>
 
             <div className="min-w-0 flex-1 space-y-3 overflow-y-auto scroll-thin pr-1">
               {!mathNoticeDismissed && activeId && <aside className="sticky top-0 z-10 rounded-2xl border border-amber-300/35 bg-[#FEF3C7] px-3.5 py-3 text-xs leading-5 text-[#92400e] shadow-[0_2px_0_#e2e8f0]" aria-label="數學解答準確度提醒">
@@ -422,35 +430,44 @@ async function executeAction(messageId: string, actionOverride?: Message["action
               </aside>}
               {loadingMsg && <Skeleton lines={4} />}
               {messages.length === 0 && !loadingMsg && (
-                <div className="flex items-end gap-2">
-                  <NoviSticker kind="hello" size={56} />
-                  <div className="glass-soft min-w-0 max-w-[88%] rounded-2xl border border-transparent px-3.5 py-2.5 text-sm leading-relaxed">
-                    <p className="text-base font-medium text-[#0b6fa4]">嗨！把題目、文章或照片傳給我。</p>
-                    <p className="mt-1 text-xs text-muted">想翻譯整篇文章就直接貼上來，我會整篇翻完，不會只翻一半。</p>
+                <>
+                  <div className="flex items-end gap-2">
+                    <NoviSticker kind="hello" size={56} />
+                    <div className="min-w-0 max-w-[88%] rounded-3xl rounded-bl-md border border-[#0E9F8A]/20 bg-white px-4 py-3 text-sm leading-relaxed shadow-[0_2px_10px_rgba(14,159,138,0.08)]">
+                      <p className="text-base font-bold text-[#0B7A6B]">嗨！把題目、文章或照片傳給我。</p>
+                      <p className="mt-1 text-xs text-muted">想翻譯整篇文章就直接貼上來，我會整篇翻完，不會只翻一半。</p>
+                    </div>
                   </div>
-                </div>
+                  <div className="mt-2 flex flex-wrap gap-2 pl-14" aria-label="快速建議">
+                    {QUICK_SUGGESTIONS.map((suggestion) => (
+                      <button key={suggestion} type="button" disabled={sending} onClick={() => void send(suggestion)} className="focus-ring rounded-full border border-[#0E9F8A]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B7A6B] shadow-sm transition hover:bg-[#EAF7F5] disabled:opacity-50">
+                        ✦ {suggestion}
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
               {messages.map((m) => (
                 <div key={m.id} className={`flex items-end gap-2 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                   {m.role !== "user" && <NoviAvatar size={32} state={m.id === latestAssistantId ? noviState : "idle"} />}
-                  <div className={`min-w-0 max-w-[88%] rounded-2xl border px-3.5 py-2.5 text-sm leading-relaxed [overflow-wrap:anywhere] ${m.role === "user" ? "border-transparent bg-[#0B7A6B] text-white" : m.importance === "critical" ? "border-rose-300/60 bg-rose-400/15 text-[#C92A2E] shadow-[0_2px_0_#e2e8f0]" : m.importance === "important" ? "border-amber-300/50 bg-amber-400/12 text-[#92400e]" : "glass-soft border-transparent"}`}>
+                  <div className={`min-w-0 max-w-[88%] rounded-3xl border px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere] ${m.role === "user" ? "rounded-br-md border-transparent bg-[#0E9F8A] text-white shadow-[0_2px_10px_rgba(14,159,138,0.25)]" : m.importance === "critical" ? "rounded-bl-md border-rose-300/60 bg-rose-400/15 text-[#C92A2E] shadow-[0_2px_0_#e2e8f0]" : m.importance === "important" ? "rounded-bl-md border-amber-300/50 bg-amber-400/12 text-[#92400e]" : "rounded-bl-md border-[#0E9F8A]/20 bg-white shadow-[0_2px_10px_rgba(14,159,138,0.08)]"}`}>
                     {m.attachment && <img src={m.attachment.previewUrl} alt={m.attachment.name} className="mb-2 max-h-64 max-w-full rounded-xl object-contain" />}
                     {m.role !== "user" && m.importance && m.importance !== "normal" && <p className={`mb-1 text-[10px] font-bold tracking-wide ${m.importance === "critical" ? "text-[#C92A2E]" : "text-[#92400e]"}`}>{m.importance === "critical" ? "⚠ 關鍵提醒" : "✦ 學習重點"}</p>}
                     <TypewriterChatText content={m.content} animate={m.role !== "user" && m.id === latestAssistantId} />
                     {m.action && (
-                      <div className="mt-2 rounded-xl border border-[#B45309]/40 bg-[#B45309]/10 p-2.5 text-xs">
-                        <p className="font-medium text-[#92400e]">{ACTION_LABEL[m.action.type] ?? m.action.type} {m.action.type === "create_note" && <Badge tone="gold">Nova Pro 專屬</Badge>}</p>
-                        {m.action.type === "create_note" && <p className="mt-0.5 text-[11px] text-[#92400e]/80">AI 建立筆記需要有效的 Nova Pro 資格，系統會在執行時再次驗證。</p>}
+                      <div className="mt-2 rounded-2xl border border-[#7CC7E8]/60 bg-[#E3F3FB] p-2.5 text-xs">
+                        <p className="font-medium text-[#0B7A6B]">{ACTION_LABEL[m.action.type] ?? m.action.type} {m.action.type === "create_note" && <Badge tone="gold">Nova Pro 專屬</Badge>}</p>
+                        {m.action.type === "create_note" && <p className="mt-0.5 text-[11px] text-[#0B7A6B]/80">AI 建立筆記需要有效的 Nova Pro 資格，系統會在執行時再次驗證。</p>}
                         {m.action.preview && <p className="mt-0.5 text-muted">{m.action.preview}</p>}
                         {actionStage?.messageId === m.id ? (
-                          <p className="mt-1 flex items-center gap-1.5 text-[#92400e]"><span className="h-2 w-2 animate-ping rounded-full bg-[#B45309]" />{actionStage.label}…</p>
+                          <p className="mt-1 flex items-center gap-1.5 text-[#0B7A6B]"><span className="h-2 w-2 animate-ping rounded-full bg-[#0E9F8A]" />{actionStage.label}…</p>
                         ) : failedActions[m.id] ? (
                           <div className="mt-1">
                             <p className="text-[#C92A2E]">執行失敗：{failedActions[m.id]}</p>
                             <Button size="sm" className="mt-1.5" onClick={() => void executeAction(m.id, m.action)}>重新執行</Button>
                           </div>
                         ) : m.actionStatus === "applied" ? (
-                          <div className="flex flex-wrap items-center gap-2"><Badge tone="green">已完成</Badge>{m.action.type === "create_artifact" && <><p className="basis-full text-xs text-muted">{String(m.action.payload?.preview ?? "已完成產物整理")}</p>{m.action.payload?.downloadable ? <a className="text-xs text-[#0b6fa4] underline" href={String(m.action.payload?.openUrl ?? "#")} target="_blank" rel="noreferrer" download>開啟／下載</a> : <a className="text-xs text-[#92400e] underline" href={String(m.action.payload?.studyCenterUrl ?? "/study?tab=visual-notes")}>前往學習中心預覽</a>}{Array.isArray(m.action.payload?.stickers) && m.action.payload.stickers.length > 0 && <p className="basis-full text-xs text-muted">已加入貼圖：{m.action.payload.stickers.map((kind) => STICKER_LABEL[String(kind)] ?? String(kind)).join("、")}</p>}{m.action.payload?.watermarked === true && <p className="basis-full text-xs text-muted">免費預覽版含有 StudyNova 浮水印。</p>}</>}</div>
+                          <div className="flex flex-wrap items-center gap-2"><Badge tone="green">已完成</Badge>{m.action.type === "create_artifact" && <><p className="basis-full text-xs text-muted">{String(m.action.payload?.preview ?? "已完成產物整理")}</p>{m.action.payload?.downloadable ? <a className="text-xs text-[#0b6fa4] underline" href={String(m.action.payload?.openUrl ?? "#")} target="_blank" rel="noreferrer" download>開啟／下載</a> : <a className="text-xs text-[#0B7A6B] underline" href={String(m.action.payload?.studyCenterUrl ?? "/study?tab=visual-notes")}>前往學習中心預覽</a>}{Array.isArray(m.action.payload?.stickers) && m.action.payload.stickers.length > 0 && <p className="basis-full text-xs text-muted">已加入貼圖：{m.action.payload.stickers.map((kind) => STICKER_LABEL[String(kind)] ?? String(kind)).join("、")}</p>}{m.action.payload?.watermarked === true && <p className="basis-full text-xs text-muted">免費預覽版含有 StudyNova 浮水印。</p>}</>}</div>
                         ) : m.actionStatus === "rejected" ? (
                           <div className="flex flex-wrap items-center gap-2"><Badge tone="muted">已拒絕</Badge></div>
                         ) : (
@@ -462,9 +479,12 @@ async function executeAction(messageId: string, actionOverride?: Message["action
                 </div>
               ))}
               {(sending || actionStage) && (
-                <div className="flex items-center gap-2 text-xs text-muted">
-                  <NoviSticker kind="thinking" size={36} />
-                  <span className="h-2 w-2 animate-ping rounded-full bg-[#1cb0f6]" /> Novi {actionStage?.label ?? chatStage}…
+                <div className="flex items-end gap-2" aria-live="polite">
+                  <NoviAvatar size={32} state="thinking" />
+                  <div className="flex items-center gap-2.5 rounded-3xl rounded-bl-md border border-[#0E9F8A]/20 bg-white px-4 py-3 shadow-[0_2px_10px_rgba(14,159,138,0.08)]">
+                    <span className="flex items-center gap-1" aria-hidden="true"><span className="novi-typing-dot" /><span className="novi-typing-dot" style={{ animationDelay: ".15s" }} /><span className="novi-typing-dot" style={{ animationDelay: ".3s" }} /></span>
+                    <span className="text-xs text-muted">Novi {actionStage?.label ?? chatStage}…</span>
+                  </div>
                 </div>
               )}
               {error && (
@@ -478,13 +498,13 @@ async function executeAction(messageId: string, actionOverride?: Message["action
 
             <div className="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
               <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,.pdf" multiple hidden onChange={(e) => void uploadAndAnalyze(e.target.files)} />
-              {attachments.length > 0 && <details open className="rounded-xl border border-[#1cb0f6]/40 bg-[#1cb0f6]/5 p-2"><summary className="cursor-pointer text-xs font-semibold text-[#0b6fa4]">已加入 {attachments.length} 個檔案（可展開查看全部）</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">{attachments.map((item) => <div key={item.contextId} className="flex items-center gap-2 rounded-lg border border-[#e2e8f0] bg-[#f1f5f9] p-2">{item.previewUrl ? <img src={item.previewUrl} alt={item.name} className="h-12 w-12 rounded-lg object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#f1f5f9] text-lg">📎</span>}<span className="min-w-0 flex-1 truncate text-xs">{item.name}<span className="block text-[10px] text-muted">{item.status === "ready" ? "已記住於此對話" : "已加入，送出後會與對話關聯"}{item.detectedSubject ? ` · AI 判斷科目：${item.detectedSubject}` : ""}</span></span><button type="button" className="text-xs text-muted" onClick={() => void removeAttachment(item.contextId)}>移除</button></div>)}</div></details>}
-              {analysisProgress && <div className="rounded-xl border border-[#1cb0f6]/30 bg-[#1cb0f6]/5 px-3 py-2"><div className="mb-1 flex items-center justify-between text-[11px]"><span className="text-[#0b6fa4]">{analysisProgress.label}</span><span className="text-muted">{analysisProgress.value}%</span></div><div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-[#1cb0f6] transition-all duration-500" style={{ width: `${analysisProgress.value}%` }} /></div><p className="mt-1 text-[10px] text-muted">圖片以私有雲端直傳，辨識期間請保持此頁開啟。</p></div>}
+              {attachments.length > 0 && <details open className="rounded-2xl border border-[#0E9F8A]/40 bg-[#EAF7F5] p-2"><summary className="cursor-pointer text-xs font-semibold text-[#0B7A6B]">已加入 {attachments.length} 個檔案（可展開查看全部）</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">{attachments.map((item) => <div key={item.contextId} className="flex items-center gap-2 rounded-lg border border-[#e2e8f0] bg-[#f1f5f9] p-2">{item.previewUrl ? <img src={item.previewUrl} alt={item.name} className="h-12 w-12 rounded-lg object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#f1f5f9] text-lg">📎</span>}<span className="min-w-0 flex-1 truncate text-xs">{item.name}<span className="block text-[10px] text-muted">{item.status === "ready" ? "已記住於此對話" : "已加入，送出後會與對話關聯"}{item.detectedSubject ? ` · AI 判斷科目：${item.detectedSubject}` : ""}</span></span><button type="button" className="text-xs text-muted" onClick={() => void removeAttachment(item.contextId)}>移除</button></div>)}</div></details>}
+              {analysisProgress && <div className="rounded-2xl border border-[#0E9F8A]/30 bg-[#EAF7F5] px-3 py-2"><div className="mb-1 flex items-center justify-between text-[11px]"><span className="text-[#0B7A6B]">{analysisProgress.label}</span><span className="text-muted">{analysisProgress.value}%</span></div><div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-[#0E9F8A] transition-all duration-500" style={{ width: `${analysisProgress.value}%` }} /></div><p className="mt-1 text-[10px] text-muted">圖片以私有雲端直傳，辨識期間請保持此頁開啟。</p></div>}
               {solutionResult && (
-                <div className="rounded-xl border border-[#1cb0f6]/30 bg-[#1cb0f6]/8 px-3 py-2 text-xs leading-5">
-                  <div className="mb-1 flex items-center justify-between"><span className="font-semibold text-[#0b6fa4]">共用 AI 分析 · {solutionResult.mode ?? "tutor"}{solutionResult.needsCrop ? " · 請裁切成單題" : ""}</span><button className="text-muted" onClick={() => setSolutionResult(null)}>關閉</button></div>
+                <div className="rounded-2xl border border-[#0E9F8A]/30 bg-[#EAF7F5] px-3 py-2 text-xs leading-5">
+                  <div className="mb-1 flex items-center justify-between"><span className="font-semibold text-[#0B7A6B]">共用 AI 分析 · {solutionResult.mode ?? "tutor"}{solutionResult.needsCrop ? " · 請裁切成單題" : ""}</span><button className="text-muted" onClick={() => setSolutionResult(null)}>關閉</button></div>
                   {solutionResult.reply && <p>{solutionResult.reply}</p>}
-                  {solutionResult.hint && <p className="mt-1 text-[#92400e]">提示：{solutionResult.hint}</p>}
+                  {solutionResult.hint && <p className="mt-1 text-[#E85A4A]">提示：{solutionResult.hint}</p>}
                   {!!solutionResult.steps?.length && <ol className="mt-1 list-decimal pl-5">{solutionResult.steps.map((step, index) => <li key={`${step}-${index}`}>{step}</li>)}</ol>}
                 </div>
               )}
@@ -501,13 +521,13 @@ async function executeAction(messageId: string, actionOverride?: Message["action
                   }}
                   placeholder="問 Novi 任何學習問題…"
                   disabled={sending}
-                  className="min-w-0 flex-1"
+                  className="min-w-0 flex-1 !rounded-full"
                 />
                 <Button className="shrink-0" loading={sending} onClick={send} disabled={!input.trim() && !attachments.length}>
                   送出
                 </Button>
               </div>
-              <p className="mt-1.5 text-center text-[10px] leading-4 text-muted">每檔 18 MiB{imageUploadQuota ? ` · 今日圖片：${imageUploadQuota.unlimited ? "不限量" : `${imageUploadQuota.used ?? 0}/${imageUploadQuota.limit ?? 0}，剩餘 ${imageUploadQuota.remaining ?? Math.max(0, (imageUploadQuota.limit ?? 0) - (imageUploadQuota.used ?? 0))}`}` : ""} · AI 回覆請雙重確認；請遵守 <a href="/terms" className="text-[#7CC7E8] underline">StudyNova 服務條款</a>。聊天室內容會經過安全審查。</p>
+              <p className="mt-1.5 text-center text-[10px] leading-4 text-muted">每檔 18 MiB{imageUploadQuota ? ` · 今日圖片：${imageUploadQuota.unlimited ? "不限量" : `${imageUploadQuota.used ?? 0}/${imageUploadQuota.limit ?? 0}，剩餘 ${imageUploadQuota.remaining ?? Math.max(0, (imageUploadQuota.limit ?? 0) - (imageUploadQuota.used ?? 0))}`}` : ""} · AI 回覆請雙重確認；請遵守 <a href="/terms" className="text-[#0E9F8A] underline">StudyNova 服務條款</a>。聊天室內容會經過安全審查。</p>
             </div>
           </>
         )}

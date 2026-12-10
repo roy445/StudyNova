@@ -16,7 +16,7 @@ function allSourceFiles(dir: string): string[] {
   return out;
 }
 
-describe("Novi is Stellar everywhere — no classic robot, in any theme", () => {
+describe("Novi is the style-A robot everywhere — one avatar, no classic look, in any theme", () => {
   it("brand.tsx has no theme override and no classic rendering", () => {
     const s = src("components/brand.tsx");
     // The festive forcing is gone: no dataset flag is read, no classic branch exists.
@@ -29,9 +29,10 @@ describe("Novi is Stellar everywhere — no classic robot, in any theme", () => 
     expect(s).not.toContain("localStorage");
     // No robot SVG is drawn anywhere in the file.
     expect(s).not.toContain("<svg");
-    // The only assistant image is the Stellar astronaut.
+    // The only assistant image is the Novi avatar (one <Image> usage;
+    // a comment may also name the path).
     expect(s).toContain("/brand/novi-stellar-avatar.png");
-    expect(s.match(/\/brand\/novi-stellar-avatar\.png/g)?.length).toBe(1);
+    expect(s.match(/src="\/brand\/novi-stellar-avatar\.png"/g)?.length).toBe(1);
   });
 
   it("the avatar keeps state feedback without a face: a coloured state dot", () => {
@@ -45,7 +46,7 @@ describe("Novi is Stellar everywhere — no classic robot, in any theme", () => 
 
   it("a stored 'classic' preference cannot bring the old look back", () => {
     // Nothing reads the preference key any more, so any stored value (including
-    // "classic") is inert; the avatar below proves it renders Stellar regardless.
+    // "classic") is inert; the avatar below proves it renders the style-A robot regardless.
     const s = src("components/brand.tsx");
     expect(s).not.toContain("studynova-novi-style");
     expect(s).not.toContain("localStorage");
@@ -76,7 +77,7 @@ describe("Novi is Stellar everywhere — no classic robot, in any theme", () => 
     }
   });
 
-  it("the stickers are Stellar, not the classic robot", () => {
+  it("the stickers are the style-A robot, not the classic look", () => {
     const s = src("components/NoviStickers.tsx");
     expect(s).toContain("/brand/novi-stellar-avatar.png");
     expect(s).not.toContain("天線");
@@ -106,6 +107,6 @@ describe("Novi is Stellar everywhere — no classic robot, in any theme", () => 
   it("the AI page no longer promises a style switch in profile", () => {
     const s = src("app/(app)/ai/page.tsx");
     expect(s).not.toContain("可在個人中心調整");
-    expect(s).toContain("新版星旅外觀");
+    expect(s).toContain("新版小機器人外觀");
   });
 });

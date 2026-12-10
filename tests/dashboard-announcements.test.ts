@@ -57,13 +57,17 @@ describe("dashboard page: the static hero is THE announcement display (campus re
     expect(source).toContain("開始模考");
     expect(source).toContain("topAnnouncements");
     expect(source).toContain('href={`/announcements/${announcement.id}`}');
-    expect(source).toContain("formatTaipeiDateTime");
+    // Hide-features batch (2026-12-10): the date helpers left with the
+    // hidden analytics/countdown sections; the dashboard no longer
+    // formats dates itself.
+    expect(source).not.toContain("formatTaipeiDateTime");
     // The marquee stays gone, and the old announcements list stays gone.
     expect(source).not.toContain("marquee-shell");
     expect(source).not.toContain("data.announcements.slice(0, 4)");
     expect(source).not.toContain("目前沒有公告");
-    // The weekly-exam card keeps its entry point, retitled.
-    expect(source).toContain('title="▤ 每週小考"');
+    // Hide-features batch (2026-12-10): the 每週小考 card is hidden
+    // with the rest of the non-刷題/單字 sections.
+    expect(source).not.toContain('title="▤ 每週小考"');
     expect(source).not.toContain('title="▤ 公告與每週小考"');
   });
 
@@ -107,8 +111,8 @@ describe("new announcements default to NOT showing on the visitor page", () => {
 
 /**
  * Visual harness: builds a standalone HTML page mirroring the redesigned
- * static dashboard hero (campus style: light card, green hero band, one
- * 開始模考 CTA, static announcement links underneath, no carousel), so a
+ * static dashboard hero (campus style: light card, green hero band,
+ * 開始模考 + 背單字 CTAs, static announcement links underneath, no carousel), so a
  * real browser screenshot proves the hero renders at 390px and 1280px
  * with no overflow. Tailwind utilities are approximated with plain CSS
  * (no Tailwind build here); the markup, text and aria labels are the
@@ -138,11 +142,11 @@ html{background:#ffffff} body{margin:0;background:#ffffff;color:#1e293b;font-fam
     <p class="hero-body">正在開放：段考衝刺中心</p>
   </div><div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
     <a href="/exam-prep/1" class="hero-cta">開始模考 →</a>
-    <a href="/features" class="hero-link">看看其他功能 →</a>
+    <a href="/exam-vocabulary" class="hero-link">背單字 →</a>
   </div></div>
   <a href="/announcements/854c8a83-6f6a-4b2e-8270-f1caa234d448" class="hero-ann"><span class="hero-ann-badge">公告</span>新用量機制上路</a>
 </section>
-<p style="color:#64748b;font-size:12px">靜態主行動卡：儀表板上方一張卡、一個開始模考按鈕，沒有自動輪播。</p>
+<p style="color:#64748b;font-size:12px">靜態主行動卡：儀表板上方一張卡、開始模考與背單字兩個按鈕，沒有自動輪播。</p>
 </div>
 <div id="overflow-check">measuring…</div>
 <script>

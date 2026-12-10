@@ -3,7 +3,7 @@
 import Image from "next/image";
 
 /**
- * Novi IP 貼圖：以新版星旅太空人（/brand/novi-stellar-avatar.png）為準——
+ * Novi IP 貼圖：以新版小機器人（/brand/novi-stellar-avatar.png）為準——
  * 全站只有這一個 Novi 外觀，貼圖也一樣；表情靠周圍的配件表達
  * （打招呼的「嗨」泡泡、思考的問號、稱讚的星星、加油的彩帶、困惑的問號、深夜的月亮），
  * 不是換一張臉。貼圖是裝飾用的靜態圖，不代表任何 AI 能力；出現時機一律綁真實事件
@@ -60,7 +60,7 @@ function Sparkle({ x, y, s = 1, fill = "#EAB308" }: { x: number; y: number; s?: 
 }
 
 /**
- * 星旅貼圖：中央是星旅太空人圓形頭像，周圍的配件表示情緒。
+ * Novi 貼圖：中央是小機器人圓形頭像，周圍的配件表示情緒。
  * 配件座標沿用 120x120 的貼圖座標空間，泡泡／星星／彩帶／月亮都貼在頭像邊緣。
  */
 export function NoviSticker({ kind, size = 72, className = "" }: { kind: NoviStickerKind; size?: number; className?: string }) {

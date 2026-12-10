@@ -210,15 +210,12 @@ describe("gift popup + notification on publish", () => {
 /* ------------------------------------------------------- share page */
 
 describe("share page (/invite)", () => {
-  it("AppShell has a share link in the header before the bell", () => {
+  it("AppShell hides the share link in the header (hide-features batch: /invite stays in code, no nav entry)", () => {
     const source = readSource("src/components/AppShell.tsx");
-    expect(source).toContain('href="/invite"');
-    expect(source).toContain('name="share"');
-    const shareAt = source.indexOf('href="/invite"');
-    const bellAt = source.indexOf('aria-label="通知"');
-    expect(shareAt).toBeGreaterThan(-1);
-    expect(bellAt).toBeGreaterThan(-1);
-    expect(shareAt).toBeLessThan(bellAt);
+    expect(source).not.toContain('href="/invite"');
+    expect(source).not.toContain('aria-label="分享給好友"');
+    // The bell itself stays.
+    expect(source).toContain('aria-label="通知"');
   });
 
   it("the share page renders the tier progress bar, the tiers, and the total usage %", () => {

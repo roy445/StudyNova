@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 /**
  * Campus redesign (2026-12-10): the rotating dashboard hero carousel was
  * removed. The dashboard hero is now a single static "今日主行動" card with
- * one 開始模考 CTA.
+ * a 開始模考 CTA (plus a 背單字 CTA since the 2026-12-10 hide-features
+ * batch — the hero points only to 刷題 / 單字, never to /features).
  *
  * Mint rebuild (2026-12-10): the dashboard feature grid is gone too — the
  * homepage shows 刷題 + 社會科 only. The IELTS / TOEIC zone entries live
@@ -31,6 +32,13 @@ describe("dashboard hero: IELTS / TOEIC zone entries (campus redesign)", () => {
     expect(source).toContain('aria-label="今日主行動"');
     expect(source).toContain("開始模考");
     expect(source).toContain("mockHref");
+  });
+
+  it("hero CTAs point only to 刷題 / 單字 — no link to /features (hide-features batch 2026-12-10)", () => {
+    expect(source).toContain("背單字");
+    expect(source).toContain('href="/exam-vocabulary"');
+    expect(source).not.toContain('href="/features"');
+    expect(source).not.toContain("看看其他功能");
   });
 
   it("has no zone entries in a dashboard feature grid — zones live in the reserved area now", () => {

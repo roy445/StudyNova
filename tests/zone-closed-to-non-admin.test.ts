@@ -160,45 +160,47 @@ describe("zone closure: dashboard hero + feature grid", () => {
 describe("zone closure: 功能總覽 (features page)", () => {
   const features = read("src/app/(app)/features/page.tsx");
 
-  it("features page reads the role from /auth/me and fails closed while loading", () => {
+  it("features page hides the zones entirely (hide, not reserve): no zone entry, no 尚未完成, no 預留 badge", () => {
+    // Hide batch (Wei 2026-12-10): the zones are not listed at all on
+    // 功能總覽 — the old greyed-out 尚未完成 treatment is gone with them.
+    expect(features).not.toContain('"/ielts"');
+    expect(features).not.toContain('"/toeic"');
+    expect(features).not.toContain("IELTS 專區");
+    expect(features).not.toContain("TOEIC 專區");
+    expect(features).not.toContain("尚未完成");
+    expect(features).not.toContain("預留");
+    expect(features).not.toContain("reserved");
+  });
+
+  it("features page shows only 刷題區 + 單字區 to students", () => {
+    expect(features).toContain('title: "刷題區"');
+    expect(features).toContain('title: "單字區"');
+    expect(features).toContain('href: "/exam-hubs"');
+    expect(features).toContain('href: "/exam-vocabulary"');
+  });
+
+  it("admin section stays role-gated via /auth/me", () => {
     expect(features).toContain('useApi<{ user: { role: string } | null }>("/auth/me")');
     expect(features).toContain("isAdminRole(me.data?.user?.role)");
-  });
-
-  it("zone entries are greyed, labelled 尚未完成 and unclickable for non-admins", () => {
-    expect(features).toContain('feature.href === "/ielts" || feature.href === "/toeic"');
-    expect(features).toContain("const disabled = closed && !isAdmin");
-    expect(features).toContain("aria-disabled={disabled}");
-    expect(features).toContain("event.preventDefault()");
-    // Mint rebuild: same three classes, different order (bg token added).
-    expect(features).toContain("pointer-events-none border-dashed bg-[#F8FAFC] opacity-75");
-    expect(features).not.toContain("grayscale");
-    expect(features).toContain("尚未完成");
-  });
-
-  it("non-zone entries are unaffected (no disabled logic on other hrefs)", () => {
-    expect(features).not.toContain('feature.href === "/ai"');
-    expect(features).toContain('href: "/ai"');
+    expect(features).toContain("管理後台");
   });
 });
 
 describe("zone closure: every /ielts and /toeic entry point is covered", () => {
-  it("the only in-app links to the zones are the gated dashboard + features ones", () => {
+  it("neither the dashboard nor the features page links to the zones any more", () => {
     const gated = [
       read("src/app/(app)/dashboard/page.tsx"),
       read("src/app/(app)/features/page.tsx"),
     ];
-    // Dashboard links literally; the features page renders its FEATURES
-    // array through one shared Link (href={feature.href}).
-    // Mint rebuild: the dashboard has no /ielts link at all and no /toeic
-    // link either — its 公民 card links to the sprint hub
-    // (/exam-hubs/<id>) instead; the features page keeps the role-gated
-    // zone entries.
+    // Hide batch (Wei 2026-12-10): the dashboard has no /ielts link at
+    // all and no /toeic link either — its 公民 card links to the sprint
+    // hub (/exam-hubs/<id>) instead; the features page no longer lists
+    // the zones at all, not even as reserved.
     expect(gated[0]).not.toContain('href="/ielts"');
     expect(gated[0]).not.toContain('href="/toeic"');
     expect(gated[0]).not.toContain('"/reading/passages?zone=toeic&category=civics"');
-    expect(gated[1]).toContain('href: "/ielts"');
-    expect(gated[1]).toContain('href: "/toeic"');
+    expect(gated[1]).not.toContain('"/ielts"');
+    expect(gated[1]).not.toContain('"/toeic"');
     // No nav, search, invite or PK surface links straight into a zone:
     // ZoneInvite links to /register?ref= (general referral) and only
     // renders inside the gated zone pages; ZonePk rooms are API-gated.

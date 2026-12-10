@@ -103,13 +103,18 @@ describe("Symbols, navigation and logos", () => {
     expect(symbol).toContain("toeic:");
   });
 
-  it("features page lists both zones with the right href, icon and tone", () => {
+  it("features page no longer lists the zones (hide, not delete): only 刷題區 + 單字區", () => {
+    // Hide batch (Wei 2026-12-10): student surfaces show only 刷題區 and
+    // 單字區. The zones stay in code and stay admin-gated at the route
+    // level, but no longer appear on 功能總覽 at all — not even as reserved.
     const features = read("src/app/(app)/features/page.tsx");
-    expect(features).toContain('{ href: "/ielts", icon: "ielts", title: "IELTS 專區"');
-    // Mint rebuild renamed the tone palette: cyan -> sky (same IELTS blue).
-    expect(features).toContain('tone: "sky"');
-    expect(features).toContain('{ href: "/toeic", icon: "toeic", title: "TOEIC 專區"');
-    expect(features).toContain('tone: "violet"');
+    expect(features).not.toContain('"/ielts"');
+    expect(features).not.toContain('"/toeic"');
+    expect(features).not.toContain("IELTS 專區");
+    expect(features).not.toContain("TOEIC 專區");
+    expect(features).not.toContain("預留");
+    expect(features).toContain('{ href: "/exam-hubs", icon: "school", title: "刷題區"');
+    expect(features).toContain('{ href: "/exam-vocabulary", icon: "tag", title: "單字區"');
   });
 
   it("dashboard no longer carries zone cards; its only zone-adjacent link is the sprint-hub 公民 card", () => {

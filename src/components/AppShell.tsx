@@ -42,11 +42,7 @@ const ROTATING_NEW_FEATURES: NavItem[] = [
 ];
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "首頁", icon: "home" },
-  { href: "/study-plan", label: "Nova Plan", icon: "spark", featured: true },
-  { href: "/study", label: "學習", icon: "study" },
   { href: "/ai", label: "Novi AI", icon: "nova" },
-  { href: "/english-reader", label: "英文閱讀", icon: "study", featured: true },
-  { href: "/weekly", label: "小考", icon: "weekly" },
   { href: "/profile", label: "我的", icon: "profile" },
 ];
 
@@ -81,11 +77,7 @@ const NOVI_MODES = [
 
 const SIDE_NAV: Array<{ href: string; label: string; icon: SymbolName }> = [
   { href: "/dashboard", label: "首頁", icon: "home" },
-  { href: "/study-plan", label: "Nova Plan", icon: "spark" },
-  { href: "/study", label: "學習中心", icon: "study" },
   { href: "/ai", label: "Novi AI", icon: "nova" },
-  { href: "/pk", label: "線上 PK", icon: "duel" },
-  { href: "/weekly", label: "小考", icon: "weekly" },
   { href: "/profile", label: "我的 Nova", icon: "profile" },
 ];
 type ExamVocabularyCatalog = { enabled: boolean; totalItems: number };
@@ -569,7 +561,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           <Wordmark size={42} />
         </Link>
         <nav className="flex-1 space-y-1 overflow-y-auto scroll-thin">
-          {([...SIDE_NAV, ...(examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ? [{ href: "/exam-prep", label: "段考衝刺中心", icon: "weekly" as SymbolName }] : []), ...(examVocabulary.data?.enabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : [])]).map((item) => {
+          {([...SIDE_NAV, ...(examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName }] : []), ...(examVocabulary.data?.enabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : [])]).map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const isPk = item.href === "/pk";
             const isExamPrep = item.href === "/exam-prep";
@@ -582,7 +574,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                   active ? "bg-[#D9F2EE] text-[#0B7A6B] shadow-[inset_3px_0_0_#0E9F8A]" : "text-muted hover:bg-[#F4FAF9] hover:text-[var(--text)]"
                 }`}
               >
-                {isPk ? <SymbolIcon name="duel" size={19} active={active} /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="段考衝刺中心" className="h-10 w-10 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : <SymbolIcon name={item.icon} size={19} active={active} />}
+                {isPk ? <SymbolIcon name="duel" size={19} active={active} /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="今天想來點刷刷題" className="h-10 w-10 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : <SymbolIcon name={item.icon} size={19} active={active} />}
                 <span className="truncate">{item.label}</span>
                 {isPk && <span className="pk-beta-badge">BETA</span>}
               </Link>
@@ -631,9 +623,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             <Link href="/profile?tab=nova" className="focus-ring hidden items-center gap-1 rounded-xl border border-[#0E9F8A]/30 bg-[#D9F2EE] px-2.5 py-2 text-xs text-[#0B7A6B] sm:flex">
               <SymbolIcon name="nova" size={15} /> {nova}
             </Link>
-            <Link href="/invite" aria-label="分享給好友" className="focus-ring hidden items-center gap-1 rounded-xl border border-[#0E9F8A]/30 bg-white px-2.5 py-2 text-xs font-bold text-[#0B7A6B] hover:bg-[#EAF7F5] sm:flex">
-              <SymbolIcon name="share" size={15} /> 分享
-            </Link>
             <button onClick={() => setNotifOpen(true)} aria-label="通知" className="focus-ring relative rounded-xl border border-[var(--line)] px-2.5 py-2 text-sm hover:bg-[#F4FAF9]">
               <SymbolIcon name="bell" size={18} />
               {unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-[#E5484D] px-1.5 text-[10px] font-bold text-white">{unread > 9 ? "9+" : unread}</span>}
@@ -678,14 +667,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                       <span className="flex items-center gap-2"><span aria-hidden="true">✦</span>輸入兌換碼</span><span aria-hidden="true">→</span>
                     </button>
                     <Link
-                      href="/challenge"
-                      role="menuitem"
-                      onClick={() => setAccountMenuOpen(false)}
-                      className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm text-muted transition hover:bg-[#F4FAF9] hover:text-[var(--text)]"
-                    >
-                      <span>加好友</span><span aria-hidden="true">→</span>
-                    </Link>
-                    <Link
                       href="/study?tab=my-vocabulary"
                       role="menuitem"
                       onClick={() => setAccountMenuOpen(false)}
@@ -694,15 +675,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                       <span>我的單字</span><span aria-hidden="true">→</span>
                     </Link>
                     {user.isPro && <div className="px-3 py-2 text-xs text-[#0B7A6B]">PRO 剩餘 {proDays === null ? "∞" : `${proDays} 天`}</div>}
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => void openPkRooms()}
-                      className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm text-[#0b6fa4] transition hover:bg-[#E3F3FB]"
-                    >
-                      <span>加入 PK 房／我的房間</span><span aria-hidden="true">→</span>
-                    </button>
-
                     <Link href="/export?dataset=vocabulary" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm text-muted transition hover:bg-[#F4FAF9] hover:text-[var(--text)]"><span>我的單字匯出（選格式）</span><span aria-hidden="true">↓</span></Link>
                     {quotaRows.length > 0 && (
                       <>
@@ -777,7 +749,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       {/* Mobile bottom nav */}
       <nav aria-label="手機主要導覽" className="print:hidden bottom-nav fixed inset-x-0 bottom-0 z-50 border-t border-[var(--line)] bg-white shadow-[0_-2px_12px_rgba(30,41,59,0.06)] lg:hidden">
         <ul className="mx-auto flex max-w-lg items-stretch justify-start gap-0.5 overflow-x-auto overscroll-contain px-1.5 py-1.5 touch-pan-x sm:px-2">
-          {([...NAV, ROTATING_NEW_FEATURES[rotatingFeatureIndex], ...(examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ? [{ href: "/exam-prep", label: "段考衝刺中心", icon: "weekly" as SymbolName, special: true, closeAt: examPrep.data.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt }] : []), ...(examVocabulary.data?.enabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : [])]).map((item) => {
+          {([...NAV, ...(examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrep.data.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt }] : []), ...(examVocabulary.data?.enabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : [])]).map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const isPk = item.href === "/pk";
             const isEnglishReader = item.href === "/english-reader";
@@ -793,7 +765,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 >
                   {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#0E9F8A]" aria-hidden="true" />}
                   {isExamVocabulary && <span className="absolute right-[17%] top-[2px] text-[10px] text-[#E85A4A]" aria-hidden="true">✦</span>}
-                  {isEnglishReader ? <img src="/brand/english-reader-feature.png" alt="英文雜誌閱讀器" className="english-reader-nav-image" /> : isPk ? <SymbolIcon name="duel" size={18} active={active} /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="段考衝刺中心" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0 sm:h-5 sm:w-5" /></span>}
+                  {isEnglishReader ? <img src="/brand/english-reader-feature.png" alt="英文雜誌閱讀器" className="english-reader-nav-image" /> : isPk ? <SymbolIcon name="duel" size={18} active={active} /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="今天想來點刷刷題" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0 sm:h-5 sm:w-5" /></span>}
                   <span className="max-w-full truncate">{item.label}</span>{(item.featured && !isEnglishReader) && <span className="absolute right-1 top-0 rounded-full bg-[#E5484D] px-1 text-[8px] font-black text-slate-950">NEW</span>}{isExamVocabulary && <span className="absolute left-1/2 top-[1px] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#7CC7E8] px-[5px] py-px text-[7px] font-black leading-[1.2] text-[#0B3D36]">新內容</span>}
                   {isEnglishReader && <span className="english-reader-nav-badge">PRO・朗讀</span>}
                   {isPk && <span className="pk-beta-badge pk-beta-mobile">BETA</span>}
@@ -808,19 +780,19 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       {/* Novi dock */}
       <div className="print:hidden novi-dock fixed right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 sm:right-5">
         {noviOpen && (
-          <div className="glass novi-mobile-panel anim-pop w-[min(92vw,340px)] p-3">
-            <div className="flex items-start gap-2">
+          <div className="novi-mobile-panel anim-pop w-[min(92vw,360px)] overflow-hidden rounded-[24px] border-2 border-[#0E9F8A]/25 bg-white shadow-[0_16px_48px_rgba(14,159,138,0.20)]">
+            <div className="flex items-start gap-2.5 bg-gradient-to-r from-[#0E9F8A] via-[#149C8C] to-[#7CC7E8] px-3.5 pb-3 pt-3.5">
               <NoviAvatar size={54} state={noviState} />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">Novi 小助理</p>
-                <p className="text-[11px] text-muted">Lv.{level}・你的專屬 AI 學習夥伴</p>
-                <p className="mt-1 text-[11px] text-[#0B7A6B]">{pagePrompt}</p>
+                <p className="text-sm font-bold text-white">Novi 小助理</p>
+                <p className="text-[11px] text-white/85">Lv.{level}・你的專屬 AI 學習夥伴</p>
+                <p className="mt-1 text-[11px] font-medium text-white">{pagePrompt}</p>
               </div>
-              <button onClick={() => setNoviOpen(false)} aria-label="收起 Novi" className="focus-ring rounded-lg px-1.5 text-muted hover:bg-[#F4FAF9]">
+              <button onClick={() => setNoviOpen(false)} aria-label="收起 Novi" className="focus-ring rounded-lg px-1.5 text-white/90 hover:bg-white/20">
                 ✕
               </button>
             </div>
-            <div className="mt-3 rounded-xl border border-[#0E9F8A]/20 bg-[#EAF7F5] p-2.5">
+            <div className="mx-3 mt-3 rounded-2xl border border-[#7CC7E8]/40 bg-[#E3F3FB] p-2.5">
               <div className="flex items-center gap-2">
                 <label htmlFor="novi-quick-mode" className="shrink-0 text-[10px] font-semibold text-[#0b6fa4]">對話模式</label>
                 <select id="novi-quick-mode" value={quickChatMode} onChange={(event) => void changeQuickMode(event.target.value)} className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-white px-2 py-1.5 text-xs text-[var(--text)]">
@@ -828,23 +800,29 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 </select>
               </div>
               <p className="mt-1.5 text-[10px] leading-4 text-muted">{NOVI_MODES.find((mode) => mode.key === quickChatMode)?.description}</p>
-              {quickChatReply && <div className="mt-2 max-h-24 overflow-y-auto rounded-lg border border-[#E2E8F0] bg-white p-2 text-xs leading-relaxed">{quickChatReply}</div>}
+              {quickChatReply && <div className="mt-2 max-h-28 overflow-y-auto rounded-2xl rounded-tl-md border border-[#0E9F8A]/20 bg-white p-2.5 text-xs leading-relaxed shadow-sm">{quickChatReply}</div>}
+              {quickChatSending && (
+                <div className="mt-2 flex items-center gap-2.5 rounded-2xl rounded-tl-md border border-[#0E9F8A]/20 bg-white px-3 py-2.5 shadow-sm" aria-live="polite">
+                  <span className="flex items-center gap-1" aria-hidden="true"><span className="novi-typing-dot" /><span className="novi-typing-dot" style={{ animationDelay: ".15s" }} /><span className="novi-typing-dot" style={{ animationDelay: ".3s" }} /></span>
+                  <span className="text-xs text-muted">Novi 正在回覆…</span>
+                </div>
+              )}
               <div className="mt-2 flex gap-1.5">
-                <Input value={quickChatInput} onChange={(event) => setQuickChatInput(event.target.value)} onFocus={touchNovi} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendQuickChat(); } }} placeholder="直接問 Novi…" disabled={quickChatSending} className="min-w-0" />
+                <Input value={quickChatInput} onChange={(event) => setQuickChatInput(event.target.value)} onFocus={touchNovi} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendQuickChat(); } }} placeholder="直接問 Novi…" disabled={quickChatSending} className="min-w-0 !rounded-full" />
                 <Button size="sm" onClick={() => void sendQuickChat()} loading={quickChatSending} disabled={!quickChatInput.trim()}>送出</Button>
               </div>
             </div>
-            <div className="mt-2 max-h-40 overflow-y-auto scroll-thin rounded-xl bg-[#F4FAF9] p-2.5 text-xs leading-relaxed">
+            <div className="mx-3 mt-2 max-h-40 overflow-y-auto scroll-thin rounded-2xl border border-[#0E9F8A]/15 bg-[#F4FAF9] p-2.5 text-xs leading-relaxed">
               {adviceLoading ? <Skeleton lines={2} /> : advice || pagePrompt || "請輸入問題，我會提供學習解析。"}
             </div>
-            <div role="menu" aria-label="Novi 快速功能" className="mt-2 grid grid-cols-2 gap-1.5">
-              <Button size="sm" variant="ghost" onClick={() => askQuick("weak_focus")}>
+            <div role="menu" aria-label="Novi 快速功能" className="mx-3 mb-3 mt-2 grid grid-cols-2 gap-1.5">
+              <Button size="sm" variant="ghost" className="!rounded-full border border-[#0E9F8A]/30 !text-[#0B7A6B] hover:!bg-[#EAF7F5]" onClick={() => askQuick("weak_focus")}>
                 弱點分析
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => router.push("/ai")}>
+              <Button size="sm" variant="ghost" className="!rounded-full border border-[#0E9F8A]/30 !text-[#0B7A6B] hover:!bg-[#EAF7F5]" onClick={() => router.push("/ai")}>
                 問 AI
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => router.push("/study?tab=wrong")}>
+              <Button size="sm" variant="ghost" className="!rounded-full border border-[#0E9F8A]/30 !text-[#0B7A6B] hover:!bg-[#EAF7F5]" onClick={() => router.push("/study?tab=wrong")}>
                 最近錯題{summary.data?.dueWrong ? `（${summary.data.dueWrong}）` : ""}
               </Button>
             </div>
@@ -853,7 +831,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         )}
         <div className="flex items-center gap-1.5">
           {noviMinimized ? (
-            <button onClick={() => setNoviMinimized(false)} className="focus-ring glass rounded-full px-3 py-2 text-xs" aria-label="展開 Novi">
+            <button onClick={() => setNoviMinimized(false)} className="focus-ring glass rounded-full px-3 py-2 text-xs font-bold text-[#0B7A6B]" aria-label="展開 Novi">
               ✦
             </button>
           ) : (
@@ -866,7 +844,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
               >
                 －
               </button>
-              <button onClick={() => { touchNovi(); setQuickChatReply((current) => current || "嗨！點下面的輸入框就能直接和我聊天。你不一定要完美，我們先完成下一步。\n\n我會固定在右下角，方便你隨時找到我。 "); }} className="focus-ring rounded-full" aria-label="開啟 Novi 小助理">
+              <button onClick={() => { touchNovi(); setQuickChatReply((current) => current || "嗨！點下面的輸入框就能直接和我聊天。你不一定要完美，我們先完成下一步。\n\n我會固定在右下角，方便你隨時找到我。 "); }} className="focus-ring novi-fab rounded-full" aria-label="開啟 Novi 小助理">
                 <NoviAvatar size={58} state={noviOpen ? "happy" : "idle"} />
               </button>
             </>

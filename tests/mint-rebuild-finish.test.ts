@@ -42,7 +42,6 @@ describe("mint rebuild finish: zone active classes are teal", () => {
   const files = [
     "src/components/ZoneCategoryTabs.tsx",
     "src/components/ZoneBottomNav.tsx",
-    "src/components/ZoneAssistant.tsx",
     "src/components/ZoneNotReady.tsx",
     "src/components/ReadingSection.tsx",
   ];
@@ -60,7 +59,9 @@ describe("mint rebuild finish: zone active classes are teal", () => {
     expect(read("src/components/ZoneCategoryTabs.tsx")).toContain(TEAL_ACTIVE);
     expect(read("src/components/ZoneNotReady.tsx")).toContain(TEAL_ACTIVE);
     expect(read("src/components/ZoneBottomNav.tsx")).toContain("rounded-full bg-[#d9f2ee] text-[#0b7a6b]");
-    expect(read("src/components/ZoneAssistant.tsx")).toContain('chip: "bg-[#d9f2ee] text-[#0b7a6b]"');
+    // ZoneAssistant no longer has a teal chip fallback: its avatar is the robot
+    // NoviAvatar now (whole-site unify to assistant A); covered by
+    // tests/novi-unify.test.ts.
     expect(read("src/components/ReadingSection.tsx")).toContain('const selectedRing = "border-[#0e9f8a] bg-[#d9f2ee]";');
   });
 

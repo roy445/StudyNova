@@ -5,8 +5,10 @@ import { useEffect, useRef, useState } from "react";
 export type ZoneIntroZone = "ielts" | "toeic";
 
 /**
- * Zone opening animation (~1.5s): the zone logo expands, a curtain /
- * portal transition sweeps in, then the zone name + today's goal fade in.
+ * Zone opening animation (~0.95s, fresh mint): the zone logo pops in,
+ * a short teal → sky sheen sweeps across, then the zone name + today's
+ * goal fade in. White background, teal #0E9F8A / coral #FF7A6B /
+ * sky #7CC7E8 — the same 清新薄荷 palette as the rest of the site.
  *
  * - Skippable: the "跳過" button, or clicking anywhere on the intro.
  * - prefers-reduced-motion: no animation at all — onDone fires at once.
@@ -39,9 +41,9 @@ export default function ZoneIntro({
       finish();
       return;
     }
-    const t1 = window.setTimeout(() => setPhase("curtain"), 550);
-    const t2 = window.setTimeout(() => setPhase("title"), 950);
-    const t3 = window.setTimeout(finish, 1500);
+    const t1 = window.setTimeout(() => setPhase("curtain"), 350);
+    const t2 = window.setTimeout(() => setPhase("title"), 600);
+    const t3 = window.setTimeout(finish, 950);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);

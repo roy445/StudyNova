@@ -84,11 +84,11 @@ describe("zone shell: separate (zones) layout without AppShell", () => {
 });
 
 describe("zone intro animation", () => {
-  it("ZoneIntro is skippable, time-boxed ~1.5s, and skips entirely on reduced motion", () => {
+  it("ZoneIntro is skippable, time-boxed ~0.95s, and skips entirely on reduced motion", () => {
     const intro = read("src/components/ZoneIntro.tsx");
     expect(intro).toContain("跳過");
     expect(intro).toContain("prefers-reduced-motion");
-    expect(intro).toContain("1500");
+    expect(intro).toContain("950");
     expect(intro).toContain("onDone");
   });
 });
