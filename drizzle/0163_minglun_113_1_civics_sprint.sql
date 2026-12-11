@@ -36,7 +36,7 @@
 -- (question_id, source_type), DELETEs are no-ops if 0162 never ran.
 -- Safe to rerun; second run changes nothing.
 --
--- BANK createdBy: (SELECT user_id FROM users WHERE role='owner' ORDER BY
+-- BANK createdBy: (SELECT id FROM users WHERE role='owner' ORDER BY
 -- created_at ASC LIMIT 1) — question_banks.created_by is NOT NULL and the
 -- live DB's owner is roy. Same pattern as the admin exam-hub confirm flow,
 -- which stamps the acting admin; here the migration has no acting admin, so
@@ -56,7 +56,7 @@
 -- Dedicated question bank for the hub (inserted BEFORE the hub:
 -- exam_hubs.question_bank_id is a real FK to question_banks(id))
 INSERT INTO question_banks (id, name, description, subject, grade, education_level, scope, bank_kind, scope_metadata, visibility, status, created_by)
-SELECT $r$8fa60ad1-ad37-423f-8311-b482b824f190$r$::uuid, $r$高一三段・公民 專屬題庫$r$, $r$明倫高中 113-1 期末考 公民與社會：管理員匯入的原卷題目$r$, $r$公民$r$, $r$1$r$, $r$senior$r$, $r$exam:29bc0be8-633f-4f22-b5bb-61caa15ef80a$r$, $r$exam$r$, $r${"examHubId": "29bc0be8-633f-4f22-b5bb-61caa15ef80a"}$r$::jsonb, $r$private$r$, $r$published$r$, (SELECT user_id FROM users WHERE role = 'owner' ORDER BY created_at ASC LIMIT 1)
+SELECT $r$8fa60ad1-ad37-423f-8311-b482b824f190$r$::uuid, $r$高一三段・公民 專屬題庫$r$, $r$明倫高中 113-1 期末考 公民與社會：管理員匯入的原卷題目$r$, $r$公民$r$, $r$1$r$, $r$senior$r$, $r$exam:29bc0be8-633f-4f22-b5bb-61caa15ef80a$r$, $r$exam$r$, $r${"examHubId": "29bc0be8-633f-4f22-b5bb-61caa15ef80a"}$r$::jsonb, $r$private$r$, $r$published$r$, (SELECT id FROM users WHERE role = 'owner' ORDER BY created_at ASC LIMIT 1)
 WHERE NOT EXISTS (SELECT 1 FROM question_banks WHERE scope = $r$exam:29bc0be8-633f-4f22-b5bb-61caa15ef80a$r$);
 
 -- Exam hub (published, any school, grade 1, third exam)
