@@ -18,8 +18,8 @@ function openWindow() {
   const now = new Date();
   return and(eq(examHubs.status, "published"), or(isNull(examHubs.openAt), lte(examHubs.openAt, now)), or(isNull(examHubs.closeAt), gt(examHubs.closeAt, now)));
 }
-type HubFeature = "allowVocabulary" | "allowSelfQuiz" | "allowTimedExam" | "allowScoreAnalysis";
-const hubFeatureLabels: Record<HubFeature, string> = { allowVocabulary: "單字複習", allowSelfQuiz: "自我測驗", allowTimedExam: "限時段考", allowScoreAnalysis: "成績分析" };
+type HubFeature = "allowTimedExam";
+const hubFeatureLabels: Record<HubFeature, string> = { allowTimedExam: "限時段考" };
 function requireHubFeature(hub: typeof examHubs.$inferSelect, feature: HubFeature) {
   if (!hub[feature]) throw fail("QUOTA_FEATURE_DISABLED", { message: `本段考專區目前未開放${hubFeatureLabels[feature]}。` });
 }
@@ -82,40 +82,22 @@ export const routes: RouteDef[] = [
     if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的限時段考題庫");
     requireHubFeature(hub, "allowTimedExam");
     const sessionId = randomUUID();
+    // The membership row already carries the question id — selecting it from
+    // the questions table without joining that table broke the query
+    // (Drizzle: "questions is not part of the query"). Look the questions
+    // up BEFORE logging the start, so a failed lookup leaves no phantom
+    // "started" row.
+    const questionRows = await db.select({ id: questionBankMemberships.questionId }).from(questionBankMemberships).where(eq(questionBankMemberships.bankId, hub.questionBankId));
     const row = (await db.insert(examHubUsageLogs).values({ hubId: hub.id, userId: user.userId, action: "started", sessionId, startedAt: new Date(), metadata: { mode: "timed_questions" } }).returning())[0];
-    const questionRows = await db.select({ id: questions.id }).from(questionBankMemberships).where(eq(questionBankMemberships.bankId, hub.questionBankId));
     for (const question of questionRows) await recordQuestionAppearance(question.id);
     return { sessionId, startedAt: row.startedAt, hubId: hub.id, timeLimitSeconds: Math.max(300, Number((hub.formalScope as Record<string, unknown>)?.timeLimitSeconds ?? 1800)) };
   }}),
   route({ method: "GET", path: "/exam-hubs/:id", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser(); const result = await matchingUserHubs(user.userId); const hub = result.hubs.find((item) => item.id === ctx.params.id);
     if (!hub) throw notFound("找不到目前開放的段考專區");
-    const words = hub.allowVocabulary ? await db.select().from(examHubWords).where(and(eq(examHubWords.hubId, hub.id), eq(examHubWords.published, true))).orderBy(asc(examHubWords.word)) : [];
-    const progress = words.length ? await db.select().from(examHubWordProgress).where(and(eq(examHubWordProgress.userId, user.userId), inArray(examHubWordProgress.hubWordId, words.map((word) => word.id)))) : [];
-    const progressMap = new Map(progress.map((item) => [item.hubWordId, item]));
-    return { hub, words: words.map((word) => ({ ...word, progress: progressMap.get(word.id) ?? { familiarity: 0, wrongCount: 0, reviewCount: 0, lastReviewedAt: null } })) };
-  }}),
-  route({ method: "POST", path: "/exam-hubs/:id/word-progress", auth: "user", handler: async (ctx) => {
-    const user = ctx.requireUser(); const body = await ctx.json(z.object({ wordId: z.string().uuid(), result: z.enum(["known", "unknown", "later"]) }));
-    const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id); if (!hub) throw notFound("找不到段考專區");
-    requireHubFeature(hub, "allowVocabulary");
-    const current = (await db.select().from(examHubWordProgress).where(and(eq(examHubWordProgress.hubWordId, body.wordId), eq(examHubWordProgress.userId, user.userId))).limit(1))[0];
-    const delta = body.result === "known" ? 20 : body.result === "unknown" ? -10 : 0;
-    const values = { hubWordId: body.wordId, userId: user.userId, familiarity: Math.max(0, Math.min(100, (current?.familiarity ?? 0) + delta)), wrongCount: (current?.wrongCount ?? 0) + (body.result === "unknown" ? 1 : 0), reviewCount: (current?.reviewCount ?? 0) + 1, lastReviewedAt: new Date(), updatedAt: new Date() };
-    const row = current ? (await db.update(examHubWordProgress).set(values).where(eq(examHubWordProgress.id, current.id)).returning())[0] : (await db.insert(examHubWordProgress).values(values).returning())[0];
-    return { progress: row };
-  }}),
-  route({ method: "POST", path: "/exam-hubs/:id/attempt", auth: "user", handler: async (ctx) => {
-    const user = ctx.requireUser(); const body = await ctx.json(z.object({ mode: z.enum(["choice", "fill"]), direction: z.enum(["en2zh", "zh2en"]), responses: z.record(z.string(), z.string()) }));
-    const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id); if (!hub) throw notFound("找不到段考專區");
-    requireHubFeature(hub, "allowSelfQuiz");
-    const words = await db.select().from(examHubWords).where(and(eq(examHubWords.hubId, hub.id), eq(examHubWords.published, true)));
-    const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/[，。！？、,.!?]/g, "").replace(/\s+/g, " ");
-    let score = 0; const wrongWordIds: string[] = [];
-    for (const word of words) { const expected = body.direction === "en2zh" ? word.meaning : word.word; const answer = body.responses[word.id] ?? ""; const correct = body.mode === "choice" ? normalize(answer) === normalize(expected) : normalize(answer) === normalize(expected) || normalize(answer).includes(normalize(expected)); if (correct) score += 1; else wrongWordIds.push(word.id); }
-    const attempt = (await db.insert(examHubAttempts).values({ hubId: hub.id, userId: user.userId, mode: body.mode, direction: body.direction, score, total: words.length, responses: body.responses, wrongWordIds }).returning())[0];
-    for (const word of words) { const wrong = wrongWordIds.includes(word.id); const current = (await db.select().from(examHubWordProgress).where(and(eq(examHubWordProgress.hubWordId, word.id), eq(examHubWordProgress.userId, user.userId))).limit(1))[0]; const values = { hubWordId: word.id, userId: user.userId, familiarity: Math.max(0, Math.min(100, (current?.familiarity ?? 0) + (wrong ? -10 : 15))), wrongCount: (current?.wrongCount ?? 0) + (wrong ? 1 : 0), reviewCount: (current?.reviewCount ?? 0) + 1, lastReviewedAt: new Date(), updatedAt: new Date() }; if (current) await db.update(examHubWordProgress).set(values).where(eq(examHubWordProgress.id, current.id)); else await db.insert(examHubWordProgress).values(values); }
-    return { attempt, score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? words.length : null, wrongWordIds: hub.allowScoreAnalysis ? wrongWordIds : [], analysisEnabled: hub.allowScoreAnalysis };
+    // No vocabulary on the exam hub (Wei 2026-12-11): the detail endpoint
+    // returns the hub only; hub words are no longer fetched or rendered.
+    return { hub };
   }}),
   route({ method: "GET", path: "/exam-hubs/:id/questions", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();

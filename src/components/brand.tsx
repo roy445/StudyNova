@@ -57,7 +57,7 @@ export function Wordmark({ size = 26 }: { size?: number }) {
       width={Math.round(size * 7.4)}
       height={Math.round(size * 4.95)}
       sizes="(max-width: 640px) 72vw, 360px"
-      className="h-auto max-h-20 w-auto max-w-[min(78vw,360px)] object-contain object-left"
+      className="h-auto max-h-20 w-auto max-w-full object-contain object-left"
     />
   );
 }

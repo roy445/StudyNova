@@ -10,6 +10,7 @@ import { useShellData, type DashboardSummary, type ExamPrepSummary } from "@/lib
 import { WordsPanel } from "@/features/study/panels-c";
 import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
 import { LevelMap } from "@/components/LevelMap";
+import AnnouncementMarquee from "@/components/AnnouncementMarquee";
 import { AchievementBadges } from "@/components/AchievementBadges";
 import { compressScope, type LevelHub } from "@/lib/level-map";
 
@@ -90,16 +91,7 @@ export default function DashboardPage() {
                 </Link>
               </div>
             </div>
-            {topAnnouncements.length > 0 && (
-              <div className="divide-y divide-[#e2e8f0]">
-                {topAnnouncements.map((announcement) => (
-                  <Link key={announcement.id} href={`/announcements/${announcement.id}`} className="block px-5 py-3 text-sm font-semibold text-[#1e293b] hover:bg-[#F4FAF9]">
-                    <span className="mr-2 rounded-full bg-[#E3F3FB] px-2 py-0.5 text-[11px] font-extrabold text-[#0b6fa4]">公告</span>
-                    {announcement.title}
-                  </Link>
-                ))}
-              </div>
-            )}
+            <AnnouncementMarquee announcements={topAnnouncements} />
           </section>
         );
       })()}

@@ -623,7 +623,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       {maintenance?.enabled && <MaintenanceNotice state={maintenance} />}
       {/* Desktop sidebar */}
       <aside className="print:hidden sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 border-r-[3px] border-[#1e293b] bg-[#0e9f8a] px-3 py-4 lg:flex">
-        <Link href="/dashboard" className="focus-ring mb-4 rounded-xl px-2 py-1">
+        <Link href="/dashboard" className="focus-ring mb-4 block overflow-hidden rounded-2xl bg-white px-3 py-2 shadow-[0_3px_0_#1e293b]">
           <Wordmark size={42} />
         </Link>
         <nav className="flex-1 space-y-1 overflow-y-auto scroll-thin">

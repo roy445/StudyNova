@@ -381,11 +381,12 @@ describe("0163 sprint: exam-hub page", () => {
     expect(page).toContain("whitespace-pre-wrap");
   });
 
-  it("header is subject-neutral and never shows 正式範圍 0 個單字 for a question-only hub", () => {
+  it("header is subject-neutral and never shows any 正式範圍 / 單字 text (no vocabulary on the hub)", () => {
     const page = read("src/app/(app)/exam-hubs/[id]/page.tsx");
     expect(page).not.toContain("Exam Hub / English Vocabulary");
     expect(page).toContain("今天想來點刷刷題");
-    expect(page).toContain("words.length > 0 ? `・正式範圍 ${words.length} 個單字`");
+    expect(page).not.toContain("正式範圍");
+    expect(page).not.toContain("個單字");
     expect(page).toContain("限時段考共 ${timedQuestions.length} 題");
   });
 });
