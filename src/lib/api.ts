@@ -32,7 +32,11 @@ export class ApiRequestError extends Error {
   }
 }
 
-const GET_CACHE_TTL_MS = 15_000;
+// Entry data is reused for 60s: the shell refetches on focus/sync, but a
+// silent reload must not hit the network again when the data is still
+// fresh. Explicit reloads bypass the cache (see useApi.reload) so a user
+// who taps "再試一次" always gets a live answer.
+const GET_CACHE_TTL_MS = 60_000;
 const GET_CACHE = new Map<string, { expiresAt: number; value: unknown }>();
 const GET_INFLIGHT = new Map<string, Promise<unknown>>();
 const LAST_SHELL_REFRESH = new Map<string, number>();
@@ -165,7 +169,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): QueryState
     };
   }, []);
 
-  const load = useCallback(async (silent = false) => {
+  const load = useCallback(async (silent = false, fresh = false) => {
     if (!path) {
       setLoading(false);
       return;
@@ -174,7 +178,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): QueryState
     setError(null);
     setErrorCode(null);
     try {
-      const result = await apiGet<T>(path);
+      const result = await apiGet<T>(path, { fresh });
       if (mounted.current) setData(result);
     } catch (err) {
       if (mounted.current) {
@@ -199,10 +203,11 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): QueryState
       const activeTag = document.activeElement?.tagName;
       if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
       const now = Date.now();
-      if (now - (LAST_SHELL_REFRESH.get(path) ?? 0) < 4_000) return;
+      // Quiet the shell: focus/sync/online refetches are throttled to one
+      // per minute, and a silent reload never forces the network while the
+      // 60s GET cache is still fresh — apiGet serves the cached value.
+      if (now - (LAST_SHELL_REFRESH.get(path) ?? 0) < 60_000) return;
       LAST_SHELL_REFRESH.set(path, now);
-      // 事件代表頁面狀態可能已跨日、跨分頁或重新連線；不能沿用 10 秒 GET cache。
-      GET_CACHE.delete(path);
       void load(true);
     };
     const refreshOnVisibility = () => { if (document.visibilityState === "visible") refreshFromShell(); };
@@ -221,12 +226,18 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): QueryState
     };
   }, [load, path]);
 
+  // An explicit reload always bypasses the GET cache: the user asked for
+  // fresh data (retry button, pull-to-refresh), so it must not serve a
+  // cached answer. Stable identity so effects that depend on it (e.g. a
+  // polling interval) are not reset on every render.
+  const reload = useCallback(() => load(false, true), [load]);
+
   return {
     data,
     loading,
     error,
     errorCode,
-    reload: load,
+    reload,
     setData: updateData,
   };
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiGet } from "@/lib/api";
+import { onIdle } from "@/lib/idle";
 
 /**
  * Gifts occasionally drop from the sky while a gift event is live.
@@ -38,10 +39,16 @@ export default function GiftRain() {
         /* offline / not deployed yet: rain simply stays off */
       }
     };
-    void check();
+    // First liveness check waits for idle so entry pays no request for
+    // a decorative effect; the 60s poll only starts after that.
+    const cancelIdle = onIdle(() => {
+      if (stopped) return;
+      void check();
+    }, 3000);
     const poll = window.setInterval(() => void check(), 60_000);
     return () => {
       stopped = true;
+      cancelIdle();
       window.clearInterval(poll);
     };
   }, []);

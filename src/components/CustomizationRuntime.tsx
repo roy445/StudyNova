@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { onIdle } from "@/lib/idle";
 
 // Mint rebuild (2026-12-10): the old --custom-* tokens (dark violet/cyan
 // + glow) would overwrite the new light mint tokens, so colour overrides
@@ -37,8 +38,13 @@ export default function CustomizationRuntime() {
         document.body.dataset.customCategory = category?.slug ?? "default";
       } catch { /* Styling must never block the application. */ }
     };
-    void apply();
-    return () => { cancelled = true; };
+    // Styling-only (radius/motion): fetched after first paint / idle so
+    // it never competes with the first render.
+    const cancelIdle = onIdle(() => void apply(), 2000);
+    return () => {
+      cancelled = true;
+      cancelIdle();
+    };
   }, []);
   return null;
 }

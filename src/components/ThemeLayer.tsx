@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { apiGet } from "@/lib/api";
+import { onIdle } from "@/lib/idle";
 import ChristmasEventLayer from "@/components/ChristmasEventLayer";
 import { publishFestivalTheme, themeActiveUrl } from "@/lib/festival-client";
 import { SNOWFLAKES, buildSnowflakePath, type SnowflakeConfig } from "@/lib/snowflakes";
@@ -61,10 +62,14 @@ export default function ThemeLayer() {
         setSource(nextSource ?? "default");
       })
       .catch(() => mounted && setTheme(DEFAULT_THEME));
-    void load();
+    // Styling-only: the active theme is fetched after first paint / idle
+    // so it never competes with the first render (the mint default theme
+    // is already in effect until it lands).
+    const cancelIdle = onIdle(() => void load(), 2000);
     window.addEventListener("studynova:theme-refresh", load);
     return () => {
       mounted = false;
+      cancelIdle();
       window.removeEventListener("studynova:theme-refresh", load);
     };
   }, []);

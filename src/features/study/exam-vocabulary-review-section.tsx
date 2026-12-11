@@ -1,24 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { Progress, Skeleton } from "@/components/ui";
+import { Progress } from "@/components/ui";
 import { SymbolIcon } from "@/components/Symbol";
 import { useApi } from "@/lib/api";
+import { useShellData } from "@/lib/shell-data";
 import {
   isCatalogReady,
-  summarizeSetProgress,
   type ExamVocabCatalog,
-  type ExamVocabProgress,
+  type SetProgressSummary,
 } from "@/lib/exam-vocabulary-review";
 
 /**
  * 單一單字集的複習列：標題、範圍、字數與真實 FSRS 進度。
- * 進度來自 GET /exam-vocabulary/:id/progress；尚未載入時只顯示「同步中」，
- * 不把 0 當成已複習。0 字的單字集不給「開始複習」按鈕，只說尚無單字。
+ * 進度隨目錄一起回傳（GET /exam-vocabulary/catalog 內含每集 progress），
+ * 不再每集各發一次進度請求；尚未載入時進度條
+ * 顯示為薄荷綠 shimmer，不把 0 當成已複習。0 字的單字集不給「開始複習」
+ * 按鈕，只說尚無單字。
  */
 function ExamVocabSetRow({ set }: { set: ExamVocabCatalog["sets"][number] }) {
-  const progress = useApi<ExamVocabProgress>(`/exam-vocabulary/${set.id}/progress`);
-  const summary = summarizeSetProgress(progress.data, set.itemCount);
+  const summary: SetProgressSummary | null = set.progress ?? null;
   return (
     <div className="rounded-3xl border border-[#E2E8F0] bg-white p-4">
       <div className="flex items-start gap-3">
@@ -34,8 +35,11 @@ function ExamVocabSetRow({ set }: { set: ExamVocabCatalog["sets"][number] }) {
       </div>
       {set.itemCount === 0 ? (
         <p className="mt-3 text-xs leading-5 text-muted">這個範圍尚無單字，請管理員上傳後再來複習。</p>
-      ) : progress.loading && !progress.data ? (
-        <p className="mt-3 text-xs text-muted">複習進度同步中…</p>
+      ) : !summary ? (
+        <div className="mt-3" role="status" aria-label="複習進度載入中">
+          <span className="block h-4 w-40 max-w-full animate-pulse rounded-full bg-[#D9F2EE]" />
+          <span className="mt-2 block h-3 w-full animate-pulse rounded-full bg-[#D9F2EE]" />
+        </div>
       ) : (
         <div className="mt-3">
           <div className="flex items-center justify-between gap-2 text-xs">
@@ -65,9 +69,14 @@ function ExamVocabSetRow({ set }: { set: ExamVocabCatalog["sets"][number] }) {
  * 首頁（dashboard）開放區的「段考單字總複習」入口，與刷題並列。
  * 單字集與字數全部來自 GET /exam-vocabulary/catalog 的真實資料；
  * 目錄尚未開放時顯示誠實的空狀態，不編造任何單字集。
+ * 目錄由 AppShell 共享（ShellDataContext），不再重複請求；載入中只有
+ * 一道薄荷綠 shimmer，不再有灰色 skeleton 條。
  */
 export function ExamVocabularyReviewSection() {
-  const catalog = useApi<ExamVocabCatalog>("/exam-vocabulary/catalog");
+  // AppShell already fetched the catalog for its nav — reuse it.
+  const shell = useShellData();
+  const catalogFallback = useApi<ExamVocabCatalog>(shell ? null : "/exam-vocabulary/catalog");
+  const catalog = shell?.examVocabulary ?? catalogFallback;
   return (
     <section aria-label="段考單字總複習" className="space-y-3">
       <div className="flex items-end justify-between gap-3">
@@ -76,7 +85,13 @@ export function ExamVocabularyReviewSection() {
           全部單字 →
         </Link>
       </div>
-      {catalog.loading && <Skeleton lines={3} />}
+      {catalog.loading && (
+        <div role="status" aria-label="單字集載入中">
+          <span className="block h-4 w-64 max-w-full animate-pulse rounded-full bg-[#D9F2EE]" />
+          <span className="mt-2 block h-4 w-48 max-w-full animate-pulse rounded-full bg-[#D9F2EE]" />
+          <span className="mt-2 block h-4 w-56 max-w-full animate-pulse rounded-full bg-[#D9F2EE]" />
+        </div>
+      )}
       {!catalog.loading && catalog.error && (
         <p className="text-sm text-muted">
           單字集載入失敗，請稍後再試。

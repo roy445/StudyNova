@@ -7,6 +7,9 @@ import { LogoMark, NoviAvatar, Wordmark, type NoviState } from "./brand";
 import { SymbolIcon, type SymbolName } from "./Symbol";
 import { Badge, Button, Field, Input, Modal, Skeleton, useToast } from "./ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, trackAnalytics, useApi } from "@/lib/api";
+import { ShellDataContext, type DashboardSummary, type ExamPrepSummary } from "@/lib/shell-data";
+import { onIdle } from "@/lib/idle";
+import type { ExamVocabCatalog } from "@/lib/exam-vocabulary-review";
 import { computeTotalUsage } from "@/lib/plan-limit-text";
 import { APP_VERSION } from "@/lib/app-version";
 import { MaintenanceNotice } from "@/components/MaintenanceNotice";
@@ -80,8 +83,7 @@ const SIDE_NAV: Array<{ href: string; label: string; icon: SymbolName }> = [
   { href: "/ai", label: "Novi AI", icon: "nova" },
   { href: "/profile", label: "我的 Nova", icon: "profile" },
 ];
-type ExamVocabularyCatalog = { enabled: boolean; totalItems: number };
-  const FEATURE_BY_PATH: Record<string, string> = { "/learning": "learning", "/solve": "solve", "/ai": "ai", "/compress": "compress", "/export": "export", "/essay": "essay", "/study": "study", "/learning-workspace": "learning-workspace", "/study-plan": "study-plan", "/english-reader": "english-reader", "/weekly": "weekly", "/challenge": "challenge", "/online-pk": "online-pk", "/grades": "grades", "/report": "report", "/admin": "admin", "/profile": "profile", "/dashboard": "dashboard" };
+const FEATURE_BY_PATH: Record<string, string> = { "/learning": "learning", "/solve": "solve", "/ai": "ai", "/compress": "compress", "/export": "export", "/essay": "essay", "/study": "study", "/learning-workspace": "learning-workspace", "/study-plan": "study-plan", "/english-reader": "english-reader", "/weekly": "weekly", "/challenge": "challenge", "/online-pk": "online-pk", "/grades": "grades", "/report": "report", "/admin": "admin", "/profile": "profile", "/dashboard": "dashboard" };
 const FEATURE_GUIDANCE: Record<string, { title: string; text: string }> = {
   learning: { title: "線上學習使用提醒", text: "課程內容依正式教材建立；尚未完成的科目與互動模型會明確顯示開發中，不使用假功能。" },
   dashboard: { title: "首頁使用提醒", text: "今日建議僅供參考，可依時間與狀態自由選擇，不需要全部完成。" },
@@ -139,6 +141,13 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [advice, setAdvice] = useState<string>("");
   const [adviceLoading, setAdviceLoading] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  // Non-essential shell work (gift rain/popup, presence, install/usage
+  // guides) waits for first paint / idle — the page itself never waits
+  // on any of it. shellReady flips once, shortly after entry.
+  const [shellReady, setShellReady] = useState(false);
+  // Presence (online count) is non-essential for first paint: it starts
+  // only after idle, so entry pays no extra request for a header number.
+  const [presenceEnabled, setPresenceEnabled] = useState(false);
   const [notificationPromptStage, setNotificationPromptStage] = useState<0 | 1 | 2 | 3 | null>(null);
   const [usageGuideOpen, setUsageGuideOpen] = useState(false);
   const [inAppBrowser] = useState(() => typeof navigator !== "undefined" && /FBAN|FBAV|Instagram|Line\/|Twitter|MicroMessenger|; wv\)|WebView/i.test(navigator.userAgent || ""));
@@ -165,6 +174,15 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [usageRulesAccepted, setUsageRulesAccepted] = useState(false);
   const [claimingPro, setClaimingPro] = useState(false);
   const usageRulesRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // One idle gate for the whole shell's non-essential work: gift
+    // surfaces mount and the presence summary starts fetching only now.
+    return onIdle(() => {
+      setShellReady(true);
+      setPresenceEnabled(true);
+    }, 3000);
+  }, []);
 
   useEffect(() => {
     void apiGet<{ required: boolean; document: { version: string; title: string; body: string } | null }>("/auth/usage-rules")
@@ -194,11 +212,16 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const notif = useApi<{ notifications: Array<{ id: string; title: string; body: string; link: string; readAt: string | null; createdAt: string }>; unread: number }>(
     "/notifications",
   );
-  const summary = useApi<{ nova: number; novi: { level: number; xp: number; skin: string; core: string; effect: string; float: string } | null; greeting: string; dueWrong: number; tasks: Array<{ id: string; title: string; progress: number; target: number }> }>(
+  // The dashboard summary is shared with the page inside the shell
+  // (ShellDataContext) so the header and the dashboard do not each call
+  // GET /dashboard on every entry. The trimmed endpoint returns only
+  // what the header + dashboard show now: greeting, streak, Novi, Nova,
+  // due-wrong count, announcements.
+  const summary = useApi<DashboardSummary>(
     "/dashboard",
   );
-  const examPrep = useApi<{ activities: Array<{ id: string; closeAt: string | null; effectiveStatus: string }>; profile: { schoolLevel: string | null; grade: number | null } | null }>("/exam-prep/available");
-  const examVocabulary = useApi<ExamVocabularyCatalog>("/exam-vocabulary/catalog");
+  const examPrep = useApi<ExamPrepSummary>("/exam-prep/available");
+  const examVocabulary = useApi<ExamVocabCatalog>("/exam-vocabulary/catalog");
   const account = useApi<{ membership: { tier: string; expiresAt: string | null } | null }>("/account/overview");
   // 方案額度只在帳號選單打開時才抓，選單關著不浪費請求。
   const quotas = useApi<{ quotas: Array<{ feature: string; label: string; enabled: boolean; proOnly: boolean; limit: number; used: number; remaining: number; unlimited: boolean; novaCost: number }>; isPro: boolean }>(accountMenuOpen ? "/quotas" : null);
@@ -211,7 +234,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   // 管理員帳號本身不受限制、全部不限量，所以不顯示總用量列。
   const totalUsage = computeTotalUsage(quotaRows);
   const proClaims = useApi<{ claims: Array<{ id: string; title: string; days: number; reason: string; status: string; grantedAt: string; claimedAt: string | null }> }>("/pro/claims/pending");
-  const presence = useApi<{ online: number; asOf: string }>("/pk/presence/summary");
+  const presence = useApi<{ online: number; asOf: string }>(presenceEnabled ? "/pk/presence/summary" : null);
   const proDays = account.data?.membership?.expiresAt ? Math.max(0, Math.ceil((new Date(account.data.membership.expiresAt).getTime() - now) / 86400000)) : null;
 
   useEffect(() => {
@@ -230,30 +253,36 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
 
   useEffect(() => {
     let registration: ServiceWorkerRegistration | undefined;
+    let cancelIdle: (() => void) | undefined;
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").then((value) => {
-        registration = value;
-        void registration.update();
-        const alreadyUpdated = sessionStorage.getItem("studynova:auto-updated-version");
-        const activateUpdate = () => {
-          if (alreadyUpdated === "done" || !registration?.waiting) return;
-          sessionStorage.setItem("studynova:auto-updated-version", "pending");
-          registration.waiting.postMessage({ type: "SKIP_WAITING" });
-        };
-        if (registration.waiting) activateUpdate();
-        registration.addEventListener("updatefound", () => {
-          const installing = registration?.installing;
-          installing?.addEventListener("statechange", () => {
-            if (installing.state === "installed" && navigator.serviceWorker.controller) activateUpdate();
+      // Service-worker registration + update check wait for idle: the
+      // update path can force a full reload, which must never happen
+      // while the first paint is still going out.
+      cancelIdle = onIdle(() => {
+        navigator.serviceWorker.register("/sw.js").then((value) => {
+          registration = value;
+          void registration.update();
+          const alreadyUpdated = sessionStorage.getItem("studynova:auto-updated-version");
+          const activateUpdate = () => {
+            if (alreadyUpdated === "done" || !registration?.waiting) return;
+            sessionStorage.setItem("studynova:auto-updated-version", "pending");
+            registration.waiting.postMessage({ type: "SKIP_WAITING" });
+          };
+          if (registration.waiting) activateUpdate();
+          registration.addEventListener("updatefound", () => {
+            const installing = registration?.installing;
+            installing?.addEventListener("statechange", () => {
+              if (installing.state === "installed" && navigator.serviceWorker.controller) activateUpdate();
+            });
           });
-        });
-        navigator.serviceWorker.addEventListener("controllerchange", () => {
-          if (sessionStorage.getItem("studynova:auto-updated-version") === "pending") {
-            sessionStorage.setItem("studynova:auto-updated-version", "done");
-            window.location.reload();
-          }
-        });
-      }).catch(() => {});
+          navigator.serviceWorker.addEventListener("controllerchange", () => {
+            if (sessionStorage.getItem("studynova:auto-updated-version") === "pending") {
+              sessionStorage.setItem("studynova:auto-updated-version", "done");
+              window.location.reload();
+            }
+          });
+        }).catch(() => {});
+      }, 10_000);
     }
     const syncOfflineQueue = () => {
       registration?.active?.postMessage({ type: "STUDYNOVA_SYNC_NOW" });
@@ -262,21 +291,31 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     window.addEventListener("online", syncOfflineQueue);
     const standalone = window.matchMedia("(display-mode: standalone)").matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
     const newAccountPending = sessionStorage.getItem("sn-new-account-notification-pending") === "1";
-    const guideTimer = !newAccountPending && !standalone && !localStorage.getItem("sn-install-guide-seen") ? window.setTimeout(() => setInstallGuideOpen(true), 0) : undefined;
+    // Install guide: never on the first visit and never at 0ms. From the
+    // second visit on it may appear after a real 5s delay.
+    let visits = 1;
+    try {
+      visits = Number(localStorage.getItem("sn-visit-count") ?? "0") + 1;
+      localStorage.setItem("sn-visit-count", String(visits));
+    } catch { /* private mode: treat as a first visit */ }
+    const guideTimer = !newAccountPending && !standalone && visits >= 2 && !localStorage.getItem("sn-install-guide-seen") ? window.setTimeout(() => setInstallGuideOpen(true), 5_000) : undefined;
+    // New-account notification prompt: same idea — after a real delay,
+    // never 240ms into the first entry.
     const notificationTimer = newAccountPending ? window.setTimeout(() => {
       sessionStorage.removeItem("sn-new-account-notification-pending");
       if ("Notification" in window && Notification.permission !== "granted") setNotificationPromptStage(0);
-    }, 240) : undefined;
+    }, 10_000) : undefined;
     const onInstall = (event: Event) => { event.preventDefault(); setInstallPrompt(event as InstallPromptEvent); };
     window.addEventListener("beforeinstallprompt", onInstall);
-    return () => { if (guideTimer) window.clearTimeout(guideTimer); if (notificationTimer) window.clearTimeout(notificationTimer); window.removeEventListener("beforeinstallprompt", onInstall); window.removeEventListener("online", syncOfflineQueue); };
+    return () => { if (guideTimer) window.clearTimeout(guideTimer); if (notificationTimer) window.clearTimeout(notificationTimer); cancelIdle?.(); window.removeEventListener("beforeinstallprompt", onInstall); window.removeEventListener("online", syncOfflineQueue); };
   }, []);
 
   useEffect(() => {
     if (typeof window === "undefined" || installGuideOpen) return;
     const key = `sn-feature-guide-seen:${featureKey}`;
     if (!FEATURE_STEPS[featureKey] || localStorage.getItem(key)) return;
-    const timer = window.setTimeout(() => setUsageGuideOpen(true), 120);
+    // First-visit usage guide: after a real 15s delay, never 120ms into entry.
+    const timer = window.setTimeout(() => setUsageGuideOpen(true), 15_000);
     return () => window.clearTimeout(timer);
   }, [featureKey, installGuideOpen]);
 
@@ -353,9 +392,9 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     let timer: ReturnType<typeof setTimeout>;
     const sync = () => {
       if (document.visibilityState === "visible") window.dispatchEvent(new Event("studynova:sync"));
-      timer = setTimeout(sync, 60_000);
+      timer = setTimeout(sync, 120_000);
     };
-    timer = setTimeout(sync, 60_000);
+    timer = setTimeout(sync, 120_000);
     return () => clearTimeout(timer);
   }, []);
 
@@ -366,7 +405,9 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     sessionStorage.setItem(storageKey, sessionKey);
     let timer: ReturnType<typeof setTimeout>;
     let lastHeartbeatAt = 0;
+    let started = false;
     const heartbeat = () => {
+      if (!started) return;
       const now = Date.now();
       if (now - lastHeartbeatAt < 10_000) return;
       lastHeartbeatAt = now;
@@ -375,7 +416,9 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       timer = setTimeout(heartbeat, 120_000);
     };
     const onVisibility = () => heartbeat();
-    heartbeat();
+    // First heartbeat waits 10s past entry so the shell stays quiet
+    // during first paint; visibility changes before that are ignored.
+    timer = setTimeout(() => { started = true; heartbeat(); }, 10_000);
     document.addEventListener("visibilitychange", onVisibility);
     return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", onVisibility); };
   }, [pathname, user.userId]);
@@ -730,12 +773,14 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         </header>
 
         <FestivalBanner />
-        <GiftRain />
-        <GiftEventPopup />
+        {shellReady && <GiftRain />}
+        {shellReady && <GiftEventPopup />}
 
         <main className="app-main mx-auto min-w-0 max-w-6xl overflow-x-clip px-3 py-4 sm:px-5 sm:py-6 print:p-0 print:m-0 print:max-w-none">
           {FEATURE_GUIDANCE[featureKey] && <div className="print:hidden mb-4 rounded-xl border border-[#7CC7E8]/50 bg-[#E3F3FB] px-3 py-2.5 text-xs leading-5"><span className="font-black text-[#0b6fa4]">{FEATURE_GUIDANCE[featureKey].title}：</span><span className="text-muted"> {FEATURE_GUIDANCE[featureKey].text}</span></div>}
-          {children}
+          <ShellDataContext.Provider value={{ dashboard: summary, examPrep, examVocabulary }}>
+            {children}
+          </ShellDataContext.Provider>
           <footer aria-label="網站資訊" className="print:hidden mt-8 flex flex-wrap items-center justify-center gap-3 border-t border-[var(--line)] pt-4 text-[11px] text-muted">
             <Link href="/faq" className="underline">常見問題</Link>
             <Link href="/support" className="underline">回報問題</Link>
@@ -932,7 +977,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         </div>
       </Modal>
             {/* First-login PWA and notification guide */}
-      <Modal open={installGuideOpen} onClose={() => { localStorage.setItem("sn-install-guide-seen", "1"); setInstallGuideOpen(false); window.setTimeout(() => setUsageGuideOpen(true), 120); }} title="先把 StudyNova 加到主畫面">
+      <Modal open={installGuideOpen} onClose={() => { localStorage.setItem("sn-install-guide-seen", "1"); setInstallGuideOpen(false); window.setTimeout(() => setUsageGuideOpen(true), 5_000); }} title="先把 StudyNova 加到主畫面">
         <div className="space-y-3 text-sm">
           {inAppBrowser && <div className="rounded-xl border-2 border-rose-300/70 bg-[#E5484D]/15 p-3 text-xs leading-5 text-[#E5484D]"><p className="font-black">目前是在 App 內建瀏覽器中</p><p className="mt-1">為了避免安裝失敗或被誤判，請點右上角／右下角的「⋯」或分享按鈕，選擇「在 Chrome／Safari 開啟」，再回到這裡安裝。StudyNova 不會要求下載任何不明檔案。</p></div>}
           {androidDevice && <div className="rounded-xl border-2 border-[#B45309]/40 bg-[#FEF3C7] p-3 text-xs leading-5 text-[#B45309]"><p className="font-black">Android 安裝提醒</p><p className="mt-1">若 Chrome 顯示安全警告，請先點「了解詳細」，確認網址是你的 StudyNova 網站，再按「仍要安裝」。請勿在網址不正確或來源不明時繼續。</p></div>}

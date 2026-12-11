@@ -5,6 +5,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Progr
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, useApi } from "@/lib/api";
 import { DEFAULT_VISUAL_NOTE_ICON, VISUAL_NOTE_ICONS } from "@/lib/visual-note-icons";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
+import { NoviLoading } from "@/components/NoviLoading";
 import { WordDetailSheet } from "@/components/WordDetailSheet";
 import { MemoryCard } from "@/components/MemoryCard";
 import { inferSpeechLanguage, speechTextForVocabularyWord, stripPronunciationAnnotations } from "@/lib/browser-speech";
@@ -49,8 +50,22 @@ export function WordsPanel({ track }: { track?: "junior" | "senior" } = {}) {
   const [speechRate, setSpeechRate] = useState(1);
   const dailyPath = track ? `/words/daily?track=${track}` : "/words/daily";
   const { data, loading, error, reload } = useApi<{ words: Word[]; level: string; track?: string; count: number; dailyTarget?: number; appearedCount?: number; totalWords?: number; resetAt?: string }>(dailyPath, [track]);
-  const quotas = useApi<{ quotas: Array<{ feature: string; novaCost: number }> }>("/quotas");
-  const aiContextCost = quotas.data?.quotas.find((item) => item.feature === "ai_context")?.novaCost ?? null;
+  // /quotas is lazy: the AI 記憶方法 cost is only needed when the user
+  // actually asks for a tip, so this panel no longer fetches quotas on
+  // entry (the account menu fetches them only when it opens, and the 60s
+  // GET cache shares the value when both happen close together).
+  const [aiContextCost, setAiContextCost] = useState<number | null>(null);
+  const loadAiContextCost = useCallback(async () => {
+    if (aiContextCost !== null) return aiContextCost;
+    try {
+      const res = await apiGet<{ quotas: Array<{ feature: string; novaCost: number }> }>("/quotas");
+      const cost = res.quotas.find((item) => item.feature === "ai_context")?.novaCost ?? null;
+      if (cost !== null) setAiContextCost(cost);
+      return cost;
+    } catch {
+      return null;
+    }
+  }, [aiContextCost]);
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState<"card" | "zh2en" | "en2zh" | "spell" | "timed">("card");
   const [flipped, setFlipped] = useState(false);
@@ -107,7 +122,7 @@ export function WordsPanel({ track }: { track?: "junior" | "senior" } = {}) {
     [current, index, mode, startedAt, stats, toast, words.length],
   );
 
-  if (loading) return <Card title="▤ 每日單字"><Skeleton lines={4} /></Card>;
+  if (loading) return <Card title="▤ 每日單字"><NoviLoading compact label="正在準備今日單字…" /></Card>;
   if (error) return <Card title="▤ 每日單字"><ErrorState message={error} onRetry={reload} /></Card>;
   if (!current) return <Card title="▤ 每日 10 個單字"><EmptyState icon="□" title="題庫正在準備中" hint="請稍後再試；如果持續沒有單字，請按瀏覽器重新整理或聯絡管理員。" action={<Button size="sm" onClick={() => reload()}>重新載入</Button>} /></Card>;
 
@@ -254,7 +269,8 @@ export function WordsPanel({ track }: { track?: "junior" | "senior" } = {}) {
           variant="ghost"
           loading={tipLoading}
           onClick={async () => {
-            if (!confirmNovaSpend("AI 記憶方法", aiContextCost)) return;
+            const cost = await loadAiContextCost();
+            if (!confirmNovaSpend("AI 記憶方法", cost)) return;
             setTipLoading(true);
             try {
               const res = await apiPost<{ tip: string }>("/words/memory-tip", { wordId: current.id });

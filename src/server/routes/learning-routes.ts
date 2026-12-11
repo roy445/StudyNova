@@ -17,8 +17,6 @@ import {
   userSettings,
   announcements,
   activities,
-  activityParticipants,
-  weeklyExamWeeks,
   novaAccounts,
   assistantProfiles,
   achievements,
@@ -47,8 +45,6 @@ import {
 } from "../economy";
 import { isProUser } from "../economy";
 import { grantStreakSpeakingBonus } from "../speaking";
-import { isWeekOpen } from "../queue";
-import { unreadCount } from "../notify";
 import { assertCanCreateNovaPlan } from "../study-plan-limits";
 
 function taipeiDateKey(date = new Date()) {
@@ -359,85 +355,24 @@ export const routes: RouteDef[] = [
       const user = ctx.requireUser();
       try {
       const today = todayStr();
-      const settings = (await db.select().from(userSettings).where(eq(userSettings.userId, user.userId)).limit(1))[0];
-      await ensureDailyTasks(user.userId, today);
-
-      const [todayMinutes] = await db
-        .select({ minutes: sql<number>`coalesce(sum(${studyRecords.minutes}),0)::int` })
-        .from(studyRecords)
-        .where(and(eq(studyRecords.userId, user.userId), eq(studyRecords.recordDate, today)));
-      const [focusToday] = await db
-        .select({ minutes: sql<number>`coalesce(sum(${focusSessions.minutes}),0)::int` })
-        .from(focusSessions)
-        .where(and(eq(focusSessions.userId, user.userId), sql`${focusSessions.completedAt} >= current_date`));
-
-      const tasksToday = await db
-        .select()
-        .from(dailyTasks)
-        .where(and(eq(dailyTasks.userId, user.userId), eq(dailyTasks.taskDate, today)));
-
-      const [weeklyTaskProgress] = await db
-        .select({ completed: sql<number>`count(*)::int` })
-        .from(dailyTasks)
-        .where(and(
-          eq(dailyTasks.userId, user.userId),
-          gte(dailyTasks.taskDate, sql`to_char(date_trunc('week', current_date), 'YYYY-MM-DD')`),
-          sql`${dailyTasks.claimedAt} is not null`,
-        ));
-
-      const stats = await subjectStats(user.userId);
-      const weakest = [...stats].sort((a, b) => a.average - b.average)[0] ?? null;
-      const recentGrades = await db
-        .select()
-        .from(gradeRecords)
-        .where(eq(gradeRecords.userId, user.userId))
-        .orderBy(desc(gradeRecords.examDate))
-        .limit(5);
-
-      const upcomingExams = await db
-        .select()
-        .from(exams)
-        .where(and(eq(exams.userId, user.userId), sql`${exams.examDate} > ${today}`))
-        .orderBy(asc(exams.examDate))
-        .limit(3);
-      const countdownSetting = (await db.select().from(platformSettings).where(eq(platformSettings.key, "exam_countdowns")).limit(1))[0];
-      const countdownConfig = (countdownSetting?.value ?? {}) as { exam?: { name?: string; date?: string; enabled?: boolean }; gsat?: { name?: string; date?: string; enabled?: boolean } };
-      const countdowns = [countdownConfig.exam ? { type: "exam", name: countdownConfig.exam.name ?? "考試倒數", date: countdownConfig.exam.date ?? "", enabled: countdownConfig.exam.enabled !== false } : null, countdownConfig.gsat ? { type: "gsat", name: countdownConfig.gsat.name ?? "學測倒數", date: countdownConfig.gsat.date ?? "", enabled: countdownConfig.gsat.enabled !== false } : null].filter((item): item is { type: string; name: string; date: string; enabled: boolean } => Boolean(item?.enabled && item.date && item.date > today)).map((item) => ({ ...item, daysLeft: Math.ceil((new Date(`${item.date}T00:00:00`).getTime() - Date.now()) / 86400000), urgent: Math.ceil((new Date(`${item.date}T00:00:00`).getTime() - Date.now()) / 86400000) <= 5 }));
-
-      const [dueWrong] = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(wrongQuestions)
-        .where(and(eq(wrongQuestions.userId, user.userId), isNull(wrongQuestions.resolvedAt), lte(wrongQuestions.nextReviewAt, new Date())));
-
-      const [wordsDue] = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(wordProgress)
-        .where(and(eq(wordProgress.userId, user.userId), lte(wordProgress.nextReviewAt, new Date())));
-
-      const plan =
-        (await db.select().from(studyPlans).where(and(eq(studyPlans.userId, user.userId), eq(studyPlans.planDate, today))).limit(1))[0] ??
-        (await buildPlan(user.userId, today));
-
-      const nova = (await db.select().from(novaAccounts).where(eq(novaAccounts.userId, user.userId)).limit(1))[0];
-      const novi = (await db.select().from(assistantProfiles).where(eq(assistantProfiles.userId, user.userId)).limit(1))[0];
-      const streak = await streakDays(user.userId);
-      try {
-        await bumpAchievement(user.userId, "streak_days", streak);
-      } catch (error) {
-        console.error("[dashboard] achievement update skipped", error);
-      }
-
       const now = new Date();
-      const liveActivities = await db
-        .select()
-        .from(activities)
-        .where(and(eq(activities.published, true), lte(activities.startsAt, now), gte(activities.endsAt, now)))
-        .orderBy(asc(activities.sortOrder))
-        .limit(5);
-      const myActivity = await db.select().from(activityParticipants).where(eq(activityParticipants.userId, user.userId));
+      // 儀表板只顯示 刷題 / 單字（2026-12-10 隱藏功能批次）：問候、日期、連勝、
+      // Novi 等級/XP、Nova 餘額、待複習錯題數（頁首徽章）、置頂公告。被隱藏的
+      // 功能（任務、成績、考試、倒數、學習計畫、每週小考、活動）不再在這裡查
+      // —— 之前是每進一次首頁就查完再丟掉。剩下的查詢平行發出。
+      const [streak, novaRow, noviRow, dueWrongRow] = await Promise.all([
+        streakDays(user.userId),
+        db.select().from(novaAccounts).where(eq(novaAccounts.userId, user.userId)).limit(1).then((rows) => rows[0] ?? null),
+        db.select().from(assistantProfiles).where(eq(assistantProfiles.userId, user.userId)).limit(1).then((rows) => rows[0] ?? null),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(wrongQuestions)
+          .where(and(eq(wrongQuestions.userId, user.userId), isNull(wrongQuestions.resolvedAt), lte(wrongQuestions.nextReviewAt, now)))
+          .then((rows) => rows[0] ?? null),
+      ]);
 
       // 儀表板是給已登入使用者的公告：全部已發布、排程內公告都顯示（置頂優先），
-      // 不用 showHome 過濾 —— showHome 現在只是訪客頁（公開首頁）的旗標。
+      // 不用首頁旗標過濾 —— 該旗標現在只是訪客頁（公開首頁）用的。
       const anns = await db
         .select()
         .from(announcements)
@@ -445,53 +380,22 @@ export const routes: RouteDef[] = [
         .orderBy(desc(announcements.pinned), asc(announcements.sortOrder), desc(announcements.startsAt))
         .limit(20);
 
-      const publishedWeeks = await db.select().from(weeklyExamWeeks).where(eq(weeklyExamWeeks.status, "published")).orderBy(desc(weeklyExamWeeks.weekCode)).limit(6);
-      const openWeek = publishedWeeks.find((w) => isWeekOpen(w)) ?? null;
-
-      const goal = settings?.dailyGoalMinutes ?? 45;
-      const minutes = todayMinutes?.minutes ?? 0;
-
-      const advice = buildNoviAdvice({
-        displayName: user.displayName,
-        minutes,
-        goal,
-        streak,
-        weakest,
-        dueWrong: dueWrong?.count ?? 0,
-        upcoming: upcomingExams[0] ? { name: upcomingExams[0].name, days: daysBetween(today, upcomingExams[0].examDate) } : null,
-        stats,
-      });
+      const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Taipei", hour: "numeric", hour12: false }).format(now));
+      const greeting = `${hour < 11 ? "早安" : hour < 14 ? "午安" : hour < 18 ? "下午好" : "晚上好"}，${user.displayName}！`;
 
       return {
         today,
-        greeting: advice,
-        minutes,
-        focusMinutes: focusToday?.minutes ?? 0,
-        goal,
+        greeting,
         streak,
-        tasks: tasksToday,
-        weeklyTask: { title: "本週完成 5 個簡單任務", progress: Math.min(weeklyTaskProgress?.completed ?? 0, 5), target: 5, rewardNova: 30, rewardXp: 60 },
-        plan,
-        stats,
-        weakest,
-        recentGrades,
-        upcomingExams: upcomingExams.map((e) => ({ ...e, daysLeft: daysBetween(today, e.examDate) })),
-        countdowns,
-        dueWrong: dueWrong?.count ?? 0,
-        wordsDue: wordsDue?.count ?? 0,
-        nova: nova?.balance ?? 0,
-        novi,
-        activities: liveActivities.map((a) => ({ ...a, progress: myActivity.find((p) => p.activityId === a.id)?.progress ?? 0 })),
         announcements: anns,
-        marquee: anns.filter((a) => a.marquee),
-        openWeek: openWeek ? { id: openWeek.id, weekCode: openWeek.weekCode, title: openWeek.title } : null,
-        unread: await unreadCount(user.userId),
+        novi: noviRow ? { level: noviRow.level, xp: noviRow.xp } : null,
+        nova: novaRow?.balance ?? 0,
+        dueWrong: dueWrongRow?.count ?? 0,
         isPro: user.isPro,
-        aiEnabled: aiConfigured(),
       };
       } catch (error) {
         console.error("[dashboard] read failed; returning safe shell", error);
-        return { today: todayStr(), greeting: `嗨，${user.displayName}！`, minutes: 0, focusMinutes: 0, goal: 45, streak: 0, tasks: [], weeklyTask: { title: "本週完成 5 個簡單任務", progress: 0, target: 5, rewardNova: 30, rewardXp: 60 }, plan: { totalMinutes: 0, rationale: "資料暫時載入中，稍後可重新整理。", blocks: [] }, stats: [], weakest: null, recentGrades: [], upcomingExams: [], countdowns: [], dueWrong: 0, wordsDue: 0, nova: 0, novi: null, activities: [], announcements: [], marquee: [], openWeek: null, unread: 0, isPro: user.isPro, aiEnabled: aiConfigured(), degraded: true };
+        return { today: todayStr(), greeting: `嗨，${user.displayName}！`, streak: 0, announcements: [], novi: null, nova: 0, dueWrong: 0, isPro: user.isPro, degraded: true }
       }
     },
   }),
@@ -1506,26 +1410,4 @@ async function assertExamDateInputOpen() {
   if (!window.enabled) throw fail("QUOTA_FEATURE_DISABLED", { message: "目前未開放段考日期輸入，請等待管理員開放。" });
   if (window.startsAt && new Date(window.startsAt).getTime() > Date.now()) throw fail("QUOTA_FEATURE_DISABLED", { message: `段考日期輸入將於 ${new Date(window.startsAt).toLocaleString("zh-TW")} 開放。` });
   if (window.endsAt && new Date(window.endsAt).getTime() < Date.now()) throw fail("QUOTA_FEATURE_DISABLED", { message: "本次段考日期輸入時段已結束，請等待管理員重新開放。" });
-}
-
-function buildNoviAdvice(input: {
-  displayName: string;
-  minutes: number;
-  goal: number;
-  streak: number;
-  weakest: SubjectStat | null;
-  dueWrong: number;
-  upcoming: { name: string; days: number } | null;
-  stats: SubjectStat[];
-}) {
-  const parts: string[] = [];
-  parts.push(`今天累積學習 ${input.minutes} / ${input.goal} 分鐘`);
-  if (input.streak > 1) parts.push(`連續學習紀錄：${input.streak} 天`);
-  const rising = input.stats.find((s) => s.trend === "up");
-  if (rising) parts.push(`${rising.subject}近期平均：${Math.round(rising.first)} → ${Math.round(rising.latest)} 分`);
-  if (input.weakest && input.stats.length) parts.push(`${input.weakest.subject}平均 ${input.weakest.average} 分，是目前最需要補強的科目。`);
-  if (input.dueWrong > 0) parts.push(`待複習錯題：${input.dueWrong} 題`);
-  if (input.upcoming) parts.push(`距離「${input.upcoming.name}」還有 ${input.upcoming.days} 天。`);
-  if (parts.length === 1) parts.push("目前沒有其他待處理項目。");
-  return parts.join("　");
 }

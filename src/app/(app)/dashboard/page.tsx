@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Button, Card, ErrorState, Skeleton } from "@/components/ui";
+import { Button, Card, ErrorState } from "@/components/ui";
 import { SymbolIcon } from "@/components/Symbol";
 import { NoviAvatar } from "@/components/brand";
+import { NoviLoading } from "@/components/NoviLoading";
 import { useApi } from "@/lib/api";
+import { useShellData, type DashboardSummary, type ExamPrepSummary } from "@/lib/shell-data";
 import { WordsPanel } from "@/features/study/panels-c";
 import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
 
@@ -16,15 +18,15 @@ import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-re
 // and the Novi assistant entry point. Removed: 任務與獎勵、學習分析、
 // 成績趨勢、錯誤模式、精熟度、主動提醒、考試/段考倒數、活動、每週小考、
 // 最近成績、學習中心 / AI 教材 / OCR / IELTS / TOEIC / 線上 PK 等入口，
-// 以及通往其他功能的連結。
-
-type Dashboard = {
-  today: string;
-  greeting: string;
-  streak: number;
-  announcements: Array<{ id: string; title: string; body: string; link: string; pinned: boolean; importance?: string }>;
-  novi: { level: number; xp: number } | null;
-};
+// 以及通往其他功能的連結.
+//
+// Loading (2026-12-11): one branded moment — the robot Novi — while the
+// first data arrives, then content appears. No grey skeleton-bar grids on
+// this page, and no second skeleton wave: each section below renders as
+// its own data lands (a small teal shimmer at most), never a whole-page
+// skeleton again. The /dashboard and /exam-prep/available calls are
+// shared with AppShell through ShellDataContext instead of being fetched
+// twice on every entry.
 
 // 把正式範圍的章節 / 單元清單壓成一行顯示，例如
 // ["B1L2", "B1L5", "B1L6", "B1L7"] → "B1L2、L5、L6、L7"。
@@ -45,24 +47,28 @@ function compressScope(items: string[]): string {
   return [items[0], ...rest.slice(1)].join("、");
 }
 
-export default function DashboardPage() {
-  const { data, loading, error, reload } = useApi<Dashboard>("/dashboard");
-  const examHubs = useApi<{ hubs: Array<{ id: string; name: string; examNumber: string; closeAt: string | null; formalScope: { subject?: string; chapters?: string[]; units?: string[] } | null; questionCount: number }> }>("/exam-hubs/available");
-  const examPrep = useApi<{ activities: Array<{ id: string; name: string; closeAt: string | null; effectiveStatus: string; subjects: Array<{ subject: string }> }> }>("/exam-prep/available");
+/** 還在等資料時的小型薄荷綠 shimmer（取代灰色 skeleton 條），只占一行。 */
+function TealShimmer({ label }: { label: string }) {
+  return <span className="mt-0.5 inline-block h-4 w-20 animate-pulse rounded-full bg-[#D9F2EE]" role="status" aria-label={label} />;
+}
 
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        <Card><Skeleton lines={3} /></Card>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Card key={i}><Skeleton lines={2} /></Card>
-          ))}
-        </div>
-      </div>
-    );
+export default function DashboardPage() {
+  // AppShell already fetched these for its header/nav — reuse them instead
+  // of calling the same endpoints again. Outside the shell (never the case
+  // for this route) each hook falls back to its own fetch.
+  const shell = useShellData();
+  const dashboardFallback = useApi<DashboardSummary>(shell ? null : "/dashboard");
+  const examPrepFallback = useApi<ExamPrepSummary>(shell ? null : "/exam-prep/available");
+  const dashboard = shell?.dashboard ?? dashboardFallback;
+  const examPrep = shell?.examPrep ?? examPrepFallback;
+  const examHubs = useApi<{ hubs: Array<{ id: string; name: string; examNumber: string; closeAt: string | null; formalScope: { subject?: string; chapters?: string[]; units?: string[] } | null; questionCount: number }> }>("/exam-hubs/available");
+
+  const data = dashboard.data;
+  // The one branded loading moment: Novi, teal pulse, no grey skeleton.
+  if (dashboard.loading && !data) {
+    return <NoviLoading />;
   }
-  if (error || !data) return <ErrorState message={error ?? "載入失敗"} onRetry={reload} />;
+  if (dashboard.error || !data) return <ErrorState message={dashboard.error ?? "載入失敗"} onRetry={dashboard.reload} />;
 
   return (
     <div className="space-y-4">
@@ -123,7 +129,7 @@ export default function DashboardPage() {
             const civicsCount = civicsHub?.questionCount ?? 0;
             const civicsOpen = Boolean(civicsHub) && civicsCount > 0;
             const subjects = [
-              { name: "公民", icon: "school" as const, tint: "bg-[#D9F2EE]", iconBg: "bg-[#0E9F8A]", open: civicsOpen, status: examHubs.loading ? "確認題目中…" : civicsOpen ? `共 ${civicsCount} 題` : "題目準備中", detail: civicsOpen && civicsHub ? civicsHub.name : undefined, href: civicsOpen && civicsHub ? `/exam-hubs/${civicsHub.id}` : undefined },
+              { name: "公民", icon: "school" as const, tint: "bg-[#D9F2EE]", iconBg: "bg-[#0E9F8A]", open: civicsOpen, status: examHubs.loading ? <TealShimmer label="題目載入中" /> : civicsOpen ? `共 ${civicsCount} 題` : "題目準備中", detail: civicsOpen && civicsHub ? civicsHub.name : undefined, href: civicsOpen && civicsHub ? `/exam-hubs/${civicsHub.id}` : undefined },
               { name: "地理", icon: "book" as const, tint: "bg-[#E3F3FB]", iconBg: "bg-[#4AA8D8]", open: false, status: "題目準備中", detail: undefined, href: undefined },
               { name: "歷史", icon: "history" as const, tint: "bg-[#FFE4E0]", iconBg: "bg-[#E85A4A]", open: false, status: "題目準備中", detail: undefined, href: undefined },
             ];
@@ -153,6 +159,15 @@ export default function DashboardPage() {
       <section aria-label="今日推薦練習" className="space-y-3">
         <h2 className="text-lg font-black text-[#1E293B]">今日推薦練習</h2>
         {(() => {
+          // 題目還在載入時不顯示「沒有題目」的空狀態，等資料到了再判斷。
+          if (examHubs.loading && !examHubs.data) {
+            return (
+              <div className="mint-card-soft p-4" role="status" aria-label="推薦練習載入中">
+                <span className="block h-4 w-56 max-w-full animate-pulse rounded-full bg-[#D9F2EE]" />
+                <span className="mt-2 block h-4 w-32 animate-pulse rounded-full bg-[#D9F2EE]" />
+              </div>
+            );
+          }
           const civicsHub = examHubs.data?.hubs.find((hub) => hub.formalScope?.subject === "公民");
           const civicsCount = civicsHub?.questionCount ?? 0;
           // 推薦文案只用這顆 hub 的真實資料：科目取 formalScope.subject，

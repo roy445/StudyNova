@@ -8,6 +8,7 @@ import { recordReviewOutcome } from "../review-service";
 import { bumpAchievement, grantLearningReward, progressActivities, progressDailyTask } from "../economy";
 import { recordStudy } from "../study-record-service";
 import { ratingForVocabAnswer, type VocabReviewProgress } from "@/lib/vocab-review";
+import { summarizeSetProgress, type ExamVocabProgress } from "@/lib/exam-vocabulary-review";
 import { route, type RouteDef } from "../router";
 import { fail, notFound } from "../core";
 import { deleteObject, putObject, readObject } from "../storage";
@@ -31,8 +32,8 @@ function uniqueUnits(units: Array<typeof examVocabularyUnits.$inferSelect>) {
   const seen = new Set<string>();
   return units.filter((unit) => { const key = unit.title.trim().toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; });
 }
-function publicSet(row: typeof examVocabularySets.$inferSelect, unitCount: number, itemCount: number) {
-  return { id: row.id, title: row.title, description: row.description, examLabel: row.examLabel, enabled: row.enabled, published: row.published, unitCount, itemCount };
+function publicSet(row: typeof examVocabularySets.$inferSelect, unitCount: number, itemCount: number, progress?: ReturnType<typeof summarizeSetProgress>) {
+  return { id: row.id, title: row.title, description: row.description, examLabel: row.examLabel, enabled: row.enabled, published: row.published, unitCount, itemCount, progress };
 }
 async function getSet(id: string, publicOnly = false) {
   const row = (await db.select().from(examVocabularySets).where(and(eq(examVocabularySets.id, id), publicOnly ? and(eq(examVocabularySets.enabled, true), eq(examVocabularySets.published, true)) : undefined)).limit(1))[0];
@@ -149,14 +150,33 @@ async function createPdf(set: typeof examVocabularySets.$inferSelect, units: Arr
 }
 
 export const routes: RouteDef[] = [
-  route({ method: "GET", path: "/exam-vocabulary/catalog", auth: "user", handler: async () => {
+  route({ method: "GET", path: "/exam-vocabulary/catalog", auth: "user", handler: async (ctx) => {
+    const user = ctx.requireUser();
     const sets = await db.select().from(examVocabularySets).where(and(eq(examVocabularySets.enabled, true), eq(examVocabularySets.published, true))).orderBy(asc(examVocabularySets.sortOrder), asc(examVocabularySets.createdAt));
+    const now = new Date();
     const result = [];
     for (const set of sets) {
-      const rawUnits = await db.select().from(examVocabularyUnits).where(and(eq(examVocabularyUnits.setId, set.id), eq(examVocabularyUnits.enabled, true))).orderBy(asc(examVocabularyUnits.sortOrder), asc(examVocabularyUnits.createdAt));
-      const unitCount = uniqueUnits(rawUnits).length;
-      const [{ itemCount }] = await db.select({ itemCount: count() }).from(examVocabularyItems).where(eq(examVocabularyItems.setId, set.id));
-      result.push(publicSet(set, unitCount, Number(itemCount ?? 0)));
+      // Units + items + this user's FSRS rows in one batch, so the
+      // dashboard renders the catalog AND every set's progress together
+      // instead of fanning out one /exam-vocabulary/:id/progress call per
+      // set after the catalog arrives. The per-set progress endpoint stays
+      // for the exam-vocabulary page and the IELTS/TOEIC zones.
+      const [rawUnits, itemRows] = await Promise.all([
+        db.select().from(examVocabularyUnits).where(and(eq(examVocabularyUnits.setId, set.id), eq(examVocabularyUnits.enabled, true))).orderBy(asc(examVocabularyUnits.sortOrder), asc(examVocabularyUnits.createdAt)),
+        db.select({ id: examVocabularyItems.id }).from(examVocabularyItems).where(eq(examVocabularyItems.setId, set.id)),
+      ]);
+      const ids = itemRows.map((item) => item.id);
+      const reviewRows = ids.length
+        ? await db.select().from(reviewItems).where(and(eq(reviewItems.userId, user.userId), eq(reviewItems.contentType, "exam_vocabulary"), inArray(reviewItems.contentId, ids)))
+        : [];
+      const progressMap: Record<string, VocabReviewProgress> = {};
+      for (const row of reviewRows) {
+        progressMap[row.contentId] = { dueAt: row.dueAt?.toISOString() ?? null, state: row.state, reps: row.reps, lapses: row.lapses, lastRating: row.lastRating, lastReviewedAt: row.lastReviewedAt?.toISOString() ?? null };
+      }
+      const byId = new Map(reviewRows.map((row) => [row.contentId, row]));
+      const dueCount = ids.filter((id) => { const row = byId.get(id); return !row || row.dueAt <= now; }).length;
+      const progress: ExamVocabProgress = { progress: progressMap, dueCount };
+      result.push(publicSet(set, uniqueUnits(rawUnits).length, ids.length, summarizeSetProgress(progress, ids.length)));
     }
     return { enabled: result.length > 0, sets: result, totalItems: result.reduce((sum, item) => sum + item.itemCount, 0) };
   }}),

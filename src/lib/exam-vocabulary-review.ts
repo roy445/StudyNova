@@ -12,6 +12,13 @@ export type ExamVocabCatalogSet = {
   examLabel: string;
   itemCount: number;
   unitCount: number;
+  /**
+   * Per-set FSRS progress, served together with the catalog so the
+   * dashboard renders every row in one round-trip (no N+1
+   * /exam-vocabulary/:id/progress fan-out). Populated by the catalog
+   * endpoint; absent only when a caller builds a catalog by hand.
+   */
+  progress?: SetProgressSummary;
 };
 
 export type ExamVocabCatalog = {
