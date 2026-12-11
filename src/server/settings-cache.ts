@@ -5,9 +5,9 @@ import { platformSettings } from "@/db/schema";
 /**
  * Short-lived in-memory cache for rarely-changing platformSettings rows.
  *
- * Neon free-tier connections are scarce, and several settings (festival
- * theme, AI converter config, ...) are read from the database on nearly
- * every request -- e.g. GET /theme/active runs on every page load. A 60s
+ * Neon free-tier connections are scarce, and several settings (AI
+ * converter config, ...) are read from the database on nearly every
+ * request. A 60s
  * per-isolate TTL turns those reads into memory lookups after the first one,
  * while keeping admin changes visible within a minute. Admin writes do NOT
  * invalidate this cache (they live in admin-routes.ts); the 60s staleness is

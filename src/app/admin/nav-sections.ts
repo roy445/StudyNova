@@ -23,7 +23,6 @@ export const NAV_GROUPS: AdminNavGroup[] = [
     { href: "/admin/features", label: "用量限制", description: "每日額度、Pro 限制與功能開關", icon: "settings" },
     { href: "/admin/system", label: "系統與維護", description: "維護模式、服務與測試", icon: "wrench" },
     { href: "/admin/customization", label: "品牌與介面風格", description: "網站外觀、顏色與版本", icon: "palette" },
-    { href: "/admin/themes", label: "節慶主題專區", description: "節慶主題、排程與橫幅", icon: "flag" },
     { href: "/admin/announcements", label: "公告管理", description: "首頁與站內公告", icon: "megaphone" },
     { href: "/admin/ops", label: "整合工具箱", description: "進階工具和批次處理", icon: "toolbox" },
     { href: "/admin/preview", label: "預覽中心", description: "不用切換頁面，直接預覽使用者看到的畫面", icon: "play" },

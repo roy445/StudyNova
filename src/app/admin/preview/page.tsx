@@ -1,10 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Badge, Button, Card, Field, Input, Select, useToast } from "@/components/ui";
+import { Button, Card, Field, Input, useToast } from "@/components/ui";
 import { PREVIEW_PRESET_GROUPS, buildPreviewSrc } from "@/lib/preview-presets";
 import { resolveReportPageUrl } from "@/lib/report";
-import { FESTIVAL_KEYS, FESTIVAL_LABELS, type FestivalKey } from "@/server/festival";
 
 type PreviewWidth = "desktop" | "mobile" | "full";
 
@@ -14,23 +13,16 @@ const WIDTHS: Array<{ key: PreviewWidth; label: string; px: string }> = [
   { key: "full", label: "全寬", px: "100%" },
 ];
 
-const FESTIVAL_OPTIONS = [
-  { key: "", label: "目前上線的主題（預設）" },
-  ...FESTIVAL_KEYS.filter((key) => key !== "default").map((key) => ({ key, label: FESTIVAL_LABELS[key] })),
-];
-
 export default function AdminPreviewPage() {
   const toast = useToast();
   const [selectedPath, setSelectedPath] = useState("/");
   const [selectedLabel, setSelectedLabel] = useState("首頁");
-  const [festival, setFestival] = useState("");
   const [width, setWidth] = useState<PreviewWidth>("desktop");
   const [customUrl, setCustomUrl] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
-  const src = useMemo(() => buildPreviewSrc(selectedPath, festival || null), [selectedPath, festival]);
+  const src = useMemo(() => buildPreviewSrc(selectedPath), [selectedPath]);
   const activeWidth = WIDTHS.find((w) => w.key === width) ?? WIDTHS[0];
-  const activeFestival = festival ? FESTIVAL_LABELS[festival as FestivalKey] : null;
 
   const goTo = (path: string, label: string) => {
     setSelectedPath(path);
@@ -55,13 +47,6 @@ export default function AdminPreviewPage() {
         subtitle="不用切換頁面，直接在後台看使用者實際看到的畫面。預覽和登入共用同一個帳號，所以登入後頁面會以管理員身分呈現。"
       >
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="節慶主題預覽" hint="只影響這個預覽畫面，不會改到上線的主題，也不會影響其他訪客。">
-            <Select value={festival} onChange={(event) => setFestival(event.target.value)} aria-label="節慶主題預覽">
-              {FESTIVAL_OPTIONS.map((option) => (
-                <option key={option.key} value={option.key}>{option.label}</option>
-              ))}
-            </Select>
-          </Field>
           <Field label="預覽寬度">
             <div className="flex gap-2">
               {WIDTHS.map((w) => (
@@ -116,13 +101,13 @@ export default function AdminPreviewPage() {
         </Card>
 
         <Card
-          title={<span className="flex flex-wrap items-center gap-2">預覽：{selectedLabel} {activeFestival ? <Badge tone="cyan">{activeFestival}預覽</Badge> : null}</span>}
+          title={`預覽：${selectedLabel}`}
           subtitle={src}
         >
           <div className="mx-auto w-full overflow-hidden rounded-2xl border border-[var(--line)] bg-white" style={{ maxWidth: activeWidth.px }}>
             <iframe key={`${src}-${reloadKey}`} src={src} title={`預覽：${selectedLabel}`} className="block h-[720px] w-full border-0" />
           </div>
-          <p className="mt-3 text-xs leading-5 text-muted">在預覽內點連結換頁後，主題預覽會回到目前上線的設定；要再看主題預覽，請重新選一次主題。匯出、下載這類動作會在預覽外開啟。</p>
+          <p className="mt-3 text-xs leading-5 text-muted">在預覽內點連結換頁後，畫面會跟著換頁。匯出、下載這類動作會在預覽外開啟。</p>
         </Card>
       </div>
 

@@ -163,14 +163,14 @@ export async function renderArtifactPdf(title: string, body: string, options: Re
     y = 800;
     stampWatermark(page);
   };
-  const drawRun = (text: string, size: number, xStart: number) => {
+  const drawRun = (text: string, size: number, xStart: number, color = rgb(0.08, 0.12, 0.22)) => {
     let x = xStart;
     let run = "";
     let runUsesMath = false;
     const flush = () => {
       if (!run) return;
       const runFont = runUsesMath ? mathFont : font;
-      page.drawText(run, { x, y, size, font: runFont, color: rgb(0.08, 0.12, 0.22) });
+      page.drawText(run, { x, y, size, font: runFont, color });
       x += runFont.widthOfTextAtSize(run, size);
       run = "";
     };
@@ -208,7 +208,7 @@ export async function renderArtifactPdf(title: string, body: string, options: Re
    * 換行後的每一段用 indexOf 對回原文座標，標記才不會錯位。
    */
   const HIGHLIGHT_FILL = rgb(1, 0.953, 0.651);
-  const drawWrapped = (line: NoteLine, size: number, xStart: number, maxWidth: number, lineHeight: number) => {
+  const drawWrapped = (line: NoteLine, size: number, xStart: number, maxWidth: number, lineHeight: number, color = rgb(0.08, 0.12, 0.22)) => {
     const text = line.text;
     let searchFrom = 0;
     for (const wrapped of wrapLine(text, font, size, maxWidth)) {
@@ -231,7 +231,7 @@ export async function renderArtifactPdf(title: string, body: string, options: Re
           opacity: 0.65,
         });
       }
-      drawRun(wrapped, size, xStart);
+      drawRun(wrapped, size, xStart, color);
       searchFrom = end;
       y -= lineHeight;
     }
@@ -333,10 +333,12 @@ export async function renderArtifactPdf(title: string, body: string, options: Re
 
   // 標題行：太長會自動換到第二行，不再被頁面右緣切掉。有貼圖時標題寬度
   // 讓出右邊的貼圖區，標題和貼圖不會疊在一起。
-  y = drawWrappedText(page, font, `StudyNova · ${safeTitle}`, margin, y, 16, titleWidth, rgb(0.08, 0.12, 0.22), 26, () => {
+  y = drawWrappedText(page, font, `StudyNova · ${safeTitle}`, margin, y, 16, titleWidth, rgb(0.043, 0.478, 0.42), 26, () => {
     newPage();
     return page;
   });
+  // 清新薄荷標題線：標題下方一條薄荷綠短線，呼應站內風格（只改視覺，不改內容）。
+  page.drawRectangle({ x: margin, y: y + 6, width: 72, height: 3, color: rgb(0.055, 0.624, 0.541) });
   y -= 14;
   if (stickerImage && stickerKinds.length) {
     const totalWidth = stickerKinds.length * stickerSize + (stickerKinds.length - 1) * stickerGap;
@@ -352,11 +354,11 @@ export async function renderArtifactPdf(title: string, body: string, options: Re
   for (const line of safeLines) {
     if (line.kind === "h") {
       y -= 12;
-      drawWrapped(line, 14, margin, contentWidth, 24);
+      drawWrapped(line, 14, margin, contentWidth, 24, rgb(0.043, 0.478, 0.42));
       y -= 6;
     } else if (line.kind === "li") {
       if (y < 48) newPage();
-      page.drawText("•", { x: margin, y, size: 11, font, color: rgb(0.08, 0.12, 0.22) });
+      page.drawText("•", { x: margin, y, size: 11, font, color: rgb(0.055, 0.624, 0.541) });
       drawWrapped(line, 11, margin + 14, contentWidth - 14, 19);
       y -= 2;
     } else {

@@ -16,9 +16,15 @@ import type { LevelHub } from "@/lib/level-map";
 // Hide-features batch (2026-12-10, Wei): the dashboard shows ONLY 刷題區 +
 // 單字區. Every other feature section was removed from this page (not
 // deleted from the site — the routes still exist in the reserved area).
-// Kept: hero (CTAs only to 刷題 / 單字), 科目複習, 今日推薦練習,
+// Fix batch 9 (2026-12-11, Wei): declutter — the single 公民 hub was shown
+// three times (LevelMap node + 科目複習 card + 今日推薦練習 card). Now the
+// LevelMap node is the one entry point; the recommendation survives only as
+// one compact line under the map, and the subject grid is gone (地理/歷史
+// are already shown as coming-soon nodes in the map). The second Novi banner
+// at the bottom is gone too — the hero CTA + the Novi dock are enough.
+// Kept: hero (CTAs only to 刷題 / 單字), 學習進度地圖 (LevelMap + 一行推薦),
 // 段考單字總複習 (ExamVocabularyReviewSection), 每日單字 (WordsPanel),
-// and the Novi assistant entry point. Removed: 任務與獎勵、學習分析、
+// 成就徽章（縮成一行）. Removed: 任務與獎勵、學習分析、
 // 成績趨勢、錯誤模式、精熟度、主動提醒、考試/段考倒數、活動、每週小考、
 // 最近成績、學習中心 / AI 教材 / OCR / IELTS / TOEIC / 線上 PK 等入口，
 // 以及通往其他功能的連結.
@@ -82,10 +88,11 @@ export default function DashboardPage() {
         const hasMock = Boolean(openPrep || firstHub);
         const topAnnouncements = data.announcements.filter((announcement) => announcement.importance === "high" || announcement.importance === "critical" || announcement.pinned).slice(0, 2);
         return (
-          <section aria-label="今日主行動" className="game-novi-banner mt-8 overflow-visible">
-            <div className="-mt-8 ml-4 w-max"><NoviAvatar size={72} state="happy" /></div>
-            <div className="flex flex-col gap-4 p-5 pt-2 sm:flex-row sm:items-center sm:justify-between sm:p-6 sm:pt-2">
-              <div>
+          <section aria-label="今日主行動" className="game-novi-banner anim-in overflow-visible">
+            
+            <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+              <span className="novi-hero-bob shrink-0 self-start sm:self-center"><NoviAvatar size={64} state="happy" /></span>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#0B7A6B]">{data.greeting}・{data.today}</p>
                 <h1 className="mt-1 text-2xl font-black text-[#1e293b] sm:text-3xl">Novi 說：今天，先完成一件小事</h1>
                 <p className="mt-1 text-sm text-[#334155]">{hasMock ? `正在開放：${openPrep ? openPrep.name : firstHub!.name}` : "目前沒有開放的模考，題目準備好後會出現在這裡。"}</p>
@@ -114,13 +121,13 @@ export default function DashboardPage() {
           </section>
         );
       })()}
-      <section aria-label="今日狀態" className="flex flex-wrap items-center gap-2">
-        <span className="game-pill game-pill-flame"><span aria-hidden="true">🔥</span>{data.streak > 0 ? `連勝 ${data.streak} 天` : "今天開始，連續 1 天！"}</span>
+      <section aria-label="今日狀態" className="anim-in flex flex-wrap items-center gap-2" style={{ animationDelay: "70ms" }}>
+        <span className="game-pill game-pill-flame"><span aria-hidden="true" className="streak-flame">🔥</span>{data.streak > 0 ? `連勝 ${data.streak} 天` : "今天開始，連續 1 天！"}</span>
         <span className="game-pill"><NoviAvatar size={20} state="idle" />Novi Lv.{data.novi?.level ?? 1}・{data.novi?.xp ?? 0} XP</span>
         <Link href="/profile?tab=nova" className="game-pill game-pill-gold">◆ {data.nova} Nova</Link>
       </section>
 
-      <section aria-label="學習進度地圖" className="space-y-3">
+      <section aria-label="學習進度地圖" className="anim-in space-y-3" style={{ animationDelay: "140ms" }}>
         <div className="flex items-end justify-between gap-3">
           <h2 className="text-lg font-black text-[#1E293B]">學習進度地圖</h2>
           <span className="text-xs text-muted">關卡就是段考專區</span>
@@ -130,126 +137,41 @@ export default function DashboardPage() {
         ) : (
           <LevelMap hubs={examHubs.data?.hubs ?? []} mode="progress" />
         )}
+        {(() => {
+          // 今日推薦練習（舊的獨立卡片）已併成地圖下的一行連結：同一個公民 hub
+          // 只在這裡出現一次文案，科目／範圍只用 hub 的真實 formalScope 資料。
+          const civicsHub = examHubs.data?.hubs.find((hub) => hub.formalScope?.subject === "公民");
+          const civicsCount = civicsHub?.questionCount ?? 0;
+          if (!civicsHub || !civicsHub.formalScope || civicsCount <= 0) return null;
+          const recommendSubject = (civicsHub.formalScope.subject ?? "").trim();
+          const scopeItems = (civicsHub.formalScope.units?.length ? civicsHub.formalScope.units : civicsHub.formalScope.chapters ?? []).map((item) => item.trim()).filter(Boolean);
+          const scopeText = scopeItems.length ? compressScope(scopeItems) : "";
+          return (
+            <p className="text-sm">
+              <Link href={`/exam-hubs/${civicsHub.id}`} className="focus-ring font-black text-[#0B7A6B] hover:underline">
+                <span className="mr-1 text-[#FFC53D]" aria-hidden="true">★</span>今天不如來刷點{recommendSubject}{scopeText ? `，範圍 ${scopeText}` : ""} →
+              </Link>
+              <span className="ml-2 text-xs text-muted">共 {civicsCount} 題</span>
+            </p>
+          );
+        })()}
       </section>
 
-      <section aria-label="成就徽章" className="game-card space-y-2 p-4">
+      <section aria-label="成就徽章" className="game-card anim-in space-y-1 p-3" style={{ animationDelay: "210ms" }}>
         <div className="flex items-end justify-between gap-3">
-          <h2 className="text-base font-black text-[#1E293B]">🏆 成就徽章</h2>
+          <h2 className="text-sm font-black text-[#1E293B]">🏆 成就徽章</h2>
           <Link href="/profile" className="text-xs font-bold text-[#0B7A6B] hover:underline">全部徽章 →</Link>
         </div>
         <AchievementBadges variant="row" />
       </section>
 
-      <section aria-label="科目複習" className="space-y-3">
-        <div className="flex items-end justify-between gap-3">
-          <h2 className="text-lg font-black text-[#1E293B]">科目複習</h2>
-          <span className="text-xs text-muted">只顯示社會科</span>
-        </div>
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          {(() => {
-            // 公民題目：今天想來點刷刷題（migration 0163，sprint 題庫）。學生用
-            // /exam-hubs/available 就能看到，不再走管理員限定的閱讀 API。
-            // 題數一律用回傳的 questionCount，絕不寫死 50。
-            const civicsHub = examHubs.data?.hubs.find((hub) => hub.formalScope?.subject === "公民");
-            const civicsCount = civicsHub?.questionCount ?? 0;
-            const civicsOpen = Boolean(civicsHub) && civicsCount > 0;
-            const subjects = [
-              { name: "公民", icon: "school" as const, tint: "bg-[#0E9F8A] text-white", sub: "text-white/85", iconBg: "bg-white text-[#0B7A6B]", open: civicsOpen, status: examHubs.loading ? <TealShimmer label="題目載入中" /> : civicsOpen ? `共 ${civicsCount} 題` : "題目準備中", detail: civicsOpen && civicsHub ? civicsHub.name : undefined, href: civicsOpen && civicsHub ? `/exam-hubs/${civicsHub.id}` : undefined },
-              { name: "地理", icon: "book" as const, tint: "bg-[#7CC7E8] text-[#1E293B]", sub: "text-[#334155]", iconBg: "bg-white text-[#0B6FA4]", open: false, status: "題目準備中", detail: undefined, href: undefined },
-              { name: "歷史", icon: "history" as const, tint: "bg-[#FF7A6B] text-[#7A2E25]", sub: "text-[#7A2E25]/80", iconBg: "bg-white text-[#7A2E25]", open: false, status: "題目準備中", detail: undefined, href: undefined },
-            ];
-            return subjects.map((subject) => {
-              const inner = (
-                <>
-                  <span className={`grid h-11 w-11 place-items-center rounded-2xl border-2 border-[#1e293b] shadow-[0_3px_0_#1e293b] sm:h-12 sm:w-12 ${subject.iconBg}`}><SymbolIcon name={subject.icon} size={22} /></span>
-                  <span className="mt-2 block text-base font-black sm:text-lg">{subject.name}</span>
-                  <span className={`mt-0.5 block text-[11px] leading-4 sm:text-xs ${subject.sub}`}>{subject.status}</span>
-                  {subject.detail && <span className={`mt-1 block truncate text-[11px] leading-4 ${subject.sub}`}>{subject.detail}</span>}
-                  {subject.open && <span className="mt-3 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white px-3 py-1.5 text-xs font-bold text-[#0B7A6B] shadow-[0_3px_0_#1e293b]">開始練習 →</span>}
-                </>
-              );
-              const cardClass = `rounded-[28px] border-[3px] border-[#1e293b] p-3 shadow-[0_4px_0_#1e293b] sm:p-4 ${subject.tint}`;
-              return subject.open && subject.href ? (
-                <Link key={subject.name} href={subject.href} className={`${cardClass} transition hover:-translate-y-0.5`}>{inner}</Link>
-              ) : (
-                <div key={subject.name} aria-disabled="true" className={`${cardClass} opacity-75`}>{inner}</div>
-              );
-            });
-          })()}
-        </div>
-      </section>
-
       <ExamVocabularyReviewSection />
-
-      <section aria-label="今日推薦練習" className="space-y-3">
-        <h2 className="text-lg font-black text-[#1E293B]">今日推薦練習</h2>
-        {(() => {
-          // 題目還在載入時不顯示「沒有題目」的空狀態，等資料到了再判斷。
-          if (examHubs.loading && !examHubs.data) {
-            return (
-              <div className="mint-card-soft p-4" role="status" aria-label="推薦練習載入中">
-                <span className="block h-4 w-56 max-w-full animate-pulse rounded-full bg-[#D9F2EE]" />
-                <span className="mt-2 block h-4 w-32 animate-pulse rounded-full bg-[#D9F2EE]" />
-              </div>
-            );
-          }
-          const civicsHub = examHubs.data?.hubs.find((hub) => hub.formalScope?.subject === "公民");
-          const civicsCount = civicsHub?.questionCount ?? 0;
-          // 推薦文案只用這顆 hub 的真實資料：科目取 formalScope.subject，
-          // 範圍取 formalScope.units（有值時），否則取 formalScope.chapters。
-          // 缺失的部分就省略，絕不寫死科目或範圍。
-          const recommendSubject = civicsHub?.formalScope?.subject?.trim() || "";
-          const scopeItems = (civicsHub?.formalScope?.units?.length ? civicsHub.formalScope.units : civicsHub?.formalScope?.chapters ?? []).map((item) => item.trim()).filter(Boolean);
-          const scopeText = scopeItems.length ? compressScope(scopeItems) : "";
-          if (!civicsHub || civicsCount <= 0) {
-            return (
-              <div className="mint-card-soft p-4 text-sm text-muted">
-                <p className="font-semibold text-[#1E293B]">目前還沒有可以練習的題目</p>
-                <p className="mt-1 text-xs leading-5">公民、地理、歷史的題目準備好後會出現在這裡。</p>
-              </div>
-            );
-          }
-          return (
-            <div className="space-y-2">
-              <div className="game-card flex items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  {recommendSubject && (
-                    <Link href={`/exam-hubs/${civicsHub.id}`} className="focus-ring block text-sm font-black text-[#0B7A6B] hover:underline sm:text-base">
-                      <span className="mr-1 text-[#FFC53D]" aria-hidden="true">★</span>今天不如來刷點{recommendSubject}{scopeText ? `，範圍 ${scopeText}` : ""}
-                    </Link>
-                  )}
-                  <p className="truncate text-sm font-bold text-[#1E293B] sm:text-base">{civicsHub.name}</p>
-                  <p className="mt-0.5 text-xs text-muted">共 {civicsCount} 題</p>
-                </div>
-                <Link href={`/exam-hubs/${civicsHub.id}`} className="focus-ring shrink-0 rounded-full bg-[#0E9F8A] px-4 py-2 text-sm font-bold text-white hover:bg-[#0B7A6B]">開始</Link>
-              </div>
-            </div>
-          );
-        })()}
-      </section>
 
       <section aria-label="每日單字" className="space-y-3">
         <h2 className="text-lg font-black text-[#1E293B]">每日單字</h2>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <WordsPanel />
-        </div>
+        <WordsPanel />
       </section>
 
-      {/* Novi assistant entry point — the only AI entry left on this page. */}
-      <div className="game-novi-banner">
-        <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
-          <NoviAvatar size={76} state="happy" />
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-bold text-[#1E293B] sm:text-xl">🤖 Novi 助理</h2>
-            <p className="mt-1 text-sm leading-relaxed text-muted">有題目或學習問題想問？Novi 可以陪你想一想。</p>
-            <div className="mt-3">
-              <Link href="/ai">
-                <Button size="sm" variant="game-teal">問 Novi</Button>
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

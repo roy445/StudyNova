@@ -16,11 +16,14 @@ describe("mint rebuild finish: sidebar labels", () => {
     expect(shell).toContain('<span className="max-w-full truncate">{item.label}</span>');
   });
 
-  it("PK nav uses the duel symbol, not the beta image", () => {
+  it("PK is not a nav item any more (dead branch removed, fix batch 9)", () => {
+    // The /pk + /english-reader nav branches were dead code (the routes were
+    // never in the nav lists); fix batch 9 deleted them instead of reviving
+    // them. PK rooms are still reachable from the exam-prep detail page.
     const shell = read("src/components/AppShell.tsx");
     expect(shell).not.toContain("pk-icon-beta.webp");
-    expect(shell).toContain('<SymbolIcon name="duel" size={19} active={active} />');
-    expect(shell).toContain('<SymbolIcon name="duel" size={18} active={active} />');
+    expect(shell).not.toContain('name="duel"');
+    expect(shell).not.toContain('item.href === "/pk"');
   });
 });
 
@@ -76,18 +79,5 @@ describe("mint rebuild finish: zone active classes are teal", () => {
       expect(src, file).not.toContain("#8b5cf6");
       expect(src, file).not.toContain("#1cb0f6");
     }
-  });
-});
-
-describe("mint rebuild finish: christmas server tokens", () => {
-  it("christmas primary/accent are teal/coral in both server sources", () => {
-    const festival = read("src/server/festival.ts");
-    expect(festival).toContain('primary: "#0e9f8a"');
-    expect(festival).toContain('accent: "#ff7a6b"');
-    expect(festival).not.toContain('primary: "#2ecc71"');
-    const routes = read("src/server/routes/system-routes.ts");
-    expect(routes).toContain('primary: "#0e9f8a"');
-    expect(routes).toContain('accent: "#ff7a6b"');
-    expect(routes).not.toContain('primary: "#2ecc71"');
   });
 });

@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { NoviAvatar } from "@/components/brand";
 import { Badge, Button, Card, Progress } from "@/components/ui";
 import { inferSpeechLanguage, speechTextForVocabularyWord, stripPronunciationAnnotations } from "@/lib/browser-speech";
 
@@ -162,6 +164,13 @@ export function MemoryCard({ words, sourceKey, title = "記憶卡", subtitle = "
               <span className="hidden sm:inline">{favorites.has(current.id) ? "已收藏" : "收藏"}</span>
             </button>
           </div>
+        </div>
+
+        {/* Novi 小幫手（2026-12-11 fix batch 9）：記憶卡表面以前完全沒有助理入口。 */}
+        <div className="flex items-center gap-2.5 rounded-2xl border-2 border-[#1e293b] bg-[#d9f2ee] p-2.5 shadow-[0_3px_0_#1e293b]">
+          <span className="novi-hero-bob shrink-0"><NoviAvatar size={36} state="happy" /></span>
+          <p className="min-w-0 flex-1 text-xs leading-5 text-[#0b7a6b]"><span className="font-black">Novi 在這裡：</span>想不起來沒關係，先說說你記得的部分；要完整解釋就去問 Novi。</p>
+          <Link href="/ai" className="focus-ring shrink-0 rounded-full border-2 border-[#1e293b] bg-white px-3 py-1.5 text-xs font-bold text-[#0b7a6b] shadow-[0_2px_0_#1e293b]">問 Novi</Link>
         </div>
 
         <button

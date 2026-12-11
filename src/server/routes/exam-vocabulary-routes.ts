@@ -93,21 +93,22 @@ async function createPdf(set: typeof examVocabularySets.$inferSelect, units: Arr
   const drawHeader = () => {
     pageNumber += 1;
     if (logo) page.drawImage(logo, { x: left, y: 535, width: 28, height: 28 });
-    page.drawText(safe("StudyNova AI"), { x: left + 38, y: 547, size: 14, font, color: rgb(0.08, 0.2, 0.42) });
-    page.drawText(safe(`${set.examLabel}｜${set.title}`), { x: left, y: 505, size: 18, font, color: rgb(0.08, 0.12, 0.22) });
+    page.drawText(safe("StudyNova AI"), { x: left + 38, y: 547, size: 14, font, color: rgb(0.043, 0.478, 0.42) });
+    page.drawText(safe(`${set.examLabel}｜${set.title}`), { x: left, y: 505, size: 18, font, color: rgb(0.118, 0.161, 0.231) });
     page.drawText(safe(`英文段考單字總覽・共 ${items.length} 字・表格版`), { x: left, y: 486, size: 9, font, color: rgb(0.35, 0.4, 0.5) });
-    page.drawText("STUDYNOVA", { x: 300, y: 250, size: 48, font: mathFont, color: rgb(0.3, 0.55, 0.8), rotate: degrees(25), opacity: 0.08 });
+    page.drawRectangle({ x: left, y: 472, width: tableWidth, height: 2.5, color: rgb(0.055, 0.624, 0.541) });
+    page.drawText("STUDYNOVA", { x: 300, y: 250, size: 48, font: mathFont, color: rgb(0.055, 0.624, 0.541), rotate: degrees(25), opacity: 0.08 });
     page.drawText(safe(`第 ${pageNumber} 頁`), { x: pageWidth - 70, y: 24, size: 8, font, color: rgb(0.4, 0.45, 0.55) });
   };
   drawHeader();
   let y = tableTop;
   const drawTableHeader = () => {
     let x = left;
-    page.drawRectangle({ x: left, y: y - 25, width: tableWidth, height: 25, color: rgb(0.08, 0.25, 0.42), borderColor: rgb(0.2, 0.55, 0.75), borderWidth: 0.8 });
+    page.drawRectangle({ x: left, y: y - 25, width: tableWidth, height: 25, color: rgb(0.055, 0.624, 0.541), borderColor: rgb(0.043, 0.478, 0.42), borderWidth: 0.8 });
     for (const column of columns) {
       page.drawText(safe(column.label), { x: x + cellPadding, y: y - 17, size: 8.5, font, color: rgb(0.92, 0.98, 1) });
       x += column.width;
-      page.drawLine({ start: { x, y: y - 25 }, end: { x, y }, thickness: 0.6, color: rgb(0.2, 0.55, 0.75) });
+      page.drawLine({ start: { x, y: y - 25 }, end: { x, y }, thickness: 0.6, color: rgb(0.043, 0.478, 0.42) });
     }
     y -= 25;
   };
@@ -130,7 +131,7 @@ async function createPdf(set: typeof examVocabularySets.$inferSelect, units: Arr
     }
     const unit = unitNames.get(item.unitId) ?? "未分類單元";
     let x = left;
-    page.drawRectangle({ x: left, y: y - rowHeight, width: tableWidth, height: rowHeight, color: index % 2 === 0 ? rgb(0.97, 0.985, 1) : rgb(0.91, 0.95, 0.98), borderColor: rgb(0.68, 0.78, 0.86), borderWidth: 0.5 });
+    page.drawRectangle({ x: left, y: y - rowHeight, width: tableWidth, height: rowHeight, color: index % 2 === 0 ? rgb(0.96, 0.99, 0.98) : rgb(0.91, 0.97, 0.95), borderColor: rgb(0.79, 0.88, 0.86), borderWidth: 0.5 });
     wrapped.forEach((lines, cellIndex) => {
       lines.forEach((line, lineIndex) => {
         // Noto Sans CJK TC renders the Chinese table correctly but does not
@@ -138,12 +139,12 @@ async function createPdf(set: typeof examVocabularySets.$inferSelect, units: Arr
         // Sans face for a line made of phonetic/math glyphs instead of letting
         // PDF viewers replace them with tofu boxes.
         const lineFont = Array.from(line).some((character) => !hasCjkGlyph(character) && hasMathGlyph(character)) ? mathFont : font;
-        page.drawText(line, { x: x + cellPadding, y: y - cellPadding - lineIndex * lineHeight - fontSize, size: fontSize, font: lineFont, color: cellIndex === 0 ? rgb(0.18, 0.32, 0.46) : rgb(0.08, 0.12, 0.2) });
+        page.drawText(line, { x: x + cellPadding, y: y - cellPadding - lineIndex * lineHeight - fontSize, size: fontSize, font: lineFont, color: cellIndex === 0 ? rgb(0.043, 0.478, 0.42) : rgb(0.08, 0.12, 0.2) });
       });
       x += columns[cellIndex].width;
       page.drawLine({ start: { x, y: y - rowHeight }, end: { x, y }, thickness: 0.45, color: rgb(0.68, 0.78, 0.86) });
     });
-    page.drawText(safe(`單元：${unit}`), { x: left + columns[0].width + cellPadding, y: y - rowHeight + 5, size: 6.5, font, color: rgb(0.35, 0.45, 0.55) });
+    page.drawText(safe(`單元：${unit}`), { x: left + columns[0].width + cellPadding, y: y - rowHeight + 5, size: 6.5, font, color: rgb(0.11, 0.48, 0.42) });
     y -= rowHeight;
   }
   return Buffer.from(await pdf.save());

@@ -108,46 +108,59 @@ describe("zone closure: zone APIs are admin-only", () => {
 describe("zone closure: dashboard hero + feature grid", () => {
   const dashboard = read("src/app/(app)/dashboard/page.tsx");
 
-  it("dashboard's 公民 card is student-visible through the sprint hub (no admin-only API, no /auth/me role check)", () => {
+  it("dashboard's 公民 entry is student-visible through the sprint hub (no admin-only API, no /auth/me role check)", () => {
     // Mint rebuild (plan §2.1): the dashboard no longer renders IELTS/TOEIC
-    // zone cards and no longer reads /auth/me at all. Its 公民 subject card
-    // links to the sprint hub (/exam-hubs/<id>, migration 0163) when
-    // /exam-hubs/available — an auth: "user" endpoint — returns the 公民
-    // hub with questionCount > 0. The old admin-only reading API is gone,
-    // so a non-admin no longer gets a 403 that closes the card. The server
-    // gate on /toeic itself (ZoneNotReady) remains the backstop for the zones.
+    // zone cards and no longer reads /auth/me at all. Fix batch 9
+    // (2026-12-11): the 公民 subject card is gone too — the hub is now
+    // presented once, as the LevelMap node, plus one recommendation line
+    // under the map. Both link to the sprint hub (/exam-hubs/<id>,
+    // migration 0163) when /exam-hubs/available — an auth: "user"
+    // endpoint — returns the 公民 hub with questionCount > 0. The old
+    // admin-only reading API is gone, so a non-admin no longer gets a 403
+    // that closes the entry. The server gate on /toeic itself (ZoneNotReady)
+    // remains the backstop for the zones.
     expect(dashboard).not.toContain("/auth/me");
     expect(dashboard).not.toContain("isAdminRole");
     expect(dashboard).not.toContain('"/reading/passages?zone=toeic&category=civics"');
     expect(dashboard).not.toContain('href="/toeic"');
     expect(dashboard).toContain('hub.formalScope?.subject === "公民"');
-    expect(dashboard).toContain("const civicsOpen = Boolean(civicsHub) && civicsCount > 0;");
     expect(dashboard).toContain("`/exam-hubs/${civicsHub.id}`");
-    expect(dashboard).toContain("return subject.open && subject.href ? (");
+    expect(dashboard).toContain("今天不如來刷點");
+    expect(dashboard).not.toContain('aria-label="科目複習"');
+    expect(dashboard).not.toContain("return subject.open && subject.href ? (");
   });
 
-  it("closed subject cards are non-links labelled 題目準備中 (mint style: faded, no grayscale)", () => {
+  it("closed subjects are LevelMap coming-soon nodes, not cards (mint style: faded, no grayscale)", () => {
     // Campus redesign: the rotating hero carousel (and its zone slides) was
     // removed; the zone entries now live only in the dashboard feature grid.
     expect(dashboard).not.toContain("heroSlides");
     // No IELTS entry point on the dashboard at all.
     expect(dashboard).not.toContain('href="/ielts"');
     expect(dashboard).not.toContain("grayscale");
-    // The closed branch is a plain div, not a Link: aria-disabled + faded.
-    expect(dashboard).toContain('<div key={subject.name} aria-disabled="true"');
-    expect(dashboard).toContain("opacity-75");
-    expect(dashboard).toContain('"題目準備中"');
-    // The "今日推薦練習" sprint-hub card only renders when the student-
-    // visible /exam-hubs/available returns the 公民 hub with questions;
-    // otherwise the honest empty state shows.
-    expect(dashboard).toContain("if (!civicsHub || civicsCount <= 0) {");
-    expect(dashboard).toContain("目前還沒有可以練習的題目");
+    // Fix batch 9: the subject-card grid is gone from the dashboard — the
+    // closed branch now lives in LevelMap, as a plain non-link div.
+    expect(dashboard).not.toContain('<div key={subject.name} aria-disabled="true"');
+    expect(dashboard).not.toContain("opacity-75");
+    const levelMap = read("src/components/LevelMap.tsx");
+    expect(levelMap).toContain("coming-soon");
+    expect(levelMap).toContain('"題目準備中"');
+    expect(levelMap).toContain("opacity-90");
+    // The recommendation line under the map only renders when the
+    // student-visible /exam-hubs/available returns the 公民 hub with
+    // questions; otherwise it renders nothing.
+    expect(dashboard).toContain("if (!civicsHub || !civicsHub.formalScope || civicsCount <= 0) return null;");
   });
 
-  it("geography and history cards are always closed; there are no IELTS/TOEIC zone cards", () => {
-    expect(dashboard).toContain('open: false, status: "題目準備中"');
+  it("geography and history are always coming-soon nodes; there are no IELTS/TOEIC zone cards", () => {
+    // Fix batch 9: no subject cards on the dashboard any more. 地理/歷史
+    // are coming-soon in the level map (questionCount 0 → "coming-soon",
+    // ordered 公民 → 地理 → 歷史), never fake-locked.
+    expect(dashboard).not.toContain('open: false, status: "題目準備中"');
     expect(dashboard).not.toContain("IELTS 專區{!isAdmin &&");
     expect(dashboard).not.toContain("TOEIC 專區{!isAdmin &&");
+    const levelMap = read("src/lib/level-map.ts");
+    expect(levelMap).toContain('LEVEL_SUBJECT_ORDER = ["公民", "地理", "歷史"]');
+    expect(levelMap).toContain('if (hub.questionCount <= 0) return "coming-soon";');
   });
 
   it("DB announcements stay visible as static links under the hero (no carousel)", () => {

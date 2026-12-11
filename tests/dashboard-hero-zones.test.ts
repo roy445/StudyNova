@@ -10,10 +10,12 @@ import { existsSync, readFileSync } from "node:fs";
  * Mint rebuild (2026-12-10): the dashboard feature grid is gone too — the
  * homepage shows 刷題 + 社會科 only. The IELTS / TOEIC zone entries live
  * on the Features page (reserved area; admin-only while unfinished, greyed
- * + 尚未完成 for non-admins — see zone-closed-to-non-admin.test.ts). The
- * dashboard's only zone-adjacent surface is the 公民 subject card, which
- * links to /exam-hubs/<id> when the student-visible sprint hub (migration
- * 0163) has questions — no admin-only reading API any more.
+ * + 尚未完成 for non-admins — see zone-closed-to-non-admin.test.ts).
+ * Fix batch 9 (2026-12-11): the dashboard's 科目複習 subject grid is gone
+ * too — the 公民 hub is now presented once, as the LevelMap node, plus one
+ * compact recommendation line under the map. 地理/歷史 are the map's
+ * coming-soon nodes. The sprint hub (migration 0163) is still
+ * student-visible — no admin-only reading API any more.
  * Zone promo copy with real counts (24 sets, real vocab sizes) still lives
  * on the Features page and in the zone pages themselves.
  */
@@ -56,10 +58,18 @@ describe("dashboard hero: IELTS / TOEIC zone entries (campus redesign)", () => {
     expect(source).not.toContain('href="/toeic"');
     expect(source).not.toContain('"/reading/passages?zone=toeic&category=civics"');
     expect(source).toContain('hub.formalScope?.subject === "公民"');
-    expect(source).toContain("const civicsOpen = Boolean(civicsHub) && civicsCount > 0;");
     expect(source).toContain("`/exam-hubs/${civicsHub.id}`");
-    expect(source).toContain('<div key={subject.name} aria-disabled="true"');
-    expect(source).toContain('"題目準備中"');
+    // Fix batch 9: the subject grid is gone — no 科目複習 section, no
+    // per-subject card divs, no "題目準備中" copy on this page. The hub's
+    // single presentation is the LevelMap node + one recommendation line.
+    expect(source).not.toContain('aria-label="科目複習"');
+    expect(source).not.toContain('<div key={subject.name}');
+    expect(source).not.toContain('"題目準備中"');
+    expect(source).toContain("今天不如來刷點");
+    // Coming-soon subjects live in the map, not in cards on this page.
+    const levelMap = readFileSync("src/components/LevelMap.tsx", "utf8");
+    expect(levelMap).toContain('"題目準備中"');
+    expect(levelMap).toContain("coming-soon");
   });
 
   it("shows top announcements as static links under the hero, not slides", () => {

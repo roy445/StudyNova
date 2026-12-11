@@ -42,11 +42,14 @@ export function LevelMap({ hubs, mode }: { hubs: LevelHub[]; mode: LevelMode }) 
         </span>
       </>
     );
-    const cls = "flex min-w-0 flex-col items-center";
+    // Fix batch 9: nodes pop in staggered (70ms apart) so the map feels alive;
+    // the done node's star pops again via .level-node-done .game-star.
+    const cls = `level-node flex min-w-0 flex-col items-center ${state === "done" ? "level-node-done" : ""}`;
+    const delay = { animationDelay: `${level.index * 70}ms` };
     return state === "coming-soon" ? (
-      <div key={hub.id} className={`${cls} opacity-90`} aria-label={`${label} ${hub.name}：題目準備中`}>{inner}</div>
+      <div key={hub.id} className={`${cls} opacity-90`} style={delay} aria-label={`${label} ${hub.name}：題目準備中`}>{inner}</div>
     ) : (
-      <Link key={hub.id} href={`/exam-hubs/${hub.id}`} className={`${cls} focus-ring rounded-2xl`} aria-label={`${label} ${hub.name}`}>
+      <Link key={hub.id} href={`/exam-hubs/${hub.id}`} className={`${cls} focus-ring rounded-2xl`} style={delay} aria-label={`${label} ${hub.name}`}>
         {inner}
       </Link>
     );
@@ -55,7 +58,7 @@ export function LevelMap({ hubs, mode }: { hubs: LevelHub[]; mode: LevelMode }) 
     <div className="space-y-3">
       {mode === "progress" && doneCount > 0 && (
         <div className="game-novi-banner flex items-center gap-3 p-4">
-          <NoviAvatar size={52} state="happy" />
+          <span className="novi-hero-bob shrink-0"><NoviAvatar size={52} state="happy" /></span>
           <p className="text-sm font-extrabold text-[#1e293b]">
             Novi 說：你已完成 {doneCount}/{levels.length} 關卡！
           </p>

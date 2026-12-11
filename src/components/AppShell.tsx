@@ -13,7 +13,8 @@ import type { ExamVocabCatalog } from "@/lib/exam-vocabulary-review";
 import { computeTotalUsage } from "@/lib/plan-limit-text";
 import { APP_VERSION } from "@/lib/app-version";
 import { MaintenanceNotice } from "@/components/MaintenanceNotice";
-import FestivalBanner from "@/components/FestivalBanner";
+import { UserAvatar } from "@/components/UserAvatar";
+import { prepareAvatarImage } from "@/lib/avatar-upload";
 import GiftEventPopup from "@/components/GiftEventPopup";
 import GiftRain from "@/components/GiftRain";
 import type { MaintenanceState } from "@/server/maintenance";
@@ -36,18 +37,21 @@ function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
   return Uint8Array.from(raw, (char) => char.charCodeAt(0)).buffer as ArrayBuffer;
 }
 
-type NavItem = { href: string; label: string; icon: SymbolName; special?: boolean; featured?: boolean; closeAt?: string | null };
-const ROTATING_NEW_FEATURES: NavItem[] = [
-  { href: "/learning-workspace", label: "AI 教材工作區", icon: "study", featured: true },
-  { href: "/learning", label: "影片學習", icon: "book", featured: true },
-  { href: "/essay", label: "作文批改", icon: "pen", featured: true },
-  { href: "/introduce", label: "v1.2.0 新功能", icon: "spark", featured: true },
-];
-const NAV: NavItem[] = [
-  { href: "/dashboard", label: "首頁", icon: "home" },
-  { href: "/ai", label: "Novi AI", icon: "nova" },
-  { href: "/profile", label: "我的", icon: "profile" },
-];
+type StudentNavItem = { href: string; label: string; icon: SymbolName; special?: boolean; closeAt?: string | null };
+/**
+ * 學生導覽的唯一來源（2026-12-11 fix batch 9）：桌機側欄與手機底部導覽
+ * 共用同一份清單，只有首頁 / Novi AI / 我的 Nova，加上條件式出現的
+ * 段考衝刺（今天想來點刷刷題）/ 段考總單字。以前兩邊各寫一份 inline 邏輯，容易不同步。
+ */
+function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null, examVocabEnabled: boolean): StudentNavItem[] {
+  return [
+    { href: "/dashboard", label: "首頁", icon: "home" },
+    { href: "/ai", label: "Novi AI", icon: "nova" },
+    { href: "/profile", label: "我的 Nova", icon: "profile" },
+    ...(examPrepOpen ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrepCloseAt }] : []),
+    ...(examVocabEnabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : []),
+  ];
+}
 
 const PAGE_PROMPTS: Record<string, string> = {
   "/dashboard": "首頁提供學習紀錄、錯題、單字與公告；請從學習中心選擇要使用的功能。",
@@ -78,11 +82,6 @@ const NOVI_MODES = [
   { key: "quick", label: "快速模式", description: "用最短的回答，快速處理一個明確問題。" },
 ];
 
-const SIDE_NAV: Array<{ href: string; label: string; icon: SymbolName }> = [
-  { href: "/dashboard", label: "首頁", icon: "home" },
-  { href: "/ai", label: "Novi AI", icon: "nova" },
-  { href: "/profile", label: "我的 Nova", icon: "profile" },
-];
 const FEATURE_BY_PATH: Record<string, string> = { "/learning": "learning", "/solve": "solve", "/ai": "ai", "/compress": "compress", "/export": "export", "/essay": "essay", "/study": "study", "/learning-workspace": "learning-workspace", "/study-plan": "study-plan", "/english-reader": "english-reader", "/weekly": "weekly", "/challenge": "challenge", "/online-pk": "online-pk", "/grades": "grades", "/report": "report", "/admin": "admin", "/profile": "profile", "/dashboard": "dashboard" };
 const FEATURE_GUIDANCE: Record<string, { title: string; text: string }> = {
   learning: { title: "線上學習使用提醒", text: "課程內容依正式教材建立；尚未完成的科目與互動模型會明確顯示開發中，不使用假功能。" },
@@ -141,19 +140,19 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [advice, setAdvice] = useState<string>("");
   const [adviceLoading, setAdviceLoading] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
-  // Non-essential shell work (gift rain/popup, presence, install/usage
-  // guides) waits for first paint / idle — the page itself never waits
+  // Non-essential shell work (gift rain/popup, install/usage guides)
+  // waits for first paint / idle — the page itself never waits
   // on any of it. shellReady flips once, shortly after entry.
   const [shellReady, setShellReady] = useState(false);
-  // Presence (online count) is non-essential for first paint: it starts
-  // only after idle, so entry pays no extra request for a header number.
-  const [presenceEnabled, setPresenceEnabled] = useState(false);
   const [notificationPromptStage, setNotificationPromptStage] = useState<0 | 1 | 2 | 3 | null>(null);
   const [usageGuideOpen, setUsageGuideOpen] = useState(false);
   const [inAppBrowser] = useState(() => typeof navigator !== "undefined" && /FBAN|FBAV|Instagram|Line\/|Twitter|MicroMessenger|; wv\)|WebView/i.test(navigator.userAgent || ""));
   const [androidDevice] = useState(() => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || ""));
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [redeemOpen, setRedeemOpen] = useState(false);
   const [redeemCode, setRedeemCode] = useState("");
   const [redeeming, setRedeeming] = useState(false);
@@ -163,7 +162,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [pkRoomLoading, setPkRoomLoading] = useState(false);
   const [pkRoomJoining, setPkRoomJoining] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [rotatingFeatureIndex, setRotatingFeatureIndex] = useState(0);
   const [quickChatId, setQuickChatId] = useState<string | null>(null);
   const [quickChatMode, setQuickChatMode] = useState("teacher");
   const [quickChatInput, setQuickChatInput] = useState("");
@@ -177,10 +175,9 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
 
   useEffect(() => {
     // One idle gate for the whole shell's non-essential work: gift
-    // surfaces mount and the presence summary starts fetching only now.
+    // Gift surfaces mount only now.
     return onIdle(() => {
       setShellReady(true);
-      setPresenceEnabled(true);
     }, 3000);
   }, []);
 
@@ -234,23 +231,31 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   // 管理員帳號本身不受限制、全部不限量，所以不顯示總用量列。
   const totalUsage = computeTotalUsage(quotaRows);
   const proClaims = useApi<{ claims: Array<{ id: string; title: string; days: number; reason: string; status: string; grantedAt: string; claimedAt: string | null }> }>("/pro/claims/pending");
-  const presence = useApi<{ online: number; asOf: string }>(presenceEnabled ? "/pk/presence/summary" : null);
   const proDays = account.data?.membership?.expiresAt ? Math.max(0, Math.ceil((new Date(account.data.membership.expiresAt).getTime() - now) / 86400000)) : null;
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
     return () => window.clearInterval(timer);
   }, []);
-  useEffect(() => {
-    const timer = window.setInterval(() => setRotatingFeatureIndex((value) => (value + 1) % ROTATING_NEW_FEATURES.length), 300000);
-    return () => window.clearInterval(timer);
-  }, []);
 
+  // 帳號選單：點外面或按 Escape 就關上。2026-12-05 / 2026-12-11 兩次「選單壞掉」
+  // 都是選單關不掉／定位跑掉被使用者感覺成壞掉；定位本身靠 theme 刪除修復，
+  // 這裡補上關閉行為，並由 tests/account-menu-position.test.ts 鎖住。
   useEffect(() => {
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void presence.reload(); }, 120_000);
-    return () => window.clearInterval(timer);
-  }, [presence.reload]);
-
+    if (!accountMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(event.target as Node)) setAccountMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAccountMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [accountMenuOpen]);
   useEffect(() => {
     let registration: ServiceWorkerRegistration | undefined;
     let cancelIdle: (() => void) | undefined;
@@ -485,6 +490,24 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     if (quickChatId) await apiPatch(`/ai/conversations/${quickChatId}`, { mode });
   }, [quickChatId]);
 
+  const uploadAvatar = useCallback(async (file: File) => {
+    setAvatarBusy(true);
+    try {
+      const prepared = await prepareAvatarImage(file);
+      const form = new FormData();
+      form.append("file", prepared.blob, prepared.filename);
+      await apiPost("/account/avatar", form);
+      setAccountMenuOpen(false);
+      // Shell 的 user 是 server-rendered：refresh 後 layout 重新取回新的 avatarSeed。
+      router.refresh();
+      toast.push("success", "個人頭像已更新；其他 StudyNova 使用者也能看到。");
+    } catch (err) {
+      toast.push("error", errorMessage(err));
+    } finally {
+      setAvatarBusy(false);
+    }
+  }, [router, toast]);
+
   const logout = useCallback(async () => {
     setAccountMenuOpen(false);
     await apiPost("/auth/logout");
@@ -604,22 +627,23 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           <Wordmark size={42} />
         </Link>
         <nav className="flex-1 space-y-1 overflow-y-auto scroll-thin">
-          {([...SIDE_NAV, ...(examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName }] : []), ...(examVocabulary.data?.enabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : [])]).map((item) => {
+          {buildStudentNav(
+            examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ?? false,
+            examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt ?? null,
+            examVocabulary.data?.enabled ?? false,
+          ).map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-            const isPk = item.href === "/pk";
-            const isExamPrep = item.href === "/exam-prep";
-            const isExamVocabulary = item.href === "/exam-vocabulary";
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`focus-ring flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
-                  active ? "bg-white text-[#0B7A6B] shadow-[0_3px_0_#1e293b]" : "text-white/85 hover:bg-white/15 hover:text-white"
+                aria-current={active ? "page" : undefined}
+                className={`app-nav-link focus-ring flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
+                  active ? "bg-white font-bold text-[#0B7A6B] shadow-[0_3px_0_#1e293b]" : "text-white/85 hover:bg-white/15 hover:text-white"
                 }`}
               >
-                {isPk ? <SymbolIcon name="duel" size={19} active={active} /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="今天想來點刷刷題" className="h-10 w-10 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : <SymbolIcon name={item.icon} size={19} active={active} />}
+                <SymbolIcon name={item.icon} size={19} active={active} />
                 <span className="truncate">{item.label}</span>
-                {isPk && <span className="pk-beta-badge">BETA</span>}
               </Link>
             );
           })}
@@ -635,8 +659,13 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           )}
         </nav>
         <div className="rounded-2xl border-2 border-[#1e293b] bg-white p-3 text-xs shadow-[0_3px_0_#1e293b]">
-          <p className={`truncate font-medium ${user.isPro ? "pro-name" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</p>
-          <p className="truncate text-muted">{user.novaId}</p>
+          <div className="flex items-center gap-2">
+            <UserAvatar userId={user.userId} avatarSeed={user.avatarSeed} displayName={user.displayName} size={32} />
+            <div className="min-w-0">
+              <p className={`truncate font-medium ${user.isPro ? "pro-name" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</p>
+              <p className="truncate text-muted">{user.novaId}</p>
+            </div>
+          </div>
           <div className="mt-2 flex items-center gap-1.5">
             {user.isPro && <Badge tone="teal">Nova Pro</Badge>}
             <Badge tone="cyan">Lv.{level}</Badge>
@@ -652,9 +681,8 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         {/* Header */}
         <header className="print:hidden sticky top-0 z-40 border-b-2 border-[#1e293b] bg-white">
           <div className="mx-auto flex max-w-6xl items-center gap-1.5 px-2 py-2.5 min-[480px]:gap-2 min-[480px]:px-3 sm:px-5">
-            <Link href="/dashboard" className="focus-ring flex min-w-0 items-center gap-2 lg:hidden">
+            <Link href="/dashboard" className="focus-ring flex min-w-0 items-center gap-2 lg:hidden" aria-label="回首頁">
               <LogoMark size={62} />
-              <span className="inline-flex max-w-[6.5rem] items-center gap-1 overflow-hidden whitespace-nowrap rounded-full border border-[#0E9F8A]/30 bg-[#D9F2EE] px-2 py-0.5 text-[10px] font-bold leading-[1.15] text-[#0B7A6B]" title="目前正在 StudyNova 一起學習的人數"><span className="h-[7px] w-[7px] shrink-0 animate-pulse rounded-full bg-[#0E9F8A]" />{presence.data?.online ?? "—"}<span className="max-[479px]:hidden"> 人在線</span></span>
             </Link>
             <div className="flex-1" />
             <button onClick={() => setSearchOpen(true)} aria-label="搜尋" className="focus-ring rounded-xl border border-[var(--line)] px-2.5 py-2 text-sm hover:bg-[#F4FAF9]">
@@ -670,7 +698,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
               <SymbolIcon name="bell" size={18} />
               {unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-[#E5484D] px-1.5 text-[10px] font-bold text-white">{unread > 9 ? "9+" : unread}</span>}
             </button>
-            <div className="relative">
+            <div className="relative" ref={accountMenuRef}>
               <button
                 type="button"
                 onClick={() => setAccountMenuOpen((open) => !open)}
@@ -679,9 +707,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 aria-haspopup="menu"
                 className={`focus-ring flex items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-[#F4FAF9] ${user.isPro ? "border-2 border-[#0E9F8A]" : "border-[var(--line)]"}`}
               >
-                <span className={`grid h-6 w-6 place-items-center rounded-full border text-[11px] font-bold shadow-sm ${user.isTester ? "tester-avatar" : user.isPro ? "border-[#0E9F8A] bg-[#D9F2EE] text-[#0B7A6B]" : "border-[#0E9F8A]/40 bg-[#0E9F8A] text-white"}`}>
-                  {user.displayName.slice(0, 1)}
-                </span>
+                <UserAvatar userId={user.userId} avatarSeed={user.avatarSeed} displayName={user.displayName} size={24} className={user.isTester ? "tester-avatar" : ""} />
                 <span className={`hidden max-w-[90px] truncate sm:inline ${user.isPro ? "pro-name font-semibold" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</span>
                 <span className="text-[10px] text-muted" aria-hidden="true">⌄</span>
               </button>
@@ -693,6 +719,16 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                     <p className="mt-0.5 truncate text-[11px] text-muted">{user.novaId}</p>
                   </div>
                   <div className="border-t border-[var(--line)] pt-1.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={avatarBusy}
+                      onClick={() => avatarInputRef.current?.click()}
+                      className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm text-muted transition hover:bg-[#F4FAF9] hover:text-[var(--text)]"
+                    >
+                      <span>{avatarBusy ? "頭像上傳中…" : "更換頭像"}</span><span aria-hidden="true">↑</span>
+                    </button>
+                    <input ref={avatarInputRef} type="file" accept="image/jpeg,image/png,image/webp" aria-label="選擇個人頭像圖片" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadAvatar(file); }} />
                     <Link
                       href="/profile"
                       role="menuitem"
@@ -772,12 +808,10 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           </div>
         </header>
 
-        <FestivalBanner />
         {shellReady && <GiftRain />}
         {shellReady && <GiftEventPopup />}
 
         <main className="app-main mx-auto min-w-0 max-w-6xl overflow-x-clip px-3 py-4 sm:px-5 sm:py-6 print:p-0 print:m-0 print:max-w-none">
-          {FEATURE_GUIDANCE[featureKey] && <div className="print:hidden mb-4 rounded-xl border border-[#7CC7E8]/50 bg-[#E3F3FB] px-3 py-2.5 text-xs leading-5"><span className="font-black text-[#0b6fa4]">{FEATURE_GUIDANCE[featureKey].title}：</span><span className="text-muted"> {FEATURE_GUIDANCE[featureKey].text}</span></div>}
           <ShellDataContext.Provider value={{ dashboard: summary, examPrep, examVocabulary }}>
             {children}
           </ShellDataContext.Provider>
@@ -794,27 +828,25 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       {/* Mobile bottom nav */}
       <nav aria-label="手機主要導覽" className="print:hidden bottom-nav fixed inset-x-0 bottom-0 z-50 border-t-2 border-[#1e293b] bg-white shadow-[0_-2px_12px_rgba(30,41,59,0.06)] lg:hidden">
         <ul className="mx-auto flex max-w-lg items-stretch justify-start gap-0.5 overflow-x-auto overscroll-contain px-1.5 py-1.5 touch-pan-x sm:px-2">
-          {([...NAV, ...(examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrep.data.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt }] : []), ...(examVocabulary.data?.enabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : [])]).map((item) => {
+          {buildStudentNav(
+            examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ?? false,
+            examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt ?? null,
+            examVocabulary.data?.enabled ?? false,
+          ).map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-            const isPk = item.href === "/pk";
-            const isEnglishReader = item.href === "/english-reader";
-            const isExamPrep = item.href === "/exam-prep";
-            const isExamVocabulary = item.href === "/exam-vocabulary";
             const closingSoon = Boolean(item.special && item.closeAt && new Date(item.closeAt).getTime() - now < 3 * 24 * 60 * 60 * 1000);
             return (
               <li key={item.href} className="min-w-[68px] shrink-0 flex-1">
                 <Link
                   href={item.href}
                   aria-label={item.label}
-                  className={`mobile-nav-item focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[10px] font-medium leading-none sm:px-1 sm:text-[11px] ${active ? "bg-[#0e9f8a] text-white border-2 border-[#1e293b] shadow-[0_3px_0_#1e293b]" : "text-muted"} ${isEnglishReader ? "english-reader-nav-item" : isPk ? "pk-nav-item" : item.special ? "exam-nav-item" : isExamVocabulary ? "vocabulary-nav-item" : ""} ${active && isEnglishReader ? "english-reader-nav-item-active" : ""} ${active && isPk ? "pk-nav-item-active" : ""} ${active && item.special && !isPk ? "exam-nav-item-active" : ""} ${active && isExamVocabulary ? "vocabulary-nav-item-active" : ""}`}
+                  aria-current={active ? "page" : undefined}
+                  className={`mobile-nav-item app-nav-link focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[10px] font-medium leading-none sm:px-1 sm:text-[11px] ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : "text-muted"} ${item.special ? "exam-nav-item" : ""} ${active && item.special ? "exam-nav-item-active" : ""}`}
                 >
-                  {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#0E9F8A]" aria-hidden="true" />}
-                  {isExamVocabulary && <span className="absolute right-[17%] top-[2px] text-[10px] text-[#E85A4A]" aria-hidden="true">✦</span>}
-                  {isEnglishReader ? <img src="/brand/english-reader-feature.png" alt="英文雜誌閱讀器" className="english-reader-nav-image" /> : isPk ? <SymbolIcon name="duel" size={18} active={active} /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="今天想來點刷刷題" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0 sm:h-5 sm:w-5" /></span>}
-                  <span className="max-w-full truncate">{item.label}</span>{(item.featured && !isEnglishReader) && <span className="absolute right-1 top-0 rounded-full bg-[#E5484D] px-1 text-[8px] font-black text-slate-950">NEW</span>}{isExamVocabulary && <span className="absolute left-1/2 top-[1px] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#7CC7E8] px-[5px] py-px text-[7px] font-black leading-[1.2] text-[#0B3D36]">新內容</span>}
-                  {isEnglishReader && <span className="english-reader-nav-badge">PRO・朗讀</span>}
-                  {isPk && <span className="pk-beta-badge pk-beta-mobile">BETA</span>}
-                  {closingSoon && !isExamPrep && <span className="exam-nav-countdown">即將結束</span>}
+                  {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#ffc53d]" aria-hidden="true" />}
+                  <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0 sm:h-5 sm:w-5" /></span>
+                  <span className="max-w-full truncate">{item.label}</span>
+                  {closingSoon && <span className="exam-nav-countdown">即將結束</span>}
                 </Link>
               </li>
             );

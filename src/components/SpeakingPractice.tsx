@@ -430,7 +430,7 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
       )}
 
       {session?.handout && handoutOpen && (
-        <Card title={`本場講義：${session.handout.topic}`} subtitle="依本場主題即時產生，可列印。" action={<Button size="sm" variant="ghost" onClick={() => window.print()}>列印／存成 PDF</Button>}>
+        <Card className="border-t-[6px] border-t-[#0e9f8a]" title={`本場講義：${session.handout.topic}`} subtitle="依本場主題即時產生，可列印。" action={<Button size="sm" variant="ghost" onClick={() => window.print()}>列印／存成 PDF</Button>}>
           <div className="space-y-4 text-sm">
             <div>
               <p className="font-semibold">主題單字</p>
@@ -458,7 +458,7 @@ export default function SpeakingPractice({ zone, assistantName }: { zone: Speaki
       )}
 
       {session?.status === "ended" && session.summary && (
-        <Card title="練習總結" subtitle="依本場逐字稿產生，不是固定模板。">
+        <Card className="border-t-[6px] border-t-[#0e9f8a]" title="練習總結" subtitle="依本場逐字稿產生，不是固定模板。">
           <div className="space-y-4 text-sm">
             <p>{session.summary.overall}</p>
             <div className="grid gap-2 sm:grid-cols-2">

@@ -106,9 +106,7 @@ export const PREVIEW_PRESET_GROUPS: PreviewPresetGroup[] = [
   },
 ];
 
-/** 預覽 iframe 的網址：只在選了節慶主題時加上 previewFestival 參數。 */
-export function buildPreviewSrc(path: string, festival: string | null): string {
-  if (!festival || festival === "default") return path;
-  const separator = path.includes("?") ? "&" : "?";
-  return `${path}${separator}previewFestival=${encodeURIComponent(festival)}`;
+/** 預覽 iframe 的網址：節慶主題系統已刪除（2026-12-11），預覽就是原站畫面。 */
+export function buildPreviewSrc(path: string): string {
+  return path;
 }

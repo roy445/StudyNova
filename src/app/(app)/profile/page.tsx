@@ -9,6 +9,7 @@ import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useAp
 import { computeTotalUsage } from "@/lib/plan-limit-text";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
 import { AchievementBadges } from "@/components/AchievementBadges";
+import { prepareAvatarImage } from "@/lib/avatar-upload";
 
 type Novi = {
   profile: { name: string; level: number; xp: number; skin: string; core: string; effect: string; float: string; voice: string; title: string; badge: string; frame: string } | null;
@@ -20,25 +21,6 @@ type Novi = {
   isPro: boolean;
 };
 type AiUsage = { budget: { plan: "free" | "pro"; daily: { used: number; limit: number; remaining: number; percent: number }; monthly: { used: number; limit: number; remaining: number; percent: number }; dailyResetAt: string; monthlyResetAt: string }; daily: Array<{ day: string; tokens: number; calls: number }> };
-
-async function prepareAvatarImage(file: File): Promise<{ blob: Blob; filename: string }> {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type.toLowerCase())) throw new Error("請選擇 JPEG、PNG 或 WebP 圖片。")
-  if (file.size > 20 * 1024 * 1024) throw new Error("原始圖片超過 20 MB，請先選擇較小的圖片。")
-  const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement("canvas")
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-  const context = canvas.getContext("2d")
-  if (!context) { bitmap.close(); throw new Error("此瀏覽器無法處理頭像圖片。") }
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  bitmap.close()
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.84))
-  if (!blob) throw new Error("圖片縮小失敗，請換一張圖片或改用其他瀏覽器。")
-  if (blob.size > 1_500_000) throw new Error("縮小後圖片仍超過 1.5 MB，請選擇較簡單的圖片。")
-  const ext = blob.type === "image/png" ? "png" : blob.type === "image/jpeg" ? "jpg" : "webp"
-  return { blob, filename: `avatar.${ext}` }
-}
 
 function ProfileInner() {
   const toast = useToast();

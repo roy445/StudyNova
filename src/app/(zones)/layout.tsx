@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  *
  * This layout intentionally does NOT render AppShell: no top nav, no
  * bottom nav, no GiftRain, no GiftEventPopup, no notification bell, no
- * share banner, no FestivalBanner, no announcements. The root layout
+ * share banner, no announcements. The root layout
  * (src/app/layout.tsx) does not apply AppShell — only
  * src/app/(app)/layout.tsx does — so a separate route group is enough
  * to exclude it; nothing in this tree imports AppShell.

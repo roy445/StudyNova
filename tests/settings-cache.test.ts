@@ -13,10 +13,10 @@ describe("SettingsCache", () => {
         },
         60_000,
       );
-      const first = await cache.get("festival_mode");
-      const second = await cache.get("festival_mode");
-      expect(first).toEqual({ key: "festival_mode", n: 1 });
-      expect(second).toEqual({ key: "festival_mode", n: 1 });
+      const first = await cache.get("ai_question_converter");
+      const second = await cache.get("ai_question_converter");
+      expect(first).toEqual({ key: "ai_question_converter", n: 1 });
+      expect(second).toEqual({ key: "ai_question_converter", n: 1 });
       expect(calls).toBe(1);
     } finally {
       vi.useRealTimers();
@@ -31,11 +31,11 @@ describe("SettingsCache", () => {
         calls += 1;
         return calls;
       }, 60_000);
-      expect(await cache.get("christmas_theme")).toBe(1);
+      expect(await cache.get("some_setting_key")).toBe(1);
       await vi.advanceTimersByTimeAsync(59_000);
-      expect(await cache.get("christmas_theme")).toBe(1);
+      expect(await cache.get("some_setting_key")).toBe(1);
       await vi.advanceTimersByTimeAsync(2_000);
-      expect(await cache.get("christmas_theme")).toBe(2);
+      expect(await cache.get("some_setting_key")).toBe(2);
       expect(calls).toBe(2);
     } finally {
       vi.useRealTimers();

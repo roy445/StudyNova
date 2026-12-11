@@ -89,61 +89,8 @@
   --custom-button-radius: 14px;
   --custom-shadow: var(--shadow);
   --custom-motion: 220ms;
-  --festival-primary: #0e9f8a;
-  --festival-accent: #ff7a6b;
 }
 
-html[data-festival="lunar-new-year"] body::before { background: radial-gradient(900px 560px at 12% 0%, color-mix(in srgb, var(--festival-primary) 28%, transparent), transparent 62%), radial-gradient(800px 520px at 88% 4%, color-mix(in srgb, var(--festival-accent) 20%, transparent), transparent 60%); }
-html[data-festival="double-11"] body::before,
-html[data-festival="black-friday"] body::before { background: radial-gradient(900px 560px at 50% 0%, color-mix(in srgb, var(--festival-primary) 22%, transparent), transparent 64%); }
-html[data-festival="halloween"] body::before { background: radial-gradient(900px 560px at 15% 0%, color-mix(in srgb, var(--festival-primary) 24%, transparent), transparent 62%), radial-gradient(800px 520px at 85% 5%, color-mix(in srgb, var(--festival-accent) 22%, transparent), transparent 60%); }
-html[data-festival]:not([data-festival="default"]) .glass,
-html[data-festival]:not([data-festival="default"]) .glass-soft { border-color: color-mix(in srgb, var(--festival-primary) 30%, var(--line)); }
-
-/* ------------------------------------------------ Festival themes: lunar-new-year & halloween
-   Light base + festive accent tokens only — festivals never change the
-   page background to dark. Never set position on .glass here: a Christmas
-   position:relative rule once overrode the account menu's `absolute`
-   and broke the dropdown. */
-html[data-festival="lunar-new-year"] {
-  --bg: #ffffff;
-  --surface: #ffffff;
-  --surface-solid: #ffffff;
-  --line: #e2e8f0;
-  --text: #1e293b;
-  --muted: #64748b;
-  --shadow: 0 2px 0 #e2e8f0, 0 8px 24px rgba(30, 41, 59, 0.06);
-  --festival-primary: #d42b2b;
-  --festival-accent: #b45309;
-}
-html[data-festival="lunar-new-year"] body::before {
-  background: linear-gradient(180deg, #ffe4e0 0, #fef3c7 4px, transparent 4px);
-}
-html[data-festival="lunar-new-year"] .neon-text { color: #b42318; }
-html[data-festival="lunar-new-year"] header { background: #ffffff; border-color: #e2e8f0; }
-html[data-festival="lunar-new-year"] .bottom-nav,
-html[data-festival="lunar-new-year"] [aria-label="主要導覽"] { background: #ffffff; border-color: #e2e8f0; }
-
-html[data-festival="halloween"] {
-  --bg: #ffffff;
-  --surface: #ffffff;
-  --surface-solid: #ffffff;
-  --line: #e2e8f0;
-  --text: #1e293b;
-  --muted: #64748b;
-  --shadow: 0 2px 0 #e2e8f0, 0 8px 24px rgba(30, 41, 59, 0.06);
-  --festival-primary: #ea7a1f;
-  --festival-accent: #8b5cf6;
-}
-html[data-festival="halloween"] body::before {
-  background: linear-gradient(180deg, #ffe4e0 0, #ede9fe 4px, transparent 4px);
-}
-html[data-festival="halloween"] .neon-text { color: #6d28d9; }
-html[data-festival="halloween"] header { background: #ffffff; border-color: #e2e8f0; }
-html[data-festival="halloween"] .bottom-nav,
-html[data-festival="halloween"] [aria-label="主要導覽"] { background: #ffffff; border-color: #e2e8f0; }
-
-html[data-festival="default"] .festival-banner { display: none; }
 
 html[data-theme="light"] {
   color-scheme: light;
@@ -592,22 +539,22 @@ html[data-motion="reduced"] *::after {
   #printable-handout section { break-inside: avoid; page-break-inside: avoid; }
   #printable-handout table { width: 100% !important; border-collapse: collapse !important; }
   #printable-handout th, #printable-handout td { border: 1px solid #94a3b8 !important; padding: 6px 8px !important; }
-  #printable-handout th { background-color: #f1f5f9 !important; }
+  #printable-handout th { background-color: #d9f2ee !important; }
 
   .learning-handout { color: #172033; font-family: "StudyNova CJK", "Noto Sans TC", sans-serif; line-height: 1.75; display: block !important; }
-  .learning-handout .handout-cover { border-bottom: 3px solid #37a9c9; margin-bottom: 1.5rem; padding-bottom: 1.2rem; }
-  .learning-handout .handout-kicker { color: #1685a8; font-size: 10pt; font-weight: 800; letter-spacing: .16em; }
-  .learning-handout h1 { margin: .35rem 0 .7rem; color: #102a43; font-size: 24pt; line-height: 1.25; }
-  .learning-handout h2 { margin: 1.5rem 0 .65rem; border-bottom: 1px solid #b9d5df; color: #126782; font-size: 15pt; }
+  .learning-handout .handout-cover { border-bottom: 3px solid #0e9f8a; margin-bottom: 1.5rem; padding-bottom: 1.2rem; }
+  .learning-handout .handout-kicker { color: #0b7a6b; font-size: 10pt; font-weight: 800; letter-spacing: .16em; }
+  .learning-handout h1 { margin: .35rem 0 .7rem; color: #1e293b; font-size: 24pt; line-height: 1.25; }
+  .learning-handout h2 { margin: 1.5rem 0 .65rem; border-bottom: 1px solid #d9f2ee; color: #0b7a6b; font-size: 15pt; }
   .learning-handout h3 { margin: 0 0 .35rem; color: #263d55; font-size: 12pt; }
   .learning-handout section { break-inside: avoid; }
   .learning-handout .handout-block { margin: .75rem 0; break-inside: avoid; }
-  .learning-handout .handout-example { border-left: 3px solid #e4b34d; background: #fff8e6; padding: .45rem .7rem; }
+  .learning-handout .handout-example { border-left: 3px solid #ffc53d; background: #fef3c7; padding: .45rem .7rem; }
   .learning-handout .handout-meta { color: #63758a; font-size: 10pt; }
   .learning-handout .handout-formulas { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem 1.5rem; padding-left: 1.25rem; }
   .learning-handout table { width: 100%; border-collapse: collapse; font-size: 10pt; }
   .learning-handout th, .learning-handout td { border: 1px solid #b9c9d4; padding: .45rem .55rem; text-align: left; vertical-align: top; }
-  .learning-handout th { background: #eaf5f8; color: #126782; }
+  .learning-handout th { background: #d9f2ee; color: #0b7a6b; }
   .learning-handout .handout-notes { border-top: 1px solid #aab9c5; margin-top: 1.25rem; padding-top: .6rem; color: #63758a; }
 }
 
@@ -659,91 +606,6 @@ html[data-motion="reduced"] *::after {
 }
 .no-scrollbar {
   scrollbar-width: none;
-}
-
-/* ------------------------------------------------ Christmas theme layer
-   Light base + festive accent tokens only — never a dark background.
-   Snowfall is light grey-white; intensity defaults to soft (ThemeLayer). */
-html[data-festival="christmas"] {
-  --christmas-primary: #0e9f8a;
-  --christmas-accent: #ff7a6b;
-  --christmas-red: #e5484d;
-  --bg: #ffffff;
-  --surface: #ffffff;
-  --surface-solid: #ffffff;
-  --line: #e2e8f0;
-  --text: #1e293b;
-  --muted: #64748b;
-  --shadow: 0 2px 0 #e2e8f0, 0 8px 24px rgba(30, 41, 59, 0.06);
-}
-html[data-festival="christmas"] body::before {
-  background: linear-gradient(180deg, #d9f2ee 0, #ffe4e0 4px, transparent 4px);
-}
-html[data-festival="christmas"] .glass,
-html[data-festival="christmas"] .glass-soft {
-  border-color: #e2e8f0;
-  box-shadow: 0 2px 0 #e2e8f0, 0 8px 24px rgba(30, 41, 59, 0.06);
-}
-html[data-festival="christmas"] .neon-text { color: #0b7a6b; }
-html[data-festival="christmas"] button:hover,
-html[data-festival="christmas"] a:hover { filter: none; }
-.christmas-snowfall {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-  opacity: 0.5;
-}
-.christmas-snowflake {
-  position: absolute;
-  top: 0;
-  display: block;
-  will-change: transform;
-  animation: snowflake-fall linear infinite;
-}
-.christmas-snowflake-sway {
-  display: block;
-  will-change: transform;
-  animation: snowflake-sway ease-in-out infinite alternate;
-}
-.christmas-snowflake-svg {
-  display: block;
-  filter: drop-shadow(0 0 4px rgba(100, 116, 139, 0.25));
-  animation: snowflake-spin linear infinite;
-}
-@media (max-width: 640px) {
-  .christmas-snowflake:nth-child(3n) { display: none; }
-}
-.christmas-snowfall ~ * { position: relative; z-index: 1; }
-html[data-christmas-snow="off"] .christmas-snowfall,
-html[data-festival="default"] .christmas-snowfall { display: none; }
-html[data-festival-intensity="soft"] .christmas-snowfall { opacity: 0.38; }
-html[data-festival-intensity="festive"] .christmas-snowfall { opacity: 0.62; }
-@keyframes snowflake-fall { from { transform: translate3d(0, -12vh, 0); } to { transform: translate3d(0, 112vh, 0); } }
-@keyframes snowflake-sway { from { transform: translateX(calc(var(--snow-sway, 24px) * -1)); } to { transform: translateX(var(--snow-sway, 24px)); } }
-@keyframes snowflake-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-.christmas-reindeer {
-  position: fixed;
-  top: 18%;
-  left: -220px;
-  z-index: 70;
-  width: 190px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-  animation: christmas-reindeer-flight 10.5s cubic-bezier(.35,.05,.65,.95) both;
-}
-.christmas-reindeer img { position: relative; z-index: 2; display: block; width: 190px; height: auto; }
-.christmas-reindeer-glow { position: absolute; left: 18px; top: 24px; width: 150px; height: 48px; border-radius: 50%; background: var(--christmas-primary); filter: blur(24px); opacity: .18; }
-.christmas-reindeer-label { display: block; margin: -2px auto 0; width: max-content; border: 1px solid #e2e8f0; border-radius: 999px; background: #ffffff; padding: 3px 9px; font-size: 10px; color: #1e293b; box-shadow: 0 2px 0 #e2e8f0; }
-.christmas-reward-toast { position: fixed; right: 18px; bottom: 112px; z-index: 80; border: 1.5px solid #e2e8f0; border-radius: 16px; background: #ffffff; padding: 10px 14px; color: #1e293b; box-shadow: 0 12px 32px rgba(30, 41, 59, 0.16); animation: nova-pop .35s ease-out both; font-size: 12px; }
-@keyframes christmas-reindeer-flight { 0% { transform: translate3d(0, 0, 0) rotate(-2deg); opacity: 0; } 8% { opacity: 1; } 48% { transform: translate3d(58vw, -18px, 0) rotate(2deg); } 92% { opacity: 1; } 100% { transform: translate3d(calc(100vw + 260px), 18px, 0) rotate(-1deg); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .christmas-snowfall { display: none; }
-  .christmas-reindeer { animation: none; }
-  .christmas-reindeer { left: auto; right: 18px; top: 20%; opacity: 1; }
 }
 
 /* Vocabulary and personal-word reading surfaces intentionally escape the desktop content cap. */
@@ -1065,65 +927,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--custom-secondary
 @keyframes signup-soft-pulse { 0%, 72%, 100% { box-shadow: 0 10px 28px rgba(73,220,204,.16), 0 0 0 rgba(95,226,210,0); filter: brightness(1); } 82% { box-shadow: 0 12px 30px rgba(73,220,204,.3), 0 0 22px rgba(95,226,210,.25); filter: brightness(1.08); } 89% { box-shadow: 0 12px 34px rgba(73,220,204,.22), 0 0 11px rgba(95,226,210,.14); filter: brightness(1.03); } }
 @media (prefers-reduced-motion: reduce) { .landing-page::before, .auth-screen::before, .landing-signup { animation: none; } }
 
-/* ------------------------------------------------ Christmas Limited Edition: site-wide polish */
-html[data-festival="christmas"] {
-  --christmas-green: #2f9d63;
-  --christmas-cream: #fff7e7;
-}
-html[data-festival="christmas"] body {
-  background: #ffffff;
-  background-image: radial-gradient(ellipse at 50% -18%, rgba(67,177,255,.16), transparent 52%), radial-gradient(ellipse at 100% 60%, rgba(185,49,84,.10), transparent 42%);
-}
-html[data-festival="christmas"] body::after {
-  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .16;
-  background-image: linear-gradient(115deg, transparent 0 48%, rgba(255,255,255,.09) 49%, transparent 50%), radial-gradient(circle, rgba(255,255,255,.32) 0 1px, transparent 1.5px);
-  background-size: 100% 100%, 180px 220px; mix-blend-mode: screen;
-}
-html[data-festival="christmas"] .glass,
-html[data-festival="christmas"] .glass-soft,
-html[data-festival="christmas"] .auth-card {
-  border-color: rgba(143,219,255,.28);
-  background: linear-gradient(145deg, rgba(13,43,75,.84), rgba(7,22,43,.74));
-  box-shadow: 0 24px 70px -32px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.08), 0 0 0 1px rgba(255,200,87,.035);
-}
-/* position: relative is only for the ::before gold line anchor. It must NOT
-   apply to .glass elements that are already absolutely/fixed positioned:
-   it used to override the account menu's `absolute` (same specificity, but
-   unlayered author CSS beats @layer utilities), turning the dropdown into
-   an in-flow block that expanded the whole header on every screen. */
-html[data-festival="christmas"] .glass:not(.absolute):not(.fixed),
-html[data-festival="christmas"] .glass-soft,
-html[data-festival="christmas"] .auth-card {
-  position: relative; overflow: hidden;
-}
-html[data-festival="christmas"] .glass::before,
-html[data-festival="christmas"] .auth-card::before {
-  content: ""; position: absolute; left: 10%; right: 10%; top: 0; height: 1px;
-  background: linear-gradient(90deg, transparent, var(--christmas-accent), transparent); opacity: .72;
-}
-html[data-festival="christmas"] .auth-screen { background: radial-gradient(circle at 50% 12%, rgba(70,180,255,.14), transparent 36%), linear-gradient(160deg, rgba(255,255,255,.42), rgba(20,7,34,.5)); }
-html[data-festival="christmas"] .auth-screen .auth-card { border-radius: 28px; }
-html[data-festival="christmas"] input,
-html[data-festival="christmas"] textarea,
-html[data-festival="christmas"] select { border-color: rgba(126,204,241,.3) !important; background-color: rgba(1,12,27,.48) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.035); }
-html[data-festival="christmas"] input:focus,
-html[data-festival="christmas"] textarea:focus,
-html[data-festival="christmas"] select:focus { border-color: var(--christmas-primary) !important; box-shadow: 0 0 0 3px rgba(102,224,255,.12), 0 0 22px rgba(102,224,255,.08); }
-html[data-festival="christmas"] .auth-card h1,
-html[data-festival="christmas"] .auth-card h2,
-html[data-festival="christmas"] .auth-card h3 { color: #1e293b; }
-html[data-festival="christmas"] header { background: linear-gradient(90deg, rgba(255,255,255,.94), rgba(255,255,255,.9), rgba(255,255,255,.92)) !important; box-shadow: 0 12px 38px -25px rgba(0,0,0,.9), inset 0 -1px 0 rgba(255,200,87,.08); }
-html[data-festival="christmas"] header, html[data-festival="christmas"] nav { border-color: rgba(129,212,247,.2) !important; }
-html[data-festival="christmas"] .bottom-nav,
-html[data-festival="christmas"] [aria-label="主要導覽"] { background: linear-gradient(180deg, rgba(255,255,255,.9), rgba(255,255,255,.97)) !important; border-color: rgba(102,224,255,.24) !important; box-shadow: 0 -12px 35px -26px rgba(102,224,255,.55); }
-html[data-festival="christmas"] .christmas-reindeer { max-width: min(190px, 42vw); }
-@media (max-width: 640px) {
-  html[data-festival="christmas"] .christmas-reindeer { top: 12%; width: 142px; }
-  html[data-festival="christmas"] .christmas-reindeer img { width: 142px; }
-  html[data-festival="christmas"] .christmas-reward-toast { right: 12px; bottom: 92px; max-width: calc(100vw - 24px); }
-  html[data-festival="christmas"] .auth-card { margin: .5rem 0; padding: 1.15rem !important; }
-}
-@media (prefers-reduced-motion: reduce) { html[data-festival="christmas"] body::after { display: none; } }
 
 /* ------------------------------------------------------------------ */
 /* IELTS / TOEIC immersive zones (Phase 1) — zone-scoped rules only.  */
@@ -1557,8 +1360,8 @@ html[data-festival="christmas"] .christmas-reindeer { max-width: min(190px, 42vw
 /* ================================================================
    CAMPUS ENERGY REDESIGN (2026-12-10) — light-first Duolingo-like.
    Appended overrides: light tokens win over the legacy dark rules
-   above. Festival themes are light-base + accent only (never a dark
-   background). CustomizationRuntime --custom-* colours are ignored
+   above. (The festival theme system was deleted 2026-12-11; the site
+   always keeps the original light style.) CustomizationRuntime --custom-* colours are ignored
    here: globals no longer reads them for buttons/gradients.
    ================================================================ */
 :root {
@@ -1580,40 +1383,6 @@ body { background: #ffffff; color: #1e293b; font-family: "Nunito", "StudyNova CJ
 body::before { background: linear-gradient(180deg, #d9f2ee 0, #eaf7f5 3px, transparent 3px); }
 h1, h2, h3 { font-weight: 800; }
 
-/* Festival: light base + accent tokens only. Never dark. */
-html[data-festival="lunar-new-year"], html[data-festival="halloween"],
-html[data-festival="christmas"], html[data-festival="double-11"],
-html[data-festival="black-friday"] {
-  --bg: #ffffff; --surface: #ffffff; --surface-solid: #ffffff;
-  --line: #e2e8f0; --text: #1e293b; --muted: #64748b;
-  --shadow: 0 2px 0 #e2e8f0, 0 8px 24px rgba(30, 41, 59, 0.06);
-}
-html[data-festival="lunar-new-year"] { --festival-primary: #d42b2b; --festival-accent: #b45309; }
-html[data-festival="halloween"] { --festival-primary: #ea7a1f; --festival-accent: #8b5cf6; }
-html[data-festival="christmas"] { --festival-primary: #0e9f8a; --festival-accent: #ff7a6b; --christmas-primary: #0e9f8a; --christmas-accent: #ff7a6b; --christmas-red: #e5484d; --christmas-green: #0e9f8a; --christmas-cream: #fff7e7; }
-html[data-festival="double-11"] { --festival-primary: #ff7a6b; --festival-accent: #ff7a6b; }
-html[data-festival="black-friday"] { --festival-primary: #b45309; --festival-accent: #ff7a6b; }
-html[data-festival="lunar-new-year"] body::before,
-html[data-festival="halloween"] body::before,
-html[data-festival="christmas"] body::before,
-html[data-festival="double-11"] body::before,
-html[data-festival="black-friday"] body::before { background: linear-gradient(180deg, color-mix(in srgb, var(--festival-primary) 22%, #ffffff) 0, color-mix(in srgb, var(--festival-accent) 14%, #ffffff) 4px, transparent 4px); }
-html[data-festival="christmas"] body { background: #ffffff; background-image: none; }
-html[data-festival="christmas"] body::after { display: none; }
-html[data-festival="christmas"] .glass, html[data-festival="christmas"] .glass-soft,
-html[data-festival="christmas"] .auth-card { border-color: #e2e8f0; background: #ffffff; box-shadow: 0 2px 0 #e2e8f0; position: static; overflow: visible; }
-html[data-festival="christmas"] .glass::before, html[data-festival="christmas"] .auth-card::before { display: none; }
-html[data-festival] header { background: #ffffff; border-color: #e2e8f0; box-shadow: none; }
-html[data-festival] .bottom-nav, html[data-festival] [aria-label="主要導覽"] { background: #ffffff; border-color: #e2e8f0; box-shadow: none; }
-html[data-festival] button:hover, html[data-festival] a:hover { filter: none; }
-html[data-festival="christmas"] input, html[data-festival="christmas"] textarea, html[data-festival="christmas"] select { border-color: #cbd5e1 !important; background-color: #ffffff !important; box-shadow: none; }
-html[data-festival="christmas"] .auth-screen { background: #ffffff; }
-html[data-festival="christmas"] .christmas-reindeer-label { background: #ffffff; border-color: #e2e8f0; color: #1e293b; }
-html[data-festival="christmas"] .christmas-reward-toast { background: #ffffff; border-color: #e2e8f0; color: #1e293b; box-shadow: 0 12px 32px rgba(30,41,59,.16); }
-
-/* Festival banner: light + accent left bar */
-.festival-banner { background: #EAF7F5; border-bottom: 1.5px solid #E2E8F0; border-left: 6px solid #0E9F8A; color: #1E293B; }
-.festival-banner-subtitle { color: #64748b; }
 
 /* Customization overrides neutralised: no global gradient / glow / radius hijack */
 button:not(:disabled) { border-radius: 14px; transition-duration: 220ms; }
@@ -1782,12 +1551,6 @@ input:focus, textarea:focus, select:focus { border-color: #0e9f8a; }
 .tester-button { border-color: #0e9f8a; background: #0e9f8a; color: #ffffff; box-shadow: 0 4px 0 #0b7a6b; }
 .tester-button:hover:not(:disabled) { filter: none; box-shadow: 0 4px 0 #0b7a6b; }
 
-/* Christmas snowfall — pale, halved via CSS (every 2nd hidden) */
-.christmas-snowfall { opacity: 0.35; }
-.christmas-snowflake:nth-child(2n) { display: none; }
-.christmas-snowflake-svg { filter: none; }
-.christmas-reindeer { filter: none; }
-.christmas-reindeer-glow { display: none; }
 
 /* ================================================================
    DIRECTION B — 遊戲化闖關 (2026-12-11)
@@ -1979,10 +1742,41 @@ button:not(:disabled):active { transform: translateY(2px); }
 /* Zones intro — chunky frame only. */
 .zone-intro { border: 3px solid #1e293b; border-radius: 28px; box-shadow: var(--game-shadow-card); }
 .zone-intro-skip { border: 2px solid #1e293b; border-radius: 999px; box-shadow: 0 3px 0 #1e293b; }
-/* Festival banner — game pill bar. */
-.festival-banner { border: 2px solid #1e293b; border-radius: 999px; box-shadow: 0 3px 0 #1e293b; }
 /* Novi loading: gold dashed ring. */
 .novi-loading-ring { border: 3px dashed #ffc53d; }
 @media (prefers-reduced-motion: reduce) {
   .game-confetti { display: none; }
+}
+
+/* ================================================================
+   FIX BATCH 9 (2026-12-11) — gamified motion, kept light.
+   Everything here is transform/opacity only (no layout animation, no
+   JS loops). The global prefers-reduced-motion kill-switch at the top
+   of this file (animation-duration: 0.001ms) already neuters these,
+   and the explicit block at the bottom repeats it for clarity.
+   Kept untouched: the ~0.95s ZoneIntro and the single NoviLoading
+   moment — no new loading animation was added anywhere.
+   ================================================================ */
+@keyframes flashcard-sticker-wiggle { 0%, 100% { transform: rotate(-12deg) translateY(0); } 50% { transform: rotate(-4deg) translateY(-3px); } }
+@keyframes novi-peek-bob { 0%, 100% { transform: rotate(6deg) translateY(0); } 50% { transform: rotate(3deg) translateY(-5px); } }
+@keyframes novi-hero-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes level-node-pop { 0% { opacity: 0; transform: scale(.82) translateY(6px); } 60% { opacity: 1; transform: scale(1.05) translateY(0); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
+@keyframes streak-flame-flicker { 0%, 100% { transform: scale(1) rotate(-2deg); } 50% { transform: scale(1.18) rotate(3deg); } }
+.flashcard-memory-sticker { animation: flashcard-sticker-wiggle 3s ease-in-out infinite; }
+.flashcard-memory-novi { animation: novi-peek-bob 3.5s ease-in-out infinite; }
+.novi-hero-bob { display: inline-block; animation: novi-hero-bob 3.2s ease-in-out infinite; }
+.level-node { animation: level-node-pop .45s cubic-bezier(.22, 1, .36, 1) both; }
+.level-node-done .game-star { animation: level-node-pop .5s cubic-bezier(.22, 1, .36, 1) both; }
+.streak-flame { display: inline-block; animation: streak-flame-flicker 2.2s ease-in-out infinite; }
+/* Cards lift a touch on hover; nav links press in — same feedback as the
+   global button :active rule, but visible on hover too. */
+.game-card, .game-card-lg { transition: transform .18s ease, box-shadow .18s ease; }
+.game-card:hover, .game-card-lg:hover { transform: translateY(-2px); }
+.app-nav-link { transition: transform .18s ease, background-color .18s ease, color .18s ease; }
+.app-nav-link:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+  .flashcard-memory-sticker, .flashcard-memory-novi, .novi-hero-bob,
+  .level-node, .level-node-done .game-star, .streak-flame { animation: none; }
+  .game-card:hover, .game-card-lg:hover { transform: none; }
+  .app-nav-link:active { transform: none; }
 }

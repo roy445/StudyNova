@@ -10,8 +10,6 @@ import { storageHealth, activeDriver, putObject, readObject, deleteObject } from
 import { aiConfigured, providerConfigs, providerMetrics, runAi } from "../ai";
 import { grantNova, allFeatureStates, ensureDailyTasks } from "../economy";
 import { runCjkHealth } from "../cjk-health";
-import { DEFAULT_FESTIVAL_THEMES, isFestivalKey, parseFestivalMode, parseFestivalSchedules, resolveActiveFestival } from "../festival";
-import { getCachedSetting } from "../settings-cache";
 
 type TestResult = { name: string; group: string; status: "PASS" | "FAIL" | "SKIP"; durationMs: number; detail: string };
 
@@ -56,108 +54,6 @@ export const routes: RouteDef[] = [
       const categories = await db.select().from(customizationCategories).where(and(eq(customizationCategories.enabled, true), eq(customizationCategories.status, "published"))).orderBy(customizationCategories.sortOrder);
       const versions = await db.select().from(customizationVersions).where(eq(customizationVersions.status, "published"));
       return { categories: categories.map((category) => ({ slug: category.slug, routePath: category.routePath, componentKey: category.componentKey, tokens: versions.find((version) => version.categoryId === category.id)?.tokens ?? {} })) };
-    },
-  }),
-  route({
-    method: "GET",
-    path: "/theme/christmas",
-    auth: "none",
-    handler: async () => {
-      const value = await getCachedSetting("christmas_theme");
-      return {
-        theme: value ?? {
-          enabled: true,
-          snow: true,
-          decorations: true,
-          particles: true,
-          sound: false,
-          intensity: "balanced",
-          title: "StudyNova Winter Festival",
-          subtitle: "今年冬天，一起把知識裝進聖誕禮物裡。",
-          reindeer: true,
-          reindeerNova: 8,
-          reindeerXp: 12,
-          primary: "#0e9f8a",
-          accent: "#ff7a6b",
-          red: "#e0393e",
-        },
-      };
-    },
-  }),
-  route({
-    method: "GET",
-    path: "/theme/active",
-    auth: "none",
-    handler: async (ctx) => {
-      // 預覽中心的一次性主題預覽（?previewFestival=christmas）：只影響這一次回應，
-      // 不讀、不改後台存好的節慶設定，也不會影響其他訪客（他們的網址沒有這個參數）。
-      const previewFestival = ctx.query.get("previewFestival");
-      if (isFestivalKey(previewFestival)) {
-        if (previewFestival === "default") {
-          return {
-            theme: { festival: "default", enabled: false },
-            resolvedFestival: "default",
-            mode: "manual",
-            source: "preview",
-            scheduleId: null,
-            schedule: null,
-          };
-        }
-        const previewThemeValue = await getCachedSetting(`${previewFestival}_theme`);
-        // 沒存過設定的節慶先用內建預設值，這樣預覽一定看得到該節慶的配色；
-        // 預覽明確指定要看這個主題，所以 enabled 固定 true（只影響這一次回應）。
-        const previewTheme = {
-          ...DEFAULT_FESTIVAL_THEMES[previewFestival],
-          ...((previewThemeValue ?? {}) as Record<string, unknown>),
-        };
-        return {
-          theme: { festival: previewFestival, ...previewTheme, enabled: true },
-          resolvedFestival: previewFestival,
-          mode: "manual",
-          source: "preview",
-          scheduleId: null,
-          schedule: null,
-        };
-      }
-      // Festival settings change rarely but /theme/active runs on every page
-      // load; serve them from the 60s per-isolate cache (see settings-cache.ts)
-      // instead of spending 2 DB round-trips per load.
-      const [festivalMode, festivalSchedules, activeFestival] = await Promise.all([
-        getCachedSetting("festival_mode"),
-        getCachedSetting("festival_schedules"),
-        getCachedSetting("active_festival"),
-      ]);
-      const byKey = new Map<string, Record<string, unknown> | null>([
-        ["festival_mode", (festivalMode as Record<string, unknown> | null) ?? null],
-        ["festival_schedules", (festivalSchedules as Record<string, unknown> | null) ?? null],
-        ["active_festival", (activeFestival as Record<string, unknown> | null) ?? null],
-      ]);
-      const mode = parseFestivalMode(byKey.get("festival_mode") ?? null);
-      const schedules = parseFestivalSchedules(byKey.get("festival_schedules") ?? null);
-      const legacy = byKey.get("active_festival") ?? {};
-      const resolved = resolveActiveFestival(new Date(), {
-        mode,
-        schedules,
-        legacy: {
-          festival: typeof legacy.festival === "string" ? legacy.festival : undefined,
-          enabled: typeof legacy.enabled === "boolean" ? legacy.enabled : undefined,
-        },
-      });
-      const festival = resolved.festival;
-      const themeValue = festival === "default" ? undefined : await getCachedSetting(`${festival}_theme`);
-      const theme = (themeValue ?? {}) as Record<string, unknown>;
-      // Legacy manual rows used active_festival.enabled as the kill switch;
-      // once festival_mode exists, the per-festival theme's own toggle rules.
-      const legacyEnabled = mode ? true : legacy.enabled !== false;
-      const enabled = festival !== "default" && legacyEnabled && theme.enabled !== false;
-      return {
-        theme: { festival, ...theme, enabled },
-        resolvedFestival: festival,
-        mode: mode?.mode ?? "manual",
-        source: resolved.source,
-        scheduleId: resolved.scheduleId ?? null,
-        schedule: resolved.schedule ?? null,
-      };
     },
   }),
   /* ------------------------------------------------- notifications */

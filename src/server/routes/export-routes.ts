@@ -94,11 +94,12 @@ async function renderPdf(rows: Array<Record<string, unknown>>, title: string, us
   const newPage = () => {
     page = pdf.addPage([595, 842]);
     y = 795;
-    page.drawText("StudyNova 單字書／學習資料", { x: margin, y, size: 9, font: bold, color: rgb(0.25, 0.38, 0.5) });
+    page.drawText("StudyNova 單字書／學習資料", { x: margin, y, size: 9, font: bold, color: rgb(0.043, 0.478, 0.42) });
     if (logo) page.drawImage(logo, { x: 485, y: 34, width: 72, height: 72, opacity: 0.2 });
     y -= 28;
   };
-  page.drawText(title, { x: margin, y, size: 20, font: bold, color: rgb(0.08, 0.24, 0.4) });
+  page.drawText(title, { x: margin, y, size: 20, font: bold, color: rgb(0.043, 0.478, 0.42) });
+  page.drawRectangle({ x: margin, y: y - 24, width: 64, height: 3, color: rgb(0.055, 0.624, 0.541) });
   y -= 28;
   page.drawText(`共 ${rows.length} 筆　・　產生日期 ${dateLabel}`, { x: margin, y, size: 9, font, color: rgb(0.35, 0.4, 0.46) });
   if (logo) page.drawImage(logo, { x: 485, y: 34, width: 72, height: 72, opacity: 0.2 });
@@ -107,9 +108,9 @@ async function renderPdf(rows: Array<Record<string, unknown>>, title: string, us
     const lines = readableRow(rows[index], index);
     const needed = lines.length * 16 + 26;
     if (y < 60 + needed) newPage();
-    page.drawRectangle({ x: margin - 8, y: y - needed + 8, width, height: needed, color: rgb(index % 2 ? 0.97 : 0.94, index % 2 ? 0.98 : 0.96, 1), borderColor: rgb(0.78, 0.84, 0.9), borderWidth: 0.6 });
+    page.drawRectangle({ x: margin - 8, y: y - needed + 8, width, height: needed, color: rgb(index % 2 ? 0.97 : 0.93, index % 2 ? 0.99 : 0.97, index % 2 ? 0.98 : 0.96), borderColor: rgb(0.79, 0.88, 0.86), borderWidth: 0.6 });
     let lineY = y - 2;
-    lines.forEach((line, lineIndex) => { lineY = drawLine(page, font, line, margin, lineY, lineIndex === 0 ? 13 : 9.5, width - 16, lineIndex === 0 ? rgb(0.05, 0.22, 0.38) : rgb(0.18, 0.22, 0.28)); });
+    lines.forEach((line, lineIndex) => { lineY = drawLine(page, font, line, margin, lineY, lineIndex === 0 ? 13 : 9.5, width - 16, lineIndex === 0 ? rgb(0.118, 0.161, 0.231) : rgb(0.18, 0.22, 0.28)); });
     y -= needed + 10;
   }
   return Buffer.from(await pdf.save());

@@ -13,8 +13,10 @@ const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
  *   from real hub data only (formalScope.subject + units/chapters).
  * - Novi is the little-robot mascot (style A) at /brand/novi-stellar-avatar.png;
  *   the chat room (/ai) and floating panel are teal-redesigned, AI logic untouched.
- * - ExamVocabularyFlashcard is the cute style-B card (mint, peeking Novi,
- *   pill hints); flip behavior and data wiring unchanged.
+ * - ExamVocabularyFlashcard is variant-split (fix batch 9, 2026-12-11):
+ *   `memory` is the cute style-B card (mint, peeking Novi, stickers, pill
+ *   hints); `vocab` is clean and simple (white/mint, no stickers, no Novi).
+ *   Flip behavior and data wiring unchanged.
  */
 describe("rename: 段考衝刺專區 -> 今天想來點刷刷題 (display only)", () => {
   it("student-facing surfaces show the new name", () => {
@@ -76,14 +78,26 @@ describe("Novi style A: mascot + teal chat room (UI only)", () => {
   });
 });
 
-describe("cute flashcard style B: visual only, flip intact", () => {
-  it("flashcard shows the peeking Novi mascot and keeps its flip API", () => {
+describe("cute flashcard style B (memory variant only): visual only, flip intact", () => {
+  it("memory variant shows the peeking Novi mascot and keeps its flip API", () => {
     const card = read("src/components/ExamVocabularyFlashcard.tsx");
+    expect(card).toContain('variant?: "vocab" | "memory"');
     expect(card).toContain("/brand/novi-stellar-avatar.png");
     expect(card).toContain("flipped");
     expect(card).toContain("onFlip");
     expect(card).toContain("rotateY(180deg)");
     expect(card).toContain("preserve-3d");
+  });
+
+  it("vocab variant is clean: no stickers, no Novi — the two modes look different", () => {
+    const card = read("src/components/ExamVocabularyFlashcard.tsx");
+    // Stickers + Novi render only behind the isMemory branch.
+    expect(card).toContain("isMemory");
+    expect(card).toContain("flashcard-memory-sticker");
+    expect(card).toContain("flashcard-memory-novi");
+    // The exam-vocab page passes the variant from the mode.
+    const page = read("src/app/(app)/exam-vocabulary/page.tsx");
+    expect(page).toContain('variant={mode === "memory" ? "memory" : "vocab"}');
   });
 
   it("grading buttons are rounded pills", () => {

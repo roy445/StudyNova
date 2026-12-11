@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.cwd();
@@ -16,7 +16,7 @@ function allSourceFiles(dir: string): string[] {
   return out;
 }
 
-describe("Novi is the style-A robot everywhere — one avatar, no classic look, in any theme", () => {
+describe("Novi is the style-A robot everywhere — one avatar, no classic look", () => {
   it("brand.tsx has no theme override and no classic rendering", () => {
     const s = src("components/brand.tsx");
     // The festive forcing is gone: no dataset flag is read, no classic branch exists.
@@ -57,23 +57,22 @@ describe("Novi is the style-A robot everywhere — one avatar, no classic look, 
     expect(profile).not.toContain("Novi 外觀");
   });
 
-  it("the Christmas theme no longer carries a Novi override", () => {
-    expect(src("components/ThemeLayer.tsx")).not.toContain("christmasNovi");
-    expect(src("components/ThemeLayer.tsx")).not.toContain("novi:");
-    const festival = src("server/festival.ts");
-    expect(festival).not.toContain("novi");
-    expect(src("server/routes/system-routes.ts")).not.toContain("novi: true");
-    expect(src("app/admin/themes/page.tsx")).not.toContain("聖誕 NOVA 外觀");
-    expect(src("app/admin/themes/page.tsx")).not.toContain('"novi"');
+  it("there is no theme system left to carry a Novi override (deleted 2026-12-11)", () => {
+    // ThemeLayer, the festival resolver and the admin themes page are gone;
+    // no theme code path can override the robot avatar any more.
+    expect(existsSync(join(root, "src", "components", "ThemeLayer.tsx"))).toBe(false);
+    expect(existsSync(join(root, "src", "server", "festival.ts"))).toBe(false);
+    expect(existsSync(join(root, "src", "app", "admin", "themes", "page.tsx"))).toBe(false);
   });
 
-  it("no dead classic-only Novi CSS remains", () => {
+  it("no dead classic-only Novi CSS remains, and the snowfall went with the themes", () => {
     const css = src("app/globals.css");
     expect(css).not.toContain("novi-festive");
     expect(css).not.toContain("christmas-novi-sparkle");
-    // The snowfall the owner asked for is untouched by this change.
-    for (const needle of [".christmas-snowfall", ".christmas-snowflake", "snowflake-fall", "snowflake-sway", "snowflake-spin"]) {
-      expect(css).toContain(needle);
+    // The theme system (and its snowfall) was deleted 2026-12-11, so none
+    // of the Christmas CSS may remain — it used to break the account menu.
+    for (const needle of [".christmas-snowfall", ".christmas-snowflake", "snowflake-fall", "snowflake-sway", "snowflake-spin", "data-festival"]) {
+      expect(css).not.toContain(needle);
     }
   });
 

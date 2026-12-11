@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   isCatalogReady,
@@ -179,11 +179,13 @@ describe("shell data is fetched once and shared, not refetched per page", () => 
 });
 
 describe("the shell stays quiet on entry", () => {
-  it("gift surfaces, presence and the sync loop wait for idle / a later cadence", () => {
+  it("gift surfaces and the sync loop wait for idle / a later cadence (presence pill removed 2026-12-11)", () => {
     const shell = read("src/components/AppShell.tsx");
     expect(shell).toContain("{shellReady && <GiftRain />}");
     expect(shell).toContain("{shellReady && <GiftEventPopup />}");
-    expect(shell).toContain('presenceEnabled ? "/pk/presence/summary" : null');
+    // The header presence pill was removed in fix batch 9 (nav redo), so the
+    // shell no longer fetches the online-presence summary at all.
+    expect(shell).not.toContain('"/pk/presence/summary"');
     expect(shell).toContain("setTimeout(sync, 120_000)");
     expect(shell).toContain("setTimeout(() => { started = true; heartbeat(); }, 10_000)");
   });
@@ -205,9 +207,9 @@ describe("the shell stays quiet on entry", () => {
     expect(shell).toContain("navigator.serviceWorker.register");
   });
 
-  it("GiftRain, theme and customization fetches wait for idle too", () => {
+  it("GiftRain and customization fetches wait for idle too (ThemeLayer is deleted)", () => {
     expect(read("src/components/GiftRain.tsx")).toContain("onIdle");
-    expect(read("src/components/ThemeLayer.tsx")).toContain("onIdle");
+    expect(existsSync(resolve(root, "src", "components", "ThemeLayer.tsx"))).toBe(false);
     expect(read("src/components/CustomizationRuntime.tsx")).toContain("onIdle");
   });
 
