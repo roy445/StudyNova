@@ -11,7 +11,7 @@ import { WordsPanel } from "@/features/study/panels-c";
 import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
 import { LevelMap } from "@/components/LevelMap";
 import { AchievementBadges } from "@/components/AchievementBadges";
-import type { LevelHub } from "@/lib/level-map";
+import { compressScope, type LevelHub } from "@/lib/level-map";
 
 // Hide-features batch (2026-12-10, Wei): the dashboard shows ONLY 刷題區 +
 // 單字區. Every other feature section was removed from this page (not
@@ -19,9 +19,10 @@ import type { LevelHub } from "@/lib/level-map";
 // Fix batch 9 (2026-12-11, Wei): declutter — the single 公民 hub was shown
 // three times (LevelMap node + 科目複習 card + 今日推薦練習 card). Now the
 // LevelMap node is the one entry point; the recommendation survives only as
-// one compact line under the map, and the subject grid is gone (地理/歷史
-// are already shown as coming-soon nodes in the map). The second Novi banner
-// at the bottom is gone too — the hero CTA + the Novi dock are enough.
+// one compact line under the map, and the subject grid is gone. LevelMap
+// renders one track per subject now (Wei 2026-12-11) — 地理/歷史 are shown
+// as coming-soon nodes in their own tracks. The second Novi banner at the
+// bottom is gone too — the hero CTA + the Novi dock are enough.
 // Kept: hero (CTAs only to 刷題 / 單字), 學習進度地圖 (LevelMap + 一行推薦),
 // 段考單字總複習 (ExamVocabularyReviewSection), 每日單字 (WordsPanel),
 // 成就徽章（縮成一行）. Removed: 任務與獎勵、學習分析、
@@ -36,25 +37,6 @@ import type { LevelHub } from "@/lib/level-map";
 // skeleton again. The /dashboard and /exam-prep/available calls are
 // shared with AppShell through ShellDataContext instead of being fetched
 // twice on every entry.
-
-// 把正式範圍的章節 / 單元清單壓成一行顯示，例如
-// ["B1L2", "B1L5", "B1L6", "B1L7"] → "B1L2、L5、L6、L7"。
-// 只去掉所有項目共有的前綴，其餘原樣以「、」連接；沒有共用前綴
-// 或任一項目去掉前綴後為空時，直接原樣連接，絕不改寫原始文字。
-function compressScope(items: string[]): string {
-  if (items.length <= 1) return items.join("、");
-  let prefix = items[0];
-  for (const item of items.slice(1)) {
-    let i = 0;
-    while (i < prefix.length && i < item.length && prefix[i] === item[i]) i++;
-    prefix = prefix.slice(0, i);
-    if (!prefix) break;
-  }
-  if (!prefix) return items.join("、");
-  const rest = items.map((item) => item.slice(prefix.length));
-  if (rest.some((part) => !part)) return items.join("、");
-  return [items[0], ...rest.slice(1)].join("、");
-}
 
 /** 還在等資料時的小型薄荷綠 shimmer（取代灰色 skeleton 條），只占一行。 */
 function TealShimmer({ label }: { label: string }) {

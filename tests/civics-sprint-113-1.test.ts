@@ -111,7 +111,7 @@ describe("0163 sprint: bank", () => {
     expect(sql).toContain("$r$exam$r$,");
     expect(sql).toContain("$r$private$r$, $r$published$r$");
     // question_banks.created_by is NOT NULL: earliest owner stands in.
-    expect(sql).toContain("(SELECT user_id FROM users WHERE role = 'owner' ORDER BY created_at ASC LIMIT 1)");
+    expect(sql).toContain("(SELECT id FROM users WHERE role = 'owner' ORDER BY created_at ASC LIMIT 1)");
     expect(sql).toContain(`WHERE NOT EXISTS (SELECT 1 FROM question_banks WHERE scope = $r$exam:${HUB_ID}$r$)`);
   });
 });

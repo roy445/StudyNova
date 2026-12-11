@@ -895,7 +895,13 @@ input:focus, textarea:focus, select:focus { border-color: var(--custom-secondary
 .auth-screen::after { animation: auth-orbit-drift 18s linear infinite; }
 .auth-screen > .anim-pulse { opacity: .55; }
 .auth-screen .auth-card { animation: auth-card-enter .72s var(--ease-out) both; }
-.auth-card { position: relative; overflow: hidden; }
+/* Login Novi peek (Wei 2026-12-11): the login avatar sits -mt-16 over the
+   card's top edge, so the card must NOT clip it — overflow: hidden cut the
+   avatar down to the ~32px inside the card. overflow: visible is safe here:
+   the scan/orbit pseudos below are display: none in the light override, the
+   submit button keeps its own overflow: hidden for its shine, and no other
+   .auth-card child overflows (register has no negative-margin children). */
+.auth-card { position: relative; overflow: visible; }
 .auth-card::before { content: ""; position: absolute; inset: -35% -15%; pointer-events: none; background: linear-gradient(115deg, transparent 34%, rgba(125,234,222,.08) 47%, rgba(125,234,222,.16) 50%, transparent 63%); transform: translateX(-70%) rotate(8deg); animation: auth-scan 8s 1.1s ease-in-out infinite; }
 .auth-card::after { content: ""; position: absolute; width: 150px; height: 150px; top: -84px; right: -64px; pointer-events: none; border: 1px solid rgba(110,231,218,.24); border-radius: 50%; box-shadow: 0 0 0 16px rgba(110,231,218,.035), 0 0 0 32px rgba(110,231,218,.025); animation: auth-orbit-drift 12s linear infinite reverse; }
 .auth-card > * { position: relative; z-index: 1; }
