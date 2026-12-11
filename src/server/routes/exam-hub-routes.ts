@@ -52,7 +52,29 @@ export const routes: RouteDef[] = [
     const bankIds = result.hubs.map((hub) => hub.questionBankId).filter((id): id is string => Boolean(id));
     const counts = bankIds.length ? await db.select({ bankId: questionBankMemberships.bankId, count: sql<number>`count(*)::int` }).from(questionBankMemberships).innerJoin(questions, eq(questionBankMemberships.questionId, questions.id)).where(and(inArray(questionBankMemberships.bankId, bankIds), eq(questions.status, "published"))).groupBy(questionBankMemberships.bankId) : [];
     const countByBank = new Map(counts.map((row) => [row.bankId, row.count]));
-    return { hubs: result.hubs.map((hub) => ({ ...hub, questionCount: hub.questionBankId ? (countByBank.get(hub.questionBankId) ?? 0) : 0 })), profileComplete: Boolean(result.settings?.schoolLevel && result.settings.schoolName && result.settings.grade), needsProfile: !result.settings?.schoolName };
+    // Direction B level map (plan §3.2): per-hub progress for the requesting
+    // user, batched (no N+1, no migration). Done = a completed timed attempt
+    // at/above the hub's own targetScore; the client computes that from
+    // bestScore/bestTotal + hub.targetScore.
+    const hubIds = result.hubs.map((hub) => hub.id);
+    const [usageRows, attemptRows, wordRows] = hubIds.length ? await Promise.all([
+      db.select({ hubId: examHubUsageLogs.hubId, action: examHubUsageLogs.action, score: examHubUsageLogs.score, total: examHubUsageLogs.total }).from(examHubUsageLogs).where(and(eq(examHubUsageLogs.userId, user.userId), inArray(examHubUsageLogs.hubId, hubIds))),
+      db.select({ hubId: examHubAttempts.hubId }).from(examHubAttempts).where(and(eq(examHubAttempts.userId, user.userId), inArray(examHubAttempts.hubId, hubIds))),
+      db.select({ hubId: examHubWords.hubId }).from(examHubWordProgress).innerJoin(examHubWords, eq(examHubWordProgress.hubWordId, examHubWords.id)).where(and(eq(examHubWordProgress.userId, user.userId), inArray(examHubWords.hubId, hubIds), gt(examHubWordProgress.familiarity, 0))),
+    ]) : [[], [], []];
+    const progressByHub = new Map<string, { timedCompleted: boolean; bestScore: number | null; bestTotal: number | null; started: boolean; wordProgress: boolean }>();
+    for (const hubId of hubIds) progressByHub.set(hubId, { timedCompleted: false, bestScore: null, bestTotal: null, started: false, wordProgress: false });
+    for (const row of usageRows) {
+      const p = progressByHub.get(row.hubId); if (!p) continue;
+      if (row.action === "started") p.started = true;
+      if (row.action === "completed") {
+        p.timedCompleted = true;
+        if (row.score != null && row.total != null && row.total > 0 && (p.bestScore == null || p.bestTotal == null || row.score / row.total > p.bestScore / p.bestTotal)) { p.bestScore = row.score; p.bestTotal = row.total; }
+      }
+    }
+    for (const row of attemptRows) { const p = progressByHub.get(row.hubId); if (p) p.started = true; }
+    for (const row of wordRows) { const p = progressByHub.get(row.hubId); if (p) p.wordProgress = true; }
+    return { hubs: result.hubs.map((hub) => ({ ...hub, questionCount: hub.questionBankId ? (countByBank.get(hub.questionBankId) ?? 0) : 0, myProgress: progressByHub.get(hub.id) ?? null })), profileComplete: Boolean(result.settings?.schoolLevel && result.settings.schoolName && result.settings.grade), needsProfile: !result.settings?.schoolName };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-start", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();

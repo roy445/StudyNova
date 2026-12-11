@@ -84,7 +84,7 @@ export function NoviAvatar({
     <div className={`relative select-none ${float === "float-hover" ? "anim-float" : ""}`} style={{ width: size, height: size, animationDuration: float === "float-hover" ? "2.6s" : undefined }} aria-label={`Novi 狀態：${STATE_LABEL[state]}，小機器人外觀`}>
       {/* Mint avatar: soft teal-to-sky halo behind the robot; the art itself is untouched. */}
       <div className="absolute inset-0 rounded-full bg-gradient-to-br from-[#d9f2ee] via-white to-[#dceffb]" />
-      <Image src="/brand/novi-stellar-avatar.png" width={size} height={size} alt="Novi AI" sizes={`${size}px`} className="relative h-full w-full rounded-full bg-white object-cover shadow-[0_2px_8px_rgba(14,159,138,0.25)] ring-2 ring-[#0e9f8a]/70" />
+      <Image src="/brand/novi-stellar-avatar.png" width={size} height={size} alt="Novi AI" sizes={`${size}px`} className="relative h-full w-full rounded-full bg-white object-cover shadow-[0_3px_0_#1e293b] ring-[3px] ring-[#1e293b]" />
       <span
         title={`Novi 狀態：${STATE_LABEL[state]}`}
         className={`absolute bottom-0 right-0 rounded-full border-2 border-white shadow-[0_1px_3px_rgba(30,41,59,0.25)] ${PULSING_STATES.includes(state) ? "anim-pulse" : ""}`}
@@ -94,21 +94,27 @@ export function NoviAvatar({
   );
 }
 
-/** Star-trail particle field used on the landing / loading screen. */
+/** Confetti dots (direction B): teal / coral / sky / gold squares and
+    dots used on the landing / loading screen. CSS-only, pointer-events
+    none; hidden under prefers-reduced-motion by globals.css. */
 export function StarField({ count = 26 }: { count?: number }) {
+  const colors = ["#0e9f8a", "#ff7a6b", "#7cc7e8", "#ffc53d"];
   const seeds = Array.from({ length: count }, (_, i) => ({
     x: (i * 37 + 11) % 100,
     y: (i * 61 + 17) % 100,
     d: (i * 29) % 40 / 10,
-    s: 1 + ((i * 19) % 22) / 10,
+    s: 4 + ((i * 19) % 22) / 10,
+    color: colors[i % colors.length],
+    square: i % 3 === 0,
+    rotate: (i * 47) % 360,
   }));
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
       {seeds.map((s, i) => (
         <span
           key={i}
-          className="anim-pulse absolute rounded-full bg-[#0e9f8a]"
-          style={{ left: `${s.x}%`, top: `${s.y}%`, width: s.s, height: s.s, animationDelay: `${s.d}s`, opacity: 0.3 }}
+          className="game-confetti anim-pulse"
+          style={{ left: `${s.x}%`, top: `${s.y}%`, width: s.s, height: s.s, background: s.color, borderRadius: s.square ? 2 : 999, transform: `rotate(${s.rotate}deg)`, animationDelay: `${s.d}s`, opacity: 0.55 }}
         />
       ))}
     </div>

@@ -65,12 +65,12 @@ export default function AdminShell({ groups, role, children }: Props) {
       <style>{ADMIN_DISPLAY_CSS}</style>
       {mobileOpen && <button aria-label="關閉管理導覽" className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMobileOpen(false)} />}
       <div className="flex min-h-dvh">
-        <aside className={`fixed inset-y-0 left-0 z-50 flex w-[min(88vw,292px)] -translate-x-full flex-col border-r border-[#e2e8f0] bg-white shadow-2xl transition-transform lg:sticky lg:top-0 lg:h-dvh lg:w-[272px] lg:translate-x-0 lg:shadow-none ${mobileOpen ? "translate-x-0" : ""}`}>
-          <div className="border-b border-[#e2e8f0] px-5 pb-4 pt-5">
+        <aside className={`fixed inset-y-0 left-0 z-50 flex w-[min(88vw,292px)] -translate-x-full flex-col border-r-[3px] border-[#1e293b] bg-[#0e9f8a] shadow-2xl transition-transform lg:sticky lg:top-0 lg:h-dvh lg:w-[272px] lg:translate-x-0 lg:shadow-none ${mobileOpen ? "translate-x-0" : ""}`}>
+          <div className="border-b border-white/25 px-5 pb-4 pt-5">
             <div className="flex items-start justify-between gap-3">
               <Link href="/admin" onClick={() => setMobileOpen(false)} className="flex items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-2xl bg-[#0E9F8A] text-lg font-black text-white">S</span>
-                <span><span className="block text-[11px] font-bold uppercase tracking-[.2em] text-[#0B7A6B]">StudyNova</span><span className="mt-0.5 block text-lg font-black tracking-tight">管理後台</span></span>
+                <span className="grid size-10 place-items-center rounded-2xl border-2 border-[#1e293b] bg-white text-lg font-black text-[#0B7A6B] shadow-[0_3px_0_#1e293b]">S</span>
+                <span><span className="block text-[11px] font-bold uppercase tracking-[.2em] text-white/85">StudyNova</span><span className="mt-0.5 block text-lg font-black tracking-tight text-white">管理後台</span></span>
               </Link>
               <button className="rounded-lg border border-[#e2e8f0] px-2 py-1 text-xs text-slate-500 lg:hidden" onClick={() => setMobileOpen(false)} aria-label="關閉">×</button>
             </div>
@@ -86,7 +86,7 @@ export default function AdminShell({ groups, role, children }: Props) {
               {groups.map((group) => {
                 const groupOpen = expandedGroups.includes(group.label);
                 const groupActive = group.items.some((item) => isActive(pathname, item.href));
-                return <section key={group.label} className="overflow-hidden rounded-2xl border border-[#e2e8f0] bg-[#F4FAF9]">
+                return <section key={group.label} className="overflow-hidden rounded-2xl border-2 border-[#1e293b] bg-white shadow-[0_3px_0_#1e293b]">
                   <button onClick={() => toggleGroup(group.label)} className={`admin-group-btn flex w-full items-center gap-2 px-3 py-3 text-left transition ${groupActive ? "bg-[#D9F2EE]" : "hover:bg-[#EAF7F5]"}`} aria-expanded={groupOpen}>
                     <span className={`size-1.5 rounded-full ${groupActive ? "bg-[#0E9F8A]" : "bg-[#cbd5e1]"}`} />
                     <span className="min-w-0 flex-1"><span className={`block text-[12px] font-bold ${groupActive ? "text-[#0B3D36]" : "text-slate-500"}`}>{group.label}</span><span className="admin-shell-muted mt-0.5 block truncate text-[10px] text-slate-400">{group.description}</span></span>
@@ -95,7 +95,7 @@ export default function AdminShell({ groups, role, children }: Props) {
                   {groupOpen && <div className="border-t border-[#e2e8f0] px-1.5 py-1.5">
                     {group.items.map((item) => {
                       const active = isActive(pathname, item.href);
-                      return <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className={`admin-nav-item group flex items-center gap-3 rounded-xl px-3 py-2.5 transition ${active ? "bg-[#D9F2EE] font-semibold text-[#0B3D36] shadow-[inset_3px_0_0_#0E9F8A]" : "text-slate-500 hover:bg-[#EAF7F5] hover:text-[#1e293b]"}`}>
+                      return <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className={`admin-nav-item group flex items-center gap-3 rounded-xl px-3 py-2.5 transition ${active ? "bg-white font-semibold text-[#0B7A6B] shadow-[0_3px_0_#1e293b]" : "text-white/85 hover:bg-white/15 hover:text-white"}`}>
                         <SymbolIcon name={item.icon} size={16} active={active} className={active ? "text-[#0B7A6B]" : "text-slate-400 group-hover:text-slate-500"} />
                         <span className="min-w-0 flex-1"><span className="block truncate text-[12px] font-semibold">{item.label}</span>{item.description && <span className="admin-shell-muted mt-0.5 block truncate text-[10px] text-slate-400">{item.description}</span>}</span>
                         {active && <span className="size-1.5 rounded-full bg-[#0E9F8A]" />}

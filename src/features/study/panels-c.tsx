@@ -156,7 +156,7 @@ export function WordsPanel({ track }: { track?: "junior" | "senior" } = {}) {
       ) : (
         <>
       <div className="mb-3 rounded-xl border border-[var(--mint-teal)]/20 bg-[var(--mint-teal)]/5 p-3 text-xs">
-<div className="flex flex-wrap items-center justify-between gap-2"><span>已出現過 {data?.appearedCount ?? words.length} / 共 {data?.totalWords ?? words.length} 個單字</span><span className="text-muted">每日 {data?.resetAt ?? "00:00（台灣時間）"} 重置</span></div><Progress value={data?.appearedCount ?? words.length} max={data?.totalWords ?? words.length} tone="cyan" /><p className="mt-1 text-muted">已出現的單字會保留在「學習中心 → 字詞百科」，每天慢慢解鎖新單字。</p></div>
+<div className="flex flex-wrap items-center justify-between gap-2"><span>已出現過 {data?.appearedCount ?? words.length} / 共 {data?.totalWords ?? words.length} 個單字</span><span className="text-muted">每日 {data?.resetAt ?? "00:00（台灣時間）"} 重置</span></div><Progress value={data?.appearedCount ?? words.length} max={data?.totalWords ?? words.length} tone="star" /><p className="mt-1 text-muted">已出現的單字會保留在「學習中心 → 字詞百科」，每天慢慢解鎖新單字。</p></div>
       {mode === "timed" && (
         <div className="mb-2 flex items-center gap-2 text-xs">
           <Badge tone={timeLeft < 15 ? "rose" : "cyan"}>剩餘 {timeLeft}s</Badge>
@@ -164,7 +164,7 @@ export function WordsPanel({ track }: { track?: "junior" | "senior" } = {}) {
         </div>
       )}
 
-      <section className="mb-3 rounded-2xl border border-[var(--mint-teal)]/30 bg-[var(--mint-sky-soft)] p-4" aria-label="目前單字詳細資訊">
+      <section className="mb-3 rounded-[28px] border-2 border-[#1e293b] bg-[var(--mint-sky-soft)] p-4 shadow-[0_4px_0_#1e293b]" aria-label="目前單字詳細資訊">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--mint-teal-dark)]">目前單字・第 {index + 1} 題</p>

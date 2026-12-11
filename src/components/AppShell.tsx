@@ -599,7 +599,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       {usageRules?.required && usageRules.document && <div className="fixed inset-0 z-[120] flex justify-center overflow-y-auto bg-[#1E293B]/40 p-3 sm:p-5"><div className="m-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#0E9F8A]/30 bg-white shadow-[0_2px_0_#e2e8f0] sm:max-h-[calc(100dvh-2.5rem)]"><div className="shrink-0 border-b border-[#e2e8f0] p-5 pb-4"><p className="text-xs tracking-widest text-[#0B7A6B]">StudyNova 使用規章 · v{usageRules.document.version}</p><h2 className="mt-2 text-xl font-bold sm:text-2xl">{usageRules.document.title}</h2><p className="mt-1 text-xs leading-5 text-muted">請在上方內容區滑動閱讀至最底部，閱讀完成後即可勾選同意。</p></div><div ref={usageRulesRef} onScroll={markUsageRulesRead} tabIndex={0} className="min-h-[220px] flex-1 touch-pan-y overflow-y-auto overscroll-contain whitespace-pre-wrap px-5 py-4 text-sm leading-8 text-slate-700 outline-none sm:px-7 sm:text-base">{usageRules.document.body}</div><div className="shrink-0 border-t border-[#e2e8f0] bg-white p-5 pt-4"><label className="flex cursor-pointer items-start gap-3 text-sm leading-6"><input type="checkbox" disabled={!usageRulesRead} checked={usageRulesAccepted} onChange={(event) => setUsageRulesAccepted(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[#0E9F8A]" /><span>{usageRulesRead ? "我已完整閱讀並同意遵守 StudyNova 使用規章" : "請先將上方規章滑動閱讀到底部"}</span></label><Button full className="mt-4" disabled={!usageRulesRead || !usageRulesAccepted} onClick={async () => { await apiPost("/auth/usage-rules/consent", { version: usageRules.document?.version, readComplete: usageRulesRead, accepted: usageRulesAccepted }); setUsageRules({ ...usageRules, required: false }); window.location.reload(); }}>開始使用 StudyNova</Button></div></div></div>}
       {maintenance?.enabled && <MaintenanceNotice state={maintenance} />}
       {/* Desktop sidebar */}
-      <aside className="print:hidden sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 border-r border-[var(--line)] bg-white px-3 py-4 lg:flex">
+      <aside className="print:hidden sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 border-r-[3px] border-[#1e293b] bg-[#0e9f8a] px-3 py-4 lg:flex">
         <Link href="/dashboard" className="focus-ring mb-4 rounded-xl px-2 py-1">
           <Wordmark size={42} />
         </Link>
@@ -614,7 +614,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 key={item.href}
                 href={item.href}
                 className={`focus-ring flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
-                  active ? "bg-[#D9F2EE] text-[#0B7A6B] shadow-[inset_3px_0_0_#0E9F8A]" : "text-muted hover:bg-[#F4FAF9] hover:text-[var(--text)]"
+                  active ? "bg-white text-[#0B7A6B] shadow-[0_3px_0_#1e293b]" : "text-white/85 hover:bg-white/15 hover:text-white"
                 }`}
               >
                 {isPk ? <SymbolIcon name="duel" size={19} active={active} /> : isExamPrep ? <img src="/brand/exam-prep-icon.png" alt="今天想來點刷刷題" className="h-10 w-10 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : isExamVocabulary ? <img src="/brand/exam-vocabulary-icon.png" alt="段考總單字" className="h-11 w-11 rounded-2xl object-contain shadow-[0_2px_0_#e2e8f0]" /> : <SymbolIcon name={item.icon} size={19} active={active} />}
@@ -624,7 +624,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             );
           })}
           {(user.role === "admin" || user.role === "owner") && (
-            <Link href="/admin" className={`focus-ring mt-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold ${pathname === "/admin" || pathname.startsWith("/admin/") ? "bg-[#D9F2EE] text-[#0B7A6B] shadow-[inset_3px_0_0_#0E9F8A]" : "text-muted hover:bg-[#F4FAF9] hover:text-[var(--text)]"}`}>
+            <Link href="/admin" className={`focus-ring mt-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold ${pathname === "/admin" || pathname.startsWith("/admin/") ? "bg-white text-[#0B7A6B] shadow-[0_3px_0_#1e293b]" : "text-white/85 hover:bg-white/15 hover:text-white"}`}>
               <SymbolIcon name="admin" size={19} /> <span>管理後台</span>
             </Link>
           )}
@@ -634,7 +634,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             </Link>
           )}
         </nav>
-        <div className="glass-soft p-3 text-xs">
+        <div className="rounded-2xl border-2 border-[#1e293b] bg-white p-3 text-xs shadow-[0_3px_0_#1e293b]">
           <p className={`truncate font-medium ${user.isPro ? "pro-name" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</p>
           <p className="truncate text-muted">{user.novaId}</p>
           <div className="mt-2 flex items-center gap-1.5">
@@ -650,7 +650,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
 
       <div className="min-w-0 flex-1">
         {/* Header */}
-        <header className="print:hidden sticky top-0 z-40 border-b border-[var(--line)] bg-white">
+        <header className="print:hidden sticky top-0 z-40 border-b-2 border-[#1e293b] bg-white">
           <div className="mx-auto flex max-w-6xl items-center gap-1.5 px-2 py-2.5 min-[480px]:gap-2 min-[480px]:px-3 sm:px-5">
             <Link href="/dashboard" className="focus-ring flex min-w-0 items-center gap-2 lg:hidden">
               <LogoMark size={62} />
@@ -663,7 +663,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             <Link href="/features" aria-label="開啟功能總覽" className="focus-ring rounded-xl border border-[#0E9F8A]/30 bg-white px-2.5 py-2 text-xs font-bold text-[#0B7A6B] hover:bg-[#EAF7F5] max-[359px]:hidden">
               功能總覽
             </Link>
-            <Link href="/profile?tab=nova" className="focus-ring hidden items-center gap-1 rounded-xl border border-[#0E9F8A]/30 bg-[#D9F2EE] px-2.5 py-2 text-xs text-[#0B7A6B] sm:flex">
+            <Link href="/profile?tab=nova" className="focus-ring hidden items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#fef3c7] px-2.5 py-2 text-xs font-extrabold text-[#92400e] shadow-[0_3px_0_#1e293b] sm:flex">
               <SymbolIcon name="nova" size={15} /> {nova}
             </Link>
             <button onClick={() => setNotifOpen(true)} aria-label="通知" className="focus-ring relative rounded-xl border border-[var(--line)] px-2.5 py-2 text-sm hover:bg-[#F4FAF9]">
@@ -792,7 +792,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       </div>
 
       {/* Mobile bottom nav */}
-      <nav aria-label="手機主要導覽" className="print:hidden bottom-nav fixed inset-x-0 bottom-0 z-50 border-t border-[var(--line)] bg-white shadow-[0_-2px_12px_rgba(30,41,59,0.06)] lg:hidden">
+      <nav aria-label="手機主要導覽" className="print:hidden bottom-nav fixed inset-x-0 bottom-0 z-50 border-t-2 border-[#1e293b] bg-white shadow-[0_-2px_12px_rgba(30,41,59,0.06)] lg:hidden">
         <ul className="mx-auto flex max-w-lg items-stretch justify-start gap-0.5 overflow-x-auto overscroll-contain px-1.5 py-1.5 touch-pan-x sm:px-2">
           {([...NAV, ...(examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrep.data.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt }] : []), ...(examVocabulary.data?.enabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : [])]).map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -806,7 +806,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 <Link
                   href={item.href}
                   aria-label={item.label}
-                  className={`mobile-nav-item focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[10px] font-medium leading-none sm:px-1 sm:text-[11px] ${active ? "bg-[#D9F2EE] text-[#0B7A6B]" : "text-muted"} ${isEnglishReader ? "english-reader-nav-item" : isPk ? "pk-nav-item" : item.special ? "exam-nav-item" : isExamVocabulary ? "vocabulary-nav-item" : ""} ${active && isEnglishReader ? "english-reader-nav-item-active" : ""} ${active && isPk ? "pk-nav-item-active" : ""} ${active && item.special && !isPk ? "exam-nav-item-active" : ""} ${active && isExamVocabulary ? "vocabulary-nav-item-active" : ""}`}
+                  className={`mobile-nav-item focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[10px] font-medium leading-none sm:px-1 sm:text-[11px] ${active ? "bg-[#0e9f8a] text-white border-2 border-[#1e293b] shadow-[0_3px_0_#1e293b]" : "text-muted"} ${isEnglishReader ? "english-reader-nav-item" : isPk ? "pk-nav-item" : item.special ? "exam-nav-item" : isExamVocabulary ? "vocabulary-nav-item" : ""} ${active && isEnglishReader ? "english-reader-nav-item-active" : ""} ${active && isPk ? "pk-nav-item-active" : ""} ${active && item.special && !isPk ? "exam-nav-item-active" : ""} ${active && isExamVocabulary ? "vocabulary-nav-item-active" : ""}`}
                 >
                   {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#0E9F8A]" aria-hidden="true" />}
                   {isExamVocabulary && <span className="absolute right-[17%] top-[2px] text-[10px] text-[#E85A4A]" aria-hidden="true">✦</span>}
@@ -825,8 +825,8 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       {/* Novi dock */}
       <div className="print:hidden novi-dock fixed right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 sm:right-5">
         {noviOpen && (
-          <div className="novi-mobile-panel anim-pop w-[min(92vw,360px)] overflow-hidden rounded-[24px] border-2 border-[#0E9F8A]/25 bg-white shadow-[0_16px_48px_rgba(14,159,138,0.20)]">
-            <div className="flex items-start gap-2.5 bg-gradient-to-r from-[#0E9F8A] via-[#149C8C] to-[#7CC7E8] px-3.5 pb-3 pt-3.5">
+          <div className="novi-mobile-panel anim-pop w-[min(92vw,360px)] overflow-hidden rounded-[28px] border-[3px] border-[#1e293b] bg-white shadow-[0_4px_0_#1e293b,0_16px_48px_rgba(14,159,138,0.20)]">
+            <div className="flex items-start gap-2.5 bg-[#0e9f8a] px-3.5 pb-3 pt-3.5">
               <NoviAvatar size={54} state={noviState} />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold text-white">Novi 小助理</p>
@@ -890,7 +890,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 －
               </button>
               <button onClick={() => { touchNovi(); setQuickChatReply((current) => current || "嗨！點下面的輸入框就能直接和我聊天。你不一定要完美，我們先完成下一步。\n\n我會固定在右下角，方便你隨時找到我。 "); }} className="focus-ring novi-fab rounded-full" aria-label="開啟 Novi 小助理">
-                <NoviAvatar size={58} state={noviOpen ? "happy" : "idle"} />
+                <NoviAvatar size={64} state={noviOpen ? "happy" : "idle"} />
               </button>
             </>
           )}

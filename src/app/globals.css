@@ -1788,3 +1788,201 @@ input:focus, textarea:focus, select:focus { border-color: #0e9f8a; }
 .christmas-snowflake-svg { filter: none; }
 .christmas-reindeer { filter: none; }
 .christmas-reindeer-glow { display: none; }
+
+/* ================================================================
+   DIRECTION B — 遊戲化闖關 (2026-12-11)
+   Chunky outlined game UI on top of 清新薄荷. Appended last so
+   these rules win over the legacy dark rules and the Campus Energy
+   block above. NEVER set position on .glass / .mint-card here
+   (account menu depends on it). Radii are explicit values, never
+   --custom-* vars. Gold #FFC53D is new --game-gold; do NOT reuse
+   --color-nova-gold (actually coral #ff7a6b).
+   ================================================================ */
+:root {
+  --game-ink: #1e293b;
+  --game-outline: #1e293b;
+  --game-gold: #ffc53d;
+  --game-gold-dark: #b45309;
+  --game-gold-deep: #92400e;
+  --game-gold-bg: #fef3c7;
+  --game-flame: #ff7a6b;
+  --game-flame-bg: #ffe4e0;
+  --game-sky: #7cc7e8;
+  --game-path: #94a3b8;
+  --game-locked-bg: #e2e8f0;
+  --game-locked-ink: #94a3b8;
+  --game-radius-card: 24px;
+  --game-radius-lg: 28px;
+  --game-radius-pill: 999px;
+  --game-border: 3px;
+  --game-border-card: 2px;
+  --game-shadow-hard: 0 4px 0 #1e293b;
+  --game-shadow-hard-sm: 0 3px 0 #1e293b;
+  --game-shadow-card: 0 4px 0 #e2e8f0, 0 12px 28px rgba(30, 41, 59, 0.10);
+  --game-shadow-pop: 0 6px 0 #0b7a6b;
+  --game-shadow-coral: 0 6px 0 #e85a4a;
+  --game-shadow-gold: 0 4px 0 #b45309;
+}
+
+/* Chunky cards: dark-ink outline + hard offset shadow. */
+.mint-card {
+  border: 2px solid #1e293b;
+  border-radius: 24px;
+  box-shadow: var(--game-shadow-card);
+}
+.glass {
+  border: 2px solid #1e293b;
+  border-radius: 24px;
+  box-shadow: var(--game-shadow-card);
+}
+.glass-soft, .mint-card-soft {
+  border: 2px solid #1e293b;
+  border-radius: 16px;
+  box-shadow: 0 3px 0 #e2e8f0;
+}
+.game-card {
+  background: #ffffff;
+  border: 2px solid #1e293b;
+  border-radius: 24px;
+  box-shadow: var(--game-shadow-card);
+}
+.game-card-lg {
+  background: #ffffff;
+  border: 3px solid #1e293b;
+  border-radius: 28px;
+  box-shadow: var(--game-shadow-card);
+}
+.game-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 2px solid #1e293b;
+  border-radius: 999px;
+  background: #ffffff;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: #1e293b;
+  box-shadow: 0 3px 0 #1e293b;
+}
+.game-pill-flame { background: #ffe4e0; color: #7a2e25; }
+.game-pill-gold { background: #fef3c7; color: #92400e; }
+.game-pill-teal { background: #d9f2ee; color: #0b7a6b; }
+.game-star {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 3px solid #1e293b;
+  border-radius: 999px;
+  background: #ffc53d;
+  color: #92400e;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 4px 0 #1e293b;
+}
+.game-node-teal {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 3px solid #1e293b;
+  border-radius: 999px;
+  background: #0e9f8a;
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 900;
+  box-shadow: 0 4px 0 #1e293b;
+}
+.game-node-white {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 3px solid #1e293b;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 20px;
+  font-weight: 900;
+  box-shadow: 0 4px 0 #e2e8f0;
+}
+.game-lock {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 3px solid #94a3b8;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #64748b;
+  font-size: 22px;
+  line-height: 1;
+}
+.game-path {
+  border-top: 3px dashed #94a3b8;
+}
+.game-path-done {
+  border-top: 3px dashed #0e9f8a;
+}
+.game-path-vertical {
+  border-left: 3px dashed #94a3b8;
+}
+.game-path-vertical-done {
+  border-left: 3px dashed #0e9f8a;
+}
+.game-novi-banner {
+  position: relative;
+  border: 2px solid #1e293b;
+  border-radius: 24px;
+  background: #d9f2ee;
+  box-shadow: var(--game-shadow-card);
+}
+.game-badge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1.5px solid #b45309;
+  border-radius: 999px;
+  background: #fef3c7;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #92400e;
+}
+.game-badge-chip-locked {
+  border-style: dashed;
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+  color: #64748b;
+}
+/* Confetti dots (CSS only, pointer-events none). */
+.game-confetti { position: absolute; pointer-events: none; border-radius: 2px; }
+/* Buttons: pill + hard bottom edge + press-down. The Campus Energy
+   block above sets button radius 14px; this later rule wins. */
+button:not(:disabled) { border-radius: 999px; }
+button:not(:disabled):active { transform: translateY(2px); }
+/* Landing (public) — B chunky cards. */
+.landing-hero { border: 2px solid #1e293b; border-radius: 28px; box-shadow: var(--game-shadow-card); }
+.landing-preview { border: 2px solid #1e293b; border-radius: 28px; box-shadow: var(--game-shadow-card); }
+.landing-feature { border: 2px solid #1e293b; border-radius: 28px; box-shadow: var(--game-shadow-card); }
+.landing-cta { border: 2px solid #1e293b; border-radius: 28px; box-shadow: var(--game-shadow-card); }
+.landing-signup, .landing-primary { border: 2px solid #1e293b; border-radius: 999px; box-shadow: 0 4px 0 #0b7a6b; }
+.landing-secondary { border: 2px solid #1e293b; border-radius: 999px; box-shadow: 0 4px 0 #e2e8f0; }
+/* Auth — chunky card. */
+.auth-card { border: 2px solid #1e293b; border-radius: 28px; box-shadow: var(--game-shadow-card); }
+/* Zones intro — chunky frame only. */
+.zone-intro { border: 3px solid #1e293b; border-radius: 28px; box-shadow: var(--game-shadow-card); }
+.zone-intro-skip { border: 2px solid #1e293b; border-radius: 999px; box-shadow: 0 3px 0 #1e293b; }
+/* Festival banner — game pill bar. */
+.festival-banner { border: 2px solid #1e293b; border-radius: 999px; box-shadow: 0 3px 0 #1e293b; }
+/* Novi loading: gold dashed ring. */
+.novi-loading-ring { border: 3px dashed #ffc53d; }
+@media (prefers-reduced-motion: reduce) {
+  .game-confetti { display: none; }
+}

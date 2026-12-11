@@ -410,7 +410,7 @@ async function executeAction(messageId: string, actionOverride?: Message["action
                         await apiPatch(`/ai/conversations/${activeId}`, { allowContext: next });
                         setConv((c) => (c ? { ...c, allowContext: next } : c));
                       }}
-                      className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${on ? "border-[#0E9F8A] bg-[#EAF7F5] text-[#0B7A6B]" : "border-[var(--line)] text-muted"}`}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${on ? "border-2 border-[#1e293b] bg-[#EAF7F5] text-[#0B7A6B]" : "border-2 border-[#e2e8f0] text-muted"}`}
                       title="授權 Novi 讀取這類資料"
                     >
                       {on ? "✓ " : ""}
@@ -433,7 +433,7 @@ async function executeAction(messageId: string, actionOverride?: Message["action
                 <>
                   <div className="flex items-end gap-2">
                     <NoviSticker kind="hello" size={56} />
-                    <div className="min-w-0 max-w-[88%] rounded-3xl rounded-bl-md border border-[#0E9F8A]/20 bg-white px-4 py-3 text-sm leading-relaxed shadow-[0_2px_10px_rgba(14,159,138,0.08)]">
+                    <div className="min-w-0 max-w-[88%] rounded-3xl rounded-bl-md border-2 border-[#1e293b] bg-white px-4 py-3 text-sm leading-relaxed shadow-[0_3px_0_#1e293b]">
                       <p className="text-base font-bold text-[#0B7A6B]">嗨！把題目、文章或照片傳給我。</p>
                       <p className="mt-1 text-xs text-muted">想翻譯整篇文章就直接貼上來，我會整篇翻完，不會只翻一半。</p>
                     </div>
@@ -450,7 +450,7 @@ async function executeAction(messageId: string, actionOverride?: Message["action
               {messages.map((m) => (
                 <div key={m.id} className={`flex items-end gap-2 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                   {m.role !== "user" && <NoviAvatar size={32} state={m.id === latestAssistantId ? noviState : "idle"} />}
-                  <div className={`min-w-0 max-w-[88%] rounded-3xl border px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere] ${m.role === "user" ? "rounded-br-md border-transparent bg-[#0E9F8A] text-white shadow-[0_2px_10px_rgba(14,159,138,0.25)]" : m.importance === "critical" ? "rounded-bl-md border-rose-300/60 bg-rose-400/15 text-[#C92A2E] shadow-[0_2px_0_#e2e8f0]" : m.importance === "important" ? "rounded-bl-md border-amber-300/50 bg-amber-400/12 text-[#92400e]" : "rounded-bl-md border-[#0E9F8A]/20 bg-white shadow-[0_2px_10px_rgba(14,159,138,0.08)]"}`}>
+                  <div className={`min-w-0 max-w-[88%] rounded-3xl border px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere] ${m.role === "user" ? "rounded-br-md border-[#1e293b] bg-[#0E9F8A] text-white shadow-[0_3px_0_#1e293b]" : m.importance === "critical" ? "rounded-bl-md border-2 border-[#1e293b] bg-rose-400/15 text-[#C92A2E] shadow-[0_3px_0_#1e293b]" : m.importance === "important" ? "rounded-bl-md border-2 border-[#1e293b] bg-amber-400/12 text-[#92400e]" : "rounded-bl-md border-2 border-[#1e293b] bg-white shadow-[0_3px_0_#1e293b]"}`}>
                     {m.attachment && <img src={m.attachment.previewUrl} alt={m.attachment.name} className="mb-2 max-h-64 max-w-full rounded-xl object-contain" />}
                     {m.role !== "user" && m.importance && m.importance !== "normal" && <p className={`mb-1 text-[10px] font-bold tracking-wide ${m.importance === "critical" ? "text-[#C92A2E]" : "text-[#92400e]"}`}>{m.importance === "critical" ? "⚠ 關鍵提醒" : "✦ 學習重點"}</p>}
                     <TypewriterChatText content={m.content} animate={m.role !== "user" && m.id === latestAssistantId} />
@@ -481,7 +481,7 @@ async function executeAction(messageId: string, actionOverride?: Message["action
               {(sending || actionStage) && (
                 <div className="flex items-end gap-2" aria-live="polite">
                   <NoviAvatar size={32} state="thinking" />
-                  <div className="flex items-center gap-2.5 rounded-3xl rounded-bl-md border border-[#0E9F8A]/20 bg-white px-4 py-3 shadow-[0_2px_10px_rgba(14,159,138,0.08)]">
+                  <div className="flex items-center gap-2.5 rounded-3xl rounded-bl-md border-2 border-[#1e293b] bg-white px-4 py-3 shadow-[0_3px_0_#1e293b]">
                     <span className="flex items-center gap-1" aria-hidden="true"><span className="novi-typing-dot" /><span className="novi-typing-dot" style={{ animationDelay: ".15s" }} /><span className="novi-typing-dot" style={{ animationDelay: ".3s" }} /></span>
                     <span className="text-xs text-muted">Novi {actionStage?.label ?? chatStage}…</span>
                   </div>

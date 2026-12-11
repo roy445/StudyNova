@@ -21,9 +21,9 @@ import {
 function ExamVocabSetRow({ set }: { set: ExamVocabCatalog["sets"][number] }) {
   const summary: SetProgressSummary | null = set.progress ?? null;
   return (
-    <div className="rounded-3xl border border-[#E2E8F0] bg-white p-4">
+    <div className="rounded-[28px] border-2 border-[#1e293b] bg-white p-4 shadow-[0_4px_0_#1e293b]">
       <div className="flex items-start gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#0E9F8A] text-white">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border-2 border-[#1e293b] bg-[#0E9F8A] text-white shadow-[0_3px_0_#1e293b]">
           <SymbolIcon name="tag" size={22} />
         </span>
         <div className="min-w-0 flex-1">

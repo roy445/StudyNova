@@ -36,7 +36,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             role="status"
-            className={`anim-pop pointer-events-auto rounded-2xl border-2 border-l-4 bg-white px-4 py-3 text-sm font-medium text-[#1e293b] shadow-[0_12px_32px_rgba(30,41,59,0.16)] ${
+            className={`anim-pop pointer-events-auto rounded-2xl border-2 border-[#1e293b] border-l-4 bg-white px-4 py-3 text-sm font-medium text-[#1e293b] shadow-[0_4px_0_#1e293b] ${
               t.kind === "success"
                 ? "border-[#0e9f8a] border-l-[#0e9f8a]"
                 : t.kind === "error"
@@ -60,7 +60,7 @@ type ButtonProps = {
   children: ReactNode;
   onClick?: () => void | Promise<void>;
   type?: "button" | "submit";
-  variant?: "primary" | "ghost" | "outline" | "danger" | "gold" | "blue" | "secondary" | "sky" | "coral";
+  variant?: "primary" | "ghost" | "outline" | "danger" | "gold" | "blue" | "secondary" | "sky" | "coral" | "game-teal" | "game-coral" | "game-gold" | "game-white";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
   disabled?: boolean;
@@ -84,25 +84,30 @@ export function Button({
   const [busy, setBusy] = useState(false);
   const isBusy = loading || busy;
   const base =
-    "focus-ring inline-flex items-center justify-center gap-2 rounded-[14px] font-extrabold transition-all disabled:cursor-not-allowed disabled:border-[#e2e8f0] disabled:bg-[#e2e8f0] disabled:text-[#94a3b8] disabled:shadow-none";
-  const sizes = { sm: "px-3 py-1.5 text-xs min-h-[36px]", md: "px-4 py-2.5 text-[15px] min-h-[48px]", lg: "px-6 py-3 text-base min-h-[56px] rounded-[16px]" };
+    "focus-ring inline-flex items-center justify-center gap-2 rounded-full font-extrabold transition-all active:translate-y-[2px] disabled:cursor-not-allowed disabled:border-[#e2e8f0] disabled:bg-[#e2e8f0] disabled:text-[#94a3b8] disabled:shadow-none";
+  const sizes = { sm: "px-3 py-1.5 text-xs min-h-[36px]", md: "px-5 py-2.5 text-[15px] min-h-[48px]", lg: "px-6 py-3 text-base min-h-[56px]" };
   // Primary: md/lg use #0E9F8A with white 800 text at ≥15px (large-text AA);
   // sm text is smaller, so it uses the darker teal #0B7A6B (AA at any size).
-  const primary = size === "sm" ? "bg-[#0b7a6b] text-white shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#0e9f8a]" : "bg-[#0e9f8a] text-white shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#0b7a6b]";
+  const primary = size === "sm" ? "bg-[#0b7a6b] text-white border-2 border-[#1e293b] shadow-[0_4px_0_#1e293b] hover:bg-[#0e9f8a] active:shadow-none" : "bg-[#0e9f8a] text-white border-2 border-[#1e293b] shadow-[0_4px_0_#1e293b] hover:bg-[#0b7a6b] active:shadow-none";
   const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
     primary,
     // "blue" is the old name for the sky variant; kept as an alias.
-    blue: "bg-[#4aa8d8] text-white shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#0e9f8a]",
-    sky: "bg-[#4aa8d8] text-white shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#0e9f8a]",
+    blue: "bg-[#4aa8d8] text-white border-2 border-[#1e293b] shadow-[0_4px_0_#1e293b] hover:bg-[#0e9f8a] active:shadow-none",
+    sky: "bg-[#4aa8d8] text-white border-2 border-[#1e293b] shadow-[0_4px_0_#1e293b] hover:bg-[#0e9f8a] active:shadow-none",
     // Coral never takes white text: dark text on the coral fill.
-    coral: "bg-[#ff7a6b] text-[#7a2e25] shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#ff8f82]",
-    secondary: "bg-white text-[#1e293b] border-2 border-[#e2e8f0] shadow-[0_1px_2px_rgba(30,41,59,0.08)] hover:bg-[#f4faf9]",
+    coral: "bg-[#ff7a6b] text-[#7a2e25] border-2 border-[#1e293b] shadow-[0_4px_0_#1e293b] hover:bg-[#ff8f82] active:shadow-none",
+    secondary: "bg-white text-[#1e293b] border-2 border-[#1e293b] shadow-[0_3px_0_#1e293b] hover:bg-[#f4faf9] active:shadow-none",
     ghost: "bg-transparent text-[#1e293b] hover:bg-[#f4faf9]",
-    outline: "border-2 border-[#e2e8f0] bg-white text-[#1e293b] shadow-[0_1px_2px_rgba(30,41,59,0.08)] hover:bg-[#f4faf9]",
-    danger: "bg-[#e5484d] text-white shadow-[0_1px_2px_rgba(30,41,59,0.12)] hover:bg-[#c62f33]",
+    outline: "border-2 border-[#1e293b] bg-white text-[#1e293b] shadow-[0_3px_0_#1e293b] hover:bg-[#f4faf9] active:shadow-none",
+    danger: "bg-[#e5484d] text-white border-2 border-[#1e293b] shadow-[0_4px_0_#1e293b] hover:bg-[#c62f33] active:shadow-none",
     // "gold" is the old name for the Pro/amber variant; kept as an alias.
     // Amber fill takes dark text, never white.
-    gold: "bg-[#fef3c7] text-[#92400e] border-2 border-[#fcd34d] shadow-[0_1px_2px_rgba(30,41,59,0.08)] hover:bg-[#fde68a]",
+    gold: "bg-[#fef3c7] text-[#92400e] border-2 border-[#fcd34d] shadow-[0_3px_0_#1e293b] hover:bg-[#fde68a] active:shadow-none",
+    // Direction B game variants (plan §1.3): chunky pill buttons.
+    "game-teal": "bg-[#0e9f8a] text-white border-2 border-[#1e293b] shadow-[0_6px_0_#0b7a6b] hover:bg-[#0b7a6b] active:shadow-none",
+    "game-coral": "bg-[#ff7a6b] text-[#7a2e25] border-2 border-[#1e293b] shadow-[0_6px_0_#e85a4a] hover:bg-[#ff8f82] active:shadow-none",
+    "game-gold": "bg-[#ffc53d] text-[#92400e] border-2 border-[#1e293b] shadow-[0_4px_0_#b45309] hover:bg-[#ffd166] active:shadow-none",
+    "game-white": "bg-white text-[#1e293b] border-2 border-[#1e293b] shadow-[0_4px_0_#1e293b] hover:bg-[#f4faf9] active:shadow-none",
   };
   return (
     <button
@@ -154,7 +159,7 @@ export function Stat({ label, value, hint, tone = "default" }: { label: string; 
     violet: "text-[#6d28d9]",
   };
   return (
-    <div className="mint-card-soft p-3">
+    <div className="mint-card-soft p-3 shadow-[0_3px_0_#1e293b]">
       <p className="truncate text-[11px] font-bold uppercase tracking-wide text-[#64748b]">{label}</p>
       <p className={`mt-1 text-xl font-black tabular-nums sm:text-2xl ${tones[tone]}`}>{value}</p>
       {hint && <p className="mt-0.5 truncate text-[11px] text-[#64748b]">{hint}</p>}
@@ -216,11 +221,12 @@ export function Badge({ children, tone = "violet" }: { children: ReactNode; tone
     muted: "bg-[#f1f5f9] text-[#64748b] border-[#e2e8f0]",
     streak: "bg-[#ffe4e0] text-[#9a3412] border-[#ff7a6b]",
     locked: "bg-[#f1f5f9] text-[#64748b] border-dashed border-[#cbd5e1]",
+    "game-gold": "bg-[#ffc53d] text-[#92400e] border-[#1e293b] shadow-[0_2px_0_#1e293b]",
   };
   return <span className={`inline-flex items-center gap-1 rounded-full border-[1.5px] px-2.5 py-0.5 text-[11px] font-extrabold ${tones[tone]}`}>{children}</span>;
 }
 
-export function Progress({ value, max = 100, tone = "violet" }: { value: number; max?: number; tone?: "violet" | "gold" | "cyan" | "green" | "teal" | "sky" | "amber" | "coral" }) {
+export function Progress({ value, max = 100, tone = "violet" }: { value: number; max?: number; tone?: "violet" | "gold" | "cyan" | "green" | "teal" | "sky" | "amber" | "coral" | "star" }) {
   const pct = Math.max(0, Math.min(100, (value / (max || 1)) * 100));
   // Solid colours only, no gradients.
   const tones = {
@@ -232,6 +238,7 @@ export function Progress({ value, max = 100, tone = "violet" }: { value: number;
     green: "bg-[#0e9f8a]",
     teal: "bg-[#0e9f8a]",
     coral: "bg-[#ff7a6b]",
+    star: "bg-[#ffc53d]",
   };
   return (
     <div className="h-3 w-full overflow-hidden rounded-full bg-[#e2e8f0]">
@@ -315,7 +322,7 @@ export function Modal({ open, onClose, title, children, wide = false, fullScreen
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`anim-pop m-auto overflow-y-auto scroll-thin bg-white ${fullScreen ? "h-[100dvh] w-full max-w-none rounded-none px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:p-8" : `max-h-[calc(100dvh-1.5rem)] w-[min(94vw,44rem)] rounded-[24px] border-[1.5px] border-[#e2e8f0] p-4 shadow-[0_12px_32px_rgba(30,41,59,0.16)] sm:max-h-[calc(100dvh-2rem)] sm:p-5 ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}`}
+        className={`anim-pop m-auto overflow-y-auto scroll-thin bg-white ${fullScreen ? "h-[100dvh] w-full max-w-none rounded-none px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:p-8" : `max-h-[calc(100dvh-1.5rem)] w-[min(94vw,44rem)] rounded-[24px] border-2 border-[#1e293b] p-4 shadow-[0_4px_0_#1e293b,0_12px_32px_rgba(30,41,59,0.16)] sm:max-h-[calc(100dvh-2rem)] sm:p-5 ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}`}
       >
         <div className={`${fullScreen ? "sticky top-0 z-10 -mx-4 mb-4 bg-white px-4 py-2 sm:-mx-8 sm:px-8" : "mb-3"} flex items-center justify-between gap-3`}>
           <h3 className="min-w-0 truncate text-base font-extrabold text-[#1e293b]">{title}</h3>

@@ -30,9 +30,9 @@ function FeatureCard({ feature }: { feature: Feature }) {
     <Link
       key={`${feature.href}:${feature.title}`}
       href={feature.href}
-      className="group flex min-h-[104px] items-center gap-2 rounded-3xl border border-[#E2E8F0] bg-white p-3 transition duration-150 hover:-translate-y-0.5 hover:border-[#0E9F8A] hover:shadow-[0_8px_24px_rgba(30,41,59,0.06)] focus:outline-none focus:ring-2 focus:ring-[#0E9F8A]/50 sm:min-h-[92px] sm:gap-3 sm:p-4"
+      className="group flex min-h-[104px] items-center gap-2 rounded-[28px] border-2 border-[#1e293b] bg-white p-3 shadow-[0_4px_0_#1e293b] transition duration-150 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-[#0E9F8A]/50 sm:min-h-[92px] sm:gap-3 sm:p-4"
     >
-      <span className={`grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl sm:h-11 sm:w-11 ${feature.image ? "bg-[#F4FAF9]" : iconTone[feature.tone] ?? iconTone.teal}`}>
+      <span className={`grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-[#1e293b] sm:h-11 sm:w-11 ${feature.image ? "bg-[#F4FAF9]" : iconTone[feature.tone] ?? iconTone.teal}`}>
         {feature.image ? <img src={feature.image} alt="" className="h-full w-full object-cover" /> : <SymbolIcon name={feature.icon} size={20} />}
       </span>
       <span className="min-w-0">

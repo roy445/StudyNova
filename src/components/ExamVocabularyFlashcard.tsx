@@ -44,7 +44,7 @@ export function ExamVocabularyFlashcard({
             flipped ? "[transform:rotateY(180deg)]" : ""
           }`}
         >
-          <span className="relative col-start-1 row-start-1 flex min-h-[280px] flex-col justify-center overflow-hidden rounded-[2rem] border border-white/80 bg-[linear-gradient(165deg,#bdf0e3_0%,var(--mint-teal-softer)_55%,#ffffff_100%)] p-7 shadow-[0_14px_32px_-14px_rgba(11,122,107,0.45)] transition hover:border-[var(--mint-teal)] [backface-visibility:hidden] sm:min-h-[320px] sm:p-10">
+          <span className="relative col-start-1 row-start-1 flex min-h-[280px] flex-col justify-center overflow-hidden rounded-[28px] border-[3px] border-[#1e293b] bg-[#d9f2ee] p-7 shadow-[0_4px_0_#1e293b] transition [backface-visibility:hidden] sm:min-h-[320px] sm:p-10">
             <span
               aria-hidden="true"
               className="pointer-events-none absolute -left-8 -top-8 h-32 w-32 rounded-full opacity-60 [background-image:radial-gradient(rgba(14,159,138,0.35)_1.2px,transparent_1.6px)] [background-size:12px_12px]"
@@ -59,7 +59,7 @@ export function ExamVocabularyFlashcard({
               {frontHint}
             </span>
           </span>
-          <span className="relative col-start-1 row-start-1 flex min-h-[280px] flex-col justify-center overflow-hidden rounded-[2rem] border border-white/80 bg-[linear-gradient(165deg,#9fe6d2_0%,var(--mint-teal-soft)_55%,#eaf7f5_100%)] p-7 shadow-[0_14px_32px_-14px_rgba(11,122,107,0.45)] transition hover:border-[var(--mint-teal)] [backface-visibility:hidden] [transform:rotateY(180deg)] sm:min-h-[320px] sm:p-10">
+          <span className="relative col-start-1 row-start-1 flex min-h-[280px] flex-col justify-center overflow-hidden rounded-[28px] border-[3px] border-[#1e293b] bg-[#fef3c7] p-7 shadow-[0_4px_0_#1e293b] transition [backface-visibility:hidden] [transform:rotateY(180deg)] sm:min-h-[320px] sm:p-10">
             <span
               aria-hidden="true"
               className="pointer-events-none absolute -left-8 -top-8 h-32 w-32 rounded-full opacity-60 [background-image:radial-gradient(rgba(14,159,138,0.35)_1.2px,transparent_1.6px)] [background-size:12px_12px]"
@@ -79,19 +79,19 @@ export function ExamVocabularyFlashcard({
       {/* 貼紙裝飾：固定在卡片四角，翻面時不跟著轉 */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute left-3 top-3 z-10 grid h-9 w-9 rotate-[-12deg] place-items-center rounded-full bg-white/95 text-lg text-amber-400 shadow-md ring-1 ring-black/5"
+        className="pointer-events-none absolute left-3 top-3 z-10 grid h-9 w-9 rotate-[-12deg] place-items-center rounded-full border-2 border-[#1e293b] bg-white/95 text-lg text-amber-400 shadow-[0_3px_0_#1e293b]"
       >
         {"\u2726"}
       </span>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute right-3 top-3 z-10 grid h-8 w-8 rotate-[10deg] place-items-center rounded-full bg-white/95 text-base text-emerald-500 shadow-md ring-1 ring-black/5"
+        className="pointer-events-none absolute right-3 top-3 z-10 grid h-8 w-8 rotate-[10deg] place-items-center rounded-full border-2 border-[#1e293b] bg-white/95 text-base text-emerald-500 shadow-[0_3px_0_#1e293b]"
       >
         {"\u2740"}
       </span>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-3 left-3 z-10 grid h-8 w-8 rotate-[-8deg] place-items-center rounded-full bg-white/95 text-base text-orange-400 shadow-md ring-1 ring-black/5"
+        className="pointer-events-none absolute bottom-3 left-3 z-10 grid h-8 w-8 rotate-[-8deg] place-items-center rounded-full border-2 border-[#1e293b] bg-white/95 text-base text-orange-400 shadow-[0_3px_0_#1e293b]"
       >
         {"\u270e"}
       </span>

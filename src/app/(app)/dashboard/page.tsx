@@ -9,6 +9,9 @@ import { useApi } from "@/lib/api";
 import { useShellData, type DashboardSummary, type ExamPrepSummary } from "@/lib/shell-data";
 import { WordsPanel } from "@/features/study/panels-c";
 import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
+import { LevelMap } from "@/components/LevelMap";
+import { AchievementBadges } from "@/components/AchievementBadges";
+import type { LevelHub } from "@/lib/level-map";
 
 // Hide-features batch (2026-12-10, Wei): the dashboard shows ONLY 刷題區 +
 // 單字區. Every other feature section was removed from this page (not
@@ -61,7 +64,7 @@ export default function DashboardPage() {
   const examPrepFallback = useApi<ExamPrepSummary>(shell ? null : "/exam-prep/available");
   const dashboard = shell?.dashboard ?? dashboardFallback;
   const examPrep = shell?.examPrep ?? examPrepFallback;
-  const examHubs = useApi<{ hubs: Array<{ id: string; name: string; examNumber: string; closeAt: string | null; formalScope: { subject?: string; chapters?: string[]; units?: string[] } | null; questionCount: number }> }>("/exam-hubs/available");
+  const examHubs = useApi<{ hubs: LevelHub[] }>("/exam-hubs/available");
 
   const data = dashboard.data;
   // The one branded loading moment: Novi, teal pulse, no grey skeleton.
@@ -79,11 +82,12 @@ export default function DashboardPage() {
         const hasMock = Boolean(openPrep || firstHub);
         const topAnnouncements = data.announcements.filter((announcement) => announcement.importance === "high" || announcement.importance === "critical" || announcement.pinned).slice(0, 2);
         return (
-          <section aria-label="今日主行動" className="mint-card overflow-hidden !p-0">
-            <div className="flex flex-col gap-4 bg-gradient-to-br from-[#D9F2EE] to-[#EAF7F5] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <section aria-label="今日主行動" className="game-novi-banner mt-8 overflow-visible">
+            <div className="-mt-8 ml-4 w-max"><NoviAvatar size={72} state="happy" /></div>
+            <div className="flex flex-col gap-4 p-5 pt-2 sm:flex-row sm:items-center sm:justify-between sm:p-6 sm:pt-2">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#0B7A6B]">{data.greeting}・{data.today}</p>
-                <h1 className="mt-1 text-2xl font-black text-[#1e293b] sm:text-3xl">今天，先完成一件小事</h1>
+                <h1 className="mt-1 text-2xl font-black text-[#1e293b] sm:text-3xl">Novi 說：今天，先完成一件小事</h1>
                 <p className="mt-1 text-sm text-[#334155]">{hasMock ? `正在開放：${openPrep ? openPrep.name : firstHub!.name}` : "目前沒有開放的模考，題目準備好後會出現在這裡。"}</p>
               </div>
               <div className="flex shrink-0 flex-col items-start gap-2 sm:flex-row sm:items-center">
@@ -111,8 +115,29 @@ export default function DashboardPage() {
         );
       })()}
       <section aria-label="今日狀態" className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFE4E0] px-3 py-1.5 text-sm font-extrabold text-[#7A2E25]"><span aria-hidden="true">🔥</span>連勝 {data.streak} 天</span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-extrabold text-[#1E293B] ring-1 ring-[#E2E8F0]">Novi Lv.{data.novi?.level ?? 1}・{data.novi?.xp ?? 0} XP</span>
+        <span className="game-pill game-pill-flame"><span aria-hidden="true">🔥</span>{data.streak > 0 ? `連勝 ${data.streak} 天` : "今天開始，連續 1 天！"}</span>
+        <span className="game-pill"><NoviAvatar size={20} state="idle" />Novi Lv.{data.novi?.level ?? 1}・{data.novi?.xp ?? 0} XP</span>
+        <Link href="/profile?tab=nova" className="game-pill game-pill-gold">◆ {data.nova} Nova</Link>
+      </section>
+
+      <section aria-label="學習進度地圖" className="space-y-3">
+        <div className="flex items-end justify-between gap-3">
+          <h2 className="text-lg font-black text-[#1E293B]">學習進度地圖</h2>
+          <span className="text-xs text-muted">關卡就是段考專區</span>
+        </div>
+        {examHubs.loading && !examHubs.data ? (
+          <div className="game-card p-4" role="status" aria-label="關卡載入中"><span className="block h-4 w-56 max-w-full animate-pulse rounded-full bg-[#D9F2EE]" /></div>
+        ) : (
+          <LevelMap hubs={examHubs.data?.hubs ?? []} mode="progress" />
+        )}
+      </section>
+
+      <section aria-label="成就徽章" className="game-card space-y-2 p-4">
+        <div className="flex items-end justify-between gap-3">
+          <h2 className="text-base font-black text-[#1E293B]">🏆 成就徽章</h2>
+          <Link href="/profile" className="text-xs font-bold text-[#0B7A6B] hover:underline">全部徽章 →</Link>
+        </div>
+        <AchievementBadges variant="row" />
       </section>
 
       <section aria-label="科目複習" className="space-y-3">
@@ -129,23 +154,23 @@ export default function DashboardPage() {
             const civicsCount = civicsHub?.questionCount ?? 0;
             const civicsOpen = Boolean(civicsHub) && civicsCount > 0;
             const subjects = [
-              { name: "公民", icon: "school" as const, tint: "bg-[#D9F2EE]", iconBg: "bg-[#0E9F8A]", open: civicsOpen, status: examHubs.loading ? <TealShimmer label="題目載入中" /> : civicsOpen ? `共 ${civicsCount} 題` : "題目準備中", detail: civicsOpen && civicsHub ? civicsHub.name : undefined, href: civicsOpen && civicsHub ? `/exam-hubs/${civicsHub.id}` : undefined },
-              { name: "地理", icon: "book" as const, tint: "bg-[#E3F3FB]", iconBg: "bg-[#4AA8D8]", open: false, status: "題目準備中", detail: undefined, href: undefined },
-              { name: "歷史", icon: "history" as const, tint: "bg-[#FFE4E0]", iconBg: "bg-[#E85A4A]", open: false, status: "題目準備中", detail: undefined, href: undefined },
+              { name: "公民", icon: "school" as const, tint: "bg-[#0E9F8A] text-white", sub: "text-white/85", iconBg: "bg-white text-[#0B7A6B]", open: civicsOpen, status: examHubs.loading ? <TealShimmer label="題目載入中" /> : civicsOpen ? `共 ${civicsCount} 題` : "題目準備中", detail: civicsOpen && civicsHub ? civicsHub.name : undefined, href: civicsOpen && civicsHub ? `/exam-hubs/${civicsHub.id}` : undefined },
+              { name: "地理", icon: "book" as const, tint: "bg-[#7CC7E8] text-[#1E293B]", sub: "text-[#334155]", iconBg: "bg-white text-[#0B6FA4]", open: false, status: "題目準備中", detail: undefined, href: undefined },
+              { name: "歷史", icon: "history" as const, tint: "bg-[#FF7A6B] text-[#7A2E25]", sub: "text-[#7A2E25]/80", iconBg: "bg-white text-[#7A2E25]", open: false, status: "題目準備中", detail: undefined, href: undefined },
             ];
             return subjects.map((subject) => {
               const inner = (
                 <>
-                  <span className={`grid h-11 w-11 place-items-center rounded-2xl text-white sm:h-12 sm:w-12 ${subject.iconBg}`}><SymbolIcon name={subject.icon} size={22} /></span>
-                  <span className="mt-2 block text-base font-black text-[#1E293B] sm:text-lg">{subject.name}</span>
-                  <span className="mt-0.5 block text-[11px] leading-4 text-[#64748B] sm:text-xs">{subject.status}</span>
-                  {subject.detail && <span className="mt-1 block truncate text-[11px] leading-4 text-[#64748B]">{subject.detail}</span>}
-                  {subject.open && <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-[#0E9F8A] px-3 py-1.5 text-xs font-bold text-white">開始練習 →</span>}
+                  <span className={`grid h-11 w-11 place-items-center rounded-2xl border-2 border-[#1e293b] shadow-[0_3px_0_#1e293b] sm:h-12 sm:w-12 ${subject.iconBg}`}><SymbolIcon name={subject.icon} size={22} /></span>
+                  <span className="mt-2 block text-base font-black sm:text-lg">{subject.name}</span>
+                  <span className={`mt-0.5 block text-[11px] leading-4 sm:text-xs ${subject.sub}`}>{subject.status}</span>
+                  {subject.detail && <span className={`mt-1 block truncate text-[11px] leading-4 ${subject.sub}`}>{subject.detail}</span>}
+                  {subject.open && <span className="mt-3 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-white px-3 py-1.5 text-xs font-bold text-[#0B7A6B] shadow-[0_3px_0_#1e293b]">開始練習 →</span>}
                 </>
               );
-              const cardClass = `rounded-3xl border border-[#E2E8F0] p-3 sm:p-4 ${subject.tint}`;
+              const cardClass = `rounded-[28px] border-[3px] border-[#1e293b] p-3 shadow-[0_4px_0_#1e293b] sm:p-4 ${subject.tint}`;
               return subject.open && subject.href ? (
-                <Link key={subject.name} href={subject.href} className={`${cardClass} transition hover:-translate-y-0.5 hover:border-[#0E9F8A] hover:shadow-[0_8px_24px_rgba(30,41,59,0.06)]`}>{inner}</Link>
+                <Link key={subject.name} href={subject.href} className={`${cardClass} transition hover:-translate-y-0.5`}>{inner}</Link>
               ) : (
                 <div key={subject.name} aria-disabled="true" className={`${cardClass} opacity-75`}>{inner}</div>
               );
@@ -186,11 +211,11 @@ export default function DashboardPage() {
           }
           return (
             <div className="space-y-2">
-              <div className="mint-card flex items-center justify-between gap-3 p-4">
+              <div className="game-card flex items-center justify-between gap-3 p-4">
                 <div className="min-w-0">
                   {recommendSubject && (
                     <Link href={`/exam-hubs/${civicsHub.id}`} className="focus-ring block text-sm font-black text-[#0B7A6B] hover:underline sm:text-base">
-                      今天不如來刷點{recommendSubject}{scopeText ? `，範圍 ${scopeText}` : ""}
+                      <span className="mr-1 text-[#FFC53D]" aria-hidden="true">★</span>今天不如來刷點{recommendSubject}{scopeText ? `，範圍 ${scopeText}` : ""}
                     </Link>
                   )}
                   <p className="truncate text-sm font-bold text-[#1E293B] sm:text-base">{civicsHub.name}</p>
@@ -211,20 +236,20 @@ export default function DashboardPage() {
       </section>
 
       {/* Novi assistant entry point — the only AI entry left on this page. */}
-      <Card className="!p-0 overflow-hidden">
-        <div className="flex flex-col gap-3 bg-[#D9F2EE] p-5 sm:flex-row sm:items-center">
+      <div className="game-novi-banner">
+        <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
           <NoviAvatar size={76} state="happy" />
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-bold text-[#1E293B] sm:text-xl">🤖 Novi 助理</h2>
             <p className="mt-1 text-sm leading-relaxed text-muted">有題目或學習問題想問？Novi 可以陪你想一想。</p>
             <div className="mt-3">
               <Link href="/ai">
-                <Button size="sm">問 Novi</Button>
+                <Button size="sm" variant="game-teal">問 Novi</Button>
               </Link>
             </div>
           </div>
         </div>
-      </Card>
+      </div>
     </div>
   );
 }

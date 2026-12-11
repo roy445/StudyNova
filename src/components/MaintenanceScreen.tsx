@@ -1,5 +1,6 @@
 import { maintenanceDateLabel, type MaintenanceState } from "@/server/maintenance";
 import { MaintenanceCountdown } from "@/components/MaintenanceCountdown";
+import { NoviAvatar } from "@/components/brand";
 import { maintenanceCategoryLabel, type MaintenanceCategory } from "@/lib/maintenance";
 
 /** Category pill tint, using the site's own amber / cyan / violet accents. */
@@ -23,7 +24,7 @@ export function MaintenanceScreen({ state }: { state: MaintenanceState }) {
       <div className="maintenance-tape maintenance-tape-top pointer-events-none" aria-hidden="true"><span>{TAPE_TOP.repeat(6)}</span></div>
       <div className="maintenance-tape maintenance-tape-bottom pointer-events-none" aria-hidden="true"><span>{TAPE_BOTTOM.repeat(8)}</span></div>
 
-      <section className="relative z-10 w-full max-w-2xl rounded-[2rem] border border-[#E2E8F0] bg-white px-5 py-8 text-center shadow-[0_8px_24px_rgba(30,41,59,0.08)] sm:px-10 sm:py-11">
+      <section className="relative z-10 w-full max-w-2xl rounded-[28px] border-[3px] border-[#1e293b] bg-white px-5 py-8 text-center shadow-[0_4px_0_#1e293b,0_8px_24px_rgba(30,41,59,0.08)] sm:px-10 sm:py-11">
         <div className="maintenance-fade-in">
           <div className="maintenance-warning mx-auto w-[min(38vw,10rem)] sm:w-44" role="img" aria-label="系統維護施工警示">
             <svg viewBox="0 0 240 210" className="h-auto w-full" aria-hidden="true">
@@ -43,8 +44,9 @@ export function MaintenanceScreen({ state }: { state: MaintenanceState }) {
             </svg>
           </div>
 
+          <div className="game-novi-banner mx-auto mt-6 flex max-w-xl items-center gap-3 p-3 text-left"><NoviAvatar size={48} state="remind" /><p className="text-sm font-extrabold text-[#1e293b]">Novi 說：正在維修，很快回來！</p></div>
           <p className="mt-6 flex flex-wrap items-center justify-center gap-2">
-            <span className={`rounded-full border px-3 py-1 text-xs font-black ${CATEGORY_TONE[state.category]}`}>{maintenanceCategoryLabel(state.category)}</span>
+            <span className={`rounded-full border-2 border-[#1e293b] px-3 py-1 text-xs font-black shadow-[0_2px_0_#1e293b] ${CATEGORY_TONE[state.category]}`}>{maintenanceCategoryLabel(state.category)}</span>
             <span className="text-xs font-bold text-slate-400">{state.badgeText}</span>
           </p>
           <h1 className="mt-3 text-2xl font-black tracking-tight text-[#1E293B] sm:text-4xl">{state.title || "StudyNova 正在進行系統維護"}</h1>

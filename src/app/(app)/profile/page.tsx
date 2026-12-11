@@ -8,6 +8,7 @@ import { Badge, Button, Card, EmptyState, Field, Input, Progress, Select, Skelet
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useApi } from "@/lib/api";
 import { computeTotalUsage } from "@/lib/plan-limit-text";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
+import { AchievementBadges } from "@/components/AchievementBadges";
 
 type Novi = {
   profile: { name: string; level: number; xp: number; skin: string; core: string; effect: string; float: string; voice: string; title: string; badge: string; frame: string } | null;
@@ -139,7 +140,7 @@ function ProfileInner() {
   return (
     <div className="space-y-4">
       <Card className="!p-0 overflow-hidden">
-        <div className="flex flex-col items-center gap-3 bg-[#E3F3FB] p-5 sm:flex-row">
+        <div className="flex flex-col items-center gap-3 bg-[#D9F2EE] p-5 sm:flex-row">
           <UserAvatar userId={me.data?.user.userId} avatarSeed={me.data?.user.avatarSeed} displayName={me.data?.user.displayName} size={92} className="ring-2 ring-white/15" />
           <div className="min-w-0 flex-1 text-center sm:text-left">
             <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
@@ -184,6 +185,10 @@ function ProfileInner() {
             <Stat label="Novi" value={`Lv.${profile?.level ?? 1}`} tone="violet" />
           </div>
         </div>
+      </Card>
+
+      <Card title="🏆 成就徽章" subtitle="完成學習里程碑就能獲得徽章，進度都是真實紀錄。">
+        <AchievementBadges variant="grid" />
       </Card>
 
       <Tabs

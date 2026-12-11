@@ -219,7 +219,7 @@ export default function AdminOverviewPage() {
           {/* ── 1 · 數據：只用真實資料；沒有統計就誠實顯示空狀態 ── */}
           <section aria-label="數據總覽" className="space-y-4">
             <div className="flex items-start gap-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#0E9F8A] text-base font-black text-white">1</span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full border-2 border-[#1e293b] bg-[#FFC53D] text-base font-black text-[#92400e] shadow-[0_3px_0_#1e293b]">★</span>
               <div>
                 <h2 className="text-lg font-black">數據</h2>
                 <p className="mt-0.5 text-xs leading-5 text-muted">學生作答、使用量與成長，全部來自真實資料庫與事件統計；沒有數據的項目會直接說明，不補假數字。</p>
@@ -409,7 +409,7 @@ export default function AdminOverviewPage() {
           {/* ── 2 · 控制：常用開關與設定，一步直達 ── */}
           <section aria-label="快速控制" className="space-y-4">
             <div className="flex items-start gap-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#0E9F8A] text-base font-black text-white">2</span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full border-2 border-[#1e293b] bg-[#FFC53D] text-base font-black text-[#92400e] shadow-[0_3px_0_#1e293b]">★</span>
               <div>
                 <h2 className="text-lg font-black">控制</h2>
                 <p className="mt-0.5 text-xs leading-5 text-muted">功能開關、公告、主題、禮物、兌換碼與維護——點卡片直接進到負責的頁面操作，不在總覽頁改設定。</p>
@@ -457,7 +457,7 @@ export default function AdminOverviewPage() {
           {/* ── 3 · 會員管理：名單、角色、方案、額度、票券、活動紀錄 ── */}
           <section aria-label="會員管理" className="space-y-4">
             <div className="flex items-start gap-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#0E9F8A] text-base font-black text-white">3</span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full border-2 border-[#1e293b] bg-[#FFC53D] text-base font-black text-[#92400e] shadow-[0_3px_0_#1e293b]">★</span>
               <div>
                 <h2 className="text-lg font-black">會員管理</h2>
                 <p className="mt-0.5 text-xs leading-5 text-muted">使用者名單、搜尋、角色、方案與活動紀錄都在這裡；額度與票券規則在各自的管理頁，批次操作在使用者管理分頁。</p>

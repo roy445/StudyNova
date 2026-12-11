@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Wordmark, StarField } from "@/components/brand";
+import { NoviAvatar, Wordmark, StarField } from "@/components/brand";
 import { Button, Field, Input, useToast } from "@/components/ui";
 import { ApiRequestError, apiPost, errorMessage, trackAnalytics } from "@/lib/api";
 
@@ -55,6 +55,7 @@ export default function LoginPage() {
     <div className="auth-screen relative grid min-h-dvh place-items-center overflow-hidden px-4 py-8">
       <StarField count={22} />
       <div className="auth-card anim-pop relative z-10 w-full max-w-md p-6">
+        <div className="-mt-16 mb-2 flex justify-center"><NoviAvatar size={72} state="happy" /></div>
         <div className="mb-5 flex flex-col items-center gap-2 text-center">
           <Wordmark size={44} />
           <p className="text-xs text-muted">用 NOVA ID 或 Email 登入你的學習宇宙</p>

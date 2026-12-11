@@ -115,7 +115,7 @@ export default function AnnouncementCarousel({ items, directLinks = false }: { i
         <Link
           key={active.id}
           href={directLinks ? `/announcements/${active.id}` : `/login?next=${encodeURIComponent(`/announcements/${active.id}`)}`}
-          className="announcement-slide focus-ring block rounded-[24px] border-[1.5px] border-[var(--mint-line)] bg-white p-4 shadow-[0_2px_0_var(--mint-line),0_8px_24px_rgba(30,41,59,0.06)] transition hover:-translate-y-0.5 hover:border-[#0E9F8A]/50"
+          className="announcement-slide focus-ring block rounded-[24px] border-2 border-[#1e293b] bg-white p-4 shadow-[0_4px_0_#1e293b] transition hover:-translate-y-0.5"
           role="group"
           aria-roledescription="slide"
           aria-label={`第 ${safeIndex + 1} 則公告，共 ${total} 則`}
