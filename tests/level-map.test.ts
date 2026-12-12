@@ -113,36 +113,52 @@ describe("level map: honest state", () => {
   });
 });
 
-describe("level map: component (per-subject tracks, no global total)", () => {
-  it("the global Novi banner is gone; each track renders its own heading + per-track Novi line", () => {
+describe("level map: component (grade-scoped, one next paper — Wei 2026-12-12)", () => {
+  it("no shared route: one section per grade, a next-paper pick, real progress + streak — never a global total", () => {
     const src = read("src/components/LevelMap.tsx");
     expect(src).not.toContain("你已完成");
     expect(src).not.toContain("buildLevels");
     expect(src).not.toContain("orderLevels");
     expect(src).toContain("groupTracks");
-    expect(src).toContain("TrackCard");
-    // Per-track heading: subject + its own count, e.g. 英文 • 2 關.
-    expect(src).toContain("• {levels.length} 關");
-    // Per-track Novi line, never a cross-subject total.
-    expect(src).toContain("Novi 說：{subject}已完成 {doneCount}/{levels.length} 關！");
+    // Grade-scoped: papers are grouped by their real grade, one section each.
+    expect(src).toContain("byGrade");
+    expect(src).toContain("gradeGroups");
+    expect(src).toContain("份試卷");
+    // The recommendation: first in-progress paper, else first available one.
+    expect(src).toContain("下一份試卷");
+    expect(src).toContain("開始刷題 →");
+    // Real done-vs-not-done progress for this grade, plus the real streak.
+    expect(src).toContain("已完成 {doneCount} / {total} 份");
+    expect(src).toContain("連續學習");
+    expect(src).toContain("level-node");
+    // Coming-soon papers stay visible as grey rows, never a fake unlock.
     expect(src).toContain("coming-soon");
     expect(src).toContain('"題目準備中"');
     expect(src).toContain("opacity-90");
-    expect(src).toContain("level-node");
+    // No scope text on any card (Wei 2026-12-12: 範圍細節不重要）.
+    expect(src).not.toContain("compressScope");
+    expect(src).not.toContain("hubScopeItems");
+    expect(src).not.toContain("gradeScope");
+    // No profile grade yet → prompt to set it, not a generic empty map.
+    expect(src).toContain("先告訴 Novi 你的年級");
+    expect(src).toContain('href="/profile"');
   });
-  it("one horizontal scroll row per track at every width — swipe/drag, no fixed pixel widths", () => {
+  it("a vertical list, not a horizontal swipe row — nothing hides off-screen", () => {
     const src = read("src/components/LevelMap.tsx");
-    expect(src).toContain("level-map-scroll");
-    expect(src).toContain("snap-start");
-    // No desktop/mobile split any more — the vertical zig-zag is gone
-    // (Wei 2026-12-12: 首頁學習地圖要可以滑動）.
+    expect(src).not.toContain("level-map-scroll");
+    expect(src).not.toContain("snap-start");
+    expect(src).not.toContain("cursor-grab");
+    expect(src).not.toContain("左右滑動");
+    expect(src).not.toContain("onPointerDown");
+    expect(src).not.toContain("w-36");
     expect(src).not.toContain("hidden sm:block");
     expect(src).not.toContain("sm:hidden");
     expect(src).not.toContain("game-path-vertical");
     expect(src).not.toMatch(/w-\[\d+px\]/);
     expect(src).not.toMatch(/min-w-\[\d+px\]/);
-    // Scope/grade wrap instead of overflowing the narrow fixed-width node.
+    // Titles wrap instead of overflowing the narrow row at 390px.
     expect(src).toContain("break-words");
+    expect(src).toContain("min-w-0");
   });
 });
 
@@ -157,10 +173,14 @@ describe("level map: backend contract", () => {
     expect(src).toContain("...hub, questionCount");
     expect(read("src/lib/level-map.ts")).toContain("grade?: number");
   });
-  it("dashboard renders the map in progress mode from the same fetch", () => {
+  it("dashboard renders the map in progress mode from the same fetch, with the real streak + profile prompt", () => {
     const src = read("src/app/(app)/dashboard/page.tsx");
     expect(src).toContain("<LevelMap");
     expect(src).toContain('mode="progress"');
+    expect(src).toContain("streak={data.streak}");
+    expect(src).toContain("needsProfile={examHubs.data?.needsProfile}");
+    // The map is grade-scoped: the heading says so, plainly.
+    expect(src).toContain("只顯示你這個年級的試卷");
     // No new entry-critical fetch: hubs reuse the dashboard's existing
     // /exam-hubs/available call. Achievement badges were removed
     // (2026-12-12, Wei) — the dashboard must not render them at all.
@@ -173,5 +193,19 @@ describe("level map: backend contract", () => {
     expect(css).toContain(".game-card");
     expect(css).toContain(".game-novi-banner");
     expect(css).toContain(".game-star");
+  });
+});
+
+describe("question bank cards: no scope clutter (Wei 2026-12-12)", () => {
+  it("HubCard shows only the title + a small question-count label — no scope line", () => {
+    const src = read("src/app/(app)/question-bank/page.tsx");
+    expect(src).not.toContain("hubScopeText");
+    expect(src).not.toContain("compressScope");
+    // The count survives as one small label; the title and the exam link stay.
+    expect(src).toContain("共 {hub.questionCount} 題");
+    expect(src).toContain("開始限時段考 →");
+    // Entries themselves are untouched: same list, same links, same titles.
+    expect(src).toContain("semesterHubs.map((hub) => <HubCard");
+    expect(src).toContain("ungradedHubs.map((hub) => <HubCard");
   });
 });

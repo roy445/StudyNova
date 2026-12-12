@@ -61,7 +61,7 @@ export default function DashboardPage() {
   const examPrepFallback = useApi<ExamPrepSummary>(shell ? null : "/exam-prep/available");
   const dashboard = shell?.dashboard ?? dashboardFallback;
   const examPrep = shell?.examPrep ?? examPrepFallback;
-  const examHubs = useApi<{ hubs: LevelHub[] }>("/exam-hubs/available");
+  const examHubs = useApi<{ hubs: LevelHub[]; needsProfile?: boolean }>("/exam-hubs/available");
 
   const data = dashboard.data;
   // The one branded loading moment: Novi, teal pulse, no grey skeleton.
@@ -103,12 +103,12 @@ export default function DashboardPage() {
       <section aria-label="學習進度地圖" className="anim-in space-y-3" style={{ animationDelay: "140ms" }}>
         <div className="flex items-end justify-between gap-3">
           <h2 className="text-lg font-black text-[#1E293B]">學習進度地圖</h2>
-          <span className="text-xs text-muted">關卡就是段考專區</span>
+          <span className="text-xs text-muted">只顯示你這個年級的試卷</span>
         </div>
         {examHubs.loading && !examHubs.data ? (
           <div className="game-card p-4" role="status" aria-label="關卡載入中"><span className="block h-4 w-56 max-w-full animate-pulse rounded-full bg-[#D9F2EE]" /></div>
         ) : (
-          <LevelMap hubs={examHubs.data?.hubs ?? []} mode="progress" />
+          <LevelMap hubs={examHubs.data?.hubs ?? []} mode="progress" streak={data.streak} needsProfile={examHubs.data?.needsProfile} />
         )}
       </section>
       <div className="anim-in" style={{ animationDelay: "220ms" }}>

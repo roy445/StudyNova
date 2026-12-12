@@ -1,32 +1,55 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
-import { compressScope, gradeLabel, groupTracks, hubGrade, hubScopeItems, type Level, type LevelHub, type LevelMode, type Track } from "@/lib/level-map";
+import { gradeLabel, groupTracks, hubGrade, type Level, type LevelHub, type LevelMode } from "@/lib/level-map";
 import { NoviAvatar } from "@/components/brand";
 
 /**
- * English-only map (Wei 2026-12-12: the whole site is English now).
- * groupTracks only ever yields 英文 tracks — 公民 / 地理 / 歷史 (and any
- * other subject) never appear here, not even as a coming-soon node.
- * Each track is ONE horizontal scroll-snap row at every width
- * (Wei 2026-12-12: 「首頁學習地圖要可以滑動」): touch swipe on mobile,
- * mouse drag on desktop, keyboard focus + arrow keys on the container.
- * The scroll is contained inside the track card — the page never gains
- * horizontal overflow. Edge fades + a 「左右滑動」 hint show only when
- * the row actually overflows. Nodes are fixed width (w-36) so about
- * two peek at 390px, inviting a swipe.
- * Completed nodes are unmistakable: a teal-filled circle with a white
- * check plus a teal-tinted card (`.level-node-done`). Done is decided
- * only by the real progress in levelState (timed attempt at/above the
- * hub's own target) — never invented. In-progress (teal ▶), available
- * (white number) and coming-soon (grey 🔒, 「題目準備中」) stay distinct;
- * there is no sequential gating rule. In "availability" mode no
- * check implies completion.
+ * Grade-scoped map (Wei 2026-12-12: 考卷的範圍和年級都不一樣，一張地圖
+ * 沒辦法鎖定受眾）。There is no single shared route any more: this map
+ * shows ONE grade's papers only. The server already filters
+ * /exam-hubs/available to the student's own profile grade, and the
+ * component groups whatever it receives by grade, so papers from different
+ * grades (and their different scopes) are never mixed into one list —
+ * each grade gets its own section, and the recommendation + progress below
+ * are always computed from that grade alone. A student with no profile
+ * grade yet sees a prompt to set it instead of a generic empty map.
+ *
+ * Layout (no horizontal swipe row any more — the swipeable map was boring
+ * and hid papers off-screen): a "next paper" recommendation card on top,
+ * a real done-vs-not-done progress bar + real study streak, then the
+ * grade's papers as a vertical list. Nothing is invented: the pick is the
+ * first in-progress paper, else the first available one, in real exam
+ * order; done/in-progress/available/coming-soon come only from the real
+ * levelState; the streak is the real /dashboard streak (consecutive Taipei
+ * days with a study record) passed in from the dashboard; best scores are
+ * the student's real best timed attempt, shown only when one exists.
+ * No scope text anywhere (Wei 2026-12-12: 範圍細節不重要） — each row
+ * shows only the title, a small "共 N 題" label, and its real status.
+ * Fresh-teal style (#0E9F8A / #FF7A6B tokens), robot Novi, no mascot changes.
+ * Mobile-first: normal flow, min-w-0 + break-words everywhere, no fixed
+ * pixel widths, so 390px never overflows.
  */
-export function LevelMap({ hubs, mode }: { hubs: LevelHub[]; mode: LevelMode }) {
+export function LevelMap({ hubs, mode, streak, needsProfile }: { hubs: LevelHub[]; mode: LevelMode; streak?: number; needsProfile?: boolean }) {
   const tracks = groupTracks(hubs, mode);
-  if (tracks.length === 0) {
+  const levels = tracks.flatMap((track) => track.levels);
+  if (levels.length === 0) {
+    if (needsProfile) {
+      return (
+        <div className="game-card space-y-3 p-4 sm:p-5">
+          <div className="flex items-start gap-3">
+            <span className="shrink-0"><NoviAvatar size={48} state="happy" /></span>
+            <div className="min-w-0">
+              <p className="font-extrabold text-[#1e293b]">先告訴 Novi 你的年級</p>
+              <p className="mt-1 text-sm leading-6 text-muted">選好年級後，這裡只會出現你這個年級的英文試卷，不會混到別人的範圍。</p>
+            </div>
+          </div>
+          <Link href="/profile" className="focus-ring inline-block rounded-full bg-[#0E9F8A] px-5 py-2.5 text-sm font-extrabold text-white">
+            去填寫我的年級 →
+          </Link>
+        </div>
+      );
+    }
     return (
       <div className="game-card p-4 text-sm text-muted">
         <p className="font-extrabold text-[#1e293b]">還沒有開放的關卡</p>
@@ -34,171 +57,144 @@ export function LevelMap({ hubs, mode }: { hubs: LevelHub[]; mode: LevelMode }) 
       </div>
     );
   }
+
+  // Group by the hub's real grade (server already filtered to the student's
+  // own grade; this is a defensive split so mixed data can never render as
+  // one shared route). Null grade goes last under a plain 英文 heading.
+  const byGrade = new Map<number | null, Level[]>();
+  for (const level of levels) {
+    const grade = hubGrade(level.hub);
+    const list = byGrade.get(grade);
+    if (list) list.push(level);
+    else byGrade.set(grade, [level]);
+  }
+  const gradeGroups = [...byGrade.entries()].sort(([a], [b]) => (a ?? 99) - (b ?? 99));
+
+  const doneCount = levels.filter((l) => l.state === "done").length;
+  const total = levels.length;
+  const donePct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+  // The next paper to try, in real exam order: resume what was started,
+  // otherwise the first untouched paper. Coming-soon papers are never picked.
+  const next = levels.find((l) => l.state === "in-progress") ?? levels.find((l) => l.state === "available") ?? null;
+  const allDone = doneCount === total;
+
   return (
     <div className="space-y-3">
-      {tracks.map((track) => (
-        <TrackCard key={track.subject} track={track} mode={mode} />
+      {/* Next paper to try — one clear recommendation from this grade's real data. */}
+      <section aria-label="下一份試卷" className="game-card p-4 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <span className="shrink-0 self-start sm:self-center"><NoviAvatar size={56} state="happy" /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#0B7A6B]">下一份試卷</p>
+            {next ? (
+              <>
+                <h3 className="mt-1 break-words text-lg font-black text-[#1e293b]">{next.hub.name}</h3>
+                <p className="mt-1 text-sm text-muted">
+                  共 {next.hub.questionCount} 題
+                  {next.state === "in-progress" ? "・上次做到一半，繼續把它寫完" : "・還沒寫過，從這份開始"}
+                </p>
+              </>
+            ) : allDone ? (
+              <>
+                <h3 className="mt-1 break-words text-lg font-black text-[#1e293b]">這個年級的試卷都完成啦！</h3>
+                <p className="mt-1 text-sm text-muted">已完成 {doneCount}/{total} 份，超厲害。</p>
+              </>
+            ) : (
+              <>
+                <h3 className="mt-1 break-words text-lg font-black text-[#1e293b]">題目準備中</h3>
+                <p className="mt-1 text-sm text-muted">這個年級的試卷還在準備，準備好就會出現在這裡。</p>
+              </>
+            )}
+          </div>
+          {next ? (
+            <Link href={`/exam-hubs/${next.hub.id}`} className="focus-ring shrink-0 rounded-full bg-[#0E9F8A] px-6 py-3 text-center text-sm font-extrabold text-white">
+              開始刷題 →
+            </Link>
+          ) : allDone ? (
+            <Link href="/question-bank" className="focus-ring shrink-0 rounded-full bg-[#0E9F8A] px-6 py-3 text-center text-sm font-extrabold text-white">
+              再去題庫逛逛 →
+            </Link>
+          ) : null}
+        </div>
+        {/* Real progress for this grade + the real study streak (if the dashboard passed one). */}
+        <div className="mt-4 space-y-2 border-t-2 border-[#1e293b]/10 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+            <span className="text-[#1e293b]">已完成 {doneCount} / {total} 份</span>
+            {streak !== undefined && (
+              <span className="text-[#0B7A6B]">
+                {streak > 0 ? `🔥 連續學習 ${streak} 天` : "今天完成一次練習，就開始累積連勝"}
+              </span>
+            )}
+          </div>
+          <div className="h-2.5 overflow-hidden rounded-full bg-[#D9F2EE]" role="progressbar" aria-valuenow={donePct} aria-valuemin={0} aria-valuemax={100} aria-label={`已完成 ${doneCount} 份，共 ${total} 份`}>
+            <div className="h-full rounded-full bg-[#0E9F8A] transition-all" style={{ width: `${donePct}%` }} />
+          </div>
+        </div>
+      </section>
+
+      {/* One section per grade — never one shared route for different grades. */}
+      {gradeGroups.map(([grade, gradeLevels]) => (
+        <section key={grade ?? "ungraded"} aria-label={`${gradeLabel(grade) ?? ""}英文試卷`} className="game-card space-y-3 p-4 sm:p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-base font-black text-[#1e293b]">
+              {gradeLabel(grade) ? `${gradeLabel(grade)} 英文` : "英文"}
+              <span className="ml-2 text-sm font-extrabold text-[#64748b]">• {gradeLevels.length} 份試卷</span>
+            </h3>
+            <span className="text-xs font-bold text-[#64748b]">
+              {gradeLevels.filter((l) => l.state === "done").length}/{gradeLevels.length} 份已完成
+            </span>
+          </div>
+          <ul className="space-y-2">
+            {gradeLevels.map((level, i) => (
+              <PaperRow key={level.hub.id} level={level} index={i + 1} />
+            ))}
+          </ul>
+        </section>
       ))}
     </div>
   );
 }
 
-function TrackCard({ track, mode }: { track: Track; mode: LevelMode }) {
-  const { subject, levels } = track;
-  const doneCount = levels.filter((l) => l.state === "done").length;
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const dragRef = useRef({ dragging: false, moved: 0, startX: 0, startScroll: 0 });
-  const suppressClickRef = useRef(false);
-  const [dragging, setDragging] = useState(false);
-  const [edges, setEdges] = useState({ left: false, right: false, scrollable: false });
-
-  const updateEdges = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const max = el.scrollWidth - el.clientWidth;
-    setEdges({
-      left: el.scrollLeft > 4,
-      right: el.scrollLeft < max - 4,
-      scrollable: max > 4,
-    });
-  }, []);
-
-  useEffect(() => {
-    updateEdges();
-    const el = scrollRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(updateEdges);
-    ro.observe(el);
-    window.addEventListener("resize", updateEdges);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", updateEdges);
-    };
-  }, [updateEdges]);
-
-  // Mouse drag-to-scroll (touch scrolls natively via pan-x). A drag that
-  // moves more than a tap suppresses the click that follows it, so a
-  // swipe never opens a hub by accident. Listeners live on window so a
-  // drag that leaves the row still ends cleanly.
-  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "mouse" || e.button !== 0) return;
-    const el = scrollRef.current;
-    if (!el) return;
-    dragRef.current = { dragging: true, moved: 0, startX: e.clientX, startScroll: el.scrollLeft };
-    const move = (ev: PointerEvent) => {
-      const d = dragRef.current;
-      if (!d.dragging || !el) return;
-      const dx = ev.clientX - d.startX;
-      d.moved = Math.max(d.moved, Math.abs(dx));
-      el.scrollLeft = d.startScroll - dx;
-      if (d.moved > 4) setDragging(true);
-    };
-    const up = () => {
-      const d = dragRef.current;
-      if (!d.dragging) return;
-      d.dragging = false;
-      setDragging(false);
-      if (d.moved > 6) {
-        suppressClickRef.current = true;
-        window.setTimeout(() => {
-          suppressClickRef.current = false;
-        }, 80);
-      }
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
-  const onClickCapture = (e: ReactMouseEvent<HTMLDivElement>) => {
-    if (suppressClickRef.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      suppressClickRef.current = false;
-    }
-  };
-
-  const node = (level: Level) => {
-    const { hub, state, label } = level;
-    const grade = gradeLabel(hubGrade(hub));
-    const scopeText = compressScope(hubScopeItems(hub));
-    const gradeScope = [grade, scopeText].filter(Boolean).join("・");
-    const inner = (
-      <>
-        {state === "done" ? (
-          <span className="game-node-done" aria-hidden="true">✓</span>
-        ) : state === "in-progress" ? (
-          <span className="game-node-teal" aria-hidden="true">▶</span>
-        ) : state === "available" ? (
-          <span className="game-node-white" aria-hidden="true">{level.index}</span>
-        ) : (
-          <span className="game-lock" aria-hidden="true">🔒</span>
-        )}
-        <span className="mt-2 block text-center text-xs font-extrabold leading-4 text-[#1e293b]">{label}</span>
-        <span className="block max-w-full truncate text-center text-[11px] leading-4 text-[#64748b]">{hub.name}</span>
-        {gradeScope ? (
-          <span className="block max-w-full break-words text-center text-[11px] leading-4 text-[#64748b]">{gradeScope}</span>
-        ) : null}
-        <span className={`mt-1 block text-center text-[11px] font-bold leading-4 ${state === "done" ? "text-[#0b7a6b]" : "text-[#64748b]"}`}>
-          {state === "done" ? "已完成 ✓" : state === "in-progress" ? "進行中" : state === "available" ? `共 ${hub.questionCount} 題` : "題目準備中"}
+function PaperRow({ level, index }: { level: Level; index: number }) {
+  const { hub, state } = level;
+  const best = hub.myProgress?.bestScore != null && hub.myProgress?.bestTotal != null
+    ? `最佳 ${hub.myProgress.bestScore}/${hub.myProgress.bestTotal}`
+    : null;
+  const statusText = state === "done" ? "已完成 ✓" : state === "in-progress" ? "進行中" : state === "available" ? "未開始" : "題目準備中";
+  const inner = (
+    <>
+      {state === "done" ? (
+        <span className="game-node-done shrink-0" aria-hidden="true">✓</span>
+      ) : state === "in-progress" ? (
+        <span className="game-node-teal shrink-0" aria-hidden="true">▶</span>
+      ) : state === "available" ? (
+        <span className="game-node-white shrink-0" aria-hidden="true">{index}</span>
+      ) : (
+        <span className="game-lock shrink-0" aria-hidden="true">🔒</span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block break-words text-sm font-extrabold leading-5 text-[#1e293b]">{hub.name}</span>
+        <span className="mt-0.5 block text-xs leading-4 text-[#64748b]">
+          共 {hub.questionCount} 題{best ? `・${best}` : ""}
         </span>
-      </>
-    );
-    // Fix batch 9: nodes pop in staggered (70ms apart, within their own
-    // track) so the map feels alive; the done node's check pops again via
-    // .level-node-done .game-node-done.
-    const cls = `level-node flex w-full min-w-0 flex-col items-center ${state === "done" ? "level-node-done" : ""}`;
-    const delay = { animationDelay: `${level.index * 70}ms` };
-    return state === "coming-soon" ? (
-      <div key={hub.id} className={`${cls} opacity-90`} style={delay} aria-label={`${label} ${hub.name}：題目準備中`}>{inner}</div>
-    ) : (
-      <Link key={hub.id} href={`/exam-hubs/${hub.id}`} className={`${cls} focus-ring rounded-2xl`} style={delay} aria-label={`${label} ${hub.name}`}>
+      </span>
+      <span className={`shrink-0 text-xs font-extrabold ${state === "done" ? "text-[#0b7a6b]" : "text-[#64748b]"}`}>{statusText}</span>
+    </>
+  );
+  // Fix batch 9: rows pop in staggered (70ms apart, within their own
+  // grade) so the list feels alive; the done row's check pops again via
+  // .level-node-done .game-node-done.
+  const cls = `level-node flex w-full min-w-0 items-center gap-3 rounded-2xl px-2 py-2 ${state === "done" ? "level-node-done" : ""}`;
+  const delay = { animationDelay: `${index * 70}ms` };
+  return state === "coming-soon" ? (
+    <li className={`${cls} opacity-90`} style={delay} aria-label={`${hub.name}：題目準備中`}>
+      {inner}
+    </li>
+  ) : (
+    <li className={cls} style={delay}>
+      <Link href={`/exam-hubs/${hub.id}`} className="focus-ring flex w-full min-w-0 items-center gap-3 rounded-2xl" aria-label={`${hub.name}，${statusText}`}>
         {inner}
       </Link>
-    );
-  };
-  return (
-    <section aria-label={`${subject}關卡`} className="game-card space-y-3 p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-black text-[#1e293b]">{subject} <span className="text-sm font-extrabold text-[#64748b]">• {levels.length} 關</span></h3>
-        {mode === "progress" && doneCount > 0 && (
-          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-[#d9f2ee] px-2.5 py-1 text-xs font-extrabold text-[#0b7a6b]">
-            <NoviAvatar size={20} state="happy" />
-            <span className="min-w-0 break-words">Novi 說：{subject}已完成 {doneCount}/{levels.length} 關！</span>
-          </span>
-        )}
-        {edges.scrollable && (
-          <span className="text-xs font-bold text-[#64748b]" aria-hidden="true">← 左右滑動查看更多 →</span>
-        )}
-      </div>
-      {/* One horizontal scroll-snap row at every width — swipe on touch,
-          drag on mouse, arrow keys when focused. The row is contained in
-          the card; the page never scrolls sideways. */}
-      <div className="relative">
-        <div
-          ref={scrollRef}
-          tabIndex={0}
-          role="region"
-          aria-label={`${subject}關卡，可左右滑動`}
-          className={`level-map-scroll focus-ring flex items-start rounded-2xl py-1 ${dragging ? "cursor-grabbing select-none" : "cursor-grab"}`}
-          onScroll={updateEdges}
-          onPointerDown={onPointerDown}
-          onClickCapture={onClickCapture}
-        >
-          {levels.map((level, i) => (
-            <div key={level.hub.id} className="flex shrink-0 snap-start items-start">
-              <div className="flex w-36 shrink-0 justify-center">{node(level)}</div>
-              {i < levels.length - 1 && (
-                <div className={`mt-7 h-0 w-8 shrink-0 ${level.state === "done" ? "game-path-done" : "game-path"}`} aria-hidden="true" />
-              )}
-            </div>
-          ))}
-        </div>
-        {edges.left && <div className="level-map-fade-left" aria-hidden="true" />}
-        {edges.right && <div className="level-map-fade-right" aria-hidden="true" />}
-      </div>
-    </section>
+    </li>
   );
 }

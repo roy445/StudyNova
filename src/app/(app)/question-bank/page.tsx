@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Badge, Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { useApi } from "@/lib/api";
 import { formatTaipeiDateTime } from "@/lib/date-time";
-import { compressScope, gradeLabel, type LevelHub } from "@/lib/level-map";
+import { gradeLabel, type LevelHub } from "@/lib/level-map";
 import {
   GRADE_CHOICES,
   SEMESTER_CHOICES,
@@ -13,7 +13,6 @@ import {
   activityMatchesSemester,
   activitySemesterValue,
   hubGradeMatchesOrUngraded,
-  hubGradeValue,
   hubMatchesSemester,
   hubSemesterValue,
   isBuiltFromWeisPaper,
@@ -64,20 +63,11 @@ const PREP_STATUS: Record<string, { label: string; tone: "green" | "gold" | "ros
   archived: { label: "已封存", tone: "muted" },
 };
 
-function hubScopeText(hub: LevelHub): string {
-  const scope = hub.formalScope;
-  if (!scope) return "";
-  const items = (scope.units?.length ? scope.units : scope.chapters ?? []).filter(Boolean);
-  return [scope.subject, compressScope(items)].filter(Boolean).join("・");
-}
-
 function HubCard({ hub }: { hub: LevelHub }) {
+  // Wei 2026-12-12: 範圍細節（單元／章節清單）不重要，卡片只留標題和題數。
   return (
     <Link href={`/exam-hubs/${hub.id}`} className="block">
-      <Card
-        title={hub.name}
-        subtitle={`${gradeLabel(hubGradeValue(hub)) ?? ""} ${hubScopeText(hub)}`.trim() || "段考"}
-      >
+      <Card title={hub.name}>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="green">共 {hub.questionCount} 題</Badge>
           {hub.closeAt && <span className="text-xs text-muted">開放至 {formatTaipeiDateTime(hub.closeAt)}</span>}

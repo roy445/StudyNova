@@ -1757,35 +1757,6 @@ input:focus, textarea:focus, select:focus { border-color: #0e9f8a; }
   border: 2px solid #0e9f8a;
   padding: 0.5rem 0.25rem;
 }
-/* Track scroll row (Wei 2026-12-12: 「首頁學習地圖要可以滑動」):
-   horizontal swipe on touch, drag on mouse, arrow keys when focused.
-   The scrollbar is hidden — edge fades + the hint say it scrolls. */
-.level-map-scroll {
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  touch-action: pan-x;
-  -webkit-overflow-scrolling: touch;
-}
-.level-map-scroll::-webkit-scrollbar { display: none; }
-.level-map-fade-left,
-.level-map-fade-right {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2.5rem;
-  pointer-events: none;
-}
-.level-map-fade-left {
-  left: 0;
-  background: linear-gradient(to right, #ffffff, rgba(255, 255, 255, 0));
-}
-.level-map-fade-right {
-  right: 0;
-  background: linear-gradient(to left, #ffffff, rgba(255, 255, 255, 0));
-}
 .game-novi-banner {
   position: relative;
   border: 2px solid #1e293b;
