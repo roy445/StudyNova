@@ -8,12 +8,11 @@ import { NAV_GROUPS } from "@/app/admin/nav-sections";
 
 type Feature = { href: string; icon: SymbolName; image?: string; title: string; description: string; tone: string };
 
-// 目前開放刷題區、單字區（線上課程卡片已於 2026-12-12 隱藏，見 Wei 指示）。
+// 目前只開放刷題區（單字區已於 2026-12-12 隱藏，線上課程卡片已於 2026-12-12 隱藏）。
 // 其他學生端功能只是隱藏、沒有刪除，程式碼與路由都還在，
 // 日後 Wei 說要加回時再把卡片加回來。
 const FEATURES: Feature[] = [
   { href: "/exam-hubs", icon: "school", title: "刷題區", description: "依學校、學制與年級顯示目前開放的段考刷題內容", tone: "teal" },
-  { href: "/exam-vocabulary", icon: "tag", title: "單字區", description: "段考英文單字：單字卡、克漏字、綜合學習與模擬考", tone: "teal" },
 ];
 
 // 白卡＋彩色 icon 方塊（薄荷／天空藍／珊瑚／紫／藍／金棕），24px 圓角。
@@ -56,7 +55,7 @@ export default function FeaturesPage() {
       <header className="mb-4 border-b border-[#E2E8F0] pb-4">
         <p className="text-[11px] font-semibold uppercase tracking-[.22em] text-[#0B6FA4]/80">StudyNova</p>
         <h1 className="mt-1 text-2xl font-black tracking-tight text-[#1E293B] sm:text-3xl">功能總覽</h1>
-        <p className="mt-1 text-sm text-muted">目前僅開放刷題區與單字區。</p>
+        <p className="mt-1 text-sm text-muted">目前僅開放刷題區。</p>
       </header>
       <section aria-label="StudyNova 功能列表" className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
         {FEATURES.map((feature) => (

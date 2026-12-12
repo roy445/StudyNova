@@ -4,10 +4,12 @@
  * - 段考專區：hub.grade，否則 formalScope.grade（見 src/lib/level-map.ts hubGrade）。
  * - 段考衝刺：activity.grade（DB 必填整數），且只收高中（educationLevel === "senior"）；
  *   國中活動沒有高中年級可歸，算不分年級。
- * - 單字集：exam_vocabulary_sets 沒有 grade 欄位，全部算不分年級。
  * 不分年級的項目放在每一個年級視圖共用的「不分年級」區，並標明不是按年級篩選。
- * 公民（Wei 2026-12-12 全心做英文）：段考專區由 /exam-hubs/available 在伺服器端
- * 濾掉；段考衝刺在這裡濾——整個活動的科目都是公民才整筆隱藏，混合活動只去掉公民科目 chip。
+ * 英文專用（Wei 2026-12-12：整個網站都是英文為主，不會有其他科目的題目）：
+ * 題庫只開放 Wei 給的英文試卷——段考專區只收 formalScope.subject === "英文" 的 hub
+ * （公民與其他科目、以及沒有標示英文的 hub 都不列出）；段考衝刺只收用 Wei 的
+ * 英文試卷題庫建成的活動（見 isBuiltFromWeisPaper）。單字已於 2026-12-12 隱藏，
+ * 不再是題庫的資料來源。
  */
 
 export type GradeChoice = 1 | 2 | 3;
@@ -39,6 +41,47 @@ export function hubMatchesGrade(hub: GradeHubLike, grade: GradeChoice): boolean 
 /** 這個段考專區是不是公民（formalScope.subject === "公民"）。 */
 export function isCivicsHub(hub: { formalScope?: { subject?: string } | null }): boolean {
   return (hub.formalScope?.subject ?? "").trim() === "公民";
+}
+
+/**
+ * 這個段考專區是不是 Wei 給的英文試卷：formalScope.subject 必須是「英文」。
+ * 九份英文試卷（0164–0172）的 formalScope.subject 都是 "英文"；公民與其他
+ * 科目、以及沒有標示英文的 hub 都不算 Wei 的英文試卷，不列入題庫。
+ * /exam-hubs/available 在伺服器端用同一個規則濾，這裡是題庫頁自己的第二道防線。
+ */
+export function isWeisPaperHub(hub: { formalScope?: { subject?: string } | null }): boolean {
+  return (hub.formalScope?.subject ?? "").trim() === "英文";
+}
+
+export type PaperBankHubLike = {
+  questionBankId?: string | null;
+};
+
+/** Wei 的英文試卷題庫 id 集合：由題庫頁已經抓到的段考專區 hub 收集而來。 */
+export function paperBankIds(hubs: readonly PaperBankHubLike[]): Set<string> {
+  const ids = new Set<string>();
+  for (const hub of hubs) {
+    if (typeof hub.questionBankId === "string" && hub.questionBankId) ids.add(hub.questionBankId);
+  }
+  return ids;
+}
+
+export type PaperBankActivityLike = {
+  questionBankId?: string | null;
+  subjects: Array<{ questionBankId?: string | null }>;
+};
+
+/**
+ * 這個段考衝刺活動是不是用 Wei 的英文試卷題庫建成的：活動自己的題庫，
+ * 或任一科目的題庫，必須是 Wei 的英文試卷題庫（paperBankIds）之一。
+ * 沒有題庫的活動（題目還沒正式建好）不算——它本來就沒有題目可練。
+ * 題目來源與段考衝刺建立題目的邏輯一致（見 exam-prep-routes.ts：先用科目題庫，
+ * 沒有科目題庫才用活動自己的題庫）。
+ */
+export function isBuiltFromWeisPaper(activity: PaperBankActivityLike, paperBanks: ReadonlySet<string>): boolean {
+  if (paperBanks.size === 0) return false;
+  const banks = [activity.questionBankId, ...activity.subjects.map((s) => s.questionBankId)];
+  return banks.some((id) => typeof id === "string" && id !== "" && paperBanks.has(id));
 }
 
 export type GradeActivityLike = {
@@ -76,9 +119,8 @@ export function visibleActivitySubjects<T extends { subject: string }>(subjects:
  *   備選：寫 questionBanks.semester，但要改 /exam-hubs/available 去 join 題庫才讀得到。
  * - 段考衝刺：activity.semester 是真實的自由文字欄位（管理員建立時填，placeholder 是
  *   「上學期」），用 parseSemesterText 正規化成 1／2，認不得的算沒有學期。
- * - 單字集：exam_vocabulary_sets 沒有任何學期欄位；單字是累積型的，永久放在「不分學期」。
- *   如果 Wei 以後想拆，再給 exam_vocabulary_sets 加 nullable semester 欄位（那時才需要遷移）。
  * 沒有學期資料的項目一律進「不分學期」區，兩個學期都能看到並標明，絕不猜學期。
+ * （單字集以前也放在「不分學期」，但單字已於 2026-12-12 從題庫隱藏，不再是資料來源。）
  */
 
 export type SemesterChoice = 1 | 2;

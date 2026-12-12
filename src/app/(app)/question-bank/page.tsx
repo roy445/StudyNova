@@ -16,7 +16,10 @@ import {
   hubGradeValue,
   hubMatchesSemester,
   hubSemesterValue,
+  isBuiltFromWeisPaper,
   isCivicsOnlyActivity,
+  isWeisPaperHub,
+  paperBankIds,
   parseGradeParam,
   parseSemesterParam,
   semesterLabel,
@@ -26,34 +29,31 @@ import {
 } from "@/lib/question-bank";
 
 /**
- * 題庫大雜燴：所有學生可以用的刷題入口都在這裡選，先選年級、再選學期、再挑題目。
- * 只列真實資料：段考專區（exam hubs）、段考衝刺（exam-prep 活動）、
- * 單字模擬考（exam-vocabulary 單字集）。隱藏功能不列：
- * IELTS / TOEIC 專區（非管理員不可見）、每週小考、挑戰 PK、歷屆試題、線上學習。
- * 公民段考專區已隱藏（Wei 2026-12-12 全心做英文）：段考專區由
- * /exam-hubs/available 在伺服器端濾掉；段考衝刺在這裡濾（見下方）。
+ * 題庫大雜燴：Wei 給的英文試卷都在這裡選，先選年級、再選學期、再挑題目。
+ * 只列真實資料：段考專區（exam hubs）與段考衝刺（exam-prep 活動）。
+ * 英文專用（Wei 2026-12-12：整個網站都是英文為主，不會有其他科目的題目）：
+ * 段考專區只收 Wei 給的英文試卷（formalScope.subject === "英文"），由
+ * /exam-hubs/available 在伺服器端濾掉，這裡再濾一次；段考衝刺只收用 Wei 的
+ * 英文試卷題庫建成的活動（見 src/lib/question-bank.ts isBuiltFromWeisPaper）。
+ * 單字已於 2026-12-12 隱藏，不再是題庫的資料來源。隱藏功能不列：
+ * IELTS / TOEIC 專區（非管理員不可見）、每週小考、挑戰 PK、歷屆試題、線上學習、
+ * 公民段考專區與非英文試卷。題庫不分科目——全部都是英文試卷。
  * 年級與學期一律來自資料本身的真實欄位（見 src/lib/question-bank.ts），絕不推測：
- * - 年級：段考專區看 hub.grade／formalScope.grade；段考衝刺看 activity.grade（只收高中）；
- *   單字集沒有 grade 欄位，全部放在「不分學期」區（見下方）。
+ * - 年級：段考專區看 hub.grade／formalScope.grade；段考衝刺看 activity.grade（只收高中）。
  * - 學期：段考衝刺看 activity.semester（自由文字，正規化成上／下學期）；
- *   段考專區目前沒有任何學期資料（exam_hubs 與 formalScope 都沒有 semester，
- *   題庫的 semester 欄位也從不寫入）——提案是寫 formalScope.semester，見 lib 說明。
- *   在那之前，所有段考專區都進「不分學期」區；單字集沒有學期欄位，永久放在「不分學期」。
+ *   段考專區看 formalScope.semester（1＝上學期，2＝下學期；九份英文試卷的 SQL 寫入）。
+ *   還沒有學期資料的段考專區進「不分學期」區。
  * 年級／學期選擇用 ?grade=1&semester=1，可分享、可加書籤；不存設定，每次進來重新選。
  */
 
 type HubsResponse = { hubs: LevelHub[] };
 type PrepActivity = {
   id: string; name: string; examName: string; educationLevel: string; grade: number;
-  semester: string;
+  semester: string; questionBankId: string | null;
   openAt: string | null; closeAt: string | null; effectiveStatus: string;
-  subjects: Array<{ id: string; subject: string; chapters: string[]; units: string[] }>;
+  subjects: Array<{ id: string; subject: string; chapters: string[]; units: string[]; questionBankId: string | null }>;
 };
 type PrepResponse = { activities: PrepActivity[] };
-type VocabCatalog = {
-  enabled: boolean; totalItems: number;
-  sets: Array<{ id: string; title: string; description: string; examLabel: string; itemCount: number; unitCount: number }>;
-};
 
 const PREP_STATUS: Record<string, { label: string; tone: "green" | "gold" | "rose" | "muted" | "cyan" }> = {
   open: { label: "開放中", tone: "green" },
@@ -118,28 +118,29 @@ function QuestionBankInner() {
   const semester = parseSemesterParam(params.get("semester"));
   const hubsApi = useApi<HubsResponse>("/exam-hubs/available");
   const prepApi = useApi<PrepResponse>("/exam-prep/available");
-  const vocabApi = useApi<VocabCatalog>("/exam-vocabulary/catalog");
-  const loading = hubsApi.loading || prepApi.loading || vocabApi.loading;
-  const error = hubsApi.error ?? prepApi.error ?? vocabApi.error;
-  const hubs = hubsApi.data?.hubs ?? [];
-  // 段考衝刺：整個活動的科目都是公民才整筆隱藏（公民已隱藏，見上方說明）。
-  const activities = (prepApi.data?.activities ?? []).filter((activity) => !isCivicsOnlyActivity(activity));
-  const vocabSets = vocabApi.data?.enabled ? vocabApi.data.sets : [];
+  const loading = hubsApi.loading || prepApi.loading;
+  const error = hubsApi.error ?? prepApi.error;
+  // 段考專區只收 Wei 給的英文試卷（伺服器端已濾過，這裡再濾一次）。
+  const hubs = (hubsApi.data?.hubs ?? []).filter((hub) => isWeisPaperHub(hub));
+  // 段考衝刺：整個活動的科目都是公民才整筆隱藏；再只收用 Wei 的英文試卷題庫建成的活動。
+  const paperBanks = paperBankIds(hubs);
+  const activities = (prepApi.data?.activities ?? [])
+    .filter((activity) => !isCivicsOnlyActivity(activity))
+    .filter((activity) => isBuiltFromWeisPaper(activity, paperBanks));
 
-  const reloadAll = () => { hubsApi.reload(); prepApi.reload(); vocabApi.reload(); };
+  const reloadAll = () => { hubsApi.reload(); prepApi.reload(); };
 
   // 第一步：還沒選年級，先選年級。
   if (!grade) {
     const countForGrade = (g: GradeChoice) =>
       hubs.filter((hub) => hubGradeMatchesOrUngraded(hub, g)).length +
-      activities.filter((activity) => activityGradeMatchesOrUngraded(activity, g)).length +
-      vocabSets.length;
+      activities.filter((activity) => activityGradeMatchesOrUngraded(activity, g)).length;
     return (
       <div className="space-y-6">
         <header>
           <p className="text-xs uppercase tracking-[0.2em] text-[var(--mint-teal-dark)]">StudyNova / Question Bank</p>
           <h1 className="mt-1 text-2xl font-bold">題庫大雜燴</h1>
-          <p className="mt-1 text-sm text-muted">先選年級、再選學期、再挑題目：段考專區、段考衝刺、單字模擬考。</p>
+          <p className="mt-1 text-sm text-muted">先選年級、再選學期、再挑題目：段考專區、段考衝刺。</p>
         </header>
 
         {loading && <Card><Skeleton lines={6} /></Card>}
@@ -156,7 +157,7 @@ function QuestionBankInner() {
                 >
                   <span className="flex items-center justify-between gap-3">
                     <span>
-                      <span className="block text-xl font-black text-[#1e293b]">{gradeLabel(g)}題庫</span>
+                      <span className="block text-xl font-black text-[#1e293b]">{gradeLabel(g)}英文題庫</span>
                       <span className="mt-1 block text-xs text-muted">共 {countForGrade(g)} 個練習</span>
                     </span>
                     <span className="shrink-0 text-lg text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#0E9F8A]" aria-hidden="true">→</span>
@@ -164,7 +165,7 @@ function QuestionBankInner() {
                 </Link>
               ))}
             </div>
-            <p className="text-xs leading-5 text-muted">單字模擬考不分年級、不分學期，每個年級都能看到；段考專區與段考衝刺只顯示該年級的內容。</p>
+            <p className="text-xs leading-5 text-muted">段考專區與段考衝刺只顯示該年級的內容。</p>
           </>
         )}
       </div>
@@ -180,13 +181,12 @@ function QuestionBankInner() {
       gradeHubs.filter((hub) => hubMatchesSemester(hub, s)).length +
       gradeActivities.filter((activity) => activityMatchesSemester(activity, s)).length +
       gradeHubs.filter((hub) => hubSemesterValue(hub) === null).length +
-      gradeActivities.filter((activity) => activitySemesterValue(activity) === null).length +
-      vocabSets.length;
+      gradeActivities.filter((activity) => activitySemesterValue(activity) === null).length;
     return (
       <div className="space-y-6">
         <header>
           <p className="text-xs uppercase tracking-[0.2em] text-[var(--mint-teal-dark)]">StudyNova / Question Bank</p>
-          <h1 className="mt-1 text-2xl font-bold">{gradeLabel(grade)}題庫</h1>
+          <h1 className="mt-1 text-2xl font-bold">{gradeLabel(grade)}英文題庫</h1>
           <p className="mt-1 text-sm text-muted">再選學期：上學期、下學期。</p>
         </header>
 
@@ -218,7 +218,7 @@ function QuestionBankInner() {
                 >
                   <span className="flex items-center justify-between gap-3">
                     <span>
-                      <span className="block text-xl font-black text-[#1e293b]">{gradeLabel(grade)}{semesterLabel(s)}題庫</span>
+                      <span className="block text-xl font-black text-[#1e293b]">{gradeLabel(grade)}{semesterLabel(s)}英文題庫</span>
                       <span className="mt-1 block text-xs text-muted">共 {countForSemester(s)} 個練習</span>
                     </span>
                     <span className="shrink-0 text-lg text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#0E9F8A]" aria-hidden="true">→</span>
@@ -226,7 +226,7 @@ function QuestionBankInner() {
                 </Link>
               ))}
             </div>
-            <p className="text-xs leading-5 text-muted">不分學期的練習（例如尚未標示學期的段考專區、單字模擬考）兩個學期都能看到。</p>
+            <p className="text-xs leading-5 text-muted">不分學期的練習（例如尚未標示學期的段考專區）兩個學期都能看到。</p>
           </>
         )}
       </div>
@@ -238,18 +238,18 @@ function QuestionBankInner() {
   const semesterActivities = gradeActivities.filter((activity) => activityMatchesSemester(activity, semester));
   const ungradedHubs = gradeHubs.filter((hub) => hubSemesterValue(hub) === null);
   const ungradedActivities = gradeActivities.filter((activity) => activitySemesterValue(activity) === null);
-  const hasAnything = semesterHubs.length + semesterActivities.length + ungradedHubs.length + ungradedActivities.length + vocabSets.length > 0;
+  const hasAnything = semesterHubs.length + semesterActivities.length + ungradedHubs.length + ungradedActivities.length > 0;
   const gradeSemesterTitle = `${gradeLabel(grade)}${semesterLabel(semester)}`;
 
   return (
     <div className="space-y-6">
       <header>
         <p className="text-xs uppercase tracking-[0.2em] text-[var(--mint-teal-dark)]">StudyNova / Question Bank</p>
-        <h1 className="mt-1 text-2xl font-bold">{gradeSemesterTitle}題庫</h1>
-        <p className="mt-1 text-sm text-muted">先選年級、再選學期、再挑題目：段考專區、段考衝刺、單字模擬考。</p>
+        <h1 className="mt-1 text-2xl font-bold">{gradeSemesterTitle}英文題庫</h1>
+        <p className="mt-1 text-sm text-muted">先選年級、再選學期、再挑題目：段考專區、段考衝刺。</p>
         {!loading && !error && (
           <p className="mt-2 text-xs font-semibold text-muted">
-            共 {semesterHubs.length} 個段考專區・{semesterActivities.length} 個段考衝刺活動・{vocabSets.length} 套單字
+            共 {semesterHubs.length} 個段考專區・{semesterActivities.length} 個段考衝刺活動
           </p>
         )}
       </header>
@@ -303,27 +303,11 @@ function QuestionBankInner() {
           <section aria-label="不分學期" className="space-y-3">
             <h2 className="text-lg font-black text-[#1e293b]">不分學期</h2>
             <p className="text-xs leading-5 text-muted">這些練習沒有學期資料，兩個學期都能看到。</p>
-            {!ungradedHubs.length && !ungradedActivities.length && !vocabSets.length && (
+            {!ungradedHubs.length && !ungradedActivities.length && (
               <EmptyState icon="⌁" title="目前沒有不分學期的練習" hint="管理員建立內容後，這裡會出現。" />
             )}
             {ungradedHubs.map((hub) => <HubCard key={hub.id} hub={hub} />)}
             {ungradedActivities.map((activity) => <ActivityCard key={activity.id} activity={activity} />)}
-            {vocabSets.length > 0 && (
-              <>
-                <h3 className="pt-1 text-base font-black text-[#1e293b]">單字模擬考</h3>
-                {vocabSets.map((set) => (
-                  <Link key={set.id} href={`/exam-vocabulary?set=${set.id}`} className="block">
-                    <Card title={set.title} subtitle={set.examLabel || set.description}>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone="cyan">共 {set.itemCount} 個單字</Badge>
-                        <span className="text-xs text-muted">{set.unitCount} 個單元・可組 10 / 20 / 30 題模擬考</span>
-                      </div>
-                      <p className="mt-3 text-sm font-semibold text-[var(--mint-teal-dark)]">開始練習 →</p>
-                    </Card>
-                  </Link>
-                ))}
-              </>
-            )}
           </section>
         </>
       )}

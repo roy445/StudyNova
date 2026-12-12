@@ -120,16 +120,17 @@ describe("Novi reply disclaimer + generation animation (Wei 2026-12-11 22:06)", 
   });
 });
 
-describe("Dashboard hero: Novi still, gold 背單字 (Wei 2026-12-11 22:00/22:02)", () => {
+describe("Dashboard hero: Novi still, no 背單字 (vocab hidden 2026-12-12, Wei)", () => {
   it("hero Novi has no bob animation; other surfaces keep theirs", () => {
     expect(dashboard).not.toContain("novi-hero-bob");
     expect(examVocab).toContain("novi-hero-bob");
     expect(memoryCard).toContain("novi-hero-bob");
   });
 
-  it("hero 背單字 is a gold game button", () => {
-    expect(dashboard).toContain('variant="game-gold"');
-    expect(dashboard).toContain("背單字 →");
+  it("hero 背單字 button is gone; 開始刷題 stays", () => {
+    expect(dashboard).not.toContain('variant="game-gold"');
+    expect(dashboard).not.toContain("背單字 →");
+    expect(dashboard).toContain("開始刷題 →");
   });
 });
 

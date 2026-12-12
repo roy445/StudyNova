@@ -9,7 +9,6 @@ import { Badge, Button, Field, Input, Modal, Skeleton, useToast } from "./ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, trackAnalytics, useApi } from "@/lib/api";
 import { ShellDataContext, type DashboardSummary, type ExamPrepSummary } from "@/lib/shell-data";
 import { onIdle } from "@/lib/idle";
-import type { ExamVocabCatalog } from "@/lib/exam-vocabulary-review";
 import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
 import { APP_VERSION } from "@/lib/app-version";
 import { MaintenanceNotice } from "@/components/MaintenanceNotice";
@@ -41,17 +40,17 @@ type StudentNavItem = { href: string; label: string; icon: SymbolName; special?:
 /**
  * 學生導覽的唯一來源（2026-12-11 fix batch 9）：桌機側欄與手機底部導覽
  * 共用同一份清單，只有首頁 / Novi AI / 我的 Nova / 題庫大雜燴，加上條件式出現的
- * 段考衝刺（今天想來點刷刷題）/ 單字總匯三明治。線上學習已於 2026-12-12 隱藏。
+ * 段考衝刺（今天想來點刷刷題）。線上學習已於 2026-12-12 隱藏；單字總匯三明治
+ * 已於 2026-12-12 隱藏（Wei：單字也是，先隱藏）。
  * 以前兩邊各寫一份 inline 邏輯，容易不同步。
  */
-function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null, examVocabEnabled: boolean): StudentNavItem[] {
+function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null): StudentNavItem[] {
   return [
     { href: "/dashboard", label: "首頁", icon: "home" },
     { href: "/ai", label: "Novi AI", icon: "nova" },
     { href: "/profile", label: "我的 Nova", icon: "profile" },
     { href: "/question-bank", label: "題庫大雜燴", icon: "archive" },
     ...(examPrepOpen ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrepCloseAt }] : []),
-    ...(examVocabEnabled ? [{ href: "/exam-vocabulary", label: "單字總匯三明治", icon: "study" as SymbolName }] : []),
   ];
 }
 
@@ -184,7 +183,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     "/dashboard",
   );
   const examPrep = useApi<ExamPrepSummary>("/exam-prep/available");
-  const examVocabulary = useApi<ExamVocabCatalog>("/exam-vocabulary/catalog");
   const account = useApi<{ membership: { tier: string; expiresAt: string | null } | null }>("/account/overview");
   // 詢問 AI 額度只在帳號選單打開時才抓，選單關著不浪費請求。
   const quotas = useApi<{ quotas: Array<{ feature: string; label: string; enabled: boolean; proOnly: boolean; limit: number; used: number; remaining: number; unlimited: boolean; novaCost: number }>; isPro: boolean }>(accountMenuOpen ? "/quotas" : null);
@@ -536,7 +534,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           {buildStudentNav(
             examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ?? false,
             examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt ?? null,
-            examVocabulary.data?.enabled ?? false,
           ).map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
@@ -725,7 +722,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         {shellReady && <GiftEventPopup />}
 
         <main className="app-main mx-auto min-w-0 max-w-6xl overflow-x-clip px-3 py-4 sm:px-5 sm:py-6 print:p-0 print:m-0 print:max-w-none">
-          <ShellDataContext.Provider value={{ dashboard: summary, examPrep, examVocabulary }}>
+          <ShellDataContext.Provider value={{ dashboard: summary, examPrep }}>
             {children}
           </ShellDataContext.Provider>
           <footer aria-label="網站資訊" className="print:hidden mt-8 flex flex-wrap items-center justify-center gap-3 border-t border-[var(--line)] pt-4 text-[11px] text-muted">
@@ -744,7 +741,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           {buildStudentNav(
             examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ?? false,
             examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt ?? null,
-            examVocabulary.data?.enabled ?? false,
           ).map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const closingSoon = Boolean(item.special && item.closeAt && new Date(item.closeAt).getTime() - now < 3 * 24 * 60 * 60 * 1000);

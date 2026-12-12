@@ -13,8 +13,8 @@ import { useApi } from "@/lib/api";
 import type { MaintenanceState } from "@/server/maintenance";
 
 // 訪客頁功能清單（2026-12-11 全改版，Wei：「跟著功能增加一起改」）：
-// 訪客頁只介紹學生端現在真正看得到、用得到的東西——刷題區、單字區、
-// Novi 助理。沒有編造的功能、數據、見證或人數。
+// 訪客頁只介紹學生端現在真正看得到、用得到的東西——刷題區、
+// Novi 助理。單字區已於 2026-12-12 隱藏，不再介紹。沒有編造的功能、數據、見證或人數。
 //
 // 以後 Wei 開放一個新功能時，只要在這裡加一筆（id、圖示、標題、介紹、
 // 幾個要點、登入後要去的頁面、色調），訪客頁的功能區就會多一張卡片，
@@ -43,22 +43,12 @@ const GUEST_FEATURES: GuestFeature[] = [
     tone: "teal",
   },
   {
-    id: "vocabulary",
-    icon: "tag",
-    eyebrow: "段考準備",
-    title: "單字區",
-    desc: "段考英文單字，翻面背誦、克漏字、模擬考。",
-    points: ["記憶卡翻面背誦", "克漏字填空練習", "照 FSRS 排程複習"],
-    href: "/login?next=%2Fexam-vocabulary",
-    tone: "sky",
-  },
-  {
     id: "novi",
     icon: "nova",
     eyebrow: "隨時都在",
     title: "Novi 助理",
-    desc: "題目和單字卡住了，直接問 Novi。",
-    points: ["題目卡住直接問", "單字意思、用法一起問", "隨時都能問，不用等"],
+    desc: "題目卡住了，直接問 Novi。",
+    points: ["題目卡住直接問", "隨時都能問，不用等"],
     href: "/login?next=%2Fai",
     tone: "coral",
   },
@@ -66,8 +56,8 @@ const GUEST_FEATURES: GuestFeature[] = [
 
 const STEPS = [
   ["01", "註冊一個帳號", "免費註冊，建立自己的 NOVA ID。"],
-  ["02", "選刷題或背單字", "想練題目就去刷題區，想背單字就去單字區。"],
-  ["03", "不會的就問 Novi", "題目或單字卡住了，直接問 Novi 就好。"],
+  ["02", "選年級，開始刷題", "先選年級、再選學期，挑一份英文試卷開始練。"],
+  ["03", "不會的就問 Novi", "題目卡住了，直接問 Novi 就好。"],
 ] as const;
 
 /** Category pill tint — same values as MaintenanceScreen, so the guest banner matches the logged-in maintenance screen. */
@@ -149,8 +139,8 @@ export default function LandingPageClient({ maintenance }: { maintenance?: Maint
         <section className="landing-hero">
           <div className="landing-hero-copy">
             <p className="landing-kicker"><span className="landing-kicker-dot" /> YOUR STUDY SPACE</p>
-            <h1>刷題、背單字，<br /><span>都在同一個地方。</span></h1>
-            <p className="landing-lead">StudyNova 現在就做兩件事：段考題目一題一題練，英文單字一張一張背。不會的題目和單字，直接問 Novi。</p>
+            <h1>段考英文，<br /><span>一題一題練。</span></h1>
+            <p className="landing-lead">StudyNova 現在就做一件事：段考英文試卷一題一題練。不會的題目，直接問 Novi。</p>
             <div className="landing-actions">
               {inMaintenance ? (
                 <span className="landing-primary cursor-not-allowed opacity-60" aria-disabled="true" title="維護期間暫停註冊與登入">維護期間暫停註冊與登入</span>
@@ -170,10 +160,10 @@ export default function LandingPageClient({ maintenance }: { maintenance?: Maint
               <div><span className="landing-preview-label">NOVI · 你的學習助理</span><h2>嗨，我是 Novi。</h2></div>
               <span className="novi-hero-bob shrink-0"><NoviAvatar size={56} state="happy" /></span>
             </div>
-            <p className="landing-novi-bubble">今天想先練什麼？刷題還是背單字，不會的問我。</p>
+            <p className="landing-novi-bubble">今天想先練哪一份試卷？不會的問我。</p>
             <div className="landing-preview-rule" />
-            <div className="landing-preview-focus"><div className="landing-preview-check">✓</div><div><p>今日學習入口</p><span>刷題或背單字，先選一個開始</span></div><span className="landing-preview-arrow">→</span></div>
-            <div className="landing-preview-grid"><div><SymbolIcon name="question" size={20} /><span>刷題區</span></div><div><SymbolIcon name="tag" size={20} /><span>單字區</span></div><div><SymbolIcon name="nova" size={20} /><span>Novi 助理</span></div></div>
+            <div className="landing-preview-focus"><div className="landing-preview-check">✓</div><div><p>今日學習入口</p><span>選年級、選學期，挑一份試卷開始</span></div><span className="landing-preview-arrow">→</span></div>
+            <div className="landing-preview-grid"><div><SymbolIcon name="question" size={20} /><span>刷題區</span></div><div><SymbolIcon name="nova" size={20} /><span>Novi 助理</span></div></div>
             <div className="landing-preview-footer"><span className="landing-pulse" />StudyNova learning space <span>登入後就能直接開始</span></div>
           </div>
         </section>
@@ -221,7 +211,7 @@ export default function LandingPageClient({ maintenance }: { maintenance?: Maint
           <div className="landing-steps">{STEPS.map(([number, title, desc]) => <div key={number} className="landing-step"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#0E9F8A] font-mono text-xs font-bold !text-white">{number}</span><div><h3>{title}</h3><p>{desc}</p></div></div>)}</div>
         </section>
 
-        <section className="landing-cta"><div><p className="landing-kicker">READY WHEN YOU ARE</p><h2>準備好開始了嗎？</h2><p>免費註冊，從今天的題目或單字開始。</p></div><div className="landing-cta-actions">{inMaintenance ? <span className="landing-primary cursor-not-allowed opacity-60" aria-disabled="true" title="維護期間暫停註冊與登入">維護期間暫停註冊與登入</span> : <><Link href="/register" className="landing-primary focus-ring">免費註冊 <span aria-hidden="true">→</span></Link><Link href="/login" className="landing-cta-login focus-ring">登入帳號</Link></>}</div></section>
+        <section className="landing-cta"><div><p className="landing-kicker">READY WHEN YOU ARE</p><h2>準備好開始了嗎？</h2><p>免費註冊，從今天的英文試卷開始。</p></div><div className="landing-cta-actions">{inMaintenance ? <span className="landing-primary cursor-not-allowed opacity-60" aria-disabled="true" title="維護期間暫停註冊與登入">維護期間暫停註冊與登入</span> : <><Link href="/register" className="landing-primary focus-ring">免費註冊 <span aria-hidden="true">→</span></Link><Link href="/login" className="landing-cta-login focus-ring">登入帳號</Link></>}</div></section>
       </main>
 
       <footer className="landing-footer"><span>© StudyNova · 你的學習空間</span><span className="landing-footer-links"><Link href="/privacy">隱私條款</Link><Link href="/terms">使用條款</Link><Link href="/support">回報問題</Link></span></footer>

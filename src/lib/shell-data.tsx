@@ -2,18 +2,18 @@
 
 import { createContext, useContext } from "react";
 import type { QueryState } from "./api";
-import type { ExamVocabCatalog } from "./exam-vocabulary-review";
 
 /**
  * Shell data, fetched once by AppShell and shared with the page inside it.
  *
  * Before this, AppShell and the dashboard page each called the same
- * endpoints (/dashboard, /exam-prep/available, /exam-vocabulary/catalog)
- * on every entry — three duplicate round-trips on top of the shell's own
- * work. AppShell still owns the fetches (its header needs them); pages
- * read them from here and only fetch for themselves when rendered
- * outside the shell (useApi(null) is a no-op, so the fallback costs
- * nothing when the context is present).
+ * endpoints (/dashboard, /exam-prep/available) on every entry — duplicate
+ * round-trips on top of the shell's own work. AppShell still owns the
+ * fetches (its header needs them); pages read them from here and only
+ * fetch for themselves when rendered outside the shell (useApi(null) is a
+ * no-op, so the fallback costs nothing when the context is present).
+ * 單字目錄以前也在這裡共享（/exam-vocabulary/catalog），2026-12-12 單字
+ * 隱藏後移除；單字區元件改回自己抓目錄（見 exam-vocabulary-review-section）。
  */
 
 export type DashboardSummary = {
@@ -35,7 +35,6 @@ export type ExamPrepSummary = {
 export type ShellData = {
   dashboard: QueryState<DashboardSummary>;
   examPrep: QueryState<ExamPrepSummary>;
-  examVocabulary: QueryState<ExamVocabCatalog>;
 };
 
 export const ShellDataContext = createContext<ShellData | null>(null);

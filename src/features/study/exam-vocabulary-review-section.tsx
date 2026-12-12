@@ -4,7 +4,6 @@ import Link from "next/link";
 import { Progress } from "@/components/ui";
 import { SymbolIcon } from "@/components/Symbol";
 import { useApi } from "@/lib/api";
-import { useShellData } from "@/lib/shell-data";
 import {
   isCatalogReady,
   type ExamVocabCatalog,
@@ -69,14 +68,11 @@ function ExamVocabSetRow({ set }: { set: ExamVocabCatalog["sets"][number] }) {
  * 首頁（dashboard）開放區的「單字總匯三明治」入口，與刷題並列。
  * 單字集與字數全部來自 GET /exam-vocabulary/catalog 的真實資料；
  * 目錄尚未開放時顯示誠實的空狀態，不編造任何單字集。
- * 目錄由 AppShell 共享（ShellDataContext），不再重複請求；載入中只有
- * 一道薄荷綠 shimmer，不再有灰色 skeleton 條。
+ * 2026-12-12：單字已隱藏，dashboard 不再顯示這個區塊；元件保留（/review
+ * 的複習頁共用），目錄改回自己抓（ShellData 不再共享單字目錄）。
  */
 export function ExamVocabularyReviewSection() {
-  // AppShell already fetched the catalog for its nav — reuse it.
-  const shell = useShellData();
-  const catalogFallback = useApi<ExamVocabCatalog>(shell ? null : "/exam-vocabulary/catalog");
-  const catalog = shell?.examVocabulary ?? catalogFallback;
+  const catalog = useApi<ExamVocabCatalog>("/exam-vocabulary/catalog");
   return (
     <section aria-label="單字總匯三明治" className="space-y-3">
       <div className="flex items-end justify-between gap-3">

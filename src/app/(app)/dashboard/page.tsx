@@ -7,30 +7,31 @@ import { NoviAvatar } from "@/components/brand";
 import { NoviLoading } from "@/components/NoviLoading";
 import { useApi } from "@/lib/api";
 import { useShellData, type DashboardSummary, type ExamPrepSummary } from "@/lib/shell-data";
-import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
 import { LevelMap } from "@/components/LevelMap";
 import AnnouncementMarquee from "@/components/AnnouncementMarquee";
 import ShareInviteButton from "@/components/ShareInviteButton";
 import { type LevelHub } from "@/lib/level-map";
 import { isCivicsOnlyActivity } from "@/lib/question-bank";
 
-// Hide-features batch (2026-12-10, Wei): the dashboard shows ONLY 刷題區 +
-// 單字區. Every other feature section was removed from this page (not
+// Hide-features batch (2026-12-10, Wei): the dashboard shows ONLY 刷題區.
+// Every other feature section was removed from this page (not
 // deleted from the site — the routes still exist in the reserved area).
 // Fix batch 9 (2026-12-11, Wei): declutter — the single 公民 hub was shown
 // three times (LevelMap node + 科目複習 card + 今日推薦練習 card). The
 // recommendation line and the subject grid are gone; LevelMap renders one
 // track per subject now (Wei 2026-12-11). The second Novi banner at the
 // bottom is gone too — the hero CTA + the Novi dock are enough.
-// Kept: hero (CTAs to 刷題 / 單字 / 分享給好友 — share reconnected 2026-12-11,
-// Wei: share button + rewards on desktop and mobile), 學習進度地圖 (LevelMap),
-// 單字總匯三明治 (ExamVocabularyReviewSection).
+// Kept: hero (CTAs to 刷題 / 分享給好友 — share reconnected 2026-12-11,
+// Wei: share button + rewards on desktop and mobile), 學習進度地圖 (LevelMap).
 // Removed 2026-12-12 (Wei): the badge row and the three status pills below the hero.
+// 單字區 hidden 2026-12-12 (Wei：單字也是，先隱藏）：hero 背單字 button and the
+// 單字總匯三明治 section are gone from this page; the route and data stay.
 // Pivot 2026-12-12 (Wei): hero primary CTA is now 開始刷題 → /question-bank
 // (grade-first hub); 開始模考 hero button gone (mock exams live inside the
 // question bank). The civics recommendation line is gone (civics hidden);
 // the hero's 正在開放 line only ever names an open 段考衝刺 activity now,
-// never a hub. 每日單字 section removed from the dashboard (standalone 單字區 untouched).
+// never a hub. 每日單字 section removed from the dashboard; the standalone
+// 單字區 is hidden from student surfaces as of 2026-12-12 (route and data stay).
 // Removed: 任務與獎勵、學習分析、
 // 成績趨勢、錯誤模式、精熟度、主動提醒、考試/段考倒數、活動、每週小考、
 // 最近成績、學習中心 / AI 教材 / OCR / IELTS / TOEIC / 線上 PK 等入口，
@@ -87,9 +88,6 @@ export default function DashboardPage() {
                 <Link href="/question-bank">
                   <Button size="lg" className="!rounded-full px-8">開始刷題 →</Button>
                 </Link>
-                <Link href="/exam-vocabulary">
-                  <Button size="lg" variant="game-gold" className="!rounded-full px-6">背單字 →</Button>
-                </Link>
                 <ShareInviteButton />
               </div>
             </div>
@@ -108,8 +106,6 @@ export default function DashboardPage() {
           <LevelMap hubs={examHubs.data?.hubs ?? []} mode="progress" />
         )}
       </section>
-
-      <ExamVocabularyReviewSection />
 
     </div>
   );

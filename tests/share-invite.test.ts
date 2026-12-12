@@ -24,11 +24,11 @@ describe("share button + referral rewards", () => {
     expect(read("src/app/(app)/invite/page.tsx")).toContain(SHARE_TEXT);
   });
 
-  it("dashboard hero shows the share button next to 開始模考 / 背單字", () => {
+  it("dashboard hero shows the share button next to 開始刷題", () => {
     const dashboard = read("src/app/(app)/dashboard/page.tsx");
     expect(dashboard).toContain('import ShareInviteButton from "@/components/ShareInviteButton";');
     expect(dashboard).toContain("<ShareInviteButton />");
-    const cta = dashboard.slice(dashboard.indexOf("背單字 →"));
+    const cta = dashboard.slice(dashboard.lastIndexOf("開始刷題 →"));
     expect(cta.slice(0, 400)).toContain("<ShareInviteButton />");
   });
 

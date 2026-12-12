@@ -151,14 +151,17 @@ describe("shell data is fetched once and shared, not refetched per page", () => 
     expect(shell).not.toContain("summary.data?.dueWrong");
   });
 
-  it("the dashboard page and vocab section read the shared data with a fallback", () => {
+  it("the dashboard page reads the shared data with a fallback; the vocab section fetches its own catalog now", () => {
     const page = read("src/app/(app)/dashboard/page.tsx");
     expect(page).toContain("useShellData()");
     expect(page).toContain('shell ? null : "/dashboard"');
     expect(page).toContain('shell ? null : "/exam-prep/available"');
+    // Vocab hidden 2026-12-12 (Wei: 單字也是，先隱藏）: the vocab catalog is
+    // no longer shared through ShellData, so the review section fetches its
+    // own catalog (it is still used by /review).
     const section = read("src/features/study/exam-vocabulary-review-section.tsx");
-    expect(section).toContain("useShellData()");
-    expect(section).toContain('shell ? null : "/exam-vocabulary/catalog"');
+    expect(section).not.toContain("useShellData()");
+    expect(section).toContain('useApi<ExamVocabCatalog>("/exam-vocabulary/catalog")');
   });
 
   it("WordsPanel fetches /quotas lazily on the AI-tip tap, not on entry", () => {

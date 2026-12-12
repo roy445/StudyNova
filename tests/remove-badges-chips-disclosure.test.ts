@@ -173,10 +173,10 @@ describe("rename 段考單字總複習 -> 單字總匯三明治 (2026-12-12, Wei
     expect(section).toContain('aria-label="單字總匯三明治"');
   });
 
-  it("the nav bar uses the new name (missed short label, 2026-12-12 follow-up)", () => {
+  it("the nav bar no longer lists vocab (hidden 2026-12-12, Wei: 單字也是，先隱藏）", () => {
     const shell = read("src/components/AppShell.tsx");
-    expect(shell).toContain('label: "單字總匯三明治"');
-    expect(shell).toContain('href: "/exam-vocabulary"');
+    expect(shell).not.toContain('label: "單字總匯三明治"');
+    expect(shell).not.toContain('href: "/exam-vocabulary"');
     expect(shell).not.toContain("段考總單字");
   });
 
@@ -200,7 +200,7 @@ describe("rename 段考單字總複習 -> 單字總匯三明治 (2026-12-12, Wei
     expect(read("src/lib/review-cards.ts")).toContain("單字總匯三明治");
   });
 
-  it("the bottom-nav label wraps instead of truncating (390px, 7-char label)", () => {
+  it("the bottom-nav label wraps instead of truncating (390px, long labels)", () => {
     const shell = read("src/components/AppShell.tsx");
     expect(shell).not.toContain('<span className="max-w-full truncate">{item.label}</span>');
     expect(shell).toContain("break-words text-center leading-[1.25]");
@@ -212,13 +212,15 @@ describe("question-bank hub 題庫大雜燴 (2026-12-12, Wei)", () => {
     const page = read("src/app/(app)/question-bank/page.tsx");
     expect(page).toContain("/exam-hubs/available");
     expect(page).toContain("/exam-prep/available");
-    expect(page).toContain("/exam-vocabulary/catalog");
+    // Vocab hidden 2026-12-12 (Wei: 單字也是，先隱藏）: no vocab fetch,
+    // no vocab section, no vocab links in the question bank.
+    expect(page).not.toContain("/exam-vocabulary/catalog");
     expect(page).toContain("段考專區");
     expect(page).toContain("段考衝刺");
-    expect(page).toContain("單字模擬考");
+    expect(page).not.toContain("單字模擬考");
     expect(page).toContain("`/exam-hubs/${hub.id}`");
     expect(page).toContain("`/exam-prep/${activity.id}`");
-    expect(page).toContain("`/exam-vocabulary?set=${set.id}`");
+    expect(page).not.toContain("`/exam-vocabulary?set=${set.id}`");
     expect(page).toContain("questionCount");
     // No invented content: counts come from the APIs, never hardcoded.
     // IELTS/TOEIC zones are named only in the exclusion comment — the hub

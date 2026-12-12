@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, lte, like, or, sql } from "dri
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { db } from "@/db";
-import { answers, examPrepActivities, examPrepSubjects, questions, quizAttempts, quizzes, userSettings, users } from "@/db/schema";
+import { answers, examHubs, examPrepActivities, examPrepSubjects, questions, quizAttempts, quizzes, userSettings, users } from "@/db/schema";
 import { route, type RouteDef } from "../router";
 import { fail, notFound } from "../core";
 import { isHiddenEnglishListeningQuestion } from "../exam-prep-question-filter";
@@ -113,7 +113,23 @@ export const routes: RouteDef[] = [
       const subjects = rows.length ? await db.select().from(examPrepSubjects).where(or(...rows.map((row) => eq(examPrepSubjects.activityId, row.id)))).orderBy(asc(examPrepSubjects.subject)) : [];
       const subjectMap = new Map<string, typeof subjects>();
       for (const subject of subjects) subjectMap.set(subject.activityId, [...(subjectMap.get(subject.activityId) ?? []), subject]);
-      return { timezone: "Asia/Taipei", profile: settings ?? null, activities: rows.map((activity) => ({ ...activity, effectiveStatus: effectiveStatus(activity, now), subjects: (subjectMap.get(activity.id) ?? []).map((subject) => ({ ...subject, effectiveStatus: subjectEffectiveStatus(subject, activity, now) })) })) };
+      // 題庫只開放 Wei 給的（Wei 2026-12-12：整個網站都是英文為主，不會有其他科目的題目）：
+      // 段考衝刺活動只列出用 Wei 的英文試卷題庫建成的——活動自己的題庫，或任一科目的題庫，
+      // 必須是已發布的英文段考專區（formalScope.subject === "英文"）的題庫。
+      // 沒有題庫的活動本來就沒有題目可練，也不列出。管理員端點不受影響
+      // （管理員用 /admin/exam-prep/activities，不走這支端點）。
+      const paperBankIds = new Set(
+        (await db.select({ questionBankId: examHubs.questionBankId, formalScope: examHubs.formalScope }).from(examHubs).where(eq(examHubs.status, "published")))
+          .filter((hub) => (hub.formalScope?.subject ?? "").trim() === "英文")
+          .map((hub) => hub.questionBankId)
+          .filter((id): id is string => Boolean(id)),
+      );
+      const visibleRows = rows.filter((activity) => {
+        if (paperBankIds.size === 0) return false;
+        const banks = [activity.questionBankId, ...(subjectMap.get(activity.id) ?? []).map((s) => s.questionBankId)];
+        return banks.some((id) => typeof id === "string" && id !== "" && paperBankIds.has(id));
+      });
+      return { timezone: "Asia/Taipei", profile: settings ?? null, activities: visibleRows.map((activity) => ({ ...activity, effectiveStatus: effectiveStatus(activity, now), subjects: (subjectMap.get(activity.id) ?? []).map((subject) => ({ ...subject, effectiveStatus: subjectEffectiveStatus(subject, activity, now) })) })) };
     },
   }),
   route({

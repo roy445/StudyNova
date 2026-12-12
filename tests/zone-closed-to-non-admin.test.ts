@@ -183,11 +183,11 @@ describe("zone closure: 功能總覽 (features page)", () => {
     expect(features).not.toContain("reserved");
   });
 
-  it("features page shows only 刷題區 + 單字區 to students", () => {
+  it("features page shows only 刷題區 to students (vocab hidden 2026-12-12)", () => {
     expect(features).toContain('title: "刷題區"');
-    expect(features).toContain('title: "單字區"');
+    expect(features).not.toContain('title: "單字區"');
     expect(features).toContain('href: "/exam-hubs"');
-    expect(features).toContain('href: "/exam-vocabulary"');
+    expect(features).not.toContain('href: "/exam-vocabulary"');
   });
 
   it("admin section stays role-gated via /auth/me", () => {

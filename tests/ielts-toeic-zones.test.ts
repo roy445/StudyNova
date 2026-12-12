@@ -103,10 +103,12 @@ describe("Symbols, navigation and logos", () => {
     expect(symbol).toContain("toeic:");
   });
 
-  it("features page no longer lists the zones (hide, not delete): only 刷題區 + 單字區", () => {
+  it("features page no longer lists the zones (hide, not delete): only 刷題區", () => {
     // Hide batch (Wei 2026-12-10): student surfaces show only 刷題區 and
     // 單字區. The zones stay in code and stay admin-gated at the route
     // level, but no longer appear on 功能總覽 at all — not even as reserved.
+    // Vocab hidden 2026-12-12 (Wei: 單字也是，先隱藏）: the 單字區 card is
+    // gone too; only 刷題區 remains.
     const features = read("src/app/(app)/features/page.tsx");
     expect(features).not.toContain('"/ielts"');
     expect(features).not.toContain('"/toeic"');
@@ -114,7 +116,7 @@ describe("Symbols, navigation and logos", () => {
     expect(features).not.toContain("TOEIC 專區");
     expect(features).not.toContain("預留");
     expect(features).toContain('{ href: "/exam-hubs", icon: "school", title: "刷題區"');
-    expect(features).toContain('{ href: "/exam-vocabulary", icon: "tag", title: "單字區"');
+    expect(features).not.toContain('{ href: "/exam-vocabulary", icon: "tag", title: "單字區"');
   });
 
   it("dashboard no longer carries zone cards and has no zone-adjacent links at all (pivot 2026-12-12: civics hidden)", () => {

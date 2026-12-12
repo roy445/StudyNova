@@ -17,6 +17,7 @@ import { fillBlanksFromMetadata, scoreTimedQuestion, translationMaxPoints, trans
 import { judgeTranslation, type TranslationJudgment } from "../translation-judging";
 import { consumeFeature } from "../economy";
 import { AI_SOLUTION_FEATURE } from "../quota-policy";
+import { isWeisPaperHub } from "@/lib/question-bank";
 
 function openWindow() {
   const now = new Date();
@@ -50,9 +51,11 @@ async function matchingUserHubs(userId: string) {
 export const routes: RouteDef[] = [
   route({ method: "GET", path: "/exam-hubs/available", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser(); const result = await matchingUserHubs(user.userId);
-    // 公民隱藏（Wei 2026-12-12 全心做英文）：學生端列表不再列出公民段考專區。
+    // 英文專用（Wei 2026-12-12：整個網站都是英文為主，不會有其他科目的題目）：
+    // 學生端列表只列出 Wei 給的英文試卷（formalScope.subject === "英文"）。
+    // 公民與其他科目、以及沒有標示英文的 hub 都不列出。
     // 只濾這支列表端點；hub 資料與直接路由（/exam-hubs/:id）不動，管理員也不受影響。
-    const visibleHubs = result.hubs.filter((hub) => (hub.formalScope as { subject?: string } | null)?.subject !== "公民");
+    const visibleHubs = result.hubs.filter((hub) => isWeisPaperHub(hub));
     // Published-question count per hub bank (0 when the hub has no bank):
     // the dashboard's subject cards count from the sprint bank, never a
     // hardcoded number.

@@ -60,10 +60,13 @@ describe("Item 1 — onboarding asks neither deleted question (2026-12-12, Wei: 
 });
 
 describe("Item 2 — civics appears on no student surface (2026-12-12, Wei: 全心全力做英文)", () => {
-  it("the student hub list filters civics out server-side", () => {
+  it("the student hub list filters to Wei's English papers server-side", () => {
     const src = read("src/server/routes/exam-hub-routes.ts");
     expect(src).toContain("visibleHubs");
-    expect(src).toContain('!== "公民"');
+    expect(src).toContain("isWeisPaperHub(hub)");
+    // English-only (Wei 2026-12-12: whole site is English now) replaces the
+    // old civics-only exclusion — no subject-based exclusion is left here.
+    expect(src).not.toContain('!== "公民"');
   });
 
   it("the dashboard never recommends civics", () => {
