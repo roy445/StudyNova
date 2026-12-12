@@ -66,7 +66,7 @@ function ExamVocabSetRow({ set }: { set: ExamVocabCatalog["sets"][number] }) {
 }
 
 /**
- * 首頁（dashboard）開放區的「段考單字總複習」入口，與刷題並列。
+ * 首頁（dashboard）開放區的「單字總匯三明治」入口，與刷題並列。
  * 單字集與字數全部來自 GET /exam-vocabulary/catalog 的真實資料；
  * 目錄尚未開放時顯示誠實的空狀態，不編造任何單字集。
  * 目錄由 AppShell 共享（ShellDataContext），不再重複請求；載入中只有
@@ -78,9 +78,9 @@ export function ExamVocabularyReviewSection() {
   const catalogFallback = useApi<ExamVocabCatalog>(shell ? null : "/exam-vocabulary/catalog");
   const catalog = shell?.examVocabulary ?? catalogFallback;
   return (
-    <section aria-label="段考單字總複習" className="space-y-3">
+    <section aria-label="單字總匯三明治" className="space-y-3">
       <div className="flex items-end justify-between gap-3">
-        <h2 className="text-lg font-black text-[#1E293B]">段考單字總複習</h2>
+        <h2 className="text-lg font-black text-[#1E293B]">單字總匯三明治</h2>
         <Link href="/exam-vocabulary" className="text-xs font-bold text-[#0B7A6B] underline">
           全部單字 →
         </Link>

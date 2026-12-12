@@ -580,8 +580,7 @@ export const routes: RouteDef[] = [
         const total = Math.max(1, verifiedRecords.length);
         const accuracy = Math.max(0, Math.min(1, (total - wrongCount - timedOutCount) / total));
         const nova = Math.max(5, Math.round(10 + accuracy * 30 - wrongCount * 2));
-        const xp = Math.max(10, Math.round(20 + accuracy * 60 - wrongCount * 4));
-        reward = await grantLearningReward({ userId: user.userId, nova, xp, reason: `完成挑戰：${c.title}（錯題 ${wrongCount} 題）`, idempotencyKey: `challenge:${c.id}:${user.userId}` });
+        reward = await grantLearningReward({ userId: user.userId, nova, reason: `完成挑戰：${c.title}（錯題 ${wrongCount} 題）`, idempotencyKey: `challenge:${c.id}:${user.userId}` });
         (reward as Record<string, unknown>).wrongCount = wrongCount;
         (reward as Record<string, unknown>).timedOutCount = timedOutCount;
       }

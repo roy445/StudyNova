@@ -20,7 +20,9 @@ describe("AppShell stacked announcements removed", () => {
     const source = readSource("src/components/AppShell.tsx");
     expect(source).toContain("const summary = useApi");
     expect(source).toContain("summary.data?.nova");
-    expect(source).toContain("summary.data?.dueWrong");
+    // dueWrong went with the Novi dock panel's 最近錯題 chip (Wei 2026-12-12);
+    // the summary fetch stays for the header Nova pill.
+    expect(source).not.toContain("summary.data?.dueWrong");
   });
 
   it("keeps featureKey for analytics and the feature guide", () => {

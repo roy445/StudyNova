@@ -3,7 +3,7 @@
 import { useParams } from "next/navigation";
 import { NoviAvatar } from "@/components/brand";
 import { UserAvatar } from "@/components/UserAvatar";
-import { Badge, Button, Card, ErrorState, Skeleton, Stat, useToast } from "@/components/ui";
+import { Badge, Button, Card, ErrorState, Skeleton, useToast } from "@/components/ui";
 import { errorMessage, shareContent, useApi } from "@/lib/api";
 
 type PublicNovi = {
@@ -13,8 +13,6 @@ type PublicNovi = {
     displayName: string;
     avatarSeed: string;
     bio: string | null;
-    level: number;
-    xp: number;
     skin: string;
     core: string;
     effect: string;
@@ -36,7 +34,7 @@ export default function PublicNoviPage() {
   async function share() {
     if (!data) return;
     try {
-      const result = await shareContent({ title: `${data.displayName} 的 StudyNova NOVA`, text: `來看看 ${data.displayName} 的 Novi Lv.${data.level}！`, url: window.location.href });
+      const result = await shareContent({ title: `${data.displayName} 的 StudyNova NOVA`, text: `來看看 ${data.displayName} 的 Novi！`, url: window.location.href });
       toast.push("success", result === "copied" ? "已複製展示頁連結" : "已開啟分享");
     } catch (err) {
       toast.push("error", errorMessage(err));
@@ -70,10 +68,6 @@ export default function PublicNoviPage() {
                   <Button size="sm" onClick={share}>分享這張 NOVA 卡</Button>
                   <Button size="sm" variant="ghost" onClick={() => navigator.clipboard.writeText(data.novaId).then(() => toast.push("success", "已複製 NOVA ID"))}>複製 ID</Button>
                 </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-1">
-                <Stat label="Novi 等級" value={`Lv.${data.level}`} tone="violet" />
-                <Stat label="XP" value={data.xp} tone="cyan" />
               </div>
             </div>
           </Card>

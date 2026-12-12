@@ -552,7 +552,7 @@ export async function endSpeakingSession(userId: string, sessionId: string, now 
     // Daily-task progress is best-effort; a missing task row must not fail the summary.
   }
   try {
-    await grantLearningReward({ userId, nova: 10, xp: 20, reason: "完成口說練習", idempotencyKey: `speaking-complete:${sessionId}` });
+    await grantLearningReward({ userId, nova: 10, reason: "完成口說練習", idempotencyKey: `speaking-complete:${sessionId}` });
   } catch {
     // Reward failure must not fail the summary either.
   }

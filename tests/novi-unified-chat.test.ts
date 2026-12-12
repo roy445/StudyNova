@@ -22,16 +22,25 @@ describe("Novi unified chat: no mode selection (Wei 2026-12-11 22:04)", () => {
     expect(shell).not.toContain("askQuick");
     expect(shell).not.toContain("/ai/quick");
     expect(shell).not.toContain("已切換至");
-    expect(shell).toContain("Novi 統一對話");
-    // Quick chat creates a conversation with the one fixed mode and no data.
-    expect(shell).toContain('mode: "teacher", allowContext: []');
+    // The "Novi 統一對話" label is gone (Wei 2026-12-12) — the behavior stays
+    // (no mode selection, just ask), only the label and explanation go.
+    expect(shell).not.toContain("Novi 統一對話");
+    // The dock panel is gone too (Wei 2026-12-12): no inline quick chat,
+    // no page prompts. /ai creates conversations with the one fixed mode.
+    expect(shell).not.toContain("sendQuickChat");
+    expect(shell).not.toContain("noviOpen");
+    expect(aiPage).toContain('mode: "teacher", allowContext: []');
   });
 
   it("chips open the real-time chat with the topic as the opener", () => {
-    expect(shell).toContain('encodeURIComponent("幫我分析我的弱點")');
-    expect(shell).toContain('encodeURIComponent("幫我看一下最近的錯題，告訴我該補強什麼")');
-    expect(shell).toContain('router.push("/ai")');
-    expect(shell).not.toContain('router.push("/study?tab=wrong")');
+    // The dock panel's three chips are gone (Wei 2026-12-12) — the FAB now
+    // goes straight to /ai. /ai itself still accepts a ?say= opener.
+    expect(shell).not.toContain('encodeURIComponent("幫我分析我的弱點")');
+    expect(shell).not.toContain('encodeURIComponent("幫我看一下最近的錯題，告訴我該補強什麼")');
+    expect(shell).not.toContain("弱點分析");
+    expect(shell).not.toContain("最近錯題");
+    expect(aiPage).toContain('searchParams.get("say")');
+    expect(aiPage).toContain("sayPending");
   });
 
   it("FEATURE_GUIDANCE no longer tells users to switch modes", () => {
@@ -39,12 +48,13 @@ describe("Novi unified chat: no mode selection (Wei 2026-12-11 22:04)", () => {
     expect(shell).toContain("直接提問即可，不用選模式");
   });
 
-  it("/ai page has no mode selector, no usage bar, and a unified-chat badge", () => {
+  it("/ai page has no mode selector, no usage bar, and no unified-chat badge", () => {
     expect(aiPage).not.toContain("const MODES");
     expect(aiPage).not.toContain("activeMode");
     expect(aiPage).not.toContain("八種模式");
     expect(aiPage).not.toContain("的用途：");
-    expect(aiPage).toContain("Novi 統一對話");
+    expect(aiPage).not.toContain("Novi 統一對話");
+    expect(aiPage).not.toContain("Novi 是一個統一對話，不用選模式，直接問就好");
     expect(aiPage).toContain('mode: "teacher", allowContext: []');
   });
 
@@ -62,7 +72,6 @@ describe("Novi unified chat: no mode selection (Wei 2026-12-11 22:04)", () => {
 describe("Novi data scope + consent (Wei 2026-12-11 22:07)", () => {
   it("new conversations authorize no data by default", () => {
     expect(aiPage).toContain('mode: "teacher", allowContext: []');
-    expect(shell).toContain('mode: "teacher", allowContext: []');
   });
 
   it("enabling a source or picking a material asks for consent first", () => {
@@ -121,5 +130,37 @@ describe("Dashboard hero: Novi still, gold 背單字 (Wei 2026-12-11 22:00/22:02
   it("hero 背單字 is a gold game button", () => {
     expect(dashboard).toContain('variant="game-gold"');
     expect(dashboard).toContain("背單字 →");
+  });
+});
+
+describe("Novi dock panel removed; FAB opens /ai directly (Wei 2026-12-12)", () => {
+  it("no page-prompt text renders anywhere", () => {
+    expect(shell).not.toContain("PAGE_PROMPTS");
+    expect(shell).not.toContain("pagePrompt");
+    expect(shell).not.toContain("首頁提供學習紀錄、錯題、單字與公告");
+    expect(shell).not.toContain("需要我協助你完成目前這一步嗎？");
+  });
+
+  it("the inline panel and its quick-chat logic are gone", () => {
+    expect(shell).not.toContain("noviOpen");
+    expect(shell).not.toContain("quickChat");
+    expect(shell).not.toContain("sendQuickChat");
+    expect(shell).not.toContain("touchNovi");
+    expect(shell).not.toContain("novi-mobile-panel");
+    expect(shell).not.toContain("直接問 Novi…");
+    expect(shell).not.toContain("嗨！點下面的輸入框就能直接和我聊天");
+  });
+
+  it("the FAB navigates straight to /ai and the minimize control stays", () => {
+    expect(shell).toContain('onClick={() => router.push("/ai")}');
+    expect(shell).toContain('aria-label="開啟 Novi 小助理"');
+    expect(shell).toContain("noviMinimized");
+    expect(shell).toContain('aria-label="縮小 Novi"');
+    expect(shell).toContain('aria-label="展開 Novi"');
+  });
+
+  it("new conversations still start with Novi's self-intro (server-side)", () => {
+    expect(aiRoutes).toContain("NOVI_SELF_INTRO");
+    expect(aiRoutes).toContain('role: "assistant", content: NOVI_SELF_INTRO');
   });
 });

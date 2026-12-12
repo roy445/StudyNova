@@ -126,7 +126,7 @@ describe("nav redo (item 3)", () => {
     expect(shell).not.toContain("isPk");
     expect(shell).not.toContain("isEnglishReader");
     // Dead nav branches only: the routes still exist in the reserved area
-    // (PAGE_PROMPTS / FEATURE_BY_PATH may still name them), but no nav
+    // (FEATURE_BY_PATH may still name them), but no nav
     // item or branch renders them any more.
     expect(shell).not.toContain('item.href === "/pk"');
     expect(shell).not.toContain('item.href === "/english-reader"');
@@ -250,7 +250,11 @@ describe("animations (item 9)", () => {
     expect(read("src/app/(app)/dashboard/page.tsx")).not.toContain("novi-hero-bob");
     expect(read("src/app/(app)/exam-vocabulary/page.tsx")).toContain("novi-hero-bob");
     expect(read("src/components/MemoryCard.tsx")).toContain("novi-hero-bob");
-    expect(read("src/app/(app)/dashboard/page.tsx")).toContain("streak-flame");
+    // The dashboard streak chip (with its flame) is gone (Wei 2026-12-12);
+    // the streak-flame keyframes/class stay in CSS for when a streak
+    // display returns.
+    expect(read("src/app/(app)/dashboard/page.tsx")).not.toContain("streak-flame");
+    expect(css).toContain(".streak-flame");
   });
 
   it("new animations respect prefers-reduced-motion", () => {

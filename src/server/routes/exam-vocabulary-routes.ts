@@ -246,7 +246,7 @@ export const routes: RouteDef[] = [
     const score = Math.round((body.correct / body.total) * 1000) / 10;
     const attempt = (await db.insert(quizAttempts).values({ quizId: quiz.id, userId: user.userId, status: "submitted", score, total: body.total, correctCount: body.correct, durationSec: body.durationSec, submittedAt: new Date() }).returning())[0];
     // Mirror the normal quiz-submit reward path so a mock exam counts like a quiz.
-    const reward = await grantLearningReward({ userId: user.userId, nova: 10 + Math.round(score / 10), xp: 20 + body.correct * 5, reason: `完成段考單字模擬考：${set.title}`, idempotencyKey: `quiz:${attempt.id}` });
+    const reward = await grantLearningReward({ userId: user.userId, nova: 10 + Math.round(score / 10), reason: `完成段考單字模擬考：${set.title}`, idempotencyKey: `quiz:${attempt.id}` });
     await progressDailyTask(user.userId, "quiz", 1);
     await progressActivities(user.userId, "quiz", 1);
     await recordStudy({ userId: user.userId, kind: "quiz", subject: "英文", minutes: Math.max(1, Math.round(body.durationSec / 60)), detail: { score, setId: set.id } });

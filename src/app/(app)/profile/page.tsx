@@ -8,7 +8,6 @@ import { Badge, Button, Card, EmptyState, Field, Input, Progress, Select, Skelet
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useApi } from "@/lib/api";
 import { computeTotalUsage } from "@/lib/plan-limit-text";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
-import { AchievementBadges } from "@/components/AchievementBadges";
 import { prepareAvatarImage } from "@/lib/avatar-upload";
 
 type Novi = {
@@ -161,16 +160,10 @@ function ProfileInner() {
               </Link>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="text-center">
             <Stat label="Nova" value={nova.data?.account.balance ?? 0} tone="gold" />
-            <Stat label="XP" value={profile?.xp ?? 0} tone="cyan" />
-            <Stat label="Novi" value={`Lv.${profile?.level ?? 1}`} tone="violet" />
           </div>
         </div>
-      </Card>
-
-      <Card title="🏆 成就徽章" subtitle="完成學習里程碑就能獲得徽章，進度都是真實紀錄。">
-        <AchievementBadges variant="grid" />
       </Card>
 
       <Tabs
@@ -383,16 +376,6 @@ function ProfileInner() {
               {!nova.data?.ledger.length && <EmptyState icon="✦" title="還沒有交易紀錄" />}
             </div>
           </Card>
-          <Card title="⌁ XP 紀錄">
-            <div className="max-h-96 space-y-1 overflow-y-auto scroll-thin">
-              {nova.data?.xp.map((t) => (
-                <div key={t.id} className="flex items-center justify-between gap-2 border-b border-[var(--line)] py-1.5 text-xs">
-                  <span className="min-w-0 truncate">{t.reason}</span>
-                  <span className="tabular-nums text-[#0b6fa4]">+{t.amount}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
         </div>
       )}
 
@@ -406,7 +389,7 @@ function ProfileInner() {
               </p>
               {membership.data?.isPro && (
                   <ul className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
-                    <li><span className="mr-1 text-[#92400e]">✓</span>學習獎勵雙倍 Nova 與 XP</li>
+                    <li><span className="mr-1 text-[#92400e]">✓</span>學習獎勵雙倍 Nova</li>
                     <li><span className="mr-1 text-[#92400e]">✓</span>金色流動身分與專屬徽章</li>
                     <li><span className="mr-1 text-[#92400e]">✓</span>進階 AI 額度與較長對話</li>
                     <li><span className="mr-1 text-[#92400e]">✓</span>限定公告與專屬獎勵</li>

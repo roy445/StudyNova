@@ -644,7 +644,6 @@ export const routes: RouteDef[] = [
         reward = await grantLearningReward({
           userId: user.userId,
           nova: 10 + Math.round(score / 10),
-          xp: 20 + correct * 5,
           reason: `完成測驗：${quiz.title}`,
           idempotencyKey: `quiz:${attempt.id}`,
         });
@@ -801,7 +800,7 @@ export const routes: RouteDef[] = [
         metadata: { questionId: row.questionId, mastery },
       });
       if (mastery >= 100) {
-        await grantLearningReward({ userId: user.userId, nova: 8, xp: 15, reason: "錯題完全掌握", idempotencyKey: `wrongmastered:${row.id}` });
+        await grantLearningReward({ userId: user.userId, nova: 8, reason: "錯題完全掌握", idempotencyKey: `wrongmastered:${row.id}` });
         const resolved = await db.select({ c: sql<number>`count(*)::int` }).from(wrongQuestions).where(and(eq(wrongQuestions.userId, user.userId), sql`${wrongQuestions.resolvedAt} is not null`));
         await bumpAchievement(user.userId, "wrong_resolved", resolved[0]?.c ?? 1);
       }
@@ -927,7 +926,6 @@ export const routes: RouteDef[] = [
       const reward = await grantLearningReward({
         userId: user.userId,
         nova: 5 + Math.round((correct / total) * 10),
-        xp: 10 + correct * 2,
         reason: `完成單字練習 ${correct}/${total}`,
         idempotencyKey: sessionKey,
       });

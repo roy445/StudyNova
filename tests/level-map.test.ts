@@ -159,9 +159,10 @@ describe("level map: backend contract", () => {
     const src = read("src/app/(app)/dashboard/page.tsx");
     expect(src).toContain("<LevelMap");
     expect(src).toContain('mode="progress"');
-    // No new entry-critical fetch: achievements are lazy, hubs reuse the
-    // dashboard's existing /exam-hubs/available call.
-    expect(src).toContain("AchievementBadges");
+    // No new entry-critical fetch: hubs reuse the dashboard's existing
+    // /exam-hubs/available call. Achievement badges were removed
+    // (2026-12-12, Wei) — the dashboard must not render them at all.
+    expect(src).not.toContain("AchievementBadges");
     expect(src).not.toContain('useApi("/achievements"');
   });
   it("game tokens exist and gold is the real star gold, not the coral alias", () => {

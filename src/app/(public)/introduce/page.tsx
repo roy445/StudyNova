@@ -7,7 +7,7 @@ const FEATURES = [
   { icon: "✎", title: "學測英文作文批改", body: "取得結構、文法、用字與表達建議，把每一次修改變成看得見的進步。", tone: "gold" },
   { icon: "✦", title: "Novi AI 學習助理", body: "不只是回答問題，Novi 會陪你拆解題目、整理筆記與規劃複習。", tone: "green" },
   { icon: "◒", title: "個人化學習分析", body: "從學習時間、正確率、弱點與複習效率，看懂自己的學習狀態。", tone: "cyan" },
-  { icon: "◇", title: "挑戰、獎勵與分享", body: "用 Nova、XP、成就與好友挑戰，把穩定學習變成一場有回饋的旅程。", tone: "violet" },
+  { icon: "◇", title: "挑戰、獎勵與分享", body: "用 Nova、好友挑戰，把穩定學習變成一場有回饋的旅程。", tone: "violet" },
 ];
 
 const STEPS = [

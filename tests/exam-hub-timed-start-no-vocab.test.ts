@@ -94,6 +94,6 @@ describe("Task 2 — no vocabulary on the exam hub", () => {
 
   it("standalone 單字區 is untouched (not over-deleted)", () => {
     expect(examVocabulary).toContain("ExamVocabularyFlashcard");
-    expect(dashboard).toContain("段考單字總複習");
+    expect(dashboard).toContain("單字總匯三明治");
   });
 });

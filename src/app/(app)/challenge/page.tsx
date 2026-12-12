@@ -320,7 +320,7 @@ function ChallengeInner() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{f.displayName}</p>
                     <p className="text-[11px] text-muted">
-                      {f.novaId}・Lv.{f.level ?? 1}・{f.xp ?? 0} XP
+                      {f.novaId}
                     </p>
                   </div>
                   <div className="flex gap-1">
@@ -573,7 +573,7 @@ function ChallengeInner() {
                     {a.cover} {a.title}
                   </p>
                   <Badge tone="gold">
-                    +{a.rewardNova} Nova / +{a.rewardXp} XP
+                    +{a.rewardNova} Nova
                   </Badge>
                 </div>
                 <p className="mt-0.5 text-xs text-muted">{a.description}</p>
@@ -618,20 +618,6 @@ function ChallengeInner() {
                 </div>
               ))}
               {!board.data?.weekly.length && <EmptyState icon="🏁" title="本週還沒有紀錄" />}
-            </div>
-          </Card>
-          <Card title="✨ XP 排行">
-            <div className="space-y-1.5">
-              {board.data?.xp.map((r, i) => (
-                <div key={r.userId} className={`flex items-center justify-between rounded-xl px-3 py-2 text-sm ${r.userId === board.data?.me ? "bg-[#ede9fe]" : ""}`}>
-                  <span>
-                    {i + 1}. {r.displayName}
-                  </span>
-                  <span className="tabular-nums text-muted">
-                    Lv.{r.level}・{r.xp} XP
-                  </span>
-                </div>
-              ))}
             </div>
           </Card>
         </div>

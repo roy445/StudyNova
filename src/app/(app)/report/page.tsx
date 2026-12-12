@@ -74,7 +74,7 @@ export default function ReportPage() {
             <Stat label="學習時間" value={`${data.totalMinutes} 分`} tone="cyan" />
             <Stat label="連續學習" value={`${data.streak} 天`} tone="violet" />
             <Stat label="任務完成" value={data.tasksClaimed} />
-            <Stat label="Nova / XP" value={`${data.nova} / ${data.xp}`} tone="gold" />
+            <Stat label="Nova" value={data.nova} tone="gold" />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">

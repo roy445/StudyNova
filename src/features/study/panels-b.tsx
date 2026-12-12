@@ -48,7 +48,7 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
         );
         setReview({ score: res.score, correct: res.correct, total: res.total, items: res.review });
         setActive(null);
-        if (res.reward) toast.push("success", `完成測驗！+${res.reward.nova} Nova / +${res.reward.xp} XP`);
+        if (res.reward) toast.push("success", `完成測驗！+${res.reward.nova} Nova`);
         await list.reload();
       } catch (err) {
         toast.push("error", errorMessage(err));

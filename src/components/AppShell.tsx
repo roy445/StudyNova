@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LogoMark, NoviAvatar, Wordmark, type NoviState } from "./brand";
+import { LogoMark, NoviAvatar, Wordmark } from "./brand";
 import { SymbolIcon, type SymbolName } from "./Symbol";
 import { Badge, Button, Field, Input, Modal, Skeleton, useToast } from "./ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, trackAnalytics, useApi } from "@/lib/api";
@@ -48,26 +48,13 @@ function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null, 
     { href: "/dashboard", label: "首頁", icon: "home" },
     { href: "/ai", label: "Novi AI", icon: "nova" },
     { href: "/profile", label: "我的 Nova", icon: "profile" },
+    { href: "/learning", label: "線上學習", icon: "book" },
+    { href: "/question-bank", label: "題庫大雜燴", icon: "archive" },
     ...(examPrepOpen ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrepCloseAt }] : []),
     ...(examVocabEnabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : []),
   ];
 }
 
-const PAGE_PROMPTS: Record<string, string> = {
-  "/dashboard": "首頁提供學習紀錄、錯題、單字與公告；請從學習中心選擇要使用的功能。",
-  "/learning": "可以先選擇科目，再開啟線上課程、教材、錯題或單字功能。",
-  "/study": "可以選擇錯題、單字或專注工具；需要解釋時直接輸入問題。教材整理請進入獨立 AI 教材工作區。",
-  "/learning-workspace": "這裡會沿用同一份真實教材，完成摘要、講義、單字、測驗、Novi、朗讀與複習。",
-  "/english-reader": "上傳英文文章、圖片或 PDF，分析單字與句子，並逐句朗讀高亮。",
-  "/study-plan": "Nova Plan 會依照你的真實學習紀錄、弱點與教材使用狀況，建立個人化讀書安排。",
-  "/weekly": "這裡可以查看小考、刷題、單字與解析；要不要先看看本週重點？",
-  "/challenge": "挑戰功能會顯示可參加的題目與對戰規則。",
-  "/online-pk": "線上 PK 的答案、計時與分數由伺服器驗證。",
-  "/grades": "我可以幫你看成績趨勢，找出下一個最值得補強的科目。",
-  "/ai": "輸入題目或概念，我會提供步驟、差異比較與解析。",
-  "/solve": "其他科目的題目可以放到解題專區，選擇需要的解析模式。",
-  "/profile": "可以在這裡調整帳號、學習設定與會員資訊。",
-};
 
 
 
@@ -116,16 +103,13 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const pathname = usePathname();
   const router = useRouter();
   const featureKey = Object.entries(FEATURE_BY_PATH).find(([path]) => pathname === path || pathname.startsWith(`${path}/`))?.[1] ?? "all";
-  const pagePrompt = Object.entries(PAGE_PROMPTS).find(([path]) => pathname === path || pathname.startsWith(`${path}/`))?.[1] ?? "需要我協助你完成目前這一步嗎？";
   const toast = useToast();
-  const [noviOpen, setNoviOpen] = useState(false);
   const [noviMinimized, setNoviMinimized] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
-  const [noviState, setNoviState] = useState<NoviState>("idle");
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   // Non-essential shell work (gift rain/popup, install/usage guides)
   // waits for first paint / idle — the page itself never waits
@@ -149,10 +133,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [pkRoomLoading, setPkRoomLoading] = useState(false);
   const [pkRoomJoining, setPkRoomJoining] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [quickChatId, setQuickChatId] = useState<string | null>(null);
-  const [quickChatInput, setQuickChatInput] = useState("");
-  const [quickChatReply, setQuickChatReply] = useState("");
-  const [quickChatSending, setQuickChatSending] = useState(false);
   const [usageRules, setUsageRules] = useState<{ required: boolean; document: { version: string; title: string; body: string } | null } | null>(null);
   const [usageRulesRead, setUsageRulesRead] = useState(false);
   const [usageRulesAccepted, setUsageRulesAccepted] = useState(false);
@@ -324,18 +304,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
 
 
 
-  const touchNovi = useCallback(() => {
-    setNoviMinimized(false);
-    setNoviOpen(true);
-  }, []);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setNoviOpen(false);
-      setNoviMinimized(true);
-    }, 90_000);
-    return () => window.clearTimeout(timer);
-  }, [noviOpen, quickChatReply]);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof PerformanceObserver === "undefined") return;
@@ -427,29 +395,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     }
   }, [query, toast]);
 
-  const sendQuickChat = useCallback(async () => {
-    const content = quickChatInput.trim();
-    if (!content || quickChatSending) return;
-    setQuickChatSending(true);
-    setNoviState("thinking");
-    setQuickChatInput("");
-    try {
-      let conversationId = quickChatId;
-      if (!conversationId) {
-        const created = await apiPost<{ conversation: { id: string } }>("/ai/conversations", { mode: "teacher", allowContext: [] });
-        conversationId = created.conversation.id;
-        setQuickChatId(conversationId);
-      }
-      const result = await apiPost<{ message: { content: string } }>(`/ai/conversations/${conversationId}/messages`, { content });
-      setQuickChatReply(result.message.content);
-      setNoviState("happy");
-    } catch (err) {
-      setNoviState("error");
-      toast.push("error", errorMessage(err));
-    } finally {
-      setQuickChatSending(false);
-    }
-  }, [quickChatInput, quickChatSending, quickChatId, toast]);
 
   const uploadAvatar = useCallback(async (file: File) => {
     setAvatarBusy(true);
@@ -571,7 +516,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   }
   const unread = notif.data?.unread ?? 0;
   const nova = summary.data?.nova ?? 0;
-  const level = summary.data?.novi?.level ?? 1;
 
   const kindLabel = useMemo(
     () => ({ material: "教材", note: "筆記", quiz: "測驗", question: "題目", activity: "活動" }) as Record<string, string>,
@@ -629,7 +573,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           </div>
           <div className="mt-2 flex items-center gap-1.5">
             {user.isPro && <Badge tone="teal">Nova Pro</Badge>}
-            <Badge tone="cyan">Lv.{level}</Badge>
           </div>
           <button onClick={logout} className="focus-ring mt-3 w-full rounded-lg border border-[var(--line)] py-1.5 text-muted hover:text-[var(--text)]">
             登出
@@ -796,7 +739,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
 
       {/* Mobile bottom nav */}
       <nav aria-label="手機主要導覽" className="print:hidden bottom-nav fixed inset-x-0 bottom-0 z-50 border-t-2 border-[#1e293b] bg-white shadow-[0_-2px_12px_rgba(30,41,59,0.06)] lg:hidden">
-        <ul className="mx-auto flex max-w-lg items-stretch justify-start gap-0.5 overflow-x-auto overscroll-contain px-1.5 py-1.5 touch-pan-x sm:px-2">
+        <ul className="mx-auto flex max-w-lg items-stretch justify-start gap-0 overflow-x-auto overscroll-contain px-1 py-1.5 touch-pan-x sm:px-2">
           {buildStudentNav(
             examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ?? false,
             examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt ?? null,
@@ -805,12 +748,12 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const closingSoon = Boolean(item.special && item.closeAt && new Date(item.closeAt).getTime() - now < 3 * 24 * 60 * 60 * 1000);
             return (
-              <li key={item.href} className="min-w-[68px] shrink-0 flex-1">
+              <li key={item.href} className="min-w-[54px] shrink-0 flex-1">
                 <Link
                   href={item.href}
                   aria-label={item.label}
                   aria-current={active ? "page" : undefined}
-                  className={`mobile-nav-item app-nav-link focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[10px] font-medium leading-none sm:px-1 sm:text-[11px] ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : "text-muted"} ${item.special ? "exam-nav-item" : ""} ${active && item.special ? "exam-nav-item-active" : ""}`}
+                  className={`mobile-nav-item app-nav-link focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[9px] font-medium leading-none sm:px-1 sm:text-[11px] ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : "text-muted"} ${item.special ? "exam-nav-item" : ""} ${active && item.special ? "exam-nav-item-active" : ""}`}
                 >
                   {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#ffc53d]" aria-hidden="true" />}
                   <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0 sm:h-5 sm:w-5" /></span>
@@ -825,50 +768,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
 
       {/* Novi dock */}
       <div className="print:hidden novi-dock fixed right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 sm:right-5">
-        {noviOpen && (
-          <div className="novi-mobile-panel anim-pop w-[min(92vw,360px)] overflow-hidden rounded-[28px] border-[3px] border-[#1e293b] bg-white shadow-[0_4px_0_#1e293b,0_16px_48px_rgba(14,159,138,0.20)]">
-            <div className="flex items-start gap-2.5 bg-[#0e9f8a] px-3.5 pb-3 pt-3.5">
-              <NoviAvatar size={54} state={noviState} />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-white">Novi 小助理</p>
-                <p className="text-[11px] text-white/85">Lv.{level}・你的專屬 AI 學習夥伴</p>
-                <p className="mt-1 text-[11px] font-medium text-white">{pagePrompt}</p>
-              </div>
-              <button onClick={() => setNoviOpen(false)} aria-label="收起 Novi" className="focus-ring rounded-lg px-1.5 text-white/90 hover:bg-white/20">
-                ✕
-              </button>
-            </div>
-            <div className="mx-3 mt-3 rounded-2xl border border-[#7CC7E8]/40 bg-[#E3F3FB] p-2.5">
-              <p className="text-[11px] font-semibold leading-5 text-[#0b6fa4]">Novi 統一對話 — 不用選模式，直接問就好。</p>
-              {quickChatReply && <div className="mt-2 max-h-28 overflow-y-auto rounded-2xl rounded-tl-md border border-[#0E9F8A]/20 bg-white p-2.5 text-xs leading-relaxed shadow-sm">{quickChatReply}</div>}
-              {quickChatSending && (
-                <div className="mt-2 flex items-center gap-2.5 rounded-2xl rounded-tl-md border border-[#0E9F8A]/20 bg-white px-3 py-2.5 shadow-sm" aria-live="polite">
-                  <span className="flex items-center gap-1" aria-hidden="true"><span className="novi-typing-dot" /><span className="novi-typing-dot" style={{ animationDelay: ".15s" }} /><span className="novi-typing-dot" style={{ animationDelay: ".3s" }} /></span>
-                  <span className="text-xs text-muted">Novi 正在回覆…</span>
-                </div>
-              )}
-              <div className="mt-2 flex gap-1.5">
-                <Input value={quickChatInput} onChange={(event) => setQuickChatInput(event.target.value)} onFocus={touchNovi} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendQuickChat(); } }} placeholder="直接問 Novi…" disabled={quickChatSending} className="min-w-0 !rounded-full" />
-                <Button size="sm" onClick={() => void sendQuickChat()} loading={quickChatSending} disabled={!quickChatInput.trim()}>送出</Button>
-              </div>
-            </div>
-            <div className="mx-3 mt-2 max-h-40 overflow-y-auto scroll-thin rounded-2xl border border-[#0E9F8A]/15 bg-[#F4FAF9] p-2.5 text-xs leading-relaxed">
-              {pagePrompt || "請輸入問題，我會提供學習解析。"}
-            </div>
-            <div role="menu" aria-label="Novi 快速功能" className="mx-3 mb-3 mt-2 grid grid-cols-2 gap-1.5">
-              <Button size="sm" variant="ghost" className="!rounded-full border border-[#0E9F8A]/30 !text-[#0B7A6B] hover:!bg-[#EAF7F5]" onClick={() => router.push(`/ai?say=${encodeURIComponent("幫我分析我的弱點")}`)}>
-                弱點分析
-              </Button>
-              <Button size="sm" variant="ghost" className="!rounded-full border border-[#0E9F8A]/30 !text-[#0B7A6B] hover:!bg-[#EAF7F5]" onClick={() => router.push("/ai")}>
-                問 AI
-              </Button>
-              <Button size="sm" variant="ghost" className="!rounded-full border border-[#0E9F8A]/30 !text-[#0B7A6B] hover:!bg-[#EAF7F5]" onClick={() => router.push(`/ai?say=${encodeURIComponent("幫我看一下最近的錯題，告訴我該補強什麼")}`)}>
-                最近錯題{summary.data?.dueWrong ? `（${summary.data.dueWrong}）` : ""}
-              </Button>
-            </div>
-
-          </div>
-        )}
         <div className="flex items-center gap-1.5">
           {noviMinimized ? (
             <button onClick={() => setNoviMinimized(false)} className="focus-ring glass rounded-full px-3 py-2 text-xs font-bold text-[#0B7A6B]" aria-label="展開 Novi">
@@ -884,8 +783,8 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
               >
                 －
               </button>
-              <button onClick={() => { touchNovi(); setQuickChatReply((current) => current || "嗨！點下面的輸入框就能直接和我聊天。你不一定要完美，我們先完成下一步。\n\n我會固定在右下角，方便你隨時找到我。 "); }} className="focus-ring novi-fab rounded-full" aria-label="開啟 Novi 小助理">
-                <NoviAvatar size={64} state={noviOpen ? "happy" : "idle"} />
+              <button onClick={() => router.push("/ai")} className="focus-ring novi-fab rounded-full" aria-label="開啟 Novi 小助理">
+                <NoviAvatar size={64} state="idle" />
               </button>
             </>
           )}

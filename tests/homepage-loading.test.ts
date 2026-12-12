@@ -146,7 +146,9 @@ describe("shell data is fetched once and shared, not refetched per page", () => 
     expect(shell).toContain("ShellDataContext.Provider");
     expect(shell).toContain("const summary = useApi");
     expect(shell).toContain("summary.data?.nova");
-    expect(shell).toContain("summary.data?.dueWrong");
+    // dueWrong went with the Novi dock panel's 最近錯題 chip (Wei 2026-12-12);
+    // the summary fetch stays for the header Nova pill.
+    expect(shell).not.toContain("summary.data?.dueWrong");
   });
 
   it("the dashboard page and vocab section read the shared data with a fallback", () => {

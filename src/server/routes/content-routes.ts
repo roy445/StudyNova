@@ -1198,7 +1198,7 @@ stage = "ai_provider";
         )[0];
         await db.update(voiceRecords).set({ status: "completed" }).where(eq(voiceRecords.id, rec.id));
         await recordStudy({ userId: user.userId, kind: "voice", subject, minutes: Math.max(1, Math.round(durationSec / 60)) });
-        await grantLearningReward({ userId: user.userId, nova: 8, xp: 15, reason: "完成錄音分析", idempotencyKey: `voice:${rec.id}` });
+        await grantLearningReward({ userId: user.userId, nova: 8, reason: "完成錄音分析", idempotencyKey: `voice:${rec.id}` });
         return {
           record: { ...rec, status: "completed", audioUrl: signObjectUrl(stored.id, user.userId) },
           transcript: data.transcript ?? "",

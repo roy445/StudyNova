@@ -216,7 +216,6 @@ export const routes: RouteDef[] = [
         reward = await grantLearningReward({
           userId: user.userId,
           nova: 20 + Math.round(score / 5),
-          xp: 40 + correct * 5,
           reason: "完成每週小考",
           idempotencyKey: `weekexam:${attempt.weekId}:${user.userId}`,
         });
@@ -240,7 +239,7 @@ export const routes: RouteDef[] = [
         .values({ weekId: week.id, userId: user.userId, reciteCompleted: true })
         .onConflictDoUpdate({ target: [weeklyExamResults.weekId, weeklyExamResults.userId], set: { reciteCompleted: true } })
         .returning();
-      await grantLearningReward({ userId: user.userId, nova: 10, xp: 20, reason: "完成本週快速背誦", idempotencyKey: `weekrecite:${week.id}:${user.userId}` });
+      await grantLearningReward({ userId: user.userId, nova: 10, reason: "完成本週快速背誦", idempotencyKey: `weekrecite:${week.id}:${user.userId}` });
       return { result: rows[0] };
     },
   }),

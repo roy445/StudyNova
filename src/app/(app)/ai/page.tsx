@@ -398,14 +398,12 @@ async function executeAction(messageId: string, actionOverride?: Message["action
             <NoviSticker kind={lateNight ? "night" : "hello"} size={96} />
             <p className="text-xl font-bold text-[#0B7A6B]">{lateNight ? "夜深了，先好好休息。" : "嗨，我是 Novi！"}</p>
             <p className="text-sm font-medium">選擇左側對話，或建立新對話</p>
-            <p className="max-w-sm text-xs text-muted">Novi 是一個統一對話，不用選模式，直接問就好。站內資料只有在你授權後才會讀取；要寫入或修改內容前，我會先列出預覽等你確認；生成檔案會直接開始做。</p>
             <Button onClick={createConversation}>開始新對話</Button>
           </div>
         ) : (
           <>
             <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-[var(--line)] pb-3">
               <NoviAvatar size={44} state={sending ? "thinking" : noviState} />
-              <Badge tone="cyan">Novi 統一對話</Badge>
               <Select
                 value={conv?.contextMaterialId ?? ""}
                 onChange={(e) => {

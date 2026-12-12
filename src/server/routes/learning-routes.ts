@@ -457,7 +457,7 @@ export const routes: RouteDef[] = [
       let goalAchieved = false;
       if (goal?.targetScore && percentage >= goal.targetScore && !goal.achievedAt) {
         await db.update(grades).set({ achievedAt: new Date(), updatedAt: new Date() }).where(eq(grades.id, goal.id));
-        await grantLearningReward({ userId: user.userId, nova: 60, xp: 120, reason: `達成 ${body.subject} 目標分數`, idempotencyKey: `goal:${goal.id}` });
+        await grantLearningReward({ userId: user.userId, nova: 60, reason: `達成 ${body.subject} 目標分數`, idempotencyKey: `goal:${goal.id}` });
         await bumpAchievement(user.userId, "goal_reached", 1);
         goalAchieved = true;
       }
@@ -643,7 +643,6 @@ export const routes: RouteDef[] = [
         await grantLearningReward({
           userId: user.userId,
           nova: 5,
-          xp: 10,
           reason: `完成今日計畫：${blocks[body.index].subject}`,
           idempotencyKey: `planblock:${plan.id}:${body.index}`,
         });
@@ -739,9 +738,9 @@ export const routes: RouteDef[] = [
         streak = recorded.streak;
         await db.update(focusSessions).set({ studyRecorded: true }).where(and(eq(focusSessions.id, session.id), eq(focusSessions.userId, user.userId), eq(focusSessions.studyRecorded, false)));
       }
-      let reward = { nova: 0, xp: 0 };
+      let reward = { nova: 0, doubled: false, balance: 0 };
       if (!session.rewardGranted) {
-        reward = await grantLearningReward({ userId: user.userId, nova: Math.max(3, Math.round(session.minutes / 5)), xp: Math.max(5, session.minutes * 2), reason: `專注學習 ${session.minutes} 分鐘`, idempotencyKey: `focus:${session.id}` });
+        reward = await grantLearningReward({ userId: user.userId, nova: Math.max(3, Math.round(session.minutes / 5)), reason: `專注學習 ${session.minutes} 分鐘`, idempotencyKey: `focus:${session.id}` });
         await db.update(focusSessions).set({ rewardGranted: true }).where(and(eq(focusSessions.id, session.id), eq(focusSessions.userId, user.userId), eq(focusSessions.rewardGranted, false)));
       }
       session = (await db.select().from(focusSessions).where(eq(focusSessions.id, session.id)).limit(1))[0] ?? session;

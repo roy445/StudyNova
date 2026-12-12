@@ -53,6 +53,16 @@ const GUEST_FEATURES: GuestFeature[] = [
     tone: "sky",
   },
   {
+    id: "online-learning",
+    icon: "book",
+    eyebrow: "課程學習",
+    title: "線上學習",
+    desc: "線上課程，照科目、章節一步一步學。",
+    points: ["科目、章節互動課程", "課程、互動教學、練習與回饋", "學習路徑幫你排好順序"],
+    href: "/login?next=%2Flearning",
+    tone: "teal",
+  },
+  {
     id: "novi",
     icon: "nova",
     eyebrow: "隨時都在",
@@ -186,7 +196,7 @@ export default function LandingPageClient({ maintenance }: { maintenance?: Maint
         )}
 
         <section id="features" className="landing-section">
-          <div className="landing-section-heading"><div><p className="landing-kicker">WHAT YOU CAN DO</p><h2>現在就能用的功能</h2></div><p>先專注這三件事，做好就夠了。</p></div>
+          <div className="landing-section-heading"><div><p className="landing-kicker">WHAT YOU CAN DO</p><h2>現在就能用的功能</h2></div><p>先專注這幾件事，做好就夠了。</p></div>
           <div className="landing-feature-grid">
             {GUEST_FEATURES.map((feature, index) => {
               const cardInner = (

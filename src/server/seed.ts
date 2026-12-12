@@ -284,7 +284,7 @@ export async function runSeed(force = false) {
     { title: "✨ v1.2.0・新版 Novi 星旅正式登場", body: "Novi 全站助手更新為固定、清楚且更容易使用的星旅體驗；首頁也會依你的真實學習紀錄提供下一步建議。", link: "/ai", targetFeature: "nova", tags: ["v1.2.0", "Novi", "個人化"], sortOrder: 2 },
     { title: "⏳ AI 排隊透明化：等待不再猜", body: "AI 任務現在會顯示排隊狀態、前方人數與預估等待時間；Nova Pro 享有優先處理。任務失敗不扣額度，也不扣 Nova。", link: "/ai", targetFeature: "ai_queue", tags: ["AI", "排隊", "透明等待"], sortOrder: 3 },
     { title: "✍️ 英文作文批改規則更新", body: "英文作文批改正式支援免費版每日 1 次、Nova Pro 每日 5 次；超過免費額度後可用 50 Nova 兌換一次，AI 失敗不會扣除任何資源。", link: "/essay", targetFeature: "essay_grading", tags: ["英文作文", "Nova", "學測"], sortOrder: 4 },
-    { title: "💎 Nova 取得管道與每日任務", body: "現在可以透過每日任務、每週任務與學習活動累積 Nova 與 XP；每項任務都維持簡單，完成後可直接在首頁領取獎勵。", link: "/dashboard", targetFeature: "daily_tasks", tags: ["Nova", "每日任務", "每週任務"], sortOrder: 6 },
+    { title: "💎 Nova 取得管道與每日任務", body: "現在可以透過每日任務、每週任務與學習活動累積 Nova；每項任務都維持簡單，完成後可直接在首頁領取獎勵。", link: "/dashboard", targetFeature: "daily_tasks", tags: ["Nova", "每日任務", "每週任務"], sortOrder: 6 },
   ];
   for (const item of releaseAnnouncements) {
     const exists = await db.select({ id: announcements.id }).from(announcements).where(eq(announcements.title, item.title)).limit(1);
@@ -321,8 +321,8 @@ const FAQ: Array<{ slug: string; category: string; question: string; answer: str
   { slug: "ai-write-data", category: "AI", sortOrder: 2, relatedCodes: ["SN-AI-6007", "SN-AI-6008"], question: "AI 會不會偷偷幫我改資料？", answer: "不會。當 Novi 想建立任務、筆記、測驗或修改今日計畫時，它只能「提出建議」，畫面會顯示完整預覽與 JSON，必須由你按下「確認執行」，伺服器再次驗證後才會以 Transaction 寫入資料庫。" },
   { slug: "ai-unavailable", category: "AI", sortOrder: 3, relatedCodes: ["SN-AI-6001", "SN-AI-6002", "SN-AI-6003"], question: "為什麼 AI 功能顯示無法使用？", answer: "SN-AI-6001 代表管理員尚未設定任何 AI API Key。SN-AI-6002／6003 代表供應商暫時異常或額度用盡：系統會依 Gemini → OpenAI → OpenRouter 自動切換，若三家都失敗才會顯示。額度用盡時會冷卻到下個月，管理員可在後台 AI Health 查看與手動清除冷卻。" },
   { slug: "quota", category: "額度與會員", sortOrder: 1, relatedCodes: ["SN-QUOTA-4001", "SN-QUOTA-4003", "SN-QUOTA-4004"], question: "免費版和 Nova Pro 的額度差在哪裡？", answer: "免費版每日：情境 AI 12 次、AI 練習 3 組、教材整理 3 次、錯題複習 5 次、圖片辨識 5 張，AI 讀書計畫／AI 朗讀／多圖辨識未開放。Nova Pro 每日：情境 AI 80 次、AI 練習 15 組、教材整理 15 次、AI 讀書計畫 5 次、錯題複習 30 次、AI 朗讀 20 次、圖片辨識 50 張、多圖辨識 10 次。所有數值皆可由管理員在後台調整，實際額度以「我的通行證」頁面為準。" },
-  { slug: "get-nova-pro", category: "額度與會員", sortOrder: 2, relatedCodes: ["SN-QUOTA-4003"], question: "怎麼取得 Nova Pro？可以自己付費購買嗎？", answer: "不行也不需要。Nova Pro 不是付費商品，站上沒有任何信用卡或訂閱功能。只能由管理員授予、延長或回收，也可以透過管理員發放的優惠碼兌換天數。Nova Pro 期間學習獎勵的 Nova 與 XP 都會加倍。" },
-  { slug: "nova-vs-xp", category: "額度與會員", sortOrder: 3, relatedCodes: ["SN-NOVA-5001"], question: "Nova 和 XP 有什麼不同？", answer: "Nova 是可以花掉的虛擬點數，用來升級 Novi、購買外觀特效與參加特定週次小考。XP 完全獨立，只會累積、不會減少，用於 Novi 等級、徽章、成就與排行榜。兩者都由後端 Ledger 記錄，前端無法修改。" },
+  { slug: "get-nova-pro", category: "額度與會員", sortOrder: 2, relatedCodes: ["SN-QUOTA-4003"], question: "怎麼取得 Nova Pro？可以自己付費購買嗎？", answer: "不行也不需要。Nova Pro 不是付費商品，站上沒有任何信用卡或訂閱功能。只能由管理員授予、延長或回收，也可以透過管理員發放的優惠碼兌換天數。Nova Pro 期間學習獎勵的 Nova 會加倍。" },
+  { slug: "nova-vs-xp", category: "額度與會員", sortOrder: 3, relatedCodes: ["SN-NOVA-5001"], question: "Nova 和 XP 有什麼不同？", answer: "Nova 是可以花掉的虛擬點數，用來購買 Novi 外觀特效、兌換 Nova Pro 與參加特定週次小考。XP 已經不再發放，Novi 也不再分等級，所有人都一樣。兩者都由後端 Ledger 記錄，前端無法修改。" },
   { slug: "nova-not-added", category: "額度與會員", sortOrder: 4, relatedCodes: ["SN-NOVA-5004"], question: "我完成任務了，為什麼沒有拿到 Nova？", answer: "任務要「達成目標數量」後按下領取按鈕才會發放，且每個任務每天只能領一次（重複請求會被冪等機制擋下，顯示 SN-NOVA-5004）。你可以在「我的 → Nova 紀錄」查看每一筆交易明細，如果對帳有疑問請附上時間回報問題。" },
   { slug: "weekly-exam-open", category: "每週小考", sortOrder: 1, relatedCodes: ["SN-WEEK-8002", "SN-WEEK-8003", "SN-WEEK-8004"], question: "每週小考什麼時候開放？", answer: "預設是星期六、日開放，但管理員可以自由設定任何星期、時間，或手動開放／關閉、臨時開放、重新開放歷史週次。若顯示 SN-WEEK-8002 代表目前不在開放時間；8003 代表該週次限 Nova Pro；8004 代表你不在指定名單或班級中。" },
   { slug: "weekly-exam-content", category: "每週小考", sortOrder: 2, relatedCodes: [], question: "本週的單字和考卷是怎麼來的？會不會有錯？", answer: "管理員上傳考卷與答案照片後，AI 會先做 OCR 與題答配對，產生「草稿」。草稿一定要管理員逐項檢查、修改並按下「確認並發布」，學生端才看得到。AI 不確定的項目會標記 ⚠️ 提醒人工確認。若你仍發現內容有誤，請用「回報問題 → 教材／題目內容錯誤」告訴我們。" },
@@ -367,6 +367,7 @@ StudyNova AI（以下稱「本平台」）是一個提供台灣國中、高中�
 ## 3. 我們如何使用這些資料
 - 提供並維持平台功能（成績分析、AI 建議、測驗、錯題複習、每週小考等）
 - 產生只屬於你的學習統計與報告
+- 限時段考會記錄開始與完成時間、作答者與成績，僅供管理員分析學習情形使用
 - 在你明確授權的情況下，將指定類別的學習資料提供給 AI 供應商以產生回覆
 - 偵測濫用、防止舞弊與保障系統安全
 - 依你的設定寄送學習提醒與通知

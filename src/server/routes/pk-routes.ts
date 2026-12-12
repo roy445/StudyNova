@@ -346,7 +346,7 @@ export async function finishPkMatch(matchId: string) {
     }
     const reward = await db.insert(pkRewards).values({ matchId, userId: row.player.userId, nova: match.rewardNova + (byPlayerId.get(row.player.id) === 1 ? 10 : 0), xp: match.rewardXp + (byPlayerId.get(row.player.id) === 1 ? 20 : 0), wrongQuestionCount: answers.filter((item) => !item.isCorrect).length, idempotencyKey: `pk-reward:${matchId}:${row.player.userId}` }).onConflictDoNothing().returning();
     if (reward[0]) {
-      await grantLearningReward({ userId: row.player.userId, nova: reward[0].nova, xp: reward[0].xp, reason: `完成線上 PK：${match.subject}`, idempotencyKey: reward[0].idempotencyKey });
+      await grantLearningReward({ userId: row.player.userId, nova: reward[0].nova, reason: `完成線上 PK：${match.subject}`, idempotencyKey: reward[0].idempotencyKey });
       await progressDailyTask(row.player.userId, "quiz", 1);
       await progressActivities(row.player.userId, "quiz", 1);
       await recordStudy({ userId: row.player.userId, kind: "online_pk", subject: match.subject, minutes: Math.max(1, Math.round(((match.finishedAt?.getTime() ?? Date.now()) - (match.startsAt?.getTime() ?? Date.now())) / 60_000)), detail: { matchId, rank: byPlayerId.get(row.player.id) ?? null } });

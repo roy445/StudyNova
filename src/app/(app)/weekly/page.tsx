@@ -187,7 +187,7 @@ export default function WeeklyPage() {
                 <div className="space-y-3">
                   <div className="glass-soft p-3">
                     <p className="text-sm font-medium">✦ 10 分鐘快速複習</p>
-                    <p className="text-xs text-muted">依序完成 5 個階段，結束後可獲得 Nova 與 XP。</p>
+                    <p className="text-xs text-muted">依序完成 5 個階段，結束後可獲得 Nova。</p>
                     <div className="mt-2 space-y-1.5">
                       {QUICK_STEPS.map((s, i) => (
                         <div key={s.label} className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${i === quickStep ? "border-[var(--mint-teal)] bg-[var(--mint-teal-soft)]" : "border-[var(--line)]"}`}>
@@ -222,7 +222,7 @@ export default function WeeklyPage() {
                         onClick={async () => {
                           try {
                             await apiPost(`/weekly/${detail.week.id}/recite`);
-                            toast.push("success", "完成快速背誦！+Nova +XP");
+                            toast.push("success", "完成快速背誦！+Nova");
                             await list.reload();
                           } catch (err) {
                             toast.push("error", errorMessage(err));

@@ -10,14 +10,21 @@
 //   run in parallel instead of sequentially.
 // - A question palette above the question card lists every question number;
 //   tap a number to jump. Colors: current = teal filled, answered = green,
-//   skipped (visited but unanswered) = amber, unanswered = neutral.
+//   skipped = pressed 跳過 (explicit only — visiting a question never
+//   marks it skipped, Wei 2026-12-12), unanswered = neutral.
 // - Early submit (提早交卷) is available on any question before the last
 //   one; it confirms with the real answered/unanswered counts, then reuses
 //   the same submitTimed path as the final submit.
+// - Ending early (結束測驗, Wei 2026-12-12) is a different path: it abandons
+//   the attempt WITHOUT recording anything — no submitTimed call, and the
+//   server discards the "started" usage-log row (POST timed-abandon) so the
+//   attempt never appears in admin analytics or the user's learning map.
+//   The timer freezes while the end dialog is open, so auto-submit cannot
+//   record the attempt mid-decision.
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { apiGet, apiPost, useApi } from "@/lib/api";
-import { Badge, Button, Card, Confirm, ErrorState, Input, Skeleton, useToast } from "@/components/ui";
+import { Badge, Button, Card, Confirm, ErrorState, Input, Modal, Skeleton, useToast } from "@/components/ui";
 
 type Question = { id: string; type: string; stem: string; options: string[]; points: number; estimatedSeconds: number; images?: Array<{ src: string; alt: string }> };
 type HubControls = { name: string; examNumber: string; targetScore: number; announcement: string; allowTimedExam: boolean; allowScoreAnalysis: boolean };
@@ -32,18 +39,21 @@ function formatRemaining(seconds: number) {
 
 export default function ExamHubDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const toast = useToast();
   const api = useApi<{ hub: HubControls }>(`/exam-hubs/${params.id}`);
   const [timed, setTimed] = useState<{ sessionId: string; timeLimitSeconds: number; startedAt: string } | null>(null);
   const [timedQuestions, setTimedQuestions] = useState<Question[]>([]);
   const [timedAnswers, setTimedAnswers] = useState<Record<string, string>>({});
   const [timedIndex, setTimedIndex] = useState(0);
-  const [visited, setVisited] = useState<ReadonlySet<number>>(new Set());
+  const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
   const [remaining, setRemaining] = useState(0);
   const [timedResult, setTimedResult] = useState<{ score: number | null; total: number | null; percentage: number | null; analysisEnabled: boolean } | null>(null);
   const [starting, setStarting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmEarlySubmit, setConfirmEarlySubmit] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [ending, setEnding] = useState(false);
 
   const hasAnswer = (question: Question) => {
     const value = timedAnswers[question.id];
@@ -56,16 +66,38 @@ export default function ExamHubDetailPage() {
     if (index === timedIndex) return "current";
     const question = timedQuestions[index];
     if (question && hasAnswer(question)) return "answered";
-    if (visited.has(index)) return "skipped";
+    if (skipped.has(index)) return "skipped";
     return "unanswered";
   }
 
   function goToQuestion(index: number) {
+    // Jumping only moves: it never marks a question skipped (Wei 2026-12-12).
     setTimedIndex(index);
-    setVisited((prev) => {
-      if (prev.has(index)) return prev;
+  }
+
+  function skipQuestion() {
+    // Skipped is explicit only: pressing 跳過 marks the current question
+    // skipped (amber) and advances. An answered question cannot be skipped.
+    const question = timedQuestions[timedIndex];
+    if (!question || hasAnswer(question)) return;
+    setSkipped((prev) => {
       const next = new Set(prev);
-      next.add(index);
+      next.add(timedIndex);
+      return next;
+    });
+    if (timedIndex < timedQuestions.length - 1) setTimedIndex(timedIndex + 1);
+  }
+
+  function answerCurrent(value: string) {
+    // Answering clears the skipped state: a skipped question that gets an
+    // answer becomes answered (green), never amber.
+    const question = timedQuestions[timedIndex];
+    if (!question) return;
+    setTimedAnswers((answers) => ({ ...answers, [question.id]: value }));
+    setSkipped((prev) => {
+      if (!prev.has(timedIndex)) return prev;
+      const next = new Set(prev);
+      next.delete(timedIndex);
       return next;
     });
   }
@@ -86,7 +118,7 @@ export default function ExamHubDetailPage() {
       setTimedQuestions(data.questions);
       setTimedAnswers({});
       setTimedIndex(0);
-      setVisited(new Set([0]));
+      setSkipped(new Set());
       setRemaining(session.timeLimitSeconds);
       setTimedResult(null);
     } catch (err) {
@@ -111,12 +143,38 @@ export default function ExamHubDetailPage() {
     }
   }
 
-  useEffect(() => { if (!timed || remaining <= 0) return; const timer = window.setInterval(() => setRemaining((value) => Math.max(0, value - 1)), 1000); return () => window.clearInterval(timer); }, [timed, remaining]);
+  async function endTimed() {
+    // Abandon the attempt with zero recording (Wei 2026-12-12): no
+    // submitTimed call, no result. The dialog stays open — and the timer
+    // frozen — until the server confirms the "started" row is discarded, so
+    // auto-submit cannot record the attempt while the call is in flight.
+    // If the discard fails, stay in the exam (nothing is lost) and say so.
+    if (!timed || ending) return;
+    setEnding(true);
+    try {
+      await apiPost(`/exam-hubs/${params.id}/timed-abandon`, { sessionId: timed.sessionId });
+      setTimed(null);
+      setConfirmEnd(false);
+      router.push("/exam-hubs");
+    } catch (err) {
+      toast.push("error", err instanceof Error ? err.message : "無法結束測驗，請再試一次");
+    } finally {
+      setEnding(false);
+    }
+  }
+
+  // The countdown freezes while the end dialog is open: the student is
+  // deciding, not answering, and a timeout mid-decision must not record an
+  // attempt they are trying to abandon.
+  useEffect(() => { if (!timed || remaining <= 0 || confirmEnd) return; const timer = window.setInterval(() => setRemaining((value) => Math.max(0, value - 1)), 1000); return () => window.clearInterval(timer); }, [timed, remaining, confirmEnd]);
   // Auto-submit is intentionally triggered when the countdown reaches zero.
   // submitTimed is intentionally not a dependency: it is re-created every
   // render, and the submitting guard inside it prevents double submission.
+  // The !confirmEnd guard keeps a timeout from recording an attempt the
+  // student is in the middle of abandoning (the timer is frozen then, but
+  // this is the belt-and-braces check).
   // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
-  useEffect(() => { if (timed && remaining === 0) void submitTimed(); }, [timed, remaining]);
+  useEffect(() => { if (timed && remaining === 0 && !confirmEnd) void submitTimed(); }, [timed, remaining, confirmEnd]);
 
   if (api.loading) return <Card><Skeleton lines={8} /></Card>;
   if (api.error) return <ErrorState message={api.error} onRetry={api.reload} />;
@@ -136,7 +194,6 @@ export default function ExamHubDetailPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <Badge tone="gold">限時段考考題專區</Badge>
-              <p className="mt-2 text-sm text-muted">正式題目會計時，開始與完成時間、作答者和成績會記錄到管理員分析。</p>
             </div>
             <Button variant="game-gold" loading={starting} disabled={Boolean(timed) || starting} onClick={() => void startTimed()}>
               {timed ? `剩餘 ${formatRemaining(remaining)}` : starting ? "正在準備題目…" : "開始限時段考"}
@@ -199,25 +256,41 @@ export default function ExamHubDetailPage() {
           {timedQuestions[timedIndex].options.length ? (
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               {timedQuestions[timedIndex].options.map((option) => (
-                <Button key={option} variant={timedAnswers[timedQuestions[timedIndex].id] === option ? "primary" : "outline"} onClick={() => setTimedAnswers((value) => ({ ...value, [timedQuestions[timedIndex].id]: option }))}>{option}</Button>
+                <Button key={option} variant={timedAnswers[timedQuestions[timedIndex].id] === option ? "primary" : "outline"} onClick={() => answerCurrent(option)}>{option}</Button>
               ))}
             </div>
           ) : (
-            <Input className="mt-4" value={timedAnswers[timedQuestions[timedIndex].id] ?? ""} onChange={(event) => setTimedAnswers((value) => ({ ...value, [timedQuestions[timedIndex].id]: event.target.value }))} placeholder="輸入答案" />
+            <Input className="mt-4" value={timedAnswers[timedQuestions[timedIndex].id] ?? ""} onChange={(event) => answerCurrent(event.target.value)} placeholder="輸入答案" />
           )}
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="outline" disabled={timedIndex === 0} onClick={() => goToQuestion(timedIndex - 1)}>上一題</Button>
             {timedIndex < timedQuestions.length - 1 ? (
               <>
                 <Button onClick={() => goToQuestion(timedIndex + 1)}>下一題</Button>
+                <Button variant="gold" disabled={hasAnswer(timedQuestions[timedIndex])} onClick={() => skipQuestion()}>跳過</Button>
                 <Button variant="ghost" disabled={submitting} onClick={() => setConfirmEarlySubmit(true)}>提早交卷</Button>
+                <Button variant="outline" disabled={submitting} onClick={() => setConfirmEnd(true)}>結束測驗</Button>
               </>
             ) : (
-              <Button variant="game-gold" loading={submitting} onClick={() => void submitTimed()}>提交限時段考</Button>
+              <>
+                <Button variant="gold" disabled={hasAnswer(timedQuestions[timedIndex])} onClick={() => skipQuestion()}>跳過</Button>
+                <Button variant="game-gold" loading={submitting} onClick={() => void submitTimed()}>提交限時段考</Button>
+                <Button variant="outline" disabled={submitting} onClick={() => setConfirmEnd(true)}>結束測驗</Button>
+              </>
             )}
           </div>
         </Card>
       )}
+
+      <Modal open={confirmEnd} onClose={() => { if (!ending) setConfirmEnd(false); }} title="結束測驗？">
+        <p className="text-sm leading-6 text-[#64748b]">
+          現在結束，這次測驗不會被記錄：管理員分析不會有這次的分數，你的學習紀錄也不會留下這次作答，已經作答的題目同樣不會保存。確定要結束嗎？
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="ghost" disabled={ending} onClick={() => setConfirmEnd(false)}>繼續作答</Button>
+          <Button variant="danger" disabled={ending} onClick={() => void endTimed()}>{ending ? "結束中…" : "確定結束"}</Button>
+        </div>
+      </Modal>
 
       <Confirm
         open={confirmEarlySubmit}

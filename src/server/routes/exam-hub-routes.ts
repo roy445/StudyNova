@@ -134,6 +134,21 @@ export const routes: RouteDef[] = [
     else await db.insert(examHubUsageLogs).values({ hubId: hub.id, userId: user.userId, action: "completed", sessionId: body.sessionId, startedAt: new Date(completedAt.getTime() - body.durationSeconds * 1000), completedAt, durationSeconds: body.durationSeconds, score, total, metadata: { mode: "timed_questions", answered: Object.keys(body.answers).length } });
     return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt };
   }}),
+  route({ method: "POST", path: "/exam-hubs/:id/timed-abandon", auth: "user", handler: async (ctx) => {
+    const user = ctx.requireUser();
+    const body = await ctx.json(z.object({ sessionId: z.string().uuid() }));
+    const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id);
+    if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的限時段考題庫");
+    // Ending early must leave no record (Wei 2026-12-12): delete the
+    // "started" usage-log row for this session, so the attempt never appears
+    // in admin analytics (totalSessions / usage rows) or the user's learning
+    // map (the "started" flag drives its in-progress state). Only a row that
+    // is still "started" is deleted — if the attempt was already completed
+    // (e.g. auto-submit won the race), the completed row stays: an abandon
+    // can never erase a recorded score. Idempotent: a missing row is a no-op.
+    const deleted = await db.delete(examHubUsageLogs).where(and(eq(examHubUsageLogs.sessionId, body.sessionId), eq(examHubUsageLogs.hubId, hub.id), eq(examHubUsageLogs.userId, user.userId), eq(examHubUsageLogs.action, "started"))).returning({ id: examHubUsageLogs.id });
+    return { abandoned: deleted.length > 0 };
+  }}),
   route({ method: "GET", path: "/admin/exam-hubs/:id/usage", auth: "admin", handler: async (ctx) => {
     const rows = await db.select({ id: examHubUsageLogs.id, userId: examHubUsageLogs.userId, displayName: users.displayName, novaId: users.novaId, action: examHubUsageLogs.action, sessionId: examHubUsageLogs.sessionId, startedAt: examHubUsageLogs.startedAt, completedAt: examHubUsageLogs.completedAt, durationSeconds: examHubUsageLogs.durationSeconds, score: examHubUsageLogs.score, total: examHubUsageLogs.total }).from(examHubUsageLogs).innerJoin(users, eq(examHubUsageLogs.userId, users.userId)).where(eq(examHubUsageLogs.hubId, ctx.params.id)).orderBy(desc(examHubUsageLogs.startedAt)).limit(500);
     const completed = rows.filter((row) => row.action === "completed");

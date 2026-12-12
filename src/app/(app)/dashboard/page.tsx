@@ -12,7 +12,6 @@ import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-re
 import { LevelMap } from "@/components/LevelMap";
 import AnnouncementMarquee from "@/components/AnnouncementMarquee";
 import ShareInviteButton from "@/components/ShareInviteButton";
-import { AchievementBadges } from "@/components/AchievementBadges";
 import { compressScope, type LevelHub } from "@/lib/level-map";
 
 // Hide-features batch (2026-12-10, Wei): the dashboard shows ONLY 刷題區 +
@@ -27,8 +26,9 @@ import { compressScope, type LevelHub } from "@/lib/level-map";
 // bottom is gone too — the hero CTA + the Novi dock are enough.
 // Kept: hero (CTAs to 刷題 / 單字 / 分享給好友 — share reconnected 2026-12-11,
 // Wei: share button + rewards on desktop and mobile), 學習進度地圖 (LevelMap + 一行推薦),
-// 段考單字總複習 (ExamVocabularyReviewSection), 每日單字 (WordsPanel),
-// 成就徽章（縮成一行）. Removed: 任務與獎勵、學習分析、
+// 單字總匯三明治 (ExamVocabularyReviewSection), 每日單字 (WordsPanel),
+// Removed 2026-12-12 (Wei): the badge row and the three status pills below the hero.
+// Removed: 任務與獎勵、學習分析、
 // 成績趨勢、錯誤模式、精熟度、主動提醒、考試/段考倒數、活動、每週小考、
 // 最近成績、學習中心 / AI 教材 / OCR / IELTS / TOEIC / 線上 PK 等入口，
 // 以及通往其他功能的連結.
@@ -98,12 +98,6 @@ export default function DashboardPage() {
           </section>
         );
       })()}
-      <section aria-label="今日狀態" className="anim-in flex flex-wrap items-center gap-2" style={{ animationDelay: "70ms" }}>
-        <span className="game-pill game-pill-flame"><span aria-hidden="true" className="streak-flame">🔥</span>{data.streak > 0 ? `連勝 ${data.streak} 天` : "今天開始，連續 1 天！"}</span>
-        <span className="game-pill"><NoviAvatar size={20} state="idle" />Novi Lv.{data.novi?.level ?? 1}・{data.novi?.xp ?? 0} XP</span>
-        <Link href="/profile?tab=nova" className="game-pill game-pill-gold">◆ {data.nova} Nova</Link>
-      </section>
-
       <section aria-label="學習進度地圖" className="anim-in space-y-3" style={{ animationDelay: "140ms" }}>
         <div className="flex items-end justify-between gap-3">
           <h2 className="text-lg font-black text-[#1E293B]">學習進度地圖</h2>
@@ -132,14 +126,6 @@ export default function DashboardPage() {
             </p>
           );
         })()}
-      </section>
-
-      <section aria-label="成就徽章" className="game-card anim-in space-y-1 p-3" style={{ animationDelay: "210ms" }}>
-        <div className="flex items-end justify-between gap-3">
-          <h2 className="text-sm font-black text-[#1E293B]">🏆 成就徽章</h2>
-          <Link href="/profile" className="text-xs font-bold text-[#0B7A6B] hover:underline">全部徽章 →</Link>
-        </div>
-        <AchievementBadges variant="row" />
       </section>
 
       <ExamVocabularyReviewSection />

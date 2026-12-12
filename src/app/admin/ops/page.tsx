@@ -124,7 +124,6 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
     goalMetric: "minutes",
     goalValue: 60,
     rewardNova: 50,
-    rewardXp: 100,
     questionSources: ["activity"] as string[],
     startsAt: DEFAULT_ACTIVITY_START,
     endsAt: DEFAULT_ACTIVITY_END,
@@ -546,7 +545,7 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
                   <tr key={item.id} className="border-t border-[var(--line)]">
                     <td className="py-2"><p className="font-medium">{item.name}</p><p className="text-[10px] text-muted">{item.description}</p></td>
                     <td className="py-2 text-muted">{item.category}</td>
-                    <td className="py-2">{item.proOnly ? <Badge tone="gold">PRO</Badge> : `Lv.${item.requiredLevel}`}</td>
+                    <td className="py-2">{item.proOnly ? <Badge tone="gold">PRO</Badge> : "—"}</td>
                     <td className="py-2 text-right"><input type="number" min={0} max={100000} defaultValue={item.priceNova} onBlur={async (e) => { const priceNova = Number(e.target.value); if (!Number.isInteger(priceNova) || priceNova < 0) return toast.push("error", "價格必須是 0 以上整數"); try { await apiPatch(`/admin/shop/items/${item.id}`, { priceNova }); toast.push("success", `${item.name} 價格已更新`); await shop.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }} className="w-24 rounded border border-[var(--line)] bg-[#f1f5f9] px-1.5 py-1 text-right" /></td>
                     <td className="py-2 text-center"><input type="checkbox" checked={item.enabled} onChange={async (e) => { try { await apiPatch(`/admin/shop/items/${item.id}`, { enabled: e.target.checked, announce: true }); toast.push("success", e.target.checked ? "商品已上架並發出公告" : "商品已下架並發出公告"); await shop.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }} className="accent-[#8b5cf6]" /></td>
                   </tr>
@@ -578,7 +577,7 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
                   welcome: { title: "StudyNova 今日摘要", message: "今日任務與學習摘要已更新，請前往 Dashboard 查看。", link: "/dashboard", audience: "all" },
                   inactive: { title: "StudyNova 複習提醒", message: "你的錯題與學習紀錄已保留，請前往學習中心查看待複習內容。", link: "/study", audience: "users" },
                   weekly: { title: "🏁 每週小考開放", message: "準備好和好友比一場了嗎？現在就來挑戰！", link: "/weekly", audience: "all" },
-                  reward: { title: "🎁 限定獎勵解鎖", message: "完成今日任務即可領取 Nova 與 XP，快來看看！", link: "/profile?tab=nova", audience: "pro" },
+                  reward: { title: "🎁 限定獎勵解鎖", message: "完成今日任務即可領取 Nova，快來看看！", link: "/profile?tab=nova", audience: "pro" },
                 };
                 setPushForm(examples[e.target.value] ?? examples.custom);
               }}>
@@ -655,7 +654,7 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
                   <Badge tone={a.published ? "green" : "muted"}>{a.published ? "已發布" : "草稿"}</Badge>
                 </div>
                 <p className="text-[11px] text-muted">
-                  {a.goalMetric} ≥ {a.goalValue}・+{a.rewardNova} Nova / +{a.rewardXp} XP
+                  {a.goalMetric} ≥ {a.goalValue}・+{a.rewardNova} Nova
                 </p>
                 <p className="text-[11px] text-muted">
                   {formatTaipeiDate(a.startsAt)} ~ {formatTaipeiDate(a.endsAt)}・參加 {a.participants}・完成 {a.completed}
@@ -962,9 +961,6 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
           <Field label="Nova 獎勵">
             <Input type="number" value={actForm.rewardNova} onChange={(e) => setActForm({ ...actForm, rewardNova: Number(e.target.value) })} />
           </Field>
-          <Field label="XP 獎勵">
-            <Input type="number" value={actForm.rewardXp} onChange={(e) => setActForm({ ...actForm, rewardXp: Number(e.target.value) })} />
-          </Field>
           <div className="sm:col-span-2 rounded-xl border border-[var(--line)] p-3">
             <div className="mb-3 flex items-start justify-between gap-3"><div><p className="text-sm font-semibold">出題範圍</p><p className="mt-1 text-xs text-muted">可複選，系統會在建立活動時自動整合題目。</p></div><Badge tone="cyan">已選 {actForm.questionSources.length} 個來源</Badge></div>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -998,6 +994,8 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
                 ...actForm,
                 startsAt,
                 endsAt,
+                // Novi levels were removed (2026-12-12, Wei): activities no longer grant XP.
+                rewardXp: 0,
               });
               toast.push("success", "活動已建立");
               setActOpen(false);

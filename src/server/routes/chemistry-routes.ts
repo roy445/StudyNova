@@ -91,7 +91,7 @@ export const routes: RouteDef[] = [
     const result = { score: Math.round((correctCount / Math.max(rows.length, 1)) * 100), correctCount, total: rows.length, conceptScores: Object.fromEntries([...byConcept.entries()].map(([id, item]) => [id, Math.round((item.correct / item.total) * 100)])) };
     await db.update(chemistryDiagnosticAttempts).set({ status: "completed", answers: body.answers, result, completedAt: new Date() }).where(eq(chemistryDiagnosticAttempts.id, attempt.id));
     await recordStudy({ userId: user.userId, kind: "chemistry_diagnostic", subject: "化學", minutes: 8, detail: { attemptId: attempt.id, score: result.score } });
-    await grantLearningReward({ userId: user.userId, nova: 5, xp: 20, reason: "完成化學能力診斷", idempotencyKey: `chemistry:diagnostic:${attempt.id}` });
+    await grantLearningReward({ userId: user.userId, nova: 5, reason: "完成化學能力診斷", idempotencyKey: `chemistry:diagnostic:${attempt.id}` });
     return { result };
   }}),
   route({ method: "GET", path: "/chemistry/concepts/:id/lessons", auth: "user", handler: async (ctx) => {
@@ -105,7 +105,7 @@ export const routes: RouteDef[] = [
     const body = await ctx.json(z.object({ completedSteps: z.number().int().min(0).max(100), completed: z.boolean().default(false) }));
     const values = { completedSteps: body.completedSteps, completed: body.completed, lastViewedAt: new Date(), completedAt: body.completed ? new Date() : null };
     await db.insert(chemistryLessonProgress).values({ userId: user.userId, lessonId: ctx.params.id, ...values }).onConflictDoUpdate({ target: [chemistryLessonProgress.userId, chemistryLessonProgress.lessonId], set: values });
-    if (body.completed) await grantLearningReward({ userId: user.userId, nova: 3, xp: 12, reason: "完成化學教��課程", idempotencyKey: `chemistry:lesson:${user.userId}:${ctx.params.id}` });
+    if (body.completed) await grantLearningReward({ userId: user.userId, nova: 3, reason: "完成化學教��課程", idempotencyKey: `chemistry:lesson:${user.userId}:${ctx.params.id}` });
     return { saved: true, progress: values };
   }}),
   route({ method: "GET", path: "/chemistry/concepts/:id/practice", auth: "user", handler: async (ctx) => {
@@ -121,7 +121,7 @@ export const routes: RouteDef[] = [
     const mastery = await updateMastery(user.userId, row.link.conceptId, correct, body.hintUsed);
     if (!correct) await db.insert(wrongQuestions).values({ userId: user.userId, questionId: row.question.id, subject: "化學", reason: "chemistry_practice", aiTip: `建議回到「${row.link.conceptId}」相關前置概念。` }).onConflictDoUpdate({ target: [wrongQuestions.userId, wrongQuestions.questionId], set: { wrongCount: sql`${wrongQuestions.wrongCount} + 1`, lastWrongAt: new Date(), nextReviewAt: new Date(Date.now() + 86_400_000), reason: "chemistry_practice" } });
     await recordStudy({ userId: user.userId, kind: "chemistry_practice", subject: "化學", minutes: 2, detail: { questionId: row.question.id, correct } });
-    if (correct) await grantLearningReward({ userId: user.userId, nova: 1, xp: 4, reason: "完成化學練習題", idempotencyKey: `chemistry:answer:${user.userId}:${row.question.id}:${Date.now()}` });
+    if (correct) await grantLearningReward({ userId: user.userId, nova: 1, reason: "完成化學練習題", idempotencyKey: `chemistry:answer:${user.userId}:${row.question.id}:${Date.now()}` });
     return { correct, explanation: row.question.explanation, correctAnswer: correct ? undefined : row.question.answer, mastery: { ...mastery, label: masteryLabel(mastery.score) } };
   }}),
   route({ method: "POST", path: "/chemistry/ai/teach", auth: "user", rate: { limit: 20, windowSec: 3600 }, handler: async (ctx) => {

@@ -110,7 +110,7 @@ export function WordsPanel({ track }: { track?: "junior" | "senior" } = {}) {
             total: stats.total + 1,
             seconds: Math.round((Date.now() - startedAt) / 1000),
           });
-          toast.push("success", `完成今日單字！+${res.reward.nova} Nova / +${res.reward.xp} XP`);
+          toast.push("success", `完成今日單字！+${res.reward.nova} Nova`);
         } catch (err) {
           toast.push("error", errorMessage(err));
         }
@@ -784,7 +784,7 @@ export function FocusPanel() {
         subject,
         reflection,
       });
-      toast.push("success", `專注完成！+${res.reward.nova} Nova / +${res.reward.xp} XP・連續 ${res.streak} 天`);
+      toast.push("success", `專注完成！+${res.reward.nova} Nova・連續 ${res.streak} 天`);
       setDone(false);
       setTimerSessionId(null);
       setReflection("");

@@ -93,38 +93,6 @@ export const routes: RouteDef[] = [
   }),
 
   route({
-    method: "POST",
-    path: "/novi/upgrade",
-    auth: "user",
-    handler: async (ctx) => {
-      const user = ctx.requireUser();
-      const profile = (await db.select().from(assistantProfiles).where(eq(assistantProfiles.userId, user.userId)).limit(1))[0];
-      if (!profile) throw notFound("找不到 Novi 資料");
-      const next = (await db.select().from(assistantLevels).where(eq(assistantLevels.level, profile.level + 1)).limit(1))[0];
-      if (!next) throw fail("NOVA_MAX_LEVEL");
-      if (profile.xp < next.requiredXp) throw fail("NOVA_XP_NOT_ENOUGH", { message: `需要 ${next.requiredXp} XP 才能升級（目前 ${profile.xp}）` });
-      if (next.upgradeCostNova > 0) {
-        await grantNova({
-          userId: user.userId,
-          amount: -next.upgradeCostNova,
-          reason: `Novi 升級到 Lv.${next.level}`,
-          source: "novi_upgrade",
-          idempotencyKey: `noviup:${user.userId}:${next.level}`,
-        });
-      }
-      const rows = await db
-        .update(assistantProfiles)
-        .set({ level: next.level, updatedAt: new Date() })
-        .where(and(eq(assistantProfiles.userId, user.userId), eq(assistantProfiles.level, profile.level)))
-        .returning();
-      if (!rows[0]) throw fail("NOVA_UPGRADE_CONFLICT");
-      await db.insert(assistantTransactions).values({ userId: user.userId, kind: `upgrade_lv${next.level}`, costNova: next.upgradeCostNova });
-      await notify({ userId: user.userId, kind: "novi", title: `✨ Novi 升級：${next.name}`, body: next.ability, link: "/profile?tab=novi" });
-      return { profile: rows[0], level: next };
-    },
-  }),
-
-  route({
     method: "PATCH",
     path: "/novi",
     auth: "user",
@@ -162,8 +130,7 @@ export const routes: RouteDef[] = [
       await requireCommerceAccess("shop");
       const item = (await db.select().from(assistantItems).where(eq(assistantItems.id, ctx.params.itemId)).limit(1))[0];
       if (!item || !item.enabled) throw fail("SYS_NOT_FOUND", { message: "找不到商品" });
-      const profile = (await db.select().from(assistantProfiles).where(eq(assistantProfiles.userId, user.userId)).limit(1))[0];
-      if ((profile?.level ?? 1) < item.requiredLevel) throw fail("NOVA_ITEM_LEVEL", { message: `需要 Novi Lv.${item.requiredLevel} 才能購買` });
+      // Novi levels were removed (2026-12-12, Wei): no level gate — everyone can buy any item.
       if (item.proOnly && !(await isProUser(user.userId))) throw fail("QUOTA_PRO_REQUIRED", { message: "這是 Nova Pro 專屬商品" });
       const owned = await db.select().from(assistantInventory).where(and(eq(assistantInventory.userId, user.userId), eq(assistantInventory.itemId, item.id))).limit(1);
       if (owned[0]) throw fail("NOVA_ITEM_OWNED");

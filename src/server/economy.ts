@@ -151,7 +151,7 @@ export async function grantXp(params: { userId: string; amount: number; reason: 
       .from(xpTransactions)
       .where(eq(xpTransactions.idempotencyKey, params.idempotencyKey))
       .limit(1);
-    if (existing[0]) return { applied: false, total: existing[0].totalAfter, levelUp: false, level: 0 };
+    if (existing[0]) return { applied: false, total: existing[0].totalAfter };
 
     await tx.insert(assistantProfiles).values({ userId: params.userId }).onConflictDoNothing();
     const updated = await tx
@@ -169,42 +169,25 @@ export async function grantXp(params: { userId: string; amount: number; reason: 
       idempotencyKey: params.idempotencyKey,
     });
 
-    const levels = await tx.select().from(assistantLevels).orderBy(assistantLevels.level);
-    const eligible = levels.filter((l) => total >= l.requiredXp).pop();
-    let levelUp = false;
-    let level = updated[0]?.level ?? 1;
-    if (eligible && eligible.level > level) {
-      await tx.update(assistantProfiles).set({ level: eligible.level }).where(eq(assistantProfiles.userId, params.userId));
-      level = eligible.level;
-      levelUp = true;
-      await tx.insert(notifications).values({
-        userId: params.userId,
-        kind: "novi",
-        title: `Novi 升級到 Lv.${eligible.level}｜${eligible.name}`,
-        body: `新能力解鎖：${eligible.ability}`,
-        link: "/profile",
-        dedupeKey: `novi-level-${params.userId}-${eligible.level}`,
-      }).onConflictDoNothing();
-    }
-    return { applied: true, total, levelUp, level };
+    // Novi levels were removed (2026-12-12, Wei): XP is still recorded in
+    // the ledger, but it no longer raises a level and never notifies.
+    return { applied: true, total };
   });
 }
 
-/** Learning reward: Nova Pro doubles both Nova and XP. */
+/** Learning reward: Nova Pro doubles Nova. (Novi levels were removed
+ *  2026-12-12, Wei — XP is no longer granted with learning rewards.) */
 export async function grantLearningReward(params: {
   userId: string;
   nova: number;
-  xp: number;
   reason: string;
   idempotencyKey: string;
 }) {
   const pro = await isProUser(params.userId);
   const mult = pro ? 2 : 1;
   const nova = params.nova * mult;
-  const xp = params.xp * mult;
   const novaRes = nova > 0 ? await grantNova({ userId: params.userId, amount: nova, reason: params.reason, source: "learning", idempotencyKey: `nova:${params.idempotencyKey}` }) : null;
-  const xpRes = xp > 0 ? await grantXp({ userId: params.userId, amount: xp, reason: params.reason, idempotencyKey: `xp:${params.idempotencyKey}` }) : null;
-  return { nova, xp, doubled: pro, balance: novaRes?.balance ?? (await novaBalance(params.userId)), levelUp: xpRes?.levelUp ?? false, level: xpRes?.level ?? 0 };
+  return { nova, doubled: pro, balance: novaRes?.balance ?? (await novaBalance(params.userId)) };
 }
 
 /** Atomically exchange Nova for Pro so a partial DB failure cannot charge without granting membership. */
@@ -452,9 +435,8 @@ export async function bumpAchievement(userId: string, metric: string, value: num
         if (def.rewardNova > 0) {
           await grantNova({ userId, amount: def.rewardNova, reason: `成就解鎖：${def.title}`, source: "achievement", idempotencyKey: `ach:nova:${userId}:${def.code}` });
         }
-        if (def.rewardXp > 0) {
-          await grantXp({ userId, amount: def.rewardXp, reason: `成就解鎖：${def.title}`, idempotencyKey: `ach:xp:${userId}:${def.code}` });
-        }
+        // Novi levels were removed (2026-12-12, Wei): achievements no
+        // longer grant XP (def.rewardXp is ignored).
         await db.insert(notifications).values({
           userId,
           kind: "achievement",
@@ -513,7 +495,6 @@ export async function claimDailyTask(userId: string, taskId: string) {
   const reward = await grantLearningReward({
     userId,
     nova: task.rewardNova,
-    xp: task.rewardXp,
     reason: `每日任務：${task.title}`,
     idempotencyKey: `daily:${task.id}`,
   });
@@ -649,7 +630,7 @@ export async function progressActivities(userId: string, metric: string, delta: 
         .where(and(eq(activityParticipants.activityId, act.id), eq(activityParticipants.userId, userId), sql`${activityParticipants.completedAt} is null`))
         .returning({ id: activityParticipants.id });
       if (done[0]) {
-        await grantLearningReward({ userId, nova: act.rewardNova, xp: act.rewardXp, reason: `活動完成：${act.title}`, idempotencyKey: `activity:${act.id}:${userId}` });
+        await grantLearningReward({ userId, nova: act.rewardNova, reason: `活動完成：${act.title}`, idempotencyKey: `activity:${act.id}:${userId}` });
         await db.insert(notifications).values({
           userId,
           kind: "activity",

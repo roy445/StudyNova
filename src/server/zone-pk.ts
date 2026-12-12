@@ -392,9 +392,8 @@ export async function recordPkRewards(userId: string, challengeId: string, won: 
   await grantLearningReward({
     userId,
     nova: won ? 20 : 10,
-    xp: won ? 40 : 20,
     reason: `完成 IELTS / TOEIC PK 挑戰（${won ? "獲勝" : "完賽"}）`,
     idempotencyKey: `zone-pk-reward:${challengeId}:${userId}`,
   });
-  return { won, nova: won ? 20 : 10, xp: won ? 40 : 20 };
+  return { won, nova: won ? 20 : 10 };
 }
