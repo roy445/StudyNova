@@ -1,6 +1,11 @@
 /**
  * Speaking Practice routes.
  *
+ * Admin-only (Wei 2026-12-12: IELTS / TOEIC hidden — the speaking API is
+ * admin-only like every other zone API; the only caller is the
+ * SpeakingPractice component inside the admin-gated zone pages, so no
+ * student-facing surface uses these endpoints).
+ *
  * Two quota layers, enforced here and shown in the zone UI:
  * (1) TICKET — one ticket per session, deducted at start; re-entry with the
  *     same token inside the grace window does not re-deduct.
@@ -52,7 +57,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/speaking/status",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const zone = zoneParam.safeParse(ctx.query.get("zone"));
@@ -63,7 +68,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/speaking/tickets",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const balance = await getTicketBalance(user.userId);
@@ -73,7 +78,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/speaking/tickets/claim-daily",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 10, windowSec: 3600, key: "speaking-claim-daily" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -83,7 +88,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/speaking/sessions",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 30, windowSec: 3600, key: "speaking-start" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -108,7 +113,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/speaking/sessions/:id",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const session = await getSpeakingSession(user.userId, ctx.params.id);
@@ -118,7 +123,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/speaking/sessions/:id/turn",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 120, windowSec: 3600, key: "speaking-turn" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -129,7 +134,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/speaking/sessions/:id/handout",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 10, windowSec: 3600, key: "speaking-handout" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -139,7 +144,7 @@ export const routes: RouteDef[] = [
   route({
     method: "POST",
     path: "/speaking/sessions/:id/end",
-    auth: "user",
+    auth: "admin",
     rate: { limit: 10, windowSec: 3600, key: "speaking-end" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
@@ -149,7 +154,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/speaking/sessions/:id/summary",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const session = await getSpeakingSession(user.userId, ctx.params.id);
@@ -162,7 +167,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/speaking/history",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const zoneRaw = ctx.query.get("zone");
@@ -174,7 +179,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/speaking/reviews",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       return { reviews: await listSpeakingReviews(user.userId) };
@@ -183,7 +188,7 @@ export const routes: RouteDef[] = [
   route({
     method: "GET",
     path: "/speaking/quota",
-    auth: "user",
+    auth: "admin",
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const zone = zoneParam.safeParse(ctx.query.get("zone"));

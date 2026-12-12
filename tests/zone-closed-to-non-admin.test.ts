@@ -81,6 +81,7 @@ describe("zone closure: zone APIs are admin-only", () => {
     "src/server/routes/zone-assistant-routes.ts",
     "src/server/routes/zone-pk-routes.ts",
     "src/server/routes/ielts-toeic-admin-routes.ts",
+    "src/server/routes/speaking-routes.ts",
   ];
 
   it("every route in the zone API files requires admin (no auth: user left)", () => {
