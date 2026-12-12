@@ -60,6 +60,17 @@ export async function notify(input: NotifyInput): Promise<boolean> {
   return created;
 }
 
+/** Notify every active admin/owner in-site. The dedupeKey (when given) is made per-admin, so one event notifies each admin exactly once. Returns how many notifications were created. */
+export async function notifyAdmins(input: Omit<NotifyInput, "userId">): Promise<number> {
+  const admins = await db.select({ userId: users.userId }).from(users).where(and(eq(users.status, "active"), sql`${users.role} in ('admin', 'owner')`));
+  let created = 0;
+  for (const admin of admins) {
+    const ok = await notify({ ...input, userId: admin.userId, dedupeKey: input.dedupeKey ? `${input.dedupeKey}:${admin.userId}` : undefined });
+    if (ok) created += 1;
+  }
+  return created;
+}
+
 export async function sendPush(userId: string, payload: { title: string; body: string; link: string; vibrate?: number[] }) {
   if (!ensureVapid()) return { sent: 0, failed: 0, configured: false };
   const subs = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, userId));

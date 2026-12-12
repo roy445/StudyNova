@@ -229,7 +229,7 @@ describe("PDF style is clean teal (item 8)", () => {
 });
 
 describe("animations (item 9)", () => {
-  it("new motion exists: stickers, Novi bob, level nodes, streak flame, nav press", () => {
+  it("new motion exists: stickers, Novi bob, level nodes, streak flame, nav press (dashboard hero Novi is static — Wei 2026-12-11 22:00)", () => {
     const css = read("src/app/globals.css");
     for (const needle of [
       "flashcard-sticker-wiggle",
@@ -245,7 +245,11 @@ describe("animations (item 9)", () => {
       expect(css, needle).toContain(needle);
     }
     expect(read("src/components/LevelMap.tsx")).toContain("level-node");
-    expect(read("src/app/(app)/dashboard/page.tsx")).toContain("novi-hero-bob");
+    // Dashboard hero Novi no longer bobs (Wei 2026-12-11 22:00: homepage Novi stays still);
+    // the bob keyframes stay for the surfaces that still use them.
+    expect(read("src/app/(app)/dashboard/page.tsx")).not.toContain("novi-hero-bob");
+    expect(read("src/app/(app)/exam-vocabulary/page.tsx")).toContain("novi-hero-bob");
+    expect(read("src/components/MemoryCard.tsx")).toContain("novi-hero-bob");
     expect(read("src/app/(app)/dashboard/page.tsx")).toContain("streak-flame");
   });
 

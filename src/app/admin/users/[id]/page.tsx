@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Badge, Card, ErrorState, Skeleton, Stat } from "@/components/ui";
 import { useApi } from "@/lib/api";
 import { formatTaipeiDateTime } from "@/lib/date-time";
+import { parseUserAgent } from "@/lib/user-agent";
 
 type UserAnalytics = {
   user: { displayName: string; email: string; createdAt: string; lastLoginAt: string | null; lastSeenAt: string | null } | null;
@@ -24,6 +25,7 @@ export default function AdminUserAnalyticsPage() {
 
   const user = data.data.user;
   const analytics = data.data;
+  const currentDevice = parseUserAgent(analytics.loginSessions[0]?.userAgent ?? "");
   return (
     <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -58,7 +60,7 @@ export default function AdminUserAnalyticsPage() {
           <div className="space-y-2 text-sm">
             <div className="flex justify-between gap-2"><span className="text-muted">平均 Session</span><strong>{analytics.sessionStats.averageMinutes} 分鐘</strong></div>
             <div className="flex justify-between gap-2"><span className="text-muted">最近登入 Session</span><strong>{analytics.loginSessions.length} 筆</strong></div>
-            <div className="flex justify-between gap-2"><span className="text-muted">目前裝置</span><strong className="max-w-[220px] break-words text-right">{analytics.loginSessions[0]?.userAgent || "尚無資料"}</strong></div>
+            <div className="flex justify-between gap-2"><span className="text-muted">目前裝置</span><strong className="max-w-[220px] break-words text-right">{analytics.loginSessions.length ? currentDevice.summary : "尚無資料"}{currentDevice.modelNote ? <span className="mt-1 block text-xs font-normal text-muted">（{currentDevice.modelNote}）</span> : null}</strong></div>
           </div>
         </Card>
       </div>
@@ -88,13 +90,24 @@ export default function AdminUserAnalyticsPage() {
 
       <Card title="登入 Session 紀錄" subtitle="最多顯示最近 50 筆；只顯示裝置資訊，不顯示 IP">
         <div className="max-h-[420px] space-y-2 overflow-y-auto">
-          {analytics.loginSessions.length ? analytics.loginSessions.map((session) => (
-            <div key={session.id} className="min-w-0 rounded-xl border border-[var(--line)] bg-[#F4FAF9] p-3 text-xs">
-              <p className="break-words font-semibold">建立：{formatTaipeiDateTime(session.createdAt)} <span className="font-normal text-muted">・到期：{formatTaipeiDateTime(session.expiresAt)}</span></p>
-              <p className="mt-1 break-words text-muted">{session.userAgent || "裝置資訊未提供"}</p>
-            </div>
-          )) : <p className="text-sm text-muted">目前沒有登入 Session 紀錄。</p>}
+          {analytics.loginSessions.length ? analytics.loginSessions.map((session) => {
+            const parsed = parseUserAgent(session.userAgent);
+            return (
+              <div key={session.id} className="min-w-0 rounded-xl border border-[var(--line)] bg-[#F4FAF9] p-3 text-xs">
+                <p className="break-words font-semibold">建立：{formatTaipeiDateTime(session.createdAt)} <span className="font-normal text-muted">・到期：{formatTaipeiDateTime(session.expiresAt)}</span></p>
+                <p className="mt-1 break-words">{parsed.summary}</p>
+                {parsed.modelNote ? <p className="mt-1 text-muted">（{parsed.modelNote}）</p> : null}
+                {session.userAgent ? (
+                  <details className="mt-2 min-w-0">
+                    <summary className="cursor-pointer text-muted">原始資訊</summary>
+                    <p className="mt-1 break-all font-mono text-muted">{session.userAgent}</p>
+                  </details>
+                ) : null}
+              </div>
+            );
+          }) : <p className="text-sm text-muted">目前沒有登入 Session 紀錄。</p>}
         </div>
+        <p className="mt-3 text-xs leading-6 text-muted">小提醒：Chrome 的資訊裡一定會有 Safari 字樣，那是相容標示，不是真的 Safari；如果學生手機開了電腦版模式，這裡會顯示 Windows 電腦，實際仍是手機。</p>
       </Card>
     </div>
   );

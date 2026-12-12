@@ -49,10 +49,16 @@ export function LogoMark({ size = 60, glow = true }: { size?: number; glow?: boo
   );
 }
 
-export function Wordmark({ size = 26 }: { size?: number }) {
+/** The horizontal wordmark. `variant="sidebar"` is the dedicated teal-background
+ *  version (white hexagon + white "Study" + coral "Nova", transparent bg) for
+ *  the green desktop sidebar — the normal dark-teal wordmark is unreadable
+ *  there (Wei 2026-12-11 21:33). Every other call site (white/light
+ *  backgrounds) uses the default variant. The white-text variant file stays
+ *  an unwired backup — do not wire it (see tests/sidebar-logo.test.ts). */
+export function Wordmark({ size = 26, variant = "default" }: { size?: number; variant?: "default" | "sidebar" }) {
   return (
     <Image
-      src="/brand/studynova-logo-horizontal.webp"
+      src={variant === "sidebar" ? "/brand/studynova-logo-sidebar.webp" : "/brand/studynova-logo-horizontal.webp"}
       alt="StudyNova"
       width={Math.round(size * 7.4)}
       height={Math.round(size * 4.95)}

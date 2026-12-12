@@ -39,6 +39,17 @@ export function accountLinkCopy(input: { kind: "password_reset" | "appeal" | "re
   return `${message}\n\n連結：${input.link}${input.expiresText ? `\n請注意：此連結將在 ${input.expiresText} 後失效，逾期後必須重新申請。` : ""}\n\nStudyNova 敬上`;
 }
 
+export const PRO_RENEWAL_LETTER_SUBJECT = "StudyNova Nova Pro 續約完成";
+
+/**
+ * The Pro renewal letter email. The body is the admin-reviewed letter text,
+ * verbatim — what the admin previews is exactly what the member receives.
+ */
+export function proRenewalLetterEmailTemplate(input: { displayName: string; letter: string }) {
+  const html = `<!doctype html><html><body style="margin:0;background:#f4ebdd;font-family:Arial,'Noto Sans TC',sans-serif;color:#102940"><div style="max-width:620px;margin:32px auto;padding:12px"><div style="background:#fffdf9;border:1px solid #e4d8c7;border-radius:24px;overflow:hidden"><div style="padding:28px 32px;background:#102940;color:white"><div style="font-size:24px;font-weight:800">Study<span style="color:#2cb9b0">Nova</span></div><div style="margin-top:8px;color:#b8dfe0;font-size:13px">讓學習更聰明，讓進步看得見</div></div><div style="padding:32px"><p style="color:#526173;line-height:2;white-space:pre-line">${escapeHtml(input.letter)}</p></div><div style="padding:18px 32px;border-top:1px solid #eee5d8;color:#7b8794;font-size:12px">此信由 StudyNova 系統發送，請勿直接回覆。</div></div></div></body></html>`;
+  return { subject: PRO_RENEWAL_LETTER_SUBJECT, html, text: input.letter };
+}
+
 function smtpConfig() {
   const user = process.env.SMTP_USER?.trim();
   const password = process.env.SMTP_PASSWORD?.replace(/\s/g, "");

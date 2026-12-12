@@ -14,17 +14,6 @@ type Message = { id: string; conversationId?: string; role: string; content: str
 type FileContext = { id: string; originalName: string; status: string; detected: Array<{ kind: string; text: string; confidence: number }>; error: string; uploadBatch: number };
 type MemoryItem = { id: string; key: string; value: string; scope?: string; confidence?: number; consentStatus?: string; updatedAt?: string };
 
-const MODES = [
-  { key: "teacher", label: "學習教練模式", description: "陪你規劃學習、拆解觀念與建立可執行的下一步。" },
-  { key: "solve", label: "解題模式", description: "一步一步分析題目，不直接跳到答案。" },
-  { key: "hint", label: "提示模式", description: "只給剛剛好的提示，保留你自己思考的空間。" },
-  { key: "exam", label: "考試模式", description: "用考試節奏練習，先作答再看解析。" },
-  { key: "note", label: "筆記模式", description: "把重點整理成清楚、可複習的筆記。" },
-  { key: "wrong", label: "錯題模式", description: "找出錯題背後的觀念漏洞，安排補強。" },
-  { key: "review", label: "複習模式", description: "依照記憶曲線幫你回顧最容易忘記的內容。" },
-  { key: "quick", label: "快速模式", description: "用最短的回答，快速處理一個明確問題。" },
-];
-
 /** 聊天室空白時的快速建議：點一下就直接送出，走同一條 send 流程，不新增端點。 */
 const QUICK_SUGGESTIONS = [
   "幫我規劃今天的讀書計畫",
@@ -32,6 +21,16 @@ const QUICK_SUGGESTIONS = [
   "幫我翻譯這段英文",
   "出 5 題單字測驗考我",
 ];
+
+/** 開啟任一站內資料來源前，同意彈窗要白話寫清楚的內容（Wei 2026-12-11 22:07）。 */
+const CONTEXT_CONSENT: Record<string, { label: string; detail: string }> = {
+  settings: { label: "學習設定", detail: "稱呼、年級、每日目標、英文程度、偏好科目與學習方式。" },
+  grades: { label: "成績", detail: "各科成績趨勢與最近 5 筆成績紀錄。" },
+  wrong: { label: "錯題", detail: "還沒訂正的錯題（最多 8 題，含題目與正確答案）。" },
+  plan: { label: "讀書計畫", detail: "今天的讀書計畫內容與完成狀態。" },
+  tasks: { label: "待辦", detail: "還沒完成的待辦事項（最多 10 項）。" },
+  materials: { label: "指定教材", detail: "你選的那份教材全文（最多約 8000 字）；還沒選教材時，Novi 讀不到任何教材內容。" },
+};
 
 const CONTEXT_OPTIONS = [
   { key: "settings", label: "學習設定" },
@@ -113,6 +112,7 @@ export default function AiPage() {
   const [error, setError] = useState<string | null>(null);
   const [noviState, setNoviState] = useState<NoviState>("idle");
   const [showMemory, setShowMemory] = useState(false);
+  const [consentRequest, setConsentRequest] = useState<{ key: string; materialId?: string | null; materialTitle?: string } | null>(null);
   const [mathNoticeDismissed, setMathNoticeDismissed] = useState(false);
   const [renaming, setRenaming] = useState<Conversation | null>(null);
   const [renameText, setRenameText] = useState("");
@@ -120,14 +120,13 @@ export default function AiPage() {
   const [analysisProgress, setAnalysisProgress] = useState<{ value: number; label: string } | null>(null);
   const [attachment, setAttachment] = useState<{ contextId: string; name: string; previewUrl: string } | null>(null);
   const [attachments, setAttachments] = useState<Array<{ contextId: string; name: string; previewUrl?: string; status?: string; detectedSubject?: string }>>([]);
-  const [actionStage, setActionStage] = useState<{ messageId: string; label: string } | null>(null);
+  const [actionStage, setActionStage] = useState<{ messageId: string; label: string; type: string } | null>(null);
   const [failedActions, setFailedActions] = useState<Record<string, string>>({});
   const workspaceOpened = useRef(false);
   const [solutionResult, setSolutionResult] = useState<{ reply?: string; hint?: string; steps?: string[]; answer?: string; needsCrop?: boolean; mode?: string } | null>(null);
   const [scope, setScope] = useState({ includeQuestion: true, includeHandwriting: true, includeNote: true, highlightPriority: false });
   const fileInput = useRef<HTMLInputElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
-  const activeMode = MODES.find((mode) => mode.key === (conv?.mode ?? "teacher")) ?? MODES[0];
   const lateNight = (() => { const hour = new Date().getHours(); return hour >= 22 || hour < 6; })();
   const conversationLoadRef = useRef(0);
   useEffect(() => {
@@ -174,13 +173,14 @@ export default function AiPage() {
 
   async function createConversation() {
     try {
-      const res = await apiPost<{ conversation: Conversation }>("/ai/conversations", { mode: "teacher", allowContext: ["settings", "grades", "wrong", "plan"] });
+      const res = await apiPost<{ conversation: Conversation }>("/ai/conversations", { mode: "teacher", allowContext: [] });
       await convs.reload();
       setActiveId(res.conversation.id);
     } catch (err) {
       toast.push("error", errorMessage(err));
     }
   }
+
 
   useEffect(() => {
     if (!workspaceMaterialId || workspaceOpened.current || convs.loading) return;
@@ -209,9 +209,11 @@ export default function AiPage() {
       setLatestAssistantId(res.message.id);
       setNoviState("happy");
       await convs.reload();
-      // 要求明確時直接做，不跳確認框：收到帶 action 的回覆就立即執行，
-      // 執行期間顯示真實進度，完成後直接顯示結果卡片。
-      if (res.message.action) await executeAction(res.message.id, res.message.action);
+      // 生成檔案（create_artifact）才直接做，不跳確認框；執行期間顯示
+      // 真實進度，完成後直接顯示結果卡片。寫入或修改個人資料的 action
+      //（任務、筆記、教材、測驗、單字資料夾、計畫、記憶）只顯示預覽，
+      // 等學生點「執行」確認後才寫入。
+      if (res.message.action?.type === "create_artifact") await executeAction(res.message.id, res.message.action);
     } catch (err) {
       setNoviState("error");
       setError(errorMessage(err));
@@ -219,6 +221,41 @@ export default function AiPage() {
       setSending(false);
     }
   }
+
+  const sayParam = searchParams.get("say");
+  const sayConsumed = useRef(false);
+  const sayPending = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sayParam || convs.loading) return;
+    if (!activeId) {
+      if (sayConsumed.current) return;
+      sayConsumed.current = true;
+      sayPending.current = sayParam;
+      void (async () => {
+        try {
+          const res = await apiPost<{ conversation: Conversation }>("/ai/conversations", { mode: "teacher", allowContext: [] });
+          await reloadConversations();
+          setActiveId(res.conversation.id);
+        } catch (err) {
+          toast.push("error", errorMessage(err));
+        }
+      })();
+      return;
+    }
+    if (sayPending.current) {
+      const opener = sayPending.current;
+      sayPending.current = null;
+      try {
+        const params = new URLSearchParams(window.location.search);
+        params.delete("say");
+        const query = params.toString();
+        window.history.replaceState(null, "", query ? `/ai?${query}` : "/ai");
+      } catch {
+        /* history unavailable: the opener is already consumed, no resend */
+      }
+      void send(opener);
+    }
+  }, [sayParam, activeId, convs.loading, reloadConversations, send, toast]);
 
   async function uploadAndAnalyze(files: FileList | null) {
     if (!files?.length || uploading) return;
@@ -273,7 +310,7 @@ async function executeAction(messageId: string, actionOverride?: Message["action
     const action = actionOverride ?? messages.find((item) => item.id === messageId)?.action;
     if (!action) return;
     const stageLabel = ACTION_STAGE_LABEL[action.type] ?? "正在執行";
-    setActionStage({ messageId, label: stageLabel });
+    setActionStage({ messageId, label: stageLabel, type: action.type });
     setFailedActions((current) => {
       const next = { ...current };
       delete next[messageId];
@@ -361,34 +398,27 @@ async function executeAction(messageId: string, actionOverride?: Message["action
             <NoviSticker kind={lateNight ? "night" : "hello"} size={96} />
             <p className="text-xl font-bold text-[#0B7A6B]">{lateNight ? "夜深了，先好好休息。" : "嗨，我是 Novi！"}</p>
             <p className="text-sm font-medium">選擇左側對話，或建立新對話</p>
-            <p className="max-w-sm text-xs text-muted">Novi 支援八種模式，並且只有在你授權後才會讀取成績、錯題、計畫等資料。要求明確時，我會直接幫你完成；不清楚的地方，我會先問清楚再做。</p>
+            <p className="max-w-sm text-xs text-muted">Novi 是一個統一對話，不用選模式，直接問就好。站內資料只有在你授權後才會讀取；要寫入或修改內容前，我會先列出預覽等你確認；生成檔案會直接開始做。</p>
             <Button onClick={createConversation}>開始新對話</Button>
           </div>
         ) : (
           <>
             <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-[var(--line)] pb-3">
               <NoviAvatar size={44} state={sending ? "thinking" : noviState} />
-              <Select
-                value={conv?.mode ?? "teacher"}
-                onChange={async (e) => {
-                  await apiPatch(`/ai/conversations/${activeId}`, { mode: e.target.value });
-                  setConv((c) => (c ? { ...c, mode: e.target.value } : c));
-                }}
-                className="!w-auto !py-1.5 text-xs"
-              >
-                {MODES.map((m) => (
-                  <option key={m.key} value={m.key}>
-                    {m.label}
-                  </option>
-                ))}
-              </Select>
-              <Badge tone="cyan">目前：{activeMode.label}</Badge>
+              <Badge tone="cyan">Novi 統一對話</Badge>
               <Select
                 value={conv?.contextMaterialId ?? ""}
-                onChange={async (e) => {
+                onChange={(e) => {
                   const v = e.target.value || null;
-                  await apiPatch(`/ai/conversations/${activeId}`, { contextMaterialId: v });
-                  setConv((c) => (c ? { ...c, contextMaterialId: v } : c));
+                  if (!v) {
+                    void (async () => {
+                      await apiPatch(`/ai/conversations/${activeId}`, { contextMaterialId: null });
+                      setConv((c) => (c ? { ...c, contextMaterialId: null } : c));
+                    })();
+                    return;
+                  }
+                  const title = materials.data?.materials.find((m) => m.id === v)?.title ?? "指定教材";
+                  setConsentRequest({ key: "materials", materialId: v, materialTitle: title });
                 }}
                 className="!w-auto !py-1.5 text-xs"
               >
@@ -405,10 +435,16 @@ async function executeAction(messageId: string, actionOverride?: Message["action
                   return (
                     <button
                       key={o.key}
-                      onClick={async () => {
-                        const next = on ? (conv?.allowContext ?? []).filter((x) => x !== o.key) : [...(conv?.allowContext ?? []), o.key];
-                        await apiPatch(`/ai/conversations/${activeId}`, { allowContext: next });
-                        setConv((c) => (c ? { ...c, allowContext: next } : c));
+                      onClick={() => {
+                        if (on) {
+                          const next = (conv?.allowContext ?? []).filter((x) => x !== o.key);
+                          void (async () => {
+                            await apiPatch(`/ai/conversations/${activeId}`, { allowContext: next });
+                            setConv((c) => (c ? { ...c, allowContext: next } : c));
+                          })();
+                          return;
+                        }
+                        setConsentRequest({ key: o.key });
                       }}
                       className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${on ? "border-2 border-[#1e293b] bg-[#EAF7F5] text-[#0B7A6B]" : "border-2 border-[#e2e8f0] text-muted"}`}
                       title="授權 Novi 讀取這類資料"
@@ -420,8 +456,6 @@ async function executeAction(messageId: string, actionOverride?: Message["action
                 })}
               </div>
             </div>
-            <div className="mb-3 rounded-2xl border border-[#7CC7E8]/50 bg-[#E3F3FB] px-3 py-2 text-xs leading-5 text-muted"><span className="font-semibold text-[#0B7A6B]">{activeMode.label}的用途：</span> {activeMode.description}</div>
-
             <div className="min-w-0 flex-1 space-y-3 overflow-y-auto scroll-thin pr-1">
               {!mathNoticeDismissed && activeId && <aside className="sticky top-0 z-10 rounded-2xl border border-amber-300/35 bg-[#FEF3C7] px-3.5 py-3 text-xs leading-5 text-[#92400e] shadow-[0_2px_0_#e2e8f0]" aria-label="數學解答準確度提醒">
                 <div className="flex items-start justify-between gap-3"><p className="font-bold text-[#92400e]">📌 數學解答提醒</p><button type="button" className="shrink-0 rounded-lg border border-amber-200/30 px-2 py-1 text-[11px] font-semibold text-[#92400e] transition hover:bg-amber-200/10" onClick={() => { try { window.localStorage.setItem(`novi-math-notice-dismissed:${activeId}`, "1"); } catch { /* localStorage unavailable */ } setMathNoticeDismissed(true); }}>我了解了</button></div>
@@ -481,10 +515,18 @@ async function executeAction(messageId: string, actionOverride?: Message["action
               {(sending || actionStage) && (
                 <div className="flex items-end gap-2" aria-live="polite">
                   <NoviAvatar size={32} state="thinking" />
-                  <div className="flex items-center gap-2.5 rounded-3xl rounded-bl-md border-2 border-[#1e293b] bg-white px-4 py-3 shadow-[0_3px_0_#1e293b]">
-                    <span className="flex items-center gap-1" aria-hidden="true"><span className="novi-typing-dot" /><span className="novi-typing-dot" style={{ animationDelay: ".15s" }} /><span className="novi-typing-dot" style={{ animationDelay: ".3s" }} /></span>
-                    <span className="text-xs text-muted">Novi {actionStage?.label ?? chatStage}…</span>
-                  </div>
+                  {actionStage?.type === "create_artifact" ? (
+                    <div className="novi-gen-shimmer min-w-0 flex-1 rounded-3xl rounded-bl-md border-2 border-[#1e293b] px-4 py-3 shadow-[0_3px_0_#1e293b]" role="status">
+                      <p className="text-xs font-bold text-[#0B7A6B]">{actionStage.label}…</p>
+                      <p className="mt-1 text-[11px] text-muted">正在把內容做成檔案，完成後會出現在這裡。</p>
+                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/70"><div className="novi-gen-shimmer h-full w-2/3 rounded-full" /></div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2.5 rounded-3xl rounded-bl-md border-2 border-[#1e293b] bg-white px-4 py-3 shadow-[0_3px_0_#1e293b]">
+                      <span className="flex items-center gap-1" aria-hidden="true"><span className="novi-typing-dot" /><span className="novi-typing-dot" style={{ animationDelay: ".15s" }} /><span className="novi-typing-dot" style={{ animationDelay: ".3s" }} /></span>
+                      <span className="text-xs text-muted">Novi {actionStage?.label ?? chatStage}…</span>
+                    </div>
+                  )}
                 </div>
               )}
               {error && (
@@ -585,6 +627,42 @@ async function executeAction(messageId: string, actionOverride?: Message["action
           ))}
           {!memory.data?.memory.length && <EmptyState icon="🧠" title="還沒有記憶" hint="多和 Novi 聊聊，它會記住重要資訊。" />}
         </div>
+      </Modal>
+
+      <Modal open={consentRequest !== null} onClose={() => setConsentRequest(null)} title="授權 Novi 讀取站內資料">
+        {consentRequest && (
+          <div className="space-y-3 text-sm leading-6">
+            <p>讓 Novi 在這個對話裡讀取「{consentRequest.materialTitle ?? CONTEXT_CONSENT[consentRequest.key]?.label ?? consentRequest.key}」嗎？</p>
+            <p className="rounded-xl bg-[#EAF7F5] p-3 text-xs leading-5">Novi 只會在這個對話裡讀取以下內容來回答你：{consentRequest.materialId ? `你選的教材「${consentRequest.materialTitle}」全文（最多約 8000 字），同時開啟「指定教材」這個資料來源。` : CONTEXT_CONSENT[consentRequest.key]?.detail}不會讀取其他資料，也不會把內容傳給別人；隨時可以再按一次上方的按鈕關掉。</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                onClick={async () => {
+                  if (!consentRequest || !activeId) return;
+                  const request = consentRequest;
+                  setConsentRequest(null);
+                  try {
+                    if (request.materialId) {
+                      const nextAllow = conv?.allowContext.includes("materials") ? conv.allowContext : [...(conv?.allowContext ?? []), "materials"];
+                      await apiPatch(`/ai/conversations/${activeId}`, { contextMaterialId: request.materialId, allowContext: nextAllow });
+                      setConv((c) => (c ? { ...c, contextMaterialId: request.materialId ?? null, allowContext: nextAllow } : c));
+                      toast.push("success", `已授權 Novi 讀取「${request.materialTitle ?? "指定教材"}」`);
+                    } else {
+                      const next = [...(conv?.allowContext ?? []), request.key];
+                      await apiPatch(`/ai/conversations/${activeId}`, { allowContext: next });
+                      setConv((c) => (c ? { ...c, allowContext: next } : c));
+                      toast.push("success", `已授權 Novi 讀取「${CONTEXT_CONSENT[request.key]?.label ?? request.key}」`);
+                    }
+                  } catch (err) {
+                    toast.push("error", errorMessage(err));
+                  }
+                }}
+              >
+                同意，讓 Novi 讀取
+              </Button>
+              <Button variant="ghost" onClick={() => setConsentRequest(null)}>取消</Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       <Modal open={Boolean(renaming)} onClose={() => setRenaming(null)} title="重新命名對話">

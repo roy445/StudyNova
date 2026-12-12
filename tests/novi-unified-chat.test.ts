@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const root = process.cwd();
+const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
+
+const shell = read("src/components/AppShell.tsx");
+const aiPage = read("src/app/(app)/ai/page.tsx");
+const aiRoutes = read("src/server/routes/ai-routes.ts");
+const errors = read("src/server/errors.ts");
+const css = read("src/app/globals.css");
+const dashboard = read("src/app/(app)/dashboard/page.tsx");
+const examVocab = read("src/app/(app)/exam-vocabulary/page.tsx");
+const memoryCard = read("src/components/MemoryCard.tsx");
+
+describe("Novi unified chat: no mode selection (Wei 2026-12-11 22:04)", () => {
+  it("AppShell has no mode selector, no mode switching, no canned quick flows", () => {
+    expect(shell).not.toContain("NOVI_MODES");
+    expect(shell).not.toContain("novi-quick-mode");
+    expect(shell).not.toContain("changeQuickMode");
+    expect(shell).not.toContain("askQuick");
+    expect(shell).not.toContain("/ai/quick");
+    expect(shell).not.toContain("已切換至");
+    expect(shell).toContain("Novi 統一對話");
+    // Quick chat creates a conversation with the one fixed mode and no data.
+    expect(shell).toContain('mode: "teacher", allowContext: []');
+  });
+
+  it("chips open the real-time chat with the topic as the opener", () => {
+    expect(shell).toContain('encodeURIComponent("幫我分析我的弱點")');
+    expect(shell).toContain('encodeURIComponent("幫我看一下最近的錯題，告訴我該補強什麼")');
+    expect(shell).toContain('router.push("/ai")');
+    expect(shell).not.toContain('router.push("/study?tab=wrong")');
+  });
+
+  it("FEATURE_GUIDANCE no longer tells users to switch modes", () => {
+    expect(shell).not.toContain("切換模式後請查看用途說明");
+    expect(shell).toContain("直接提問即可，不用選模式");
+  });
+
+  it("/ai page has no mode selector, no usage bar, and a unified-chat badge", () => {
+    expect(aiPage).not.toContain("const MODES");
+    expect(aiPage).not.toContain("activeMode");
+    expect(aiPage).not.toContain("八種模式");
+    expect(aiPage).not.toContain("的用途：");
+    expect(aiPage).toContain("Novi 統一對話");
+    expect(aiPage).toContain('mode: "teacher", allowContext: []');
+  });
+
+  it("every new conversation starts with Novi introducing itself (server-side)", () => {
+    expect(aiRoutes).toContain("NOVI_SELF_INTRO");
+    expect(aiRoutes).toContain("嗨，我是 Novi，你的專屬 AI 學習夥伴");
+    expect(aiRoutes).toContain('role: "assistant", content: NOVI_SELF_INTRO');
+  });
+
+  it("old conversations keep their stored mode; the server still accepts mode", () => {
+    expect(aiRoutes).toContain('mode: z.enum(["teacher", "solve", "hint", "exam", "note", "wrong", "review", "quick"])');
+  });
+});
+
+describe("Novi data scope + consent (Wei 2026-12-11 22:07)", () => {
+  it("new conversations authorize no data by default", () => {
+    expect(aiPage).toContain('mode: "teacher", allowContext: []');
+    expect(shell).toContain('mode: "teacher", allowContext: []');
+  });
+
+  it("enabling a source or picking a material asks for consent first", () => {
+    expect(aiPage).toContain("CONTEXT_CONSENT");
+    expect(aiPage).toContain("consentRequest");
+    expect(aiPage).toContain("授權 Novi 讀取站內資料");
+    expect(aiPage).toContain("同意，讓 Novi 讀取");
+    // Consent is stored on the conversation (allowContext / contextMaterialId).
+    expect(aiPage).toContain("contextMaterialId: request.materialId");
+  });
+
+  it("server buildContext only reads the enabled scopes", () => {
+    for (const key of ["settings", "grades", "wrong", "plan", "tasks", "materials"]) {
+      expect(aiRoutes).toContain(`allow.includes("${key}")`);
+    }
+  });
+
+  it("server refuses to rewrite the plan when the plan source is not enabled", () => {
+    expect(aiRoutes).toContain("AI_ACTION_SCOPE_REQUIRED");
+    expect(aiRoutes).toContain('!conv.allowContext.includes("plan")');
+    expect(errors).toContain('AI_ACTION_SCOPE_REQUIRED: def("SN-AI-6021"');
+  });
+
+  it("data writes wait for the user's 執行 confirmation; only file generation auto-runs", () => {
+    expect(aiPage).toContain('res.message.action?.type === "create_artifact"');
+    expect(aiPage).not.toContain("if (res.message.action) await executeAction");
+    expect(aiRoutes).toContain("等學生點「執行」確認後才真正寫入");
+    expect(aiRoutes).toContain("只有生成檔案（create_artifact）會立即執行");
+  });
+});
+
+describe("Novi reply disclaimer + generation animation (Wei 2026-12-11 22:06)", () => {
+  it("no per-reply disclaimer is appended server-side; the /ai footer keeps it", () => {
+    expect(aiRoutes).not.toContain("moderationFooter");
+    expect(aiPage).toContain("AI 回覆請雙重確認；請遵守");
+  });
+
+  it("file/image generation shows a flowing-gradient shimmer card; text replies keep the dots", () => {
+    expect(aiPage).toContain("novi-gen-shimmer");
+    expect(aiPage).toContain('actionStage?.type === "create_artifact"');
+    expect(aiPage).toContain("正在把內容做成檔案");
+    expect(aiPage).toContain("novi-typing-dot");
+    expect(css).toContain(".novi-gen-shimmer");
+    expect(css).toContain("@keyframes novi-gen-flow");
+    expect(css).toContain("@media (prefers-reduced-motion: reduce) { .novi-gen-shimmer { animation: none; } }");
+  });
+});
+
+describe("Dashboard hero: Novi still, gold 背單字 (Wei 2026-12-11 22:00/22:02)", () => {
+  it("hero Novi has no bob animation; other surfaces keep theirs", () => {
+    expect(dashboard).not.toContain("novi-hero-bob");
+    expect(examVocab).toContain("novi-hero-bob");
+    expect(memoryCard).toContain("novi-hero-bob");
+  });
+
+  it("hero 背單字 is a gold game button", () => {
+    expect(dashboard).toContain('variant="game-gold"');
+    expect(dashboard).toContain("背單字 →");
+  });
+});

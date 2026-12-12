@@ -47,4 +47,23 @@ describe("Dashboard announcements: one-line marquee, not one-by-one expansion (W
     expect(landing).toContain("AnnouncementCarousel");
     expect(marquee).not.toContain("AnnouncementCarousel");
   });
+
+  it("each announcement appears once per half-track, with its real detail text (Wei 2026-12-11 22:00)", () => {
+    expect(marquee).not.toContain("copiesPerHalf");
+    expect(marquee).toContain("body?: string");
+    expect(marquee).toContain("marqueeExcerpt");
+    // One copy per half: the half is the list itself, no repetition fill.
+    expect(marquee).toContain("const half = announcements;");
+    expect(marquee).toContain("key={announcement.id}");
+  });
+
+  it("falls back to a static single line when the track is narrower than the viewport", () => {
+    expect(marquee).toContain("canLoop");
+    expect(marquee).toContain("if (!canLoop)");
+    expect(marquee).toContain('addEventListener("resize"');
+  });
+
+  it("dashboard shows up to 4 top announcements in the marquee", () => {
+    expect(dashboard).toContain("slice(0, 4)");
+  });
 });

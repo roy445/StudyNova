@@ -1,6 +1,6 @@
 import { maintenanceDateLabel, type MaintenanceState } from "@/server/maintenance";
 import { MaintenanceCountdown } from "@/components/MaintenanceCountdown";
-import { NoviAvatar } from "@/components/brand";
+import { NoviConstruction } from "@/components/NoviConstruction";
 import { maintenanceCategoryLabel, type MaintenanceCategory } from "@/lib/maintenance";
 
 /** Category pill tint, using the site's own amber / cyan / violet accents. */
@@ -44,7 +44,7 @@ export function MaintenanceScreen({ state }: { state: MaintenanceState }) {
             </svg>
           </div>
 
-          <div className="game-novi-banner mx-auto mt-6 flex max-w-xl items-center gap-3 p-3 text-left"><NoviAvatar size={48} state="remind" /><p className="text-sm font-extrabold text-[#1e293b]">Novi 說：正在維修，很快回來！</p></div>
+          <NoviConstruction className="mx-auto mt-6 max-w-xl" />
           <p className="mt-6 flex flex-wrap items-center justify-center gap-2">
             <span className={`rounded-full border-2 border-[#1e293b] px-3 py-1 text-xs font-black shadow-[0_2px_0_#1e293b] ${CATEGORY_TONE[state.category]}`}>{maintenanceCategoryLabel(state.category)}</span>
             <span className="text-xs font-bold text-slate-400">{state.badgeText}</span>

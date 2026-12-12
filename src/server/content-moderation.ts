@@ -97,7 +97,3 @@ export async function moderateUserContent(params: {
   if (result.blocked) throw fail("AUTH_ACCOUNT_BLOCKED", { message: "此訊息違反 StudyNova 社群規範；你的帳號已因累計三次警告而暫停使用。你可以提出申訴。", details: { moderationEventId: result.eventId, warningCount: result.warningCount } });
   throw fail("REQ_CONTENT_POLICY_VIOLATION", { message: `這則訊息疑似違反社群規範，已記錄第 ${result.warningCount} 次警告；請修改內容後再送出。累計三次警告將停權，你可以透過支援中心申訴。`, details: { moderationEventId: result.eventId, warningCount: result.warningCount } });
 }
-
-export function moderationFooter() {
-  return "\n\n— AI 回覆請雙重確認；請遵守 StudyNova 服務條款。";
-}

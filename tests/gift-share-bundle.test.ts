@@ -210,10 +210,11 @@ describe("gift popup + notification on publish", () => {
 /* ------------------------------------------------------- share page */
 
 describe("share page (/invite)", () => {
-  it("AppShell hides the share link in the header (hide-features batch: /invite stays in code, no nav entry)", () => {
+  it("AppShell shows share only in the account menu (Wei 2026-12-11: share reconnected)", () => {
     const source = readSource("src/components/AppShell.tsx");
-    expect(source).not.toContain('href="/invite"');
-    expect(source).not.toContain('aria-label="分享給好友"');
+    // Exactly one /invite entry: the account-menu item. No header/nav entry.
+    expect(source.match(/href="\/invite"/g)?.length).toBe(1);
+    expect(source).toContain("分享給好友");
     // The bell itself stays.
     expect(source).toContain('aria-label="通知"');
   });

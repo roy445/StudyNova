@@ -173,13 +173,23 @@ export function MemoryCard({ words, sourceKey, title = "記憶卡", subtitle = "
           <Link href="/ai" className="focus-ring shrink-0 rounded-full border-2 border-[#1e293b] bg-white px-3 py-1.5 text-xs font-bold text-[#0b7a6b] shadow-[0_2px_0_#1e293b]">問 Novi</Link>
         </div>
 
-        <button
-          type="button"
-          className={`memory-card-rainbow group relative min-h-[310px] w-full overflow-hidden rounded-[28px] border border-[var(--mint-line)] bg-[var(--mint-teal-soft)] px-5 py-8 text-center shadow-[0_2px_0_var(--mint-line)] transition hover:border-[var(--mint-teal)] sm:min-h-[360px] sm:px-10`}
-          onClick={() => setRevealed((value) => !value)}
-          aria-label={revealed ? "隱藏中文" : "顯示中文"}
-        >
-          <span className="absolute left-5 top-5 text-[10px] font-semibold uppercase tracking-[0.24em] text-[var(--mint-teal)]/70">StudyNova / Memory</span>
+        <div className="relative">
+          <button
+            type="button"
+            className={`memory-card-rainbow group relative min-h-[310px] w-full overflow-hidden rounded-[28px] border border-[var(--mint-line)] bg-[var(--mint-teal-soft)] px-5 py-8 text-center shadow-[0_2px_0_var(--mint-line)] transition hover:border-[var(--mint-teal)] sm:min-h-[360px] sm:px-10`}
+            onClick={() => setRevealed((value) => !value)}
+            aria-label={revealed ? "隱藏中文" : "顯示中文"}
+          >
+            {/* 圓點裝飾（Style B）：放在卡面角落，標籤與提示之下。 */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-60 [background-image:radial-gradient(rgba(14,159,138,0.35)_1.2px,transparent_1.6px)] [background-size:12px_12px]"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-10 -left-10 h-36 w-36 rounded-full opacity-50 [background-image:radial-gradient(rgba(14,159,138,0.3)_1.2px,transparent_1.6px)] [background-size:12px_12px]"
+            />
+            <span className="absolute left-5 top-5 text-[10px] font-semibold uppercase tracking-[0.24em] text-[var(--mint-teal)]/70">StudyNova / Memory</span>
           <span className="memory-card-spark absolute right-5 top-12" aria-hidden="true">✦</span>
           <span className="absolute right-5 top-5 text-xs text-muted">{revealed ? "中英對照" : "英文提示"}</span>
           <span className="flex min-h-[250px] flex-col items-center justify-center gap-3">
@@ -197,7 +207,37 @@ export function MemoryCard({ words, sourceKey, title = "記憶卡", subtitle = "
             )}
           </span>
           <span className="absolute bottom-5 left-1/2 -translate-x-1/2 text-xs text-muted transition group-hover:text-[var(--mint-teal)]">{revealed ? "點擊卡片隱藏中文" : "點擊卡片翻面"}</span>
-        </button>
+            {/* 貼紙裝飾（Style B）：固定在卡面邊緣，不影響點擊；搖晃動畫沿用
+              .flashcard-memory-sticker，reduced-motion 時會停下。 */}
+            <span
+              aria-hidden="true"
+              className="flashcard-memory-sticker pointer-events-none absolute left-2 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 rotate-[-12deg] place-items-center rounded-full border-2 border-[#1e293b] bg-white/95 text-base text-amber-400 shadow-[0_3px_0_#1e293b] sm:h-9 sm:w-9 sm:text-lg"
+            >
+              {"\u2726"}
+            </span>
+            <span
+              aria-hidden="true"
+              className="flashcard-memory-sticker pointer-events-none absolute right-2 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 rotate-[10deg] place-items-center rounded-full border-2 border-[#1e293b] bg-white/95 text-sm text-emerald-500 shadow-[0_3px_0_#1e293b] sm:h-9 sm:w-9 sm:text-base"
+              style={{ animationDelay: "0.7s" }}
+            >
+              {"\u2740"}
+            </span>
+            <span
+              aria-hidden="true"
+              className="flashcard-memory-sticker pointer-events-none absolute bottom-2 left-2 z-10 grid h-8 w-8 rotate-[-8deg] place-items-center rounded-full border-2 border-[#1e293b] bg-white/95 text-sm text-orange-400 shadow-[0_3px_0_#1e293b] sm:h-9 sm:w-9 sm:text-base"
+              style={{ animationDelay: "1.4s" }}
+            >
+              {"\u270e"}
+            </span>
+          </button>
+          {/* Novi 從右下角探頭（Style B）：放在卡片容器外，點按卡片時保持不動。 */}
+          <img
+            src="/brand/novi-stellar-avatar.png"
+            alt=""
+            aria-hidden="true"
+            className="flashcard-memory-novi pointer-events-none absolute -bottom-2 -right-2 z-10 h-16 w-16 rotate-6 rounded-full object-cover shadow-lg ring-4 ring-white sm:h-20 sm:w-20"
+          />
+        </div>
 
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="ghost" onClick={() => setRevealed((value) => !value)}>

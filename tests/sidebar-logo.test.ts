@@ -3,22 +3,33 @@ import { describe, expect, it } from "vitest";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
-/** Wei 2026-12-11 21:03: the horizontal LOGO ("Study" in dark green) is unreadable
- *  on the green sidebar. Fix: a white rounded card behind it — NOT the
- *  not-yet-uploaded white-text file (brand/studynova-logo-horizontal-white.webp),
- *  which must stay unwired so nothing 404s before it is uploaded. */
-describe("sidebar LOGO: white rounded card on the green sidebar", () => {
-  it("the desktop sidebar wraps the Wordmark in a white rounded card", () => {
+/** Wei 2026-12-11 21:33: the top-left sidebar LOGO is still ugly — after
+ *  background removal the dark-teal "Study" and teal hexagon are nearly
+ *  invisible on the teal sidebar. The white rounded card (b2365c7) was only
+ *  a stopgap and recreates the white box Wei disliked. Fix: a dedicated
+ *  sidebar variant (white hexagon + white "Study" + coral "Nova",
+ *  transparent bg) at /brand/studynova-logo-sidebar.webp, no card. */
+describe("sidebar LOGO: teal-background variant, no white card", () => {
+  it("the desktop sidebar uses the sidebar variant, with no white card", () => {
     const source = read("src/components/AppShell.tsx");
     const aside = source.slice(source.indexOf("{/* Desktop sidebar */}"));
-    const link = aside.slice(0, aside.indexOf("<Wordmark size={42} />"));
-    expect(link).toContain("bg-white");
-    expect(link).toContain("rounded-2xl");
-    expect(link).toContain("overflow-hidden");
-    expect(link).toContain("shadow-[0_3px_0_#1e293b]");
+    expect(aside).toContain('<Wordmark size={42} variant="sidebar" />');
+    const link = aside.slice(0, aside.indexOf('<Wordmark size={42} variant="sidebar" />'));
+    expect(link).not.toContain("bg-white");
+    expect(link).not.toContain("rounded-2xl");
+    expect(link).not.toContain("shadow-[0_3px_0_#1e293b]");
   });
 
-  it("Wordmark scales to its container instead of a fixed vw cap", () => {
+  it("Wordmark maps the sidebar variant to the sidebar file, default to the normal file", () => {
+    const brand = read("src/components/brand.tsx");
+    expect(brand).toContain('variant === "sidebar" ? "/brand/studynova-logo-sidebar.webp" : "/brand/studynova-logo-horizontal.webp"');
+    expect(brand).toContain('variant?: "default" | "sidebar"');
+  });
+
+  it("Wordmark still scales to its container instead of a fixed vw cap", () => {
+    // At size 42 the sidebar render wants ~240px wide in a 232px content
+    // column, so max-w-full is the cap that keeps it inside; the old
+    // min(78vw,360px) cap would not constrain it at desktop widths.
     const brand = read("src/components/brand.tsx");
     expect(brand).toContain("max-w-full");
     expect(brand).not.toContain("max-w-[min(78vw,360px)]");
@@ -39,5 +50,25 @@ describe("sidebar LOGO: white rounded card on the green sidebar", () => {
     expect(read("src/components/brand.tsx")).not.toContain(
       "studynova-logo-horizontal-white",
     );
+  });
+
+  it("every other Wordmark call site stays on the default variant (white/light backgrounds)", () => {
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`],
+      );
+    const hits = walk("src")
+      .filter((f) => /\.(ts|tsx)$/.test(f))
+      .filter((f) => f !== "src/components/brand.tsx")
+      .filter((f) => read(f).includes('variant="sidebar"'));
+    expect(hits).toEqual(["src/components/AppShell.tsx"]);
+  });
+
+  it("the mobile top bar still uses the square mark on its white header (no sidebar variant there)", () => {
+    const source = read("src/components/AppShell.tsx");
+    const header = source.slice(source.indexOf("{/* Header */}"));
+    expect(header).toContain("bg-white");
+    expect(header).toContain("<LogoMark size={62} />");
+    expect(header).not.toContain('variant="sidebar"');
   });
 });

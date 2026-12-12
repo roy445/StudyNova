@@ -10,6 +10,46 @@ import { MaintenanceCountdown } from "@/components/MaintenanceCountdown";
 type TestResult = { name: string; group: string; status: "PASS" | "FAIL" | "SKIP"; durationMs: number; detail: string };
 type ServiceControl = { enabled: boolean; category: "maintenance" | "repair" | "major_release"; title: string; reason: string; description: string; badgeText: string; estimatedRecoveryAt: string | null; message: string; startedAt: string | null; updatedByName: string | null; updatedAt: string | null };
 type MaintenanceAction = "start" | "restore";
+
+/**
+ * 維護／恢復快速帶入文案（Wei 2026-12-11：更新／除錯／搶救／改版都要先帶入）。
+ * 每個預設同時有「開始維護」與「恢復網站」兩邊的文案；點一下帶入，之後仍可再修改。
+ * features/page.tsx 有一份相同的鏡像（兩頁各自維護同一組表單預設值，沿用既有寫法）。
+ */
+type MaintenancePresetCopy = {
+  category: ServiceControl["category"];
+  title: string;
+  reason: string;
+  description: string;
+  badgeText: string;
+  message: string;
+};
+const MAINTENANCE_PRESETS: Array<{ id: string; label: string; start: MaintenancePresetCopy; restore: MaintenancePresetCopy }> = [
+  {
+    id: "update",
+    label: "更新",
+    start: { category: "major_release", title: "系統更新中", reason: "系統更新", description: "StudyNova 目前正在進行系統更新，暫時無法使用。", badgeText: "系統更新中，請稍候", message: "更新完成後會自動通知。" },
+    restore: { category: "major_release", title: "StudyNova 已更新完成", reason: "系統更新", description: "網站已更新完成，恢復正常服務。", badgeText: "已恢復正常服務", message: "更新完成，歡迎回來繼續學習！" },
+  },
+  {
+    id: "bugfix",
+    label: "除錯",
+    start: { category: "repair", title: "系統修復中", reason: "系統修復", description: "StudyNova 目前正在修復問題，暫時無法使用。", badgeText: "系統修復中，請稍候", message: "修復完成後會自動通知。" },
+    restore: { category: "repair", title: "問題已修復", reason: "系統修復", description: "先前的問題已經修復完成，網站恢復正常服務。", badgeText: "已恢復正常服務", message: "問題已修復，歡迎回來繼續學習！" },
+  },
+  {
+    id: "rescue",
+    label: "搶救",
+    start: { category: "repair", title: "網站搶救中", reason: "緊急搶救", description: "StudyNova 目前正在緊急搶救，暫時無法使用。", badgeText: "網站搶救中，請稍候", message: "搶救完成後會自動通知。" },
+    restore: { category: "repair", title: "網站已搶救完成", reason: "緊急搶救", description: "網站已搶救完成，恢復正常服務。維護期間造成不便，敬請見諒。", badgeText: "已恢復正常服務", message: "網站已恢復，歡迎回來繼續學習！" },
+  },
+  {
+    id: "redesign",
+    label: "改版",
+    start: { category: "major_release", title: "網站改版中", reason: "介面改版", description: "StudyNova 目前正在進行改版，暫時無法使用。", badgeText: "網站改版中，請稍候", message: "改版完成後會自動通知。" },
+    restore: { category: "major_release", title: "網站改版完成", reason: "介面改版", description: "網站改版完成，恢復正常服務。", badgeText: "已恢復正常服務", message: "改版完成，歡迎回來看看新的樣子！" },
+  },
+];
 type LearningCenterControl = { status: "enabled" | "repairing" | "disabled"; message: string; updatedAt: string | null };
 const EXPORT_DATASETS = [["vocabulary", "我的單字"], ["notes", "我的筆記"], ["wrong", "錯題本"], ["studyMaterials", "學習資料"], ["plans", "學習計畫"], ["studyRecords", "學習紀錄"], ["focus", "專注紀錄"], ["tasks", "任務紀錄"], ["dailyTasks", "每日任務"], ["achievements", "成就徽章"], ["nova", "Nova 交易"], ["xp", "XP 紀錄"]] as const;
 const EXPORT_FORMATS = [["pdf", "PDF 單字書"], ["docx", "Word 單字書"], ["xlsx", "Excel 單字表"], ["csv", "CSV 表格"], ["json", "JSON"], ["txt", "純文字"], ["md", "Markdown"], ["zip", "ZIP 完整資料"]] as const;
@@ -67,10 +107,20 @@ export default function AdminSystemPage() {
     return () => window.clearTimeout(timer);
   }, [service.data]);
 
+  function applyMaintenancePreset(preset: (typeof MAINTENANCE_PRESETS)[number]) {
+    if (!maintenanceAction) return;
+    const isRestore = maintenanceAction === "restore";
+    const copy = isRestore ? preset.restore : preset.start;
+    // 恢復模式不留預計恢復時間：舊時間清掉，儲存時也不送。
+    setMaintenanceForm((form) => ({ ...form, ...copy, ...(isRestore ? { estimatedRecoveryAt: "" } : {}) }));
+  }
+
   async function saveMaintenance() {
     if (!maintenanceAction) return;
-    const estimatedRecoveryAt = parseTaipeiDateTimeInput(maintenanceForm.estimatedRecoveryAt);
-    if (maintenanceForm.estimatedRecoveryAt && !estimatedRecoveryAt) {
+    const isRestore = maintenanceAction === "restore";
+    // 恢復就是現在：不需要預計恢復時間，開始維護時設的舊時間也不帶過去。
+    const estimatedRecoveryAt = isRestore ? null : parseTaipeiDateTimeInput(maintenanceForm.estimatedRecoveryAt);
+    if (!isRestore && maintenanceForm.estimatedRecoveryAt && !estimatedRecoveryAt) {
       toast.push("error", "預計恢復時間格式無效，請重新選擇台灣時間");
       return;
     }
@@ -385,11 +435,22 @@ export default function AdminSystemPage() {
       <Modal open={maintenanceAction !== null} onClose={() => setMaintenanceAction(null)} title={maintenanceAction === "start" ? "設定網站維護" : "設定恢復網站與通知"} wide>
         <div className="space-y-3">
           <p className="rounded-xl border border-amber-300/20 bg-amber-300/[0.06] p-3 text-xs leading-5 text-muted">{maintenanceAction === "start" ? "儲存後會立即暫停學生端主要 API。請先確認所有文字、時間與通知內容。" : "儲存後會立即解除維護模式，並依照下方內容建立維護完成公告及通知。"}</p>
+          <div>
+            <p className="mb-1.5 text-xs font-semibold text-muted">快速帶入文案</p>
+            <div className="flex flex-wrap gap-2">
+              {MAINTENANCE_PRESETS.map((preset) => (
+                <button key={preset.id} type="button" onClick={() => applyMaintenancePreset(preset)} className="focus-ring rounded-full border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B3D36] transition hover:border-[#0E9F8A] hover:bg-[#D9F2EE]">{preset.label}</button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] leading-4 text-muted">點一下帶入文案，可再修改。</p>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2"><Field label="公告類型"><Select value={maintenanceForm.category} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, category: e.target.value as ServiceControl["category"] })}><option value="maintenance">系統維護</option><option value="repair">系統修復</option><option value="major_release">重大版本更新</option></Select></Field><Field label="頁面標題" required><Input value={maintenanceForm.title} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, title: e.target.value })} /></Field><Field label="徽章文字" required><Input value={maintenanceForm.badgeText} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, badgeText: e.target.value })} /></Field></div>
           <Field label="維護原因" hint="例如：資料庫升級、系統修復或重大版本上線"><Input value={maintenanceForm.reason} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, reason: e.target.value })} /></Field>
           <Field label={maintenanceAction === "start" ? "維護說明" : "恢復後公告內容"} required><Textarea value={maintenanceForm.description} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, description: e.target.value })} className="!min-h-[100px]" /></Field>
           <Field label="使用者提示／通知訊息" required><Textarea value={maintenanceForm.message} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, message: e.target.value })} className="!min-h-[80px]" /></Field>
-          <Field label="預計恢復時間（台灣時間）" hint="倒數與頁面顯示都使用這個時間；不需在說明文字重複輸入"><Input type="datetime-local" value={maintenanceForm.estimatedRecoveryAt} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, estimatedRecoveryAt: e.target.value })} /></Field>
+          {maintenanceAction === "start" && (
+            <Field label="預計恢復時間（台灣時間）" hint="倒數與頁面顯示都使用這個時間；不需在說明文字重複輸入"><Input type="datetime-local" value={maintenanceForm.estimatedRecoveryAt} onChange={(e) => setMaintenanceForm({ ...maintenanceForm, estimatedRecoveryAt: e.target.value })} /></Field>
+          )}
           <div className="grid gap-2 sm:grid-cols-2"><Button variant="outline" onClick={() => setMaintenancePreviewOpen(true)}>預覽維護頁（不儲存）</Button><Button onClick={saveMaintenance}>{maintenanceAction === "start" ? "確認設定並開始維護" : "確認設定並恢復網站、發送通知"}</Button></div>
         </div>
       </Modal>
@@ -400,7 +461,7 @@ export default function AdminSystemPage() {
           {maintenanceForm.reason && <p className="mt-2 text-sm font-semibold text-[#92400e]">維護原因：{maintenanceForm.reason}</p>}
           <p className="mx-auto mt-3 max-w-xl whitespace-pre-line text-sm leading-7 text-slate-600">{maintenanceForm.description}</p>
           <p className="mx-auto mt-4 max-w-xl rounded-xl border border-amber-200/15 bg-amber-300/[0.07] p-3 text-sm text-[#92400e]">{maintenanceForm.message}</p>
-          {parseTaipeiDateTimeInput(maintenanceForm.estimatedRecoveryAt) && <><p className="mt-4 text-xs text-[#92400e]">預計恢復時間（台灣時間）：{formatTaipeiDateTime(parseTaipeiDateTimeInput(maintenanceForm.estimatedRecoveryAt)!)}</p><MaintenanceCountdown targetAt={parseTaipeiDateTimeInput(maintenanceForm.estimatedRecoveryAt)} /></>}
+          {maintenanceAction === "start" && parseTaipeiDateTimeInput(maintenanceForm.estimatedRecoveryAt) && <><p className="mt-4 text-xs text-[#92400e]">預計恢復時間（台灣時間）：{formatTaipeiDateTime(parseTaipeiDateTimeInput(maintenanceForm.estimatedRecoveryAt)!)}</p><MaintenanceCountdown targetAt={parseTaipeiDateTimeInput(maintenanceForm.estimatedRecoveryAt)} /></>}
           <p className="mt-5 text-xs text-[#0b6fa4]/70">你的帳號與學習資料會保留。</p>
         </div>
       </Modal>

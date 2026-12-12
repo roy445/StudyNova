@@ -33,7 +33,7 @@ import { deleteObject, putObject, verifyBlobFileType } from "../storage";
 import { analysisScopes, fileContexts, solutionSessions } from "@/db/schema";
 import { analyzeSolution, createFileContext } from "../unified-ai-engine";
 import { AppError } from "../errors";
-import { moderationFooter, moderateUserContent } from "../content-moderation";
+import { moderateUserContent } from "../content-moderation";
 import { readObject } from "../storage";
 import { AI_SOLUTION_UPLOAD_FEATURE } from "../quota-policy";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
@@ -49,6 +49,9 @@ const MODES = {
   review: "複習模式：規劃複習順序，做間隔重複建議。",
   quick: "快速模式：用 3 句話內回答，直接給結論。",
 } as const;
+/** 每次新對話 Novi 的第一則訊息：自我介紹（Wei 2026-12-11：每一次新對話都要）。舊對話不重插。 */
+export const NOVI_SELF_INTRO =
+  "嗨，我是 Novi，你的專屬 AI 學習夥伴。把題目、文章或照片傳給我，我陪你一步一步弄懂；想規劃讀書、分析弱點或複習錯題，也可以直接說。";
 const CONTEXT_KEYS = ["grades", "wrong", "materials", "plan", "tasks", "settings"] as const;
 const AI_SOLUTION_MAX_FILE_BYTES = 18 * 1024 * 1024;
 const AI_SOLUTION_CONTENT_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif", "image/heic", "application/pdf"]);
@@ -258,6 +261,7 @@ export const routes: RouteDef[] = [
           contextMaterialId: body.contextMaterialId ?? null,
         })
         .returning();
+      await db.insert(aiMessages).values({ conversationId: rows[0].id, role: "assistant", content: NOVI_SELF_INTRO });
       return { conversation: rows[0] };
     },
   }),
@@ -418,7 +422,7 @@ export const routes: RouteDef[] = [
           system:
             `你是 StudyNova 的 AI 學習助理 Novi，服務台灣國高中學生。${MODES[conv.mode as keyof typeof MODES] ?? MODES.teacher}\n` +
             policyInstructions(policy, { examMode: conv.mode === "exam" || conv.mode === "hint" }) + "\n" +
-            "你不能自行修改使用者資料。當學生的要求明確時，直接在 action 欄位提出要做的事，系統會立即執行，不需要學生再確認；回覆只寫「好，我現在就做。」（可以加上要做的事，例如：好，我現在就做，把這篇文章翻成 PDF。）。當要求不清楚時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好）；可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才直接生成。\n" +
+            "你不能自行修改使用者資料。當學生的要求明確時，直接在 action 欄位提出要做的事。寫入或修改個人資料的 action（建立任務、筆記、教材、測驗、單字資料夾、修改計畫、儲存記憶），系統會先把預覽列出來，等學生點「執行」確認後才真正寫入；回覆要寫「好，我先列出來給你確認。」並說明會做什麼。只有生成檔案（create_artifact）會立即執行，回覆寫「好，我現在就做。」（可以加上要做的事，例如：好，我現在就做，把這篇文章翻成 PDF。）。當要求不清楚時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好）；可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才直接生成。\n" +
             '回傳 JSON：{"reply":"回覆內容（markdown）","importance":"normal|important|critical","action":{"type":"create_task|create_note|create_material|create_quiz|create_vocabulary_folder|update_plan|create_artifact|save_memory","payload":{...},"preview":"一句話說明將要做什麼"}|null}\n' +
             "記憶規則：本次對話內容只能透過對話紀錄暫存，不能自行寫入全站記憶。若某個使用者明確表達、且未來其他對話也確實需要的學習偏好，才提出 save_memory action，系統會直接儲存；key 只能是 preferred_name、learning_style、explanation_preference、reminder_preference，payload 為 {key,value}。不得保存身分證、地址、聯絡方式、健康、財務或其他不必要私人資訊。\n" +
             "importance 規則：normal 是一般說明；important 是考試重點、常見錯誤或需要特別注意的內容；critical 是安全、截止時間、明確答案或不可忽略的關鍵提醒。回答中可用 markdown 條列整理內容。\n" +
@@ -465,7 +469,7 @@ export const routes: RouteDef[] = [
         .values({
           conversationId: conv.id,
           role: "assistant",
-          content: `${reply}${moderationFooter()}`,
+          content: reply,
           importance: ["normal", "important", "critical"].includes(String(data.importance)) ? String(data.importance) : "normal",
           provider: meta.provider,
           model: meta.model,
@@ -596,6 +600,7 @@ export const routes: RouteDef[] = [
           .returning();
         result = { quiz: rows[0] };
       } else if (action.type === "update_plan") {
+        if (!conv.allowContext.includes("plan")) throw fail("AI_ACTION_SCOPE_REQUIRED", { message: "修改讀書計畫前，請先在對話上方開啟「讀書計畫」授權，Novi 才能讀取並修改今天的計畫。" });
         const parsed = z
           .object({ blocks: z.array(z.object({ subject: z.string().min(1).max(20), minutes: z.number().int().min(5).max(240), focus: z.string().max(120).default("") })).min(1).max(6) })
           .parse(payload);

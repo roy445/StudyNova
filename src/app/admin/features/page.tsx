@@ -46,6 +46,45 @@ function FeatureUsageLine({ summary }: { summary: FeatureUsageSummary | undefine
   return <p className="mt-1 text-[11px] leading-4 text-muted">今日使用：{summary.users} 人 · 共 {summary.total} 次{summary.atLimit > 0 ? ` · ${summary.atLimit} 人已用完今日額度（${pct}%）` : " · 無人用完額度"}</p>;
 }
 type ServiceControl = { enabled: boolean; category: "maintenance" | "repair" | "major_release"; title: string; reason: string; description: string; badgeText: string; estimatedRecoveryAt: string | null; message: string; startedAt: string | null; updatedByName: string | null; updatedAt: string | null };
+
+/**
+ * 維護／恢復快速帶入文案（Wei 2026-12-11：更新／除錯／搶救／改版都要先帶入）。
+ * system/page.tsx 有一份相同的鏡像（兩頁各自維護同一組表單預設值，沿用既有寫法）。
+ */
+type MaintenancePresetCopy = {
+  category: ServiceControl["category"];
+  title: string;
+  reason: string;
+  description: string;
+  badgeText: string;
+  message: string;
+};
+const MAINTENANCE_PRESETS: Array<{ id: string; label: string; start: MaintenancePresetCopy; restore: MaintenancePresetCopy }> = [
+  {
+    id: "update",
+    label: "更新",
+    start: { category: "major_release", title: "系統更新中", reason: "系統更新", description: "StudyNova 目前正在進行系統更新，暫時無法使用。", badgeText: "系統更新中，請稍候", message: "更新完成後會自動通知。" },
+    restore: { category: "major_release", title: "StudyNova 已更新完成", reason: "系統更新", description: "網站已更新完成，恢復正常服務。", badgeText: "已恢復正常服務", message: "更新完成，歡迎回來繼續學習！" },
+  },
+  {
+    id: "bugfix",
+    label: "除錯",
+    start: { category: "repair", title: "系統修復中", reason: "系統修復", description: "StudyNova 目前正在修復問題，暫時無法使用。", badgeText: "系統修復中，請稍候", message: "修復完成後會自動通知。" },
+    restore: { category: "repair", title: "問題已修復", reason: "系統修復", description: "先前的問題已經修復完成，網站恢復正常服務。", badgeText: "已恢復正常服務", message: "問題已修復，歡迎回來繼續學習！" },
+  },
+  {
+    id: "rescue",
+    label: "搶救",
+    start: { category: "repair", title: "網站搶救中", reason: "緊急搶救", description: "StudyNova 目前正在緊急搶救，暫時無法使用。", badgeText: "網站搶救中，請稍候", message: "搶救完成後會自動通知。" },
+    restore: { category: "repair", title: "網站已搶救完成", reason: "緊急搶救", description: "網站已搶救完成，恢復正常服務。維護期間造成不便，敬請見諒。", badgeText: "已恢復正常服務", message: "網站已恢復，歡迎回來繼續學習！" },
+  },
+  {
+    id: "redesign",
+    label: "改版",
+    start: { category: "major_release", title: "網站改版中", reason: "介面改版", description: "StudyNova 目前正在進行改版，暫時無法使用。", badgeText: "網站改版中，請稍候", message: "改版完成後會自動通知。" },
+    restore: { category: "major_release", title: "網站改版完成", reason: "介面改版", description: "網站改版完成，恢復正常服務。", badgeText: "已恢復正常服務", message: "改版完成，歡迎回來看看新的樣子！" },
+  },
+];
 const CATEGORY: Record<string, string[]> = {
   AI: ["ai", "novi", "solution", "ocr", "quiz"],
   學習: ["word", "vocabulary", "study", "wrong", "sentence", "material", "plan"],
@@ -126,9 +165,18 @@ export default function AdminFeaturesPage() {
       toast.push("success", `已${enabled ? "開啟" : "關閉"} ${features.length} 個功能`);
     } catch (error) { toast.push("error", errorMessage(error)); } finally { setBusy(false); }
   }
+  function applyServicePreset(preset: (typeof MAINTENANCE_PRESETS)[number]) {
+    // 服務總開關沒有開始／恢復兩種模式：依目前狀態決定帶入哪一邊的文案。
+    // 維護中＝下一步是恢復：帶入恢復文案並清掉舊的預計恢復時間。
+    const isRestore = service.data?.enabled === false;
+    const copy = isRestore ? preset.restore : preset.start;
+    setMaintenanceDraft((draft) => ({ ...draft, ...copy, ...(isRestore ? { estimatedRecoveryAt: "" } : {}) }));
+  }
+
   async function saveService(enabled: boolean) {
-    const estimatedRecoveryAt = parseTaipeiDateTimeInput(maintenanceDraft.estimatedRecoveryAt);
-    if (maintenanceDraft.estimatedRecoveryAt && !estimatedRecoveryAt) {
+    // 恢復就是現在：不看預計恢復時間，也不把舊時間帶過去。
+    const estimatedRecoveryAt = enabled ? null : parseTaipeiDateTimeInput(maintenanceDraft.estimatedRecoveryAt);
+    if (!enabled && maintenanceDraft.estimatedRecoveryAt && !estimatedRecoveryAt) {
       toast.push("error", "預計恢復時間格式無效，請重新選擇台灣時間");
       return;
     }
@@ -174,11 +222,20 @@ export default function AdminFeaturesPage() {
     </Card>
     <Card title="全站服務總開關" subtitle="這是唯一的全站服務狀態來源；施工會在 server-side 擋住公開頁與學生端 App，不刪除 session、不清除 cookie，管理員仍可進入後台恢復。維護快捷中心也會同步這個開關。">
       <div className="flex flex-wrap items-center gap-3"><span className={`rounded-full px-3 py-1 text-xs ${service.data?.enabled !== false ? "bg-teal-400/15 text-[#0B3D36]" : "bg-orange-400/15 text-[#E85A4A]"}`}>{service.data?.enabled !== false ? "🟢 正常服務" : "🟠 施工中"}</span><Button size="sm" variant={service.data?.enabled === false ? "primary" : "ghost"} loading={busy} onClick={() => void saveService(true)}>🚀 立即恢復網站</Button><Button size="sm" variant="ghost" loading={busy} onClick={() => void saveService(false)}>開始施工</Button></div>
+      <div className="mt-4">
+        <p className="mb-1.5 text-xs font-semibold text-muted">快速帶入文案</p>
+        <div className="flex flex-wrap gap-2">
+          {MAINTENANCE_PRESETS.map((preset) => (
+            <button key={preset.id} type="button" onClick={() => applyServicePreset(preset)} className="focus-ring rounded-full border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B3D36] transition hover:border-[#0E9F8A] hover:bg-[#D9F2EE]">{preset.label}</button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-[11px] leading-4 text-muted">點一下帶入文案，可再修改。恢復網站時不需要填寫預計恢復時間。</p>
+      </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <Field label="公告類型"><Select value={maintenanceDraft.category} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, category: event.target.value as ServiceControl["category"] }))}><option value="maintenance">系統維護</option><option value="repair">系統修復</option><option value="major_release">重大版本更新</option></Select></Field>
         <Field label="施工標題"><Input value={maintenanceDraft.title} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, title: event.target.value }))} /></Field>
         <Field label="封條文字"><Input value={maintenanceDraft.badgeText} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, badgeText: event.target.value }))} /></Field>
-        <Field label="預計恢復時間（台灣時間）" hint="倒數與頁面顯示都使用此欄位；不需在說明文字重複輸入時間"><Input type="datetime-local" value={maintenanceDraft.estimatedRecoveryAt} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, estimatedRecoveryAt: event.target.value }))} /></Field>
+        <Field label="預計恢復時間（台灣時間）" hint="只在「開始施工」時使用；點「立即恢復網站」時不需要填寫，恢復就是現在"><Input type="datetime-local" value={maintenanceDraft.estimatedRecoveryAt} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, estimatedRecoveryAt: event.target.value }))} /></Field>
         <Field label="維護原因"><Input value={maintenanceDraft.reason} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, reason: event.target.value }))} /></Field><Field label="自訂通知內容"><Input value={maintenanceDraft.message} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, message: event.target.value }))} /></Field>
       </div>
       <Field label="施工說明"><Textarea value={maintenanceDraft.description} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, description: event.target.value }))} className="mt-1" /></Field>

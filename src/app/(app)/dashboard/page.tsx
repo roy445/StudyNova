@@ -11,6 +11,7 @@ import { WordsPanel } from "@/features/study/panels-c";
 import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
 import { LevelMap } from "@/components/LevelMap";
 import AnnouncementMarquee from "@/components/AnnouncementMarquee";
+import ShareInviteButton from "@/components/ShareInviteButton";
 import { AchievementBadges } from "@/components/AchievementBadges";
 import { compressScope, type LevelHub } from "@/lib/level-map";
 
@@ -24,7 +25,8 @@ import { compressScope, type LevelHub } from "@/lib/level-map";
 // renders one track per subject now (Wei 2026-12-11) — 地理/歷史 are shown
 // as coming-soon nodes in their own tracks. The second Novi banner at the
 // bottom is gone too — the hero CTA + the Novi dock are enough.
-// Kept: hero (CTAs only to 刷題 / 單字), 學習進度地圖 (LevelMap + 一行推薦),
+// Kept: hero (CTAs to 刷題 / 單字 / 分享給好友 — share reconnected 2026-12-11,
+// Wei: share button + rewards on desktop and mobile), 學習進度地圖 (LevelMap + 一行推薦),
 // 段考單字總複習 (ExamVocabularyReviewSection), 每日單字 (WordsPanel),
 // 成就徽章（縮成一行）. Removed: 任務與獎勵、學習分析、
 // 成績趨勢、錯誤模式、精熟度、主動提醒、考試/段考倒數、活動、每週小考、
@@ -69,12 +71,12 @@ export default function DashboardPage() {
         const firstHub = examHubs.data?.hubs[0];
         const mockHref = openPrep ? `/exam-prep/${openPrep.id}` : firstHub ? `/exam-hubs/${firstHub.id}` : null;
         const hasMock = Boolean(openPrep || firstHub);
-        const topAnnouncements = data.announcements.filter((announcement) => announcement.importance === "high" || announcement.importance === "critical" || announcement.pinned).slice(0, 2);
+        const topAnnouncements = data.announcements.filter((announcement) => announcement.importance === "high" || announcement.importance === "critical" || announcement.pinned).slice(0, 4);
         return (
           <section aria-label="今日主行動" className="game-novi-banner anim-in overflow-visible">
             
             <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-              <span className="novi-hero-bob shrink-0 self-start sm:self-center"><NoviAvatar size={64} state="happy" /></span>
+              <span className="shrink-0 self-start sm:self-center"><NoviAvatar size={64} state="happy" /></span>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#0B7A6B]">{data.greeting}・{data.today}</p>
                 <h1 className="mt-1 text-2xl font-black text-[#1e293b] sm:text-3xl">Novi 說：今天，先完成一件小事</h1>
@@ -87,8 +89,9 @@ export default function DashboardPage() {
                   </Link>
                 )}
                 <Link href="/exam-vocabulary">
-                  <Button size="lg" variant="ghost" className="!rounded-full px-6">背單字 →</Button>
+                  <Button size="lg" variant="game-gold" className="!rounded-full px-6">背單字 →</Button>
                 </Link>
+                <ShareInviteButton />
               </div>
             </div>
             <AnnouncementMarquee announcements={topAnnouncements} />

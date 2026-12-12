@@ -5,6 +5,7 @@ const migration = readFileSync("drizzle/0138_content_moderation.sql", "utf8");
 const moderation = readFileSync("src/server/content-moderation.ts", "utf8");
 const aiRoute = readFileSync("src/server/routes/ai-routes.ts", "utf8");
 const teachingRoute = readFileSync("src/server/routes/teaching-room-routes.ts", "utf8");
+const aiPage = readFileSync("src/app/(app)/ai/page.tsx", "utf8");
 
  describe("content moderation safety contract", () => {
   it("stores full evidence, warning count and indexes", () => {
@@ -24,8 +25,11 @@ const teachingRoute = readFileSync("src/server/routes/teaching-room-routes.ts", 
     expect(teachingRoute).toContain('channel: "teaching_room"');
   });
 
-  it("requires the bottom-of-chat safety reminder", () => {
-    expect(aiRoute).toContain("moderationFooter");
-    expect(teachingRoute).toContain("moderationFooter");
+  it("does not append a disclaimer to every AI reply (Wei 2026-12-11: page footer only)", () => {
+    expect(aiRoute).not.toContain("moderationFooter");
+    expect(teachingRoute).not.toContain("moderationFooter");
+    expect(moderation).not.toContain("moderationFooter");
+    // The static footer at the bottom of the /ai page keeps the same sentence.
+    expect(aiPage).toContain("AI 回覆請雙重確認；請遵守");
   });
 });

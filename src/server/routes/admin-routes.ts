@@ -157,6 +157,45 @@ async function loadExpertSettings(input?: unknown) {
   return EXPERT_SETTINGS_SCHEMA.parse(row?.value ?? {});
 }
 
+const MAINTENANCE_COMPLETION_TITLE = "StudyNova 維護完成";
+const MAINTENANCE_COMPLETION_BODY = "網站維護已完成，所有主要功能現在可以正常使用。感謝你的耐心等候。";
+// PATCH /admin/service-control 的 zod 預設維護文案：管理員沒填就長這樣，
+// 不能當成完成公告。
+const MAINTENANCE_TITLE_DEFAULT = "系統施工中";
+const MAINTENANCE_DESCRIPTION_DEFAULT = "StudyNova 目前正在進行系統維護與更新，暫時無法使用。";
+const MAINTENANCE_MESSAGE_DEFAULT = "請稍後再回來看看！";
+
+/**
+ * 恢復完成公告的標題／內文：用管理員這次填的「恢復內容」。
+ *
+ * 恢復表單是從維護中的 service_control 預填的，沒改過的欄位送來的仍是
+ * 維護文案（例如標題「系統施工中」、說明「StudyNova 目前正在進行系統
+ * 維護與更新，暫時無法使用。」）；直接拿來當完成公告，會在恢復後還跟
+ * 使用者說網站不能用。只有「真的改過／選了恢復預設」的內容才用，
+ * 否則退回原本的固定文案。內文優先用 description（恢復後公告內容），
+ * 其次用 message（通知訊息）。
+ */
+export function resolveMaintenanceCompletionCopy(args: {
+  title: string;
+  description: string;
+  message: string;
+  storedTitle: string;
+  storedDescription: string;
+  storedMessage: string;
+}): { title: string; body: string } {
+  const isUnchangedMaintenanceCopy = (value: string, stored: string, schemaDefault: string) =>
+    value.trim() === "" || value.trim() === stored.trim() || value === schemaDefault;
+  const title = isUnchangedMaintenanceCopy(args.title, args.storedTitle, MAINTENANCE_TITLE_DEFAULT)
+    ? MAINTENANCE_COMPLETION_TITLE
+    : args.title;
+  const body = !isUnchangedMaintenanceCopy(args.description, args.storedDescription, MAINTENANCE_DESCRIPTION_DEFAULT)
+    ? args.description
+    : !isUnchangedMaintenanceCopy(args.message, args.storedMessage, MAINTENANCE_MESSAGE_DEFAULT)
+      ? args.message
+      : MAINTENANCE_COMPLETION_BODY;
+  return { title, body };
+}
+
 export const routes: RouteDef[] = [
   route({
     method: "GET",
@@ -744,7 +783,16 @@ export const routes: RouteDef[] = [
         console.error("[maintenance-history] recording failed", { message: error instanceof Error ? error.message.slice(0, 240) : "unknown database error" });
       }
       if (body.enabled && current.enabled === false && body.announceOnEnable) {
-        const announcement = (await db.insert(announcements).values({ title: "StudyNova 維護完成", body: "網站維護已完成，所有主要功能現在可以正常使用。感謝你的耐心等候。", link: "/dashboard", targetFeature: "all", category: "system", announcementType: "maintenance", importance: "high", audience: "all", audienceIds: [], notify: true, push: true, showHome: true, showPwa: true, pinned: true, marquee: true, status: "published", startsAt: new Date(), createdBy: admin.userId }).returning())[0];
+        // 恢復完成公告要用管理員這次填的「恢復內容」：見 resolveMaintenanceCompletionCopy。
+        const completion = resolveMaintenanceCompletionCopy({
+          title: body.title,
+          description: body.description,
+          message: body.message,
+          storedTitle: typeof current.title === "string" ? current.title : "",
+          storedDescription: typeof current.description === "string" ? current.description : "",
+          storedMessage: typeof current.message === "string" ? current.message : "",
+        });
+        const announcement = (await db.insert(announcements).values({ title: completion.title, body: completion.body, link: "/dashboard", targetFeature: "all", category: "system", announcementType: "maintenance", importance: "high", audience: "all", audienceIds: [], notify: true, push: true, showHome: true, showPwa: true, pinned: true, marquee: true, status: "published", startsAt: new Date(), createdBy: admin.userId }).returning())[0];
         if (announcement) for (const userId of await resolveAudience("all", [])) await notify({ userId, kind: "announcement", title: `📢 ${announcement.title}`, body: announcement.body, link: announcement.link, push: true, dedupeKey: `maintenance-complete:${announcement.id}:${userId}` });
       }
       await adminLog({ actorId: admin.userId, action: body.enabled ? "service.enable" : "service.disable", targetType: "platform", targetId: "service_control", after: value, ip: ctx.ip });

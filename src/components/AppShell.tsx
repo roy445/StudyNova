@@ -71,22 +71,11 @@ const PAGE_PROMPTS: Record<string, string> = {
 
 
 
-const NOVI_MODES = [
-  { key: "teacher", label: "學習教練", description: "陪你規劃學習、拆解觀念，讓今天先完成一小步。" },
-  { key: "solve", label: "解題模式", description: "一步一步分析題目，不直接跳到答案。" },
-  { key: "hint", label: "提示模式", description: "只給剛剛好的提示，保留你自己思考的空間。" },
-  { key: "exam", label: "考試模式", description: "用考試節奏練習，先作答再看解析。" },
-  { key: "note", label: "筆記模式", description: "把重點整理成清楚、可複習的筆記。" },
-  { key: "wrong", label: "錯題模式", description: "找出錯題背後的觀念漏洞，安排補強。" },
-  { key: "review", label: "複習模式", description: "依照記憶曲線幫你回顧最容易忘記的內容。" },
-  { key: "quick", label: "快速模式", description: "用最短的回答，快速處理一個明確問題。" },
-];
-
 const FEATURE_BY_PATH: Record<string, string> = { "/learning": "learning", "/solve": "solve", "/ai": "ai", "/compress": "compress", "/export": "export", "/essay": "essay", "/study": "study", "/learning-workspace": "learning-workspace", "/study-plan": "study-plan", "/english-reader": "english-reader", "/weekly": "weekly", "/challenge": "challenge", "/online-pk": "online-pk", "/grades": "grades", "/report": "report", "/admin": "admin", "/profile": "profile", "/dashboard": "dashboard" };
 const FEATURE_GUIDANCE: Record<string, { title: string; text: string }> = {
   learning: { title: "線上學習使用提醒", text: "課程內容依正式教材建立；尚未完成的科目與互動模型會明確顯示開發中，不使用假功能。" },
   dashboard: { title: "首頁使用提醒", text: "今日建議僅供參考，可依時間與狀態自由選擇，不需要全部完成。" },
-  ai: { title: "Novi AI 使用提醒", text: "切換模式後請查看用途說明；涉及成績、錯題、計畫或寫入資料時，請先確認授權與動作預覽。" },
+  ai: { title: "Novi AI 使用提醒", text: "直接提問即可，不用選模式；涉及成績、錯題、計畫或寫入資料時，請先確認授權與動作預覽。" },
   solve: { title: "解題專區使用提醒", text: "解題專區開放各科目；可以貼上文字或上傳題目圖片。AI 解析是學習輔助，請先理解步驟再確認答案。" },
   compress: { title: "智慧壓縮使用提醒", text: "請確認原始檔案、目標大小與輸出格式；批次壓縮後請先預覽內容，再下載 ZIP。" },
   export: { title: "資料匯出使用提醒", text: "只會匯出你的資料。請先查看樣本預覽，正式下載前會兩次確認並扣除對應 Nova。" },
@@ -137,8 +126,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [noviState, setNoviState] = useState<NoviState>("idle");
-  const [advice, setAdvice] = useState<string>("");
-  const [adviceLoading, setAdviceLoading] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   // Non-essential shell work (gift rain/popup, install/usage guides)
   // waits for first paint / idle — the page itself never waits
@@ -163,7 +150,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [pkRoomJoining, setPkRoomJoining] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [quickChatId, setQuickChatId] = useState<string | null>(null);
-  const [quickChatMode, setQuickChatMode] = useState("teacher");
   const [quickChatInput, setQuickChatInput] = useState("");
   const [quickChatReply, setQuickChatReply] = useState("");
   const [quickChatSending, setQuickChatSending] = useState(false);
@@ -349,7 +335,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       setNoviMinimized(true);
     }, 90_000);
     return () => window.clearTimeout(timer);
-  }, [noviOpen, quickChatReply, advice]);
+  }, [noviOpen, quickChatReply]);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof PerformanceObserver === "undefined") return;
@@ -441,24 +427,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     }
   }, [query, toast]);
 
-  const askQuick = useCallback(
-    async (kind: "weak_focus") => {
-      setAdviceLoading(true);
-      setNoviState("thinking");
-      try {
-        const res = await apiPost<{ text: string }>("/ai/quick", { kind });
-        setAdvice(res.text);
-        setNoviState("happy");
-      } catch (err) {
-        setNoviState("error");
-        toast.push("error", err instanceof Error ? err.message : "Novi 暫時無法回應");
-      } finally {
-        setAdviceLoading(false);
-      }
-    },
-    [toast],
-  );
-
   const sendQuickChat = useCallback(async () => {
     const content = quickChatInput.trim();
     if (!content || quickChatSending) return;
@@ -468,7 +436,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     try {
       let conversationId = quickChatId;
       if (!conversationId) {
-        const created = await apiPost<{ conversation: { id: string } }>("/ai/conversations", { mode: quickChatMode, allowContext: ["settings", "grades", "wrong", "plan"] });
+        const created = await apiPost<{ conversation: { id: string } }>("/ai/conversations", { mode: "teacher", allowContext: [] });
         conversationId = created.conversation.id;
         setQuickChatId(conversationId);
       }
@@ -481,14 +449,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     } finally {
       setQuickChatSending(false);
     }
-  }, [quickChatInput, quickChatSending, quickChatId, quickChatMode, toast]);
-
-  const changeQuickMode = useCallback(async (mode: string) => {
-    setQuickChatMode(mode);
-    const selected = NOVI_MODES.find((item) => item.key === mode);
-    if (selected) setQuickChatReply(`已切換至「${selected.label}」：${selected.description}`);
-    if (quickChatId) await apiPatch(`/ai/conversations/${quickChatId}`, { mode });
-  }, [quickChatId]);
+  }, [quickChatInput, quickChatSending, quickChatId, toast]);
 
   const uploadAvatar = useCallback(async (file: File) => {
     setAvatarBusy(true);
@@ -623,8 +584,8 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       {maintenance?.enabled && <MaintenanceNotice state={maintenance} />}
       {/* Desktop sidebar */}
       <aside className="print:hidden sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 border-r-[3px] border-[#1e293b] bg-[#0e9f8a] px-3 py-4 lg:flex">
-        <Link href="/dashboard" className="focus-ring mb-4 block overflow-hidden rounded-2xl bg-white px-3 py-2 shadow-[0_3px_0_#1e293b]">
-          <Wordmark size={42} />
+        <Link href="/dashboard" className="focus-ring mb-4 block px-1 py-1" aria-label="StudyNova 首頁">
+          <Wordmark size={42} variant="sidebar" />
         </Link>
         <nav className="flex-1 space-y-1 overflow-y-auto scroll-thin">
           {buildStudentNav(
@@ -736,6 +697,14 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                       className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm text-muted transition hover:bg-[#F4FAF9] hover:text-[var(--text)]"
                     >
                       <span>個人設定</span><span aria-hidden="true">→</span>
+                    </Link>
+                    <Link
+                      href="/invite"
+                      role="menuitem"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm text-muted transition hover:bg-[#F4FAF9] hover:text-[var(--text)]"
+                    >
+                      <span className="flex items-center gap-2"><SymbolIcon name="share" size={15} />分享給好友</span><span aria-hidden="true">→</span>
                     </Link>
                     <button
                       type="button"
@@ -870,13 +839,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
               </button>
             </div>
             <div className="mx-3 mt-3 rounded-2xl border border-[#7CC7E8]/40 bg-[#E3F3FB] p-2.5">
-              <div className="flex items-center gap-2">
-                <label htmlFor="novi-quick-mode" className="shrink-0 text-[10px] font-semibold text-[#0b6fa4]">對話模式</label>
-                <select id="novi-quick-mode" value={quickChatMode} onChange={(event) => void changeQuickMode(event.target.value)} className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-white px-2 py-1.5 text-xs text-[var(--text)]">
-                  {NOVI_MODES.map((mode) => <option key={mode.key} value={mode.key}>{mode.label}</option>)}
-                </select>
-              </div>
-              <p className="mt-1.5 text-[10px] leading-4 text-muted">{NOVI_MODES.find((mode) => mode.key === quickChatMode)?.description}</p>
+              <p className="text-[11px] font-semibold leading-5 text-[#0b6fa4]">Novi 統一對話 — 不用選模式，直接問就好。</p>
               {quickChatReply && <div className="mt-2 max-h-28 overflow-y-auto rounded-2xl rounded-tl-md border border-[#0E9F8A]/20 bg-white p-2.5 text-xs leading-relaxed shadow-sm">{quickChatReply}</div>}
               {quickChatSending && (
                 <div className="mt-2 flex items-center gap-2.5 rounded-2xl rounded-tl-md border border-[#0E9F8A]/20 bg-white px-3 py-2.5 shadow-sm" aria-live="polite">
@@ -890,16 +853,16 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
               </div>
             </div>
             <div className="mx-3 mt-2 max-h-40 overflow-y-auto scroll-thin rounded-2xl border border-[#0E9F8A]/15 bg-[#F4FAF9] p-2.5 text-xs leading-relaxed">
-              {adviceLoading ? <Skeleton lines={2} /> : advice || pagePrompt || "請輸入問題，我會提供學習解析。"}
+              {pagePrompt || "請輸入問題，我會提供學習解析。"}
             </div>
             <div role="menu" aria-label="Novi 快速功能" className="mx-3 mb-3 mt-2 grid grid-cols-2 gap-1.5">
-              <Button size="sm" variant="ghost" className="!rounded-full border border-[#0E9F8A]/30 !text-[#0B7A6B] hover:!bg-[#EAF7F5]" onClick={() => askQuick("weak_focus")}>
+              <Button size="sm" variant="ghost" className="!rounded-full border border-[#0E9F8A]/30 !text-[#0B7A6B] hover:!bg-[#EAF7F5]" onClick={() => router.push(`/ai?say=${encodeURIComponent("幫我分析我的弱點")}`)}>
                 弱點分析
               </Button>
               <Button size="sm" variant="ghost" className="!rounded-full border border-[#0E9F8A]/30 !text-[#0B7A6B] hover:!bg-[#EAF7F5]" onClick={() => router.push("/ai")}>
                 問 AI
               </Button>
-              <Button size="sm" variant="ghost" className="!rounded-full border border-[#0E9F8A]/30 !text-[#0B7A6B] hover:!bg-[#EAF7F5]" onClick={() => router.push("/study?tab=wrong")}>
+              <Button size="sm" variant="ghost" className="!rounded-full border border-[#0E9F8A]/30 !text-[#0B7A6B] hover:!bg-[#EAF7F5]" onClick={() => router.push(`/ai?say=${encodeURIComponent("幫我看一下最近的錯題，告訴我該補強什麼")}`)}>
                 最近錯題{summary.data?.dueWrong ? `（${summary.data.dueWrong}）` : ""}
               </Button>
             </div>
