@@ -27,10 +27,10 @@ import { apiGet, apiPost, useApi } from "@/lib/api";
 import { Badge, Button, Card, Confirm, ErrorState, Input, Modal, Skeleton, Textarea, useToast } from "@/components/ui";
 import { FILL_BLANK_MARKER, type FillBlankClient } from "@/lib/question-types";
 
-type Question = { id: string; type: string; stem: string; options: string[]; points: number; estimatedSeconds: number; images?: Array<{ src: string; alt: string }>; pickCount?: number; blanks?: FillBlankClient[] };
+type Question = { id: string; type: string; stem: string; options: string[]; points: number; estimatedSeconds: number; images?: Array<{ src: string; alt: string }>; pickCount?: number; blanks?: FillBlankClient[]; wordBank?: string[] };
 type HubControls = { name: string; examNumber: string; targetScore: number; announcement: string; allowTimedExam: boolean; allowScoreAnalysis: boolean };
 type TranslationResult = { questionId: string; studentAnswer: string; referenceAnswer: string; maxPoints: number; status: "judging" | "judged" | "unjudged" | "unanswered"; score?: number | null; reason?: string | null; comment?: string | null; wrongWords?: Array<{ written: string; correct: string }>; suggestions?: string[] };
-type TimedResult = { score: number | null; total: number | null; percentage: number | null; analysisEnabled: boolean; translations?: TranslationResult[]; translationTotal?: number };
+type TimedResult = { score: number | null; total: number | null; percentage: number | null; analysisEnabled: boolean; translations?: TranslationResult[]; translationTotal?: number; freePoints?: Array<{ questionNumber: number; letter: string; answer: string; points: number }> };
 
 type PaletteState = "current" | "answered" | "skipped" | "unanswered";
 
@@ -84,6 +84,16 @@ function QuestionStem({ question, value, onToggle, onFill, onText }: {
     return (
       <div>
         <p className="mt-2 text-xs font-bold text-[var(--mint-teal-dark)]">填空題・在空格內填入單字（不分大小寫）</p>
+        {(question.wordBank ?? []).length > 0 && (
+          <div className="mt-3 rounded-2xl border border-[var(--mint-line)] bg-[var(--mint-teal-soft)] p-3">
+            <p className="text-xs font-bold text-[var(--mint-teal-dark)]">單字庫</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {(question.wordBank ?? []).map((word) => (
+                <span key={word} className="rounded-full border border-[var(--mint-line)] bg-white px-3 py-1 text-sm font-semibold">{word}</span>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="mt-3 whitespace-pre-wrap text-lg font-semibold leading-9">
           {parts.map((part, index) => (
             <span key={index}>
@@ -555,6 +565,15 @@ export default function ExamHubDetailPage() {
         <Card title="⭐ 限時段考結果">
           <p className="text-3xl font-black tabular-nums text-[#92400e]">{timedResult.percentage}%</p>
           <p className="text-sm text-muted">自動計分 {timedResult.score} / {timedResult.total} 分{(timedResult.translationTotal ?? 0) > 0 ? `；翻譯題另外 ${timedResult.translationTotal} 分，由 AI 依意思評分，見下方「翻譯批改」` : ""}，紀錄已保存。</p>
+          {(timedResult.freePoints ?? []).length > 0 && (
+            <div className="mt-3 space-y-2">
+              {(timedResult.freePoints ?? []).map((item) => (
+                <p key={item.questionNumber} className="rounded-xl bg-[var(--mint-teal-soft)] px-3 py-2 text-sm leading-7">
+                  第 {item.questionNumber} 題：此題送分 — 正確答案：{item.letter ? `(${item.letter}) ` : ""}{item.answer}（{item.points} 分）
+                </p>
+              ))}
+            </div>
+          )}
           {combinedScore !== null && combinedTotal !== null && (
             <p className="mt-2 text-sm font-bold">總分（含翻譯）：{combinedScore} / {combinedTotal} 分</p>
           )}

@@ -1,5 +1,5 @@
 -- 明倫高中 111-1 期末考 英文（高三，111 學年度第 1 學期，期末考）：
--- 57 single-choice + 30 fill-in (blank-filling) questions, 1 point each (target_score 87).
+-- 58 single-choice + 30 fill-in (blank-filling) questions, 1 point each (target_score 88).
 -- Source: Wei's own paper (臺北市立明倫高級中學 111學年度 三年級期末考
 -- 英文科試題卷 第1學期，考試範圍：課本L5、L6、長春藤雜誌11月 Week 4及
 -- 12月 Week 1-3、107-109年歷屆指考題，共 6 頁試題 + 答案表 1 頁 + 空白 1 頁
@@ -26,7 +26,7 @@
 --
 -- SCORE: 1 point per question = raw count. The paper's section weights are
 -- I 20% + II 26% + III 30% + IV 16% + V 8% = 100, but the timed-attempt
--- endpoint scores 1 pt per correct answer; target_score = 87 (the number of
+-- endpoint scores 1 pt per correct answer; target_score = 88 (the number of
 -- auto-scored questions in this migration, not the paper's 100).
 -- Nothing converts to any other scale, no band / TOEIC / 學測 conversion,
 -- no fake content.
@@ -35,9 +35,8 @@
 -- Nothing for Wei to upload.
 --
 -- TIMING: each question's created_at is now() + (N * interval '1 second')
--- with N = paper number - 1 (0 for Q1 ... 86 for Q87; only Q88 is
--- excluded, leaving a single gap, but created_at is still strictly
--- increasing in paper order). now() is constant inside one transaction,
+-- with N = paper number - 1 (0 for Q1 ... 87 for Q88). now() is
+-- constant inside one transaction,
 -- so without the offset all 87 rows would tie and ORDER BY created_at (the
 -- /exam-hubs/:id/questions endpoint) could return them out of paper order.
 --
@@ -55,13 +54,15 @@
 --   Blank-filling: 30 (47-56 okra 10, 57-66 sociable weaver 10, 67-76
 --   microwave 10) — INCLUDED as type "fill", 1 blank each, 1 pt each;
 --   Q77-84 Discourse Structure: 8 (77-80 electric cars 4, 81-84 flu 4);
---   Q85-88 Reading Comprehension: 4 (Taiwan road safety) — Q88 EXCLUDED
---   (送分, see below).
--- TOTAL in this SQL: 87 questions (57 single + 30 fill), 1 hub, 1 bank.
--- TOTAL paper questions: 88 (87 in SQL + 1 送分 Q88).
+--   Q85-88 Reading Comprehension: 4 (Taiwan road safety) — Q88 INCLUDED
+--   as a free-point single (送分, delegated answer B "agreed").
+-- TOTAL in this SQL: 88 questions (58 single + 30 fill), 1 hub, 1 bank.
+-- TOTAL paper questions: 88 (all in SQL now).
 --
 -- ANSWER-KEY COVERAGE: all 88 key entries read from the paper's PDF p.1
 -- answer table (re-read upright from the rotated scan); none guessed.
+-- Q88's key entry is 送分 (no letter); its answer B "agreed" is Wei's
+-- delegation 2026-12-12, not a key letter — recorded, not guessed.
 -- Cross-check (this generator, fail-loud): every single-choice answer
 -- letter exists in that question's options; every blank-filling answer
 -- code exists in its group option bank. Semantic spot-checks pass: e.g.
@@ -82,15 +83,18 @@
 -- but it IS the key; the key is authoritative and was not second-guessed.
 -- INCLUDED IN THIS SQL as type "fill" (transcribed-q47-76.json, key
 -- codes resolved to their option-bank words; stem blanks are 4 x U+FF3F;
--- hint "" — the paper shows no letter hints):
+-- hint "" — the paper shows no letter hints). Each fill question also
+-- carries metadata.wordBank — the group's printed option list in printed
+-- order — so the timed exam can show the bank above the question (Wei
+-- 2026-12-12: show the word bank). Display only, never scored.
 --   Q47-56 ( Okra): 47 E, 48 AC, 49 C, 50 AD, 51 A, 52 BC, 53 AE, 54 B, 55 D, 56 AB
 --   Q57-66 ( The sociable weaver): 57 C, 58 BC, 59 A, 60 AC, 61 D, 62 AD, 63 AB, 64 B, 65 E, 66 AE
 --   Q67-76 ( The microwave oven): 67 AB, 68 D, 69 B, 70 AD, 71 A, 72 BC, 73 AC, 74 C, 75 AE, 76 E
--- EXCLUDED FROM THIS SQL (still held):
---   Q88 (single-choice-shaped, "concurred" = confused/agreed/questioned/
---   declined): the key marks it 送分 — a free point with NO letter. No
---   answer can be stored without inventing one, so it is transcribed in
---   transcribed-q77-88.json with answer "送分" and left out of this SQL.
+-- Q88 (single-choice-shaped, "concurred" = confused/agreed/questioned/
+--   declined): the key marks it 送分 — a free point with NO letter. Wei
+--   delegated the correct answer 2026-12-12: B "agreed". It is INCLUDED
+--   in this SQL with metadata.freePoint: true; the scorer always awards
+--   its 1 point and the result card shows 「此題送分」.
 
 -- Dedicated question bank for the hub (inserted BEFORE the hub:
 -- exam_hubs.question_bank_id is a real FK to question_banks(id))
@@ -100,7 +104,7 @@ WHERE NOT EXISTS (SELECT 1 FROM question_banks WHERE scope = $r$exam:55c55dc1-e4
 
 -- Exam hub (published, any school, grade 3, final exam)
 INSERT INTO exam_hubs (id, name, education_level, school_name, grade, exam_number, target_score, open_at, close_at, status, announcement, allow_vocabulary, allow_self_quiz, allow_timed_exam, allow_score_analysis, formal_scope, question_bank_id, created_by)
-SELECT $r$55c55dc1-e415-49a5-8ec3-88a81f2e071d$r$::uuid, $r$高三 英文 練習題1$r$, $r$senior$r$, $r$$r$, 3, $r$期末考$r$, 87, NULL, NULL, $r$published$r$, $r$高三 英文 練習題1：87 題（57 題單選題＋30 題填充題），每題 1 分，滿分 87 分，答錯不倒扣。$r$, false, false, true, true, $r${"educationLevel": "senior", "schoolName": "", "grade": 3, "subject": "英文", "examNumber": "期末考", "semester": 1, "chapters": ["課本 L5、L6", "長春藤雜誌 11月 Week 4", "長春藤雜誌 12月 Week 1-3", "107-109年歷屆指考題"], "units": [], "vocabularyRange": [], "questionTypes": ["single", "fill"], "difficulty": "normal", "timeLimitSeconds": 5220}$r$::jsonb, $r$823c3b99-e7cb-4d31-af3d-7779191fde94$r$::uuid, NULL
+SELECT $r$55c55dc1-e415-49a5-8ec3-88a81f2e071d$r$::uuid, $r$高三 英文 練習題1$r$, $r$senior$r$, $r$$r$, 3, $r$期末考$r$, 88, NULL, NULL, $r$published$r$, $r$高三 英文 練習題1：88 題（58 題單選題＋30 題填充題），每題 1 分，滿分 88 分，答錯不倒扣。$r$, false, false, true, true, $r${"educationLevel": "senior", "schoolName": "", "grade": 3, "subject": "英文", "examNumber": "期末考", "semester": 1, "chapters": ["課本 L5、L6", "長春藤雜誌 11月 Week 4", "長春藤雜誌 12月 Week 1-3", "107-109年歷屆指考題"], "units": [], "vocabularyRange": [], "questionTypes": ["single", "fill"], "difficulty": "normal", "timeLimitSeconds": 5280}$r$::jsonb, $r$823c3b99-e7cb-4d31-af3d-7779191fde94$r$::uuid, NULL
 WHERE NOT EXISTS (SELECT 1 FROM exam_hubs WHERE id = $r$55c55dc1-e415-49a5-8ec3-88a81f2e071d$r$::uuid);
 
 -- Q1
@@ -586,7 +590,7 @@ Okra is __49__ to Ethiopia. After the start of the slave trade centuries ago, it
 
 Okra is not only good for health, but also beneficial for the environment. Scientists have been experimenting with __53__ from plants to remove microplastics from polluted water. They ended up discovering that okra goo is a solution. Scientists currently __54__ off tiny plastic pieces that are floating on top of the water to remove microplastics. Yet, this only removes some __55__ of the waste; a large proportion of the pollutant will still be in the water. Scientists have discovered that okra goo can __56__ to microplastics. This makes okra great for filtering water. Hopefully, okra can be used to help keep us healthy in the future.
 
-Its ＿＿＿＿ is fuzzy and velvet-like, while it features white seeds inside.$r$, $r$[]$r$::jsonb, $r$["exterior"]$r$::jsonb, $r$正確答案：exterior。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["exterior"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$ea4feb35769deb05f53049b6d1af035b244c6aab79b62693b11c6fa466d50849$r$, now() + (46 * interval '1 second'), now() + (46 * interval '1 second')
+Its ＿＿＿＿ is fuzzy and velvet-like, while it features white seeds inside.$r$, $r$[]$r$::jsonb, $r$["exterior"]$r$::jsonb, $r$正確答案：exterior。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["exterior"]}], "wordBank": ["(A) boost", "(B) skim", "(C) indigenous", "(D) fractions", "(E) exterior", "(AB) bind", "(AC) slender", "(AD) eliminate", "(AE) extracts", "(BC) fatigue"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$ea4feb35769deb05f53049b6d1af035b244c6aab79b62693b11c6fa466d50849$r$, now() + (46 * interval '1 second'), now() + (46 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$ea4feb35769deb05f53049b6d1af035b244c6aab79b62693b11c6fa466d50849$r$);
 
 -- Q48
@@ -598,7 +602,7 @@ Okra is __49__ to Ethiopia. After the start of the slave trade centuries ago, it
 
 Okra is not only good for health, but also beneficial for the environment. Scientists have been experimenting with __53__ from plants to remove microplastics from polluted water. They ended up discovering that okra goo is a solution. Scientists currently __54__ off tiny plastic pieces that are floating on top of the water to remove microplastics. Yet, this only removes some __55__ of the waste; a large proportion of the pollutant will still be in the water. Scientists have discovered that okra goo can __56__ to microplastics. This makes okra great for filtering water. Hopefully, okra can be used to help keep us healthy in the future.
 
-It has a ＿＿＿＿ shape and thus is sometimes referred to as a lady's finger.$r$, $r$[]$r$::jsonb, $r$["slender"]$r$::jsonb, $r$正確答案：slender。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["slender"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$abf676429e03b6a4d85ff8940fd582fa6df8f73e0407842670b48556ef9f6096$r$, now() + (47 * interval '1 second'), now() + (47 * interval '1 second')
+It has a ＿＿＿＿ shape and thus is sometimes referred to as a lady's finger.$r$, $r$[]$r$::jsonb, $r$["slender"]$r$::jsonb, $r$正確答案：slender。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["slender"]}], "wordBank": ["(A) boost", "(B) skim", "(C) indigenous", "(D) fractions", "(E) exterior", "(AB) bind", "(AC) slender", "(AD) eliminate", "(AE) extracts", "(BC) fatigue"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$abf676429e03b6a4d85ff8940fd582fa6df8f73e0407842670b48556ef9f6096$r$, now() + (47 * interval '1 second'), now() + (47 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$abf676429e03b6a4d85ff8940fd582fa6df8f73e0407842670b48556ef9f6096$r$);
 
 -- Q49
@@ -610,7 +614,7 @@ Okra is __49__ to Ethiopia. After the start of the slave trade centuries ago, it
 
 Okra is not only good for health, but also beneficial for the environment. Scientists have been experimenting with __53__ from plants to remove microplastics from polluted water. They ended up discovering that okra goo is a solution. Scientists currently __54__ off tiny plastic pieces that are floating on top of the water to remove microplastics. Yet, this only removes some __55__ of the waste; a large proportion of the pollutant will still be in the water. Scientists have discovered that okra goo can __56__ to microplastics. This makes okra great for filtering water. Hopefully, okra can be used to help keep us healthy in the future.
 
-Okra is ＿＿＿＿ to Ethiopia.$r$, $r$[]$r$::jsonb, $r$["indigenous"]$r$::jsonb, $r$正確答案：indigenous。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["indigenous"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$cf884ba224cab0d954a7f66ec6afff8274652b289db9e052108a67d2ef86b689$r$, now() + (48 * interval '1 second'), now() + (48 * interval '1 second')
+Okra is ＿＿＿＿ to Ethiopia.$r$, $r$[]$r$::jsonb, $r$["indigenous"]$r$::jsonb, $r$正確答案：indigenous。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["indigenous"]}], "wordBank": ["(A) boost", "(B) skim", "(C) indigenous", "(D) fractions", "(E) exterior", "(AB) bind", "(AC) slender", "(AD) eliminate", "(AE) extracts", "(BC) fatigue"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$cf884ba224cab0d954a7f66ec6afff8274652b289db9e052108a67d2ef86b689$r$, now() + (48 * interval '1 second'), now() + (48 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$cf884ba224cab0d954a7f66ec6afff8274652b289db9e052108a67d2ef86b689$r$);
 
 -- Q50
@@ -622,7 +626,7 @@ Okra is __49__ to Ethiopia. After the start of the slave trade centuries ago, it
 
 Okra is not only good for health, but also beneficial for the environment. Scientists have been experimenting with __53__ from plants to remove microplastics from polluted water. They ended up discovering that okra goo is a solution. Scientists currently __54__ off tiny plastic pieces that are floating on top of the water to remove microplastics. Yet, this only removes some __55__ of the waste; a large proportion of the pollutant will still be in the water. Scientists have discovered that okra goo can __56__ to microplastics. This makes okra great for filtering water. Hopefully, okra can be used to help keep us healthy in the future.
 
-Deep-frying or pickling it can reduce or even ＿＿＿＿ this problem.$r$, $r$[]$r$::jsonb, $r$["eliminate"]$r$::jsonb, $r$正確答案：eliminate。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["eliminate"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$7a087b32afa9d4022ab8d9f487c0b8a442f2f4273440cec51a0d875c628aeb6a$r$, now() + (49 * interval '1 second'), now() + (49 * interval '1 second')
+Deep-frying or pickling it can reduce or even ＿＿＿＿ this problem.$r$, $r$[]$r$::jsonb, $r$["eliminate"]$r$::jsonb, $r$正確答案：eliminate。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["eliminate"]}], "wordBank": ["(A) boost", "(B) skim", "(C) indigenous", "(D) fractions", "(E) exterior", "(AB) bind", "(AC) slender", "(AD) eliminate", "(AE) extracts", "(BC) fatigue"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$7a087b32afa9d4022ab8d9f487c0b8a442f2f4273440cec51a0d875c628aeb6a$r$, now() + (49 * interval '1 second'), now() + (49 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$7a087b32afa9d4022ab8d9f487c0b8a442f2f4273440cec51a0d875c628aeb6a$r$);
 
 -- Q51
@@ -634,7 +638,7 @@ Okra is __49__ to Ethiopia. After the start of the slave trade centuries ago, it
 
 Okra is not only good for health, but also beneficial for the environment. Scientists have been experimenting with __53__ from plants to remove microplastics from polluted water. They ended up discovering that okra goo is a solution. Scientists currently __54__ off tiny plastic pieces that are floating on top of the water to remove microplastics. Yet, this only removes some __55__ of the waste; a large proportion of the pollutant will still be in the water. Scientists have discovered that okra goo can __56__ to microplastics. This makes okra great for filtering water. Hopefully, okra can be used to help keep us healthy in the future.
 
-It has lots of vitamins, which helps to ＿＿＿＿ the immune system.$r$, $r$[]$r$::jsonb, $r$["boost"]$r$::jsonb, $r$正確答案：boost。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["boost"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$f1faf8ef4593bbefa322b002fbad358e9ce86b1c2f4415cb73e338c1d4f26d1a$r$, now() + (50 * interval '1 second'), now() + (50 * interval '1 second')
+It has lots of vitamins, which helps to ＿＿＿＿ the immune system.$r$, $r$[]$r$::jsonb, $r$["boost"]$r$::jsonb, $r$正確答案：boost。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["boost"]}], "wordBank": ["(A) boost", "(B) skim", "(C) indigenous", "(D) fractions", "(E) exterior", "(AB) bind", "(AC) slender", "(AD) eliminate", "(AE) extracts", "(BC) fatigue"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$f1faf8ef4593bbefa322b002fbad358e9ce86b1c2f4415cb73e338c1d4f26d1a$r$, now() + (50 * interval '1 second'), now() + (50 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$f1faf8ef4593bbefa322b002fbad358e9ce86b1c2f4415cb73e338c1d4f26d1a$r$);
 
 -- Q52
@@ -646,7 +650,7 @@ Okra is __49__ to Ethiopia. After the start of the slave trade centuries ago, it
 
 Okra is not only good for health, but also beneficial for the environment. Scientists have been experimenting with __53__ from plants to remove microplastics from polluted water. They ended up discovering that okra goo is a solution. Scientists currently __54__ off tiny plastic pieces that are floating on top of the water to remove microplastics. Yet, this only removes some __55__ of the waste; a large proportion of the pollutant will still be in the water. Scientists have discovered that okra goo can __56__ to microplastics. This makes okra great for filtering water. Hopefully, okra can be used to help keep us healthy in the future.
 
-The food also has multiple nutrients that assist in reducing ＿＿＿＿ and stress.$r$, $r$[]$r$::jsonb, $r$["fatigue"]$r$::jsonb, $r$正確答案：fatigue。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["fatigue"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$371587c0a9411e6360029040bec9e9a090ee610f9e24de8637ce69055c88de57$r$, now() + (51 * interval '1 second'), now() + (51 * interval '1 second')
+The food also has multiple nutrients that assist in reducing ＿＿＿＿ and stress.$r$, $r$[]$r$::jsonb, $r$["fatigue"]$r$::jsonb, $r$正確答案：fatigue。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["fatigue"]}], "wordBank": ["(A) boost", "(B) skim", "(C) indigenous", "(D) fractions", "(E) exterior", "(AB) bind", "(AC) slender", "(AD) eliminate", "(AE) extracts", "(BC) fatigue"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$371587c0a9411e6360029040bec9e9a090ee610f9e24de8637ce69055c88de57$r$, now() + (51 * interval '1 second'), now() + (51 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$371587c0a9411e6360029040bec9e9a090ee610f9e24de8637ce69055c88de57$r$);
 
 -- Q53
@@ -658,7 +662,7 @@ Okra is __49__ to Ethiopia. After the start of the slave trade centuries ago, it
 
 Okra is not only good for health, but also beneficial for the environment. Scientists have been experimenting with __53__ from plants to remove microplastics from polluted water. They ended up discovering that okra goo is a solution. Scientists currently __54__ off tiny plastic pieces that are floating on top of the water to remove microplastics. Yet, this only removes some __55__ of the waste; a large proportion of the pollutant will still be in the water. Scientists have discovered that okra goo can __56__ to microplastics. This makes okra great for filtering water. Hopefully, okra can be used to help keep us healthy in the future.
 
-Scientists have been experimenting with ＿＿＿＿ from plants to remove microplastics from polluted water.$r$, $r$[]$r$::jsonb, $r$["extracts"]$r$::jsonb, $r$正確答案：extracts。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["extracts"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$75e085088312e24256bd0b6b4d3f6ea4ccf773f9a1aa2cc30c599312d7a4a533$r$, now() + (52 * interval '1 second'), now() + (52 * interval '1 second')
+Scientists have been experimenting with ＿＿＿＿ from plants to remove microplastics from polluted water.$r$, $r$[]$r$::jsonb, $r$["extracts"]$r$::jsonb, $r$正確答案：extracts。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["extracts"]}], "wordBank": ["(A) boost", "(B) skim", "(C) indigenous", "(D) fractions", "(E) exterior", "(AB) bind", "(AC) slender", "(AD) eliminate", "(AE) extracts", "(BC) fatigue"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$75e085088312e24256bd0b6b4d3f6ea4ccf773f9a1aa2cc30c599312d7a4a533$r$, now() + (52 * interval '1 second'), now() + (52 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$75e085088312e24256bd0b6b4d3f6ea4ccf773f9a1aa2cc30c599312d7a4a533$r$);
 
 -- Q54
@@ -670,7 +674,7 @@ Okra is __49__ to Ethiopia. After the start of the slave trade centuries ago, it
 
 Okra is not only good for health, but also beneficial for the environment. Scientists have been experimenting with __53__ from plants to remove microplastics from polluted water. They ended up discovering that okra goo is a solution. Scientists currently __54__ off tiny plastic pieces that are floating on top of the water to remove microplastics. Yet, this only removes some __55__ of the waste; a large proportion of the pollutant will still be in the water. Scientists have discovered that okra goo can __56__ to microplastics. This makes okra great for filtering water. Hopefully, okra can be used to help keep us healthy in the future.
 
-Scientists currently ＿＿＿＿ off tiny plastic pieces that are floating on top of the water to remove microplastics.$r$, $r$[]$r$::jsonb, $r$["skim"]$r$::jsonb, $r$正確答案：skim。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["skim"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$7dd598762b14a892630f3bbbb140b34cd50c3291b04aabc0bdb1346b5ca327ec$r$, now() + (53 * interval '1 second'), now() + (53 * interval '1 second')
+Scientists currently ＿＿＿＿ off tiny plastic pieces that are floating on top of the water to remove microplastics.$r$, $r$[]$r$::jsonb, $r$["skim"]$r$::jsonb, $r$正確答案：skim。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["skim"]}], "wordBank": ["(A) boost", "(B) skim", "(C) indigenous", "(D) fractions", "(E) exterior", "(AB) bind", "(AC) slender", "(AD) eliminate", "(AE) extracts", "(BC) fatigue"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$7dd598762b14a892630f3bbbb140b34cd50c3291b04aabc0bdb1346b5ca327ec$r$, now() + (53 * interval '1 second'), now() + (53 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$7dd598762b14a892630f3bbbb140b34cd50c3291b04aabc0bdb1346b5ca327ec$r$);
 
 -- Q55
@@ -682,7 +686,7 @@ Okra is __49__ to Ethiopia. After the start of the slave trade centuries ago, it
 
 Okra is not only good for health, but also beneficial for the environment. Scientists have been experimenting with __53__ from plants to remove microplastics from polluted water. They ended up discovering that okra goo is a solution. Scientists currently __54__ off tiny plastic pieces that are floating on top of the water to remove microplastics. Yet, this only removes some __55__ of the waste; a large proportion of the pollutant will still be in the water. Scientists have discovered that okra goo can __56__ to microplastics. This makes okra great for filtering water. Hopefully, okra can be used to help keep us healthy in the future.
 
-Yet, this only removes some ＿＿＿＿ of the waste; a large proportion of the pollutant will still be in the water.$r$, $r$[]$r$::jsonb, $r$["fractions"]$r$::jsonb, $r$正確答案：fractions。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["fractions"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$a450fcb9cd0560c69b2bf424099843961500db3aa9a58a15e946d63c013ec5fb$r$, now() + (54 * interval '1 second'), now() + (54 * interval '1 second')
+Yet, this only removes some ＿＿＿＿ of the waste; a large proportion of the pollutant will still be in the water.$r$, $r$[]$r$::jsonb, $r$["fractions"]$r$::jsonb, $r$正確答案：fractions。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["fractions"]}], "wordBank": ["(A) boost", "(B) skim", "(C) indigenous", "(D) fractions", "(E) exterior", "(AB) bind", "(AC) slender", "(AD) eliminate", "(AE) extracts", "(BC) fatigue"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$a450fcb9cd0560c69b2bf424099843961500db3aa9a58a15e946d63c013ec5fb$r$, now() + (54 * interval '1 second'), now() + (54 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$a450fcb9cd0560c69b2bf424099843961500db3aa9a58a15e946d63c013ec5fb$r$);
 
 -- Q56
@@ -694,7 +698,7 @@ Okra is __49__ to Ethiopia. After the start of the slave trade centuries ago, it
 
 Okra is not only good for health, but also beneficial for the environment. Scientists have been experimenting with __53__ from plants to remove microplastics from polluted water. They ended up discovering that okra goo is a solution. Scientists currently __54__ off tiny plastic pieces that are floating on top of the water to remove microplastics. Yet, this only removes some __55__ of the waste; a large proportion of the pollutant will still be in the water. Scientists have discovered that okra goo can __56__ to microplastics. This makes okra great for filtering water. Hopefully, okra can be used to help keep us healthy in the future.
 
-Scientists have discovered that okra goo can ＿＿＿＿ to microplastics.$r$, $r$[]$r$::jsonb, $r$["bind"]$r$::jsonb, $r$正確答案：bind。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["bind"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$5e670f8f2d537604d9b444a8d008132e7862894295cd2c9f4be650b242dca1d7$r$, now() + (55 * interval '1 second'), now() + (55 * interval '1 second')
+Scientists have discovered that okra goo can ＿＿＿＿ to microplastics.$r$, $r$[]$r$::jsonb, $r$["bind"]$r$::jsonb, $r$正確答案：bind。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["bind"]}], "wordBank": ["(A) boost", "(B) skim", "(C) indigenous", "(D) fractions", "(E) exterior", "(AB) bind", "(AC) slender", "(AD) eliminate", "(AE) extracts", "(BC) fatigue"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$5e670f8f2d537604d9b444a8d008132e7862894295cd2c9f4be650b242dca1d7$r$, now() + (55 * interval '1 second'), now() + (55 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$5e670f8f2d537604d9b444a8d008132e7862894295cd2c9f4be650b242dca1d7$r$);
 
 -- Q57
@@ -708,7 +712,7 @@ The large nests help sociable weavers survive the harsh desert __62__ of the reg
 
 The massive nests are not only used by sociable weavers. In fact, __65__ other animal species use these nests in some way or another. Pygmy falcons, for example, completely __66__ the nests for their homes. The two bird species can often be seen nesting side by side. Larger birds like vultures, owls, and eagles dwell on nests' roofs. This shows how vital sociable weavers are to their habitat.
 
-It can be found in many parts of southern Africa, ＿＿＿＿ in the countries of South Africa, Botswana, and Namibia.$r$, $r$[]$r$::jsonb, $r$["specifically"]$r$::jsonb, $r$正確答案：specifically。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["specifically"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$9b2fa358fca97f5446b193074b61c952712d5c8ecbe9b87e358ed61a767c17b8$r$, now() + (56 * interval '1 second'), now() + (56 * interval '1 second')
+It can be found in many parts of southern Africa, ＿＿＿＿ in the countries of South Africa, Botswana, and Namibia.$r$, $r$[]$r$::jsonb, $r$["specifically"]$r$::jsonb, $r$正確答案：specifically。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["specifically"]}], "wordBank": ["(A) resemble", "(B) make up", "(C) specifically", "(D) continuously", "(E) multiple", "(AB) moisture", "(AC) individual", "(AD) elements", "(AE) rely on", "(BC) entrances"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$9b2fa358fca97f5446b193074b61c952712d5c8ecbe9b87e358ed61a767c17b8$r$, now() + (56 * interval '1 second'), now() + (56 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$9b2fa358fca97f5446b193074b61c952712d5c8ecbe9b87e358ed61a767c17b8$r$);
 
 -- Q58
@@ -722,7 +726,7 @@ The large nests help sociable weavers survive the harsh desert __62__ of the reg
 
 The massive nests are not only used by sociable weavers. In fact, __65__ other animal species use these nests in some way or another. Pygmy falcons, for example, completely __66__ the nests for their homes. The two bird species can often be seen nesting side by side. Larger birds like vultures, owls, and eagles dwell on nests' roofs. This shows how vital sociable weavers are to their habitat.
 
-The ＿＿＿＿ are protected with spikes of sharp straw that are used to keep invaders out.$r$, $r$[]$r$::jsonb, $r$["entrances"]$r$::jsonb, $r$正確答案：entrances。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["entrances"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$004aa2950073807277429b8acd7112a0d8d22b60330a4bb267493d5eee8d4e5b$r$, now() + (57 * interval '1 second'), now() + (57 * interval '1 second')
+The ＿＿＿＿ are protected with spikes of sharp straw that are used to keep invaders out.$r$, $r$[]$r$::jsonb, $r$["entrances"]$r$::jsonb, $r$正確答案：entrances。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["entrances"]}], "wordBank": ["(A) resemble", "(B) make up", "(C) specifically", "(D) continuously", "(E) multiple", "(AB) moisture", "(AC) individual", "(AD) elements", "(AE) rely on", "(BC) entrances"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$004aa2950073807277429b8acd7112a0d8d22b60330a4bb267493d5eee8d4e5b$r$, now() + (57 * interval '1 second'), now() + (57 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$004aa2950073807277429b8acd7112a0d8d22b60330a4bb267493d5eee8d4e5b$r$);
 
 -- Q59
@@ -736,7 +740,7 @@ The large nests help sociable weavers survive the harsh desert __62__ of the reg
 
 The massive nests are not only used by sociable weavers. In fact, __65__ other animal species use these nests in some way or another. Pygmy falcons, for example, completely __66__ the nests for their homes. The two bird species can often be seen nesting side by side. Larger birds like vultures, owls, and eagles dwell on nests' roofs. This shows how vital sociable weavers are to their habitat.
 
-The nests often ＿＿＿＿ haystacks and can be found hanging from trees or on telephone poles.$r$, $r$[]$r$::jsonb, $r$["resemble"]$r$::jsonb, $r$正確答案：resemble。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["resemble"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$4cfb2934642b9dea61f259a81b6ec58776d3777b9ec67c5424a22d2efaca7848$r$, now() + (58 * interval '1 second'), now() + (58 * interval '1 second')
+The nests often ＿＿＿＿ haystacks and can be found hanging from trees or on telephone poles.$r$, $r$[]$r$::jsonb, $r$["resemble"]$r$::jsonb, $r$正確答案：resemble。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["resemble"]}], "wordBank": ["(A) resemble", "(B) make up", "(C) specifically", "(D) continuously", "(E) multiple", "(AB) moisture", "(AC) individual", "(AD) elements", "(AE) rely on", "(BC) entrances"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$4cfb2934642b9dea61f259a81b6ec58776d3777b9ec67c5424a22d2efaca7848$r$, now() + (58 * interval '1 second'), now() + (58 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$4cfb2934642b9dea61f259a81b6ec58776d3777b9ec67c5424a22d2efaca7848$r$);
 
 -- Q60
@@ -750,7 +754,7 @@ The large nests help sociable weavers survive the harsh desert __62__ of the reg
 
 The massive nests are not only used by sociable weavers. In fact, __65__ other animal species use these nests in some way or another. Pygmy falcons, for example, completely __66__ the nests for their homes. The two bird species can often be seen nesting side by side. Larger birds like vultures, owls, and eagles dwell on nests' roofs. This shows how vital sociable weavers are to their habitat.
 
-Anywhere from 10 to 500 ＿＿＿＿ birds can reside within one nest.$r$, $r$[]$r$::jsonb, $r$["individual"]$r$::jsonb, $r$正確答案：individual。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["individual"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$b6f2780428c15ee01d036ca74ecacf4ad465fbd9b1dfeaaeaea19852d3ec60b9$r$, now() + (59 * interval '1 second'), now() + (59 * interval '1 second')
+Anywhere from 10 to 500 ＿＿＿＿ birds can reside within one nest.$r$, $r$[]$r$::jsonb, $r$["individual"]$r$::jsonb, $r$正確答案：individual。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["individual"]}], "wordBank": ["(A) resemble", "(B) make up", "(C) specifically", "(D) continuously", "(E) multiple", "(AB) moisture", "(AC) individual", "(AD) elements", "(AE) rely on", "(BC) entrances"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$b6f2780428c15ee01d036ca74ecacf4ad465fbd9b1dfeaaeaea19852d3ec60b9$r$, now() + (59 * interval '1 second'), now() + (59 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$b6f2780428c15ee01d036ca74ecacf4ad465fbd9b1dfeaaeaea19852d3ec60b9$r$);
 
 -- Q61
@@ -764,7 +768,7 @@ The large nests help sociable weavers survive the harsh desert __62__ of the reg
 
 The massive nests are not only used by sociable weavers. In fact, __65__ other animal species use these nests in some way or another. Pygmy falcons, for example, completely __66__ the nests for their homes. The two bird species can often be seen nesting side by side. Larger birds like vultures, owls, and eagles dwell on nests' roofs. This shows how vital sociable weavers are to their habitat.
 
-Some nests have been ＿＿＿＿ inhabited for up to 100 years.$r$, $r$[]$r$::jsonb, $r$["continuously"]$r$::jsonb, $r$正確答案：continuously。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["continuously"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$2485d198a881b3c7b3a2dff072122ec170a75b39d0e197871159a9bac1207742$r$, now() + (60 * interval '1 second'), now() + (60 * interval '1 second')
+Some nests have been ＿＿＿＿ inhabited for up to 100 years.$r$, $r$[]$r$::jsonb, $r$["continuously"]$r$::jsonb, $r$正確答案：continuously。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["continuously"]}], "wordBank": ["(A) resemble", "(B) make up", "(C) specifically", "(D) continuously", "(E) multiple", "(AB) moisture", "(AC) individual", "(AD) elements", "(AE) rely on", "(BC) entrances"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$2485d198a881b3c7b3a2dff072122ec170a75b39d0e197871159a9bac1207742$r$, now() + (60 * interval '1 second'), now() + (60 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$2485d198a881b3c7b3a2dff072122ec170a75b39d0e197871159a9bac1207742$r$);
 
 -- Q62
@@ -778,7 +782,7 @@ The large nests help sociable weavers survive the harsh desert __62__ of the reg
 
 The massive nests are not only used by sociable weavers. In fact, __65__ other animal species use these nests in some way or another. Pygmy falcons, for example, completely __66__ the nests for their homes. The two bird species can often be seen nesting side by side. Larger birds like vultures, owls, and eagles dwell on nests' roofs. This shows how vital sociable weavers are to their habitat.
 
-The large nests help sociable weavers survive the harsh desert ＿＿＿＿ of the region they live in.$r$, $r$[]$r$::jsonb, $r$["elements"]$r$::jsonb, $r$正確答案：elements。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["elements"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$cee9c630391104cef9abe54469de0374f239e265b182a7c5d9f98c5b8ed5f14f$r$, now() + (61 * interval '1 second'), now() + (61 * interval '1 second')
+The large nests help sociable weavers survive the harsh desert ＿＿＿＿ of the region they live in.$r$, $r$[]$r$::jsonb, $r$["elements"]$r$::jsonb, $r$正確答案：elements。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["elements"]}], "wordBank": ["(A) resemble", "(B) make up", "(C) specifically", "(D) continuously", "(E) multiple", "(AB) moisture", "(AC) individual", "(AD) elements", "(AE) rely on", "(BC) entrances"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$cee9c630391104cef9abe54469de0374f239e265b182a7c5d9f98c5b8ed5f14f$r$, now() + (61 * interval '1 second'), now() + (61 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$cee9c630391104cef9abe54469de0374f239e265b182a7c5d9f98c5b8ed5f14f$r$);
 
 -- Q63
@@ -792,7 +796,7 @@ The large nests help sociable weavers survive the harsh desert __62__ of the reg
 
 The massive nests are not only used by sociable weavers. In fact, __65__ other animal species use these nests in some way or another. Pygmy falcons, for example, completely __66__ the nests for their homes. The two bird species can often be seen nesting side by side. Larger birds like vultures, owls, and eagles dwell on nests' roofs. This shows how vital sociable weavers are to their habitat.
 
-They get the ＿＿＿＿ they require to survive from their food.$r$, $r$[]$r$::jsonb, $r$["moisture"]$r$::jsonb, $r$正確答案：moisture。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["moisture"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$7b929ea25a74fb0331dec9d217aa437911bd116689f7820eb1707ba40179c08f$r$, now() + (62 * interval '1 second'), now() + (62 * interval '1 second')
+They get the ＿＿＿＿ they require to survive from their food.$r$, $r$[]$r$::jsonb, $r$["moisture"]$r$::jsonb, $r$正確答案：moisture。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["moisture"]}], "wordBank": ["(A) resemble", "(B) make up", "(C) specifically", "(D) continuously", "(E) multiple", "(AB) moisture", "(AC) individual", "(AD) elements", "(AE) rely on", "(BC) entrances"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$7b929ea25a74fb0331dec9d217aa437911bd116689f7820eb1707ba40179c08f$r$, now() + (62 * interval '1 second'), now() + (62 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$7b929ea25a74fb0331dec9d217aa437911bd116689f7820eb1707ba40179c08f$r$);
 
 -- Q64
@@ -806,7 +810,7 @@ The large nests help sociable weavers survive the harsh desert __62__ of the reg
 
 The massive nests are not only used by sociable weavers. In fact, __65__ other animal species use these nests in some way or another. Pygmy falcons, for example, completely __66__ the nests for their homes. The two bird species can often be seen nesting side by side. Larger birds like vultures, owls, and eagles dwell on nests' roofs. This shows how vital sociable weavers are to their habitat.
 
-Insects ＿＿＿＿ 80 percent of their diet, while the rest comes from grass seeds.$r$, $r$[]$r$::jsonb, $r$["make up"]$r$::jsonb, $r$正確答案：make up。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["make up"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$94c8c5a4a34d311d5e881e306fcef95e694c969be58c608136e9aa7620049ad6$r$, now() + (63 * interval '1 second'), now() + (63 * interval '1 second')
+Insects ＿＿＿＿ 80 percent of their diet, while the rest comes from grass seeds.$r$, $r$[]$r$::jsonb, $r$["make up"]$r$::jsonb, $r$正確答案：make up。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["make up"]}], "wordBank": ["(A) resemble", "(B) make up", "(C) specifically", "(D) continuously", "(E) multiple", "(AB) moisture", "(AC) individual", "(AD) elements", "(AE) rely on", "(BC) entrances"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$94c8c5a4a34d311d5e881e306fcef95e694c969be58c608136e9aa7620049ad6$r$, now() + (63 * interval '1 second'), now() + (63 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$94c8c5a4a34d311d5e881e306fcef95e694c969be58c608136e9aa7620049ad6$r$);
 
 -- Q65
@@ -820,7 +824,7 @@ The large nests help sociable weavers survive the harsh desert __62__ of the reg
 
 The massive nests are not only used by sociable weavers. In fact, __65__ other animal species use these nests in some way or another. Pygmy falcons, for example, completely __66__ the nests for their homes. The two bird species can often be seen nesting side by side. Larger birds like vultures, owls, and eagles dwell on nests' roofs. This shows how vital sociable weavers are to their habitat.
 
-In fact, ＿＿＿＿ other animal species use these nests in some way or another.$r$, $r$[]$r$::jsonb, $r$["multiple"]$r$::jsonb, $r$正確答案：multiple。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["multiple"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$251c8a4f29e7a59e8bedb33d45d0104f17696470efcb16c2d289e766e2aaa5f0$r$, now() + (64 * interval '1 second'), now() + (64 * interval '1 second')
+In fact, ＿＿＿＿ other animal species use these nests in some way or another.$r$, $r$[]$r$::jsonb, $r$["multiple"]$r$::jsonb, $r$正確答案：multiple。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["multiple"]}], "wordBank": ["(A) resemble", "(B) make up", "(C) specifically", "(D) continuously", "(E) multiple", "(AB) moisture", "(AC) individual", "(AD) elements", "(AE) rely on", "(BC) entrances"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$251c8a4f29e7a59e8bedb33d45d0104f17696470efcb16c2d289e766e2aaa5f0$r$, now() + (64 * interval '1 second'), now() + (64 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$251c8a4f29e7a59e8bedb33d45d0104f17696470efcb16c2d289e766e2aaa5f0$r$);
 
 -- Q66
@@ -834,7 +838,7 @@ The large nests help sociable weavers survive the harsh desert __62__ of the reg
 
 The massive nests are not only used by sociable weavers. In fact, __65__ other animal species use these nests in some way or another. Pygmy falcons, for example, completely __66__ the nests for their homes. The two bird species can often be seen nesting side by side. Larger birds like vultures, owls, and eagles dwell on nests' roofs. This shows how vital sociable weavers are to their habitat.
 
-Pygmy falcons, for example, completely ＿＿＿＿ the nests for their homes.$r$, $r$[]$r$::jsonb, $r$["rely on"]$r$::jsonb, $r$正確答案：rely on。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["rely on"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$49088d0ef2106af8b78a304e91ef870daa93638754438273da9718d7c2c12f28$r$, now() + (65 * interval '1 second'), now() + (65 * interval '1 second')
+Pygmy falcons, for example, completely ＿＿＿＿ the nests for their homes.$r$, $r$[]$r$::jsonb, $r$["rely on"]$r$::jsonb, $r$正確答案：rely on。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["rely on"]}], "wordBank": ["(A) resemble", "(B) make up", "(C) specifically", "(D) continuously", "(E) multiple", "(AB) moisture", "(AC) individual", "(AD) elements", "(AE) rely on", "(BC) entrances"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$49088d0ef2106af8b78a304e91ef870daa93638754438273da9718d7c2c12f28$r$, now() + (65 * interval '1 second'), now() + (65 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$49088d0ef2106af8b78a304e91ef870daa93638754438273da9718d7c2c12f28$r$);
 
 -- Q67
@@ -846,7 +850,7 @@ It might come as a surprise that the microwave oven was born in a __68__ where p
 
 Microwave ovens became all the __73__ in the 1970s, with millions of them being sold each year. They can be used to heat __74__ meals and leftovers like pizza and Chinese takeout. However, their use has __75__ far beyond reheating food. For example, microwaves are a convenient way to __76__ the skin off garlic. Just put some garlic on a kitchen towel to microwave it for 10 seconds. The skins will then come right off. Dirty kitchen sponges can also be cleaned with microwaves. All you need to do is place the sponge in a bowl of water with a little vinegar added to it. Heat the bowl for around a minute to have a clean, bacteria-free sponge.
 
-However, few people know the interesting story of this ＿＿＿＿ invention.$r$, $r$[]$r$::jsonb, $r$["remarkable"]$r$::jsonb, $r$正確答案：remarkable。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["remarkable"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$1e00acd4c7d145c1ea062376885ac9aa1772803d764bc03015e95b85d1403094$r$, now() + (66 * interval '1 second'), now() + (66 * interval '1 second')
+However, few people know the interesting story of this ＿＿＿＿ invention.$r$, $r$[]$r$::jsonb, $r$["remarkable"]$r$::jsonb, $r$正確答案：remarkable。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["remarkable"]}], "wordBank": ["(A) experimented", "(B) device", "(C) frozen", "(D) laboratory", "(E) peel", "(AB) remarkable", "(AC) rage", "(AD) boost", "(AE) extended", "(BC) patent"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$1e00acd4c7d145c1ea062376885ac9aa1772803d764bc03015e95b85d1403094$r$, now() + (66 * interval '1 second'), now() + (66 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$1e00acd4c7d145c1ea062376885ac9aa1772803d764bc03015e95b85d1403094$r$);
 
 -- Q68
@@ -858,7 +862,7 @@ It might come as a surprise that the microwave oven was born in a __68__ where p
 
 Microwave ovens became all the __73__ in the 1970s, with millions of them being sold each year. They can be used to heat __74__ meals and leftovers like pizza and Chinese takeout. However, their use has __75__ far beyond reheating food. For example, microwaves are a convenient way to __76__ the skin off garlic. Just put some garlic on a kitchen towel to microwave it for 10 seconds. The skins will then come right off. Dirty kitchen sponges can also be cleaned with microwaves. All you need to do is place the sponge in a bowl of water with a little vinegar added to it. Heat the bowl for around a minute to have a clean, bacteria-free sponge.
 
-It might come as a surprise that the microwave oven was born in a ＿＿＿＿ where people were working to create military weapons.$r$, $r$[]$r$::jsonb, $r$["laboratory"]$r$::jsonb, $r$正確答案：laboratory。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["laboratory"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$4d524048a7e2844b3a2b9f7e8916043097152b87be0c8347d081a66431833ed6$r$, now() + (67 * interval '1 second'), now() + (67 * interval '1 second')
+It might come as a surprise that the microwave oven was born in a ＿＿＿＿ where people were working to create military weapons.$r$, $r$[]$r$::jsonb, $r$["laboratory"]$r$::jsonb, $r$正確答案：laboratory。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["laboratory"]}], "wordBank": ["(A) experimented", "(B) device", "(C) frozen", "(D) laboratory", "(E) peel", "(AB) remarkable", "(AC) rage", "(AD) boost", "(AE) extended", "(BC) patent"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$4d524048a7e2844b3a2b9f7e8916043097152b87be0c8347d081a66431833ed6$r$, now() + (67 * interval '1 second'), now() + (67 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$4d524048a7e2844b3a2b9f7e8916043097152b87be0c8347d081a66431833ed6$r$);
 
 -- Q69
@@ -870,7 +874,7 @@ It might come as a surprise that the microwave oven was born in a __68__ where p
 
 Microwave ovens became all the __73__ in the 1970s, with millions of them being sold each year. They can be used to heat __74__ meals and leftovers like pizza and Chinese takeout. However, their use has __75__ far beyond reheating food. For example, microwaves are a convenient way to __76__ the skin off garlic. Just put some garlic on a kitchen towel to microwave it for 10 seconds. The skins will then come right off. Dirty kitchen sponges can also be cleaned with microwaves. All you need to do is place the sponge in a bowl of water with a little vinegar added to it. Heat the bowl for around a minute to have a clean, bacteria-free sponge.
 
-Percy Spencer, an employee of the Raytheon Manufacturing Company, was initially working on a radar magnetron—a ＿＿＿＿ that causes electromagnetic waves to vibrate.$r$, $r$[]$r$::jsonb, $r$["device"]$r$::jsonb, $r$正確答案：device。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["device"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$3da376fd968356788e7167f1cd11348aca1e2bc84ae53df0fcb6a799c8e0284b$r$, now() + (68 * interval '1 second'), now() + (68 * interval '1 second')
+Percy Spencer, an employee of the Raytheon Manufacturing Company, was initially working on a radar magnetron—a ＿＿＿＿ that causes electromagnetic waves to vibrate.$r$, $r$[]$r$::jsonb, $r$["device"]$r$::jsonb, $r$正確答案：device。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["device"]}], "wordBank": ["(A) experimented", "(B) device", "(C) frozen", "(D) laboratory", "(E) peel", "(AB) remarkable", "(AC) rage", "(AD) boost", "(AE) extended", "(BC) patent"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$3da376fd968356788e7167f1cd11348aca1e2bc84ae53df0fcb6a799c8e0284b$r$, now() + (68 * interval '1 second'), now() + (68 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$3da376fd968356788e7167f1cd11348aca1e2bc84ae53df0fcb6a799c8e0284b$r$);
 
 -- Q70
@@ -882,7 +886,7 @@ It might come as a surprise that the microwave oven was born in a __68__ where p
 
 Microwave ovens became all the __73__ in the 1970s, with millions of them being sold each year. They can be used to heat __74__ meals and leftovers like pizza and Chinese takeout. However, their use has __75__ far beyond reheating food. For example, microwaves are a convenient way to __76__ the skin off garlic. Just put some garlic on a kitchen towel to microwave it for 10 seconds. The skins will then come right off. Dirty kitchen sponges can also be cleaned with microwaves. All you need to do is place the sponge in a bowl of water with a little vinegar added to it. Heat the bowl for around a minute to have a clean, bacteria-free sponge.
 
-One day while he was trying to ＿＿＿＿ the strength of this machine, he noticed that a candy bar in his pocket had melted entirely.$r$, $r$[]$r$::jsonb, $r$["boost"]$r$::jsonb, $r$正確答案：boost。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["boost"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$9a113f728f8f99141c8a77760fbe6719bc39a04d29dfcbd641d9449b1e20298c$r$, now() + (69 * interval '1 second'), now() + (69 * interval '1 second')
+One day while he was trying to ＿＿＿＿ the strength of this machine, he noticed that a candy bar in his pocket had melted entirely.$r$, $r$[]$r$::jsonb, $r$["boost"]$r$::jsonb, $r$正確答案：boost。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["boost"]}], "wordBank": ["(A) experimented", "(B) device", "(C) frozen", "(D) laboratory", "(E) peel", "(AB) remarkable", "(AC) rage", "(AD) boost", "(AE) extended", "(BC) patent"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$9a113f728f8f99141c8a77760fbe6719bc39a04d29dfcbd641d9449b1e20298c$r$, now() + (69 * interval '1 second'), now() + (69 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$9a113f728f8f99141c8a77760fbe6719bc39a04d29dfcbd641d9449b1e20298c$r$);
 
 -- Q71
@@ -894,7 +898,7 @@ It might come as a surprise that the microwave oven was born in a __68__ where p
 
 Microwave ovens became all the __73__ in the 1970s, with millions of them being sold each year. They can be used to heat __74__ meals and leftovers like pizza and Chinese takeout. However, their use has __75__ far beyond reheating food. For example, microwaves are a convenient way to __76__ the skin off garlic. Just put some garlic on a kitchen towel to microwave it for 10 seconds. The skins will then come right off. Dirty kitchen sponges can also be cleaned with microwaves. All you need to do is place the sponge in a bowl of water with a little vinegar added to it. Heat the bowl for around a minute to have a clean, bacteria-free sponge.
 
-Curious, he ＿＿＿＿ with other foods like eggs and corn kernels to test the ability of the vibrating waves.$r$, $r$[]$r$::jsonb, $r$["experimented"]$r$::jsonb, $r$正確答案：experimented。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["experimented"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$a23e8f7472d07e36619f35052b63fb8723fee823d41851134ca51b96dacc586e$r$, now() + (70 * interval '1 second'), now() + (70 * interval '1 second')
+Curious, he ＿＿＿＿ with other foods like eggs and corn kernels to test the ability of the vibrating waves.$r$, $r$[]$r$::jsonb, $r$["experimented"]$r$::jsonb, $r$正確答案：experimented。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["experimented"]}], "wordBank": ["(A) experimented", "(B) device", "(C) frozen", "(D) laboratory", "(E) peel", "(AB) remarkable", "(AC) rage", "(AD) boost", "(AE) extended", "(BC) patent"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$a23e8f7472d07e36619f35052b63fb8723fee823d41851134ca51b96dacc586e$r$, now() + (70 * interval '1 second'), now() + (70 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$a23e8f7472d07e36619f35052b63fb8723fee823d41851134ca51b96dacc586e$r$);
 
 -- Q72
@@ -906,7 +910,7 @@ It might come as a surprise that the microwave oven was born in a __68__ where p
 
 Microwave ovens became all the __73__ in the 1970s, with millions of them being sold each year. They can be used to heat __74__ meals and leftovers like pizza and Chinese takeout. However, their use has __75__ far beyond reheating food. For example, microwaves are a convenient way to __76__ the skin off garlic. Just put some garlic on a kitchen towel to microwave it for 10 seconds. The skins will then come right off. Dirty kitchen sponges can also be cleaned with microwaves. All you need to do is place the sponge in a bowl of water with a little vinegar added to it. Heat the bowl for around a minute to have a clean, bacteria-free sponge.
 
-Once he understood the process well, he filed the ＿＿＿＿ for the first microwave oven.$r$, $r$[]$r$::jsonb, $r$["patent"]$r$::jsonb, $r$正確答案：patent。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["patent"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$6a670b5b8fe2678bd6a4acefe3b509cf35b9d4c10f269acdaea44812c24967a0$r$, now() + (71 * interval '1 second'), now() + (71 * interval '1 second')
+Once he understood the process well, he filed the ＿＿＿＿ for the first microwave oven.$r$, $r$[]$r$::jsonb, $r$["patent"]$r$::jsonb, $r$正確答案：patent。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["patent"]}], "wordBank": ["(A) experimented", "(B) device", "(C) frozen", "(D) laboratory", "(E) peel", "(AB) remarkable", "(AC) rage", "(AD) boost", "(AE) extended", "(BC) patent"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$6a670b5b8fe2678bd6a4acefe3b509cf35b9d4c10f269acdaea44812c24967a0$r$, now() + (71 * interval '1 second'), now() + (71 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$6a670b5b8fe2678bd6a4acefe3b509cf35b9d4c10f269acdaea44812c24967a0$r$);
 
 -- Q73
@@ -918,7 +922,7 @@ It might come as a surprise that the microwave oven was born in a __68__ where p
 
 Microwave ovens became all the __73__ in the 1970s, with millions of them being sold each year. They can be used to heat __74__ meals and leftovers like pizza and Chinese takeout. However, their use has __75__ far beyond reheating food. For example, microwaves are a convenient way to __76__ the skin off garlic. Just put some garlic on a kitchen towel to microwave it for 10 seconds. The skins will then come right off. Dirty kitchen sponges can also be cleaned with microwaves. All you need to do is place the sponge in a bowl of water with a little vinegar added to it. Heat the bowl for around a minute to have a clean, bacteria-free sponge.
 
-Microwave ovens became all the ＿＿＿＿ in the 1970s, with millions of them being sold each year.$r$, $r$[]$r$::jsonb, $r$["rage"]$r$::jsonb, $r$正確答案：rage。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["rage"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$f00df32490856db1aefcf5513bc252caeb7754db1238d29956a082eab3ad94c9$r$, now() + (72 * interval '1 second'), now() + (72 * interval '1 second')
+Microwave ovens became all the ＿＿＿＿ in the 1970s, with millions of them being sold each year.$r$, $r$[]$r$::jsonb, $r$["rage"]$r$::jsonb, $r$正確答案：rage。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["rage"]}], "wordBank": ["(A) experimented", "(B) device", "(C) frozen", "(D) laboratory", "(E) peel", "(AB) remarkable", "(AC) rage", "(AD) boost", "(AE) extended", "(BC) patent"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$f00df32490856db1aefcf5513bc252caeb7754db1238d29956a082eab3ad94c9$r$, now() + (72 * interval '1 second'), now() + (72 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$f00df32490856db1aefcf5513bc252caeb7754db1238d29956a082eab3ad94c9$r$);
 
 -- Q74
@@ -930,7 +934,7 @@ It might come as a surprise that the microwave oven was born in a __68__ where p
 
 Microwave ovens became all the __73__ in the 1970s, with millions of them being sold each year. They can be used to heat __74__ meals and leftovers like pizza and Chinese takeout. However, their use has __75__ far beyond reheating food. For example, microwaves are a convenient way to __76__ the skin off garlic. Just put some garlic on a kitchen towel to microwave it for 10 seconds. The skins will then come right off. Dirty kitchen sponges can also be cleaned with microwaves. All you need to do is place the sponge in a bowl of water with a little vinegar added to it. Heat the bowl for around a minute to have a clean, bacteria-free sponge.
 
-They can be used to heat ＿＿＿＿ meals and leftovers like pizza and Chinese takeout.$r$, $r$[]$r$::jsonb, $r$["frozen"]$r$::jsonb, $r$正確答案：frozen。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["frozen"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$ddb75cf71e09479619391adcead500e774b920d5ae1ddf3a11c9e45c938a20fe$r$, now() + (73 * interval '1 second'), now() + (73 * interval '1 second')
+They can be used to heat ＿＿＿＿ meals and leftovers like pizza and Chinese takeout.$r$, $r$[]$r$::jsonb, $r$["frozen"]$r$::jsonb, $r$正確答案：frozen。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["frozen"]}], "wordBank": ["(A) experimented", "(B) device", "(C) frozen", "(D) laboratory", "(E) peel", "(AB) remarkable", "(AC) rage", "(AD) boost", "(AE) extended", "(BC) patent"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$ddb75cf71e09479619391adcead500e774b920d5ae1ddf3a11c9e45c938a20fe$r$, now() + (73 * interval '1 second'), now() + (73 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$ddb75cf71e09479619391adcead500e774b920d5ae1ddf3a11c9e45c938a20fe$r$);
 
 -- Q75
@@ -942,7 +946,7 @@ It might come as a surprise that the microwave oven was born in a __68__ where p
 
 Microwave ovens became all the __73__ in the 1970s, with millions of them being sold each year. They can be used to heat __74__ meals and leftovers like pizza and Chinese takeout. However, their use has __75__ far beyond reheating food. For example, microwaves are a convenient way to __76__ the skin off garlic. Just put some garlic on a kitchen towel to microwave it for 10 seconds. The skins will then come right off. Dirty kitchen sponges can also be cleaned with microwaves. All you need to do is place the sponge in a bowl of water with a little vinegar added to it. Heat the bowl for around a minute to have a clean, bacteria-free sponge.
 
-However, their use has ＿＿＿＿ far beyond reheating food.$r$, $r$[]$r$::jsonb, $r$["extended"]$r$::jsonb, $r$正確答案：extended。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["extended"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$668906f1a7aa6b172adeb6571d485c9acd1a5168e195a135988fdd277bd60dcf$r$, now() + (74 * interval '1 second'), now() + (74 * interval '1 second')
+However, their use has ＿＿＿＿ far beyond reheating food.$r$, $r$[]$r$::jsonb, $r$["extended"]$r$::jsonb, $r$正確答案：extended。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["extended"]}], "wordBank": ["(A) experimented", "(B) device", "(C) frozen", "(D) laboratory", "(E) peel", "(AB) remarkable", "(AC) rage", "(AD) boost", "(AE) extended", "(BC) patent"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$668906f1a7aa6b172adeb6571d485c9acd1a5168e195a135988fdd277bd60dcf$r$, now() + (74 * interval '1 second'), now() + (74 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$668906f1a7aa6b172adeb6571d485c9acd1a5168e195a135988fdd277bd60dcf$r$);
 
 -- Q76
@@ -954,7 +958,7 @@ It might come as a surprise that the microwave oven was born in a __68__ where p
 
 Microwave ovens became all the __73__ in the 1970s, with millions of them being sold each year. They can be used to heat __74__ meals and leftovers like pizza and Chinese takeout. However, their use has __75__ far beyond reheating food. For example, microwaves are a convenient way to __76__ the skin off garlic. Just put some garlic on a kitchen towel to microwave it for 10 seconds. The skins will then come right off. Dirty kitchen sponges can also be cleaned with microwaves. All you need to do is place the sponge in a bowl of water with a little vinegar added to it. Heat the bowl for around a minute to have a clean, bacteria-free sponge.
 
-For example, microwaves are a convenient way to ＿＿＿＿ the skin off garlic.$r$, $r$[]$r$::jsonb, $r$["peel"]$r$::jsonb, $r$正確答案：peel。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["peel"]}], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$66c31c1072bb9b332110ed5cce5da2c86dc724ca53f6930521bad5442e65c8bf$r$, now() + (75 * interval '1 second'), now() + (75 * interval '1 second')
+For example, microwaves are a convenient way to ＿＿＿＿ the skin off garlic.$r$, $r$[]$r$::jsonb, $r$["peel"]$r$::jsonb, $r$正確答案：peel。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["peel"]}], "wordBank": ["(A) experimented", "(B) device", "(C) frozen", "(D) laboratory", "(E) peel", "(AB) remarkable", "(AC) rage", "(AD) boost", "(AE) extended", "(BC) patent"], "paperNumber": "111-1", "paper": "高三 英文 練習題1"}$r$::jsonb, $r$66c31c1072bb9b332110ed5cce5da2c86dc724ca53f6930521bad5442e65c8bf$r$, now() + (75 * interval '1 second'), now() + (75 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$66c31c1072bb9b332110ed5cce5da2c86dc724ca53f6930521bad5442e65c8bf$r$);
 
 -- Q77
@@ -1170,6 +1174,40 @@ The crux of Taiwan's road safety issues, he says, results from not only the outd
 
 According to Ray Young, founder of Facebook page, "Taiwan is a living hell for pedestrians," which of the following is not among the causes of the problem he wants to highlight in Taiwan?$r$, $r$["Absence of updated road engineering and design expertise", "Lack of consistent pavements and walkways for pedestrians", "A reverse cultural shock of people who return to Taiwan", "\"Car-centered\" road and transportation design adopted from the US"]$r$::jsonb, $r$["A reverse cultural shock of people who return to Taiwan"]$r$::jsonb, $r$正確答案：(C)A reverse cultural shock of people who return to Taiwan。$r$, $r${"paperNumber": 87, "paper": "明倫高中 111 學年度第 1 學期期末考 三年級英文科試題卷", "source": "minglun-111-1", "group": "85-88"}$r$::jsonb, $r$5d5cb3ba2341d290364c9894e76d678129a1d64a14cd266b1794143455e40f0a$r$, now() + (86 * interval '1 second'), now() + (86 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$5d5cb3ba2341d290364c9894e76d678129a1d64a14cd266b1794143455e40f0a$r$);
+
+-- Q88
+INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
+SELECT $r$823c3b99-e7cb-4d31-af3d-7779191fde94$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$課本 L5、L6；長春藤雜誌 11月 Week 4 及 12月 Week 1-3；107-109年歷屆指考題$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$single$r$, $r$【第 85-88 題】
+After Taiwan lifted its travel entry restrictions and mandatory quarantine, the government has since vowed to boost its tourism offerings and attract 10 million international visitors by 2025. But in order to lure international tourists, critics say Taiwan must first improve its road safety -- for drivers and pedestrians alike. The island may be renowned for its cuisine, natural scenery and hospitality -- but it is also notorious for its unsafe roads.
+
+Multiple countries, including the US, The UK, Australia, Canada, and Japan, have specifically called out Taiwan's dangerous road conditions and listed travel safety warnings as follows:
+
+U.S.: The U.S. Department of State warned travelers to exercise caution when crossing streets because "many drivers do not respect the pedestrian's right of way." It pointed out that many drivers run red lights, "especially just after they change."
+U.K. and Australia: The foreign travel advice section of the GOV.UK and smartraveller.gov.au websites similarly stated that "scooters and motorcycles often weave in and out of traffic." It also advised travelers to beware when crossing the street because "vehicles might not stop at pedestrian crossings."
+Canada: In the travel advice section of the travel.gc.ca website, the Canadian government used harsher language to describe the traffic situation in Taiwan: "Motorcycle and scooter drivers don't respect traffic laws. They are extremely reckless." It advised Canadians against riding motorcycles in the country, even if they are experienced motorcyclists. It also advised Canadian tourists to be especially cautious when walking and biking. The advisory recommended travelers use elevated walkways or pedestrian bridges "whenever possible."
+Japan: Japan's Ministry of Foreign Affairs website goes into the most detail about Taiwan's "transportation situation" of these five countries.
+
+1. Traffic accident situation
+Compared to Japan, in Taiwan you often encounter situations where traffic rules and manners are not followed. According to police statistics from 2020, the annual number of traffic accidents reached 362,393. Although Taiwan's population is about one-fifth of Japan's population, the number of traffic accidents in 2020 exceeds the number of accidents in Japan (309,178). It can be said that the risk of getting into a traffic accident is much higher than that in Japan, so exercise caution when going out.
+
+2. Measures to avoid traffic accidents
+The important thing is to be clearly aware of the differences in traffic conditions and customs between Japan and Taiwan, and pay particular attention to the following tips:
+○ Taiwanese drivers tend to prioritize vehicles over pedestrians, compared to Japan and their driving manners are not as good as Japan.
+○ When waiting at a traffic light, stand slightly away from the roadway to prevent secondary damage from an accident in the intersection.
+○ Regardless of the time of day, even when walking on a pedestrian crossing with a green light, carefully observe the surrounding vehicles.
+○ Be sure to check your surroundings carefully, as cars and motorcycles may jump out of alleys without stopping.
+○ Scooter-type motorcycles often park and even ride on sidewalks.
+
+Taiwanese netizens concurred with many of the points and were impressed with the detail the Japanese guidelines went into and responded, "Taiwan's traffic is bad, even for the locals XD," "Scooter drivers ride on the sidewalk and still yell at pedestrians."
+
+A Facebook page, "Taiwan is a living hell for pedestrians," launched at the end of 2021, has recently gone viral. The page's founder, Ray Yang, had spent a few years working and living in Melbourne, Australia, where drivers stop for people who walk. After he returned to Taiwan, a reverse cultural shock of "nearly getting run over" by motorists prompted him to start the page.
+
+"Cities in Taiwan share a major issue -- a lack of pavements and consistent walkways for pedestrians," Yang told CNN Travel. Pedestrians are then often "forced" to walk onto car lanes, and some pavements, known in Taiwan as "chilou" -- built from different surfaces and heights, make it quite challenging for people to walk through. Parents with babies often have to carry the strollers by hand, while wheelchair users are forced to zigzag in and out with cars whooshing by. Pedestrians often have to fight for their right of way with cyclists and drivers as they cross the road or walk on pavements, Yang added.
+
+The crux of Taiwan's road safety issues, he says, results from not only the outdated road engineering and design expertise but also a "car-centered" culture or mindset that prioritizes private cars over public transportation, cyclists and pedestrians. As Taiwan began modernizing its roads in the 1960s, it referenced road design guidelines from the US, which largely prioritized cars over people. However, as other countries began to incorporate the needs of vulnerable road users -- namely pedestrians and cyclists -- into their road designs, Taiwan didn't catch up. In addition to safety concerns and the lack of pedestrian-friendly walkways, absence of proper public transportation outside urban areas could also limit the development of tourism.
+
+Which of the following is closest in meaning to "concurred" in this passage?$r$, $r$["confused", "agreed", "questioned", "declined"]$r$::jsonb, $r$["agreed"]$r$::jsonb, $r$正確答案：(B)agreed。此題送分。$r$, $r${"paperNumber": 88, "paper": "明倫高中 111 學年度第 1 學期期末考 三年級英文科試題卷", "source": "minglun-111-1", "group": "85-88", "freePoint": true}$r$::jsonb, $r$55d7d92aa66bb07542c14dfcb788e36c6f49018e96ab81b45555d054ba7236e0$r$, now() + (87 * interval '1 second'), now() + (87 * interval '1 second')
+WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$55d7d92aa66bb07542c14dfcb788e36c6f49018e96ab81b45555d054ba7236e0$r$);
 
 INSERT INTO question_bank_memberships (bank_id, question_id, relation, source_metadata)
 SELECT $r$823c3b99-e7cb-4d31-af3d-7779191fde94$r$::uuid, q.id, $r$included$r$, $r${"scope": "exam:55c55dc1-e415-49a5-8ec3-88a81f2e071d", "source": "minglun-111-1"}$r$::jsonb
@@ -1604,6 +1642,11 @@ ON CONFLICT DO NOTHING;
 INSERT INTO question_bank_memberships (bank_id, question_id, relation, source_metadata)
 SELECT $r$823c3b99-e7cb-4d31-af3d-7779191fde94$r$::uuid, q.id, $r$included$r$, $r${"scope": "exam:55c55dc1-e415-49a5-8ec3-88a81f2e071d", "source": "minglun-111-1"}$r$::jsonb
 FROM questions q WHERE q.fingerprint = $r$5d5cb3ba2341d290364c9894e76d678129a1d64a14cd266b1794143455e40f0a$r$
+ON CONFLICT DO NOTHING;
+
+INSERT INTO question_bank_memberships (bank_id, question_id, relation, source_metadata)
+SELECT $r$823c3b99-e7cb-4d31-af3d-7779191fde94$r$::uuid, q.id, $r$included$r$, $r${"scope": "exam:55c55dc1-e415-49a5-8ec3-88a81f2e071d", "source": "minglun-111-1"}$r$::jsonb
+FROM questions q WHERE q.fingerprint = $r$55d7d92aa66bb07542c14dfcb788e36c6f49018e96ab81b45555d054ba7236e0$r$
 ON CONFLICT DO NOTHING;
 
 INSERT INTO question_sources (question_id, source_type, source_id, source_label, metadata, created_by)
@@ -2039,4 +2082,9 @@ AND NOT EXISTS (SELECT 1 FROM question_sources qs WHERE qs.question_id = q.id AN
 INSERT INTO question_sources (question_id, source_type, source_id, source_label, metadata, created_by)
 SELECT q.id, $r$uploaded_exam_paper$r$, NULL, $r$明倫高中 111-1 期末考 英文$r$, $r${"paperNumber": 87, "source": "minglun-111-1"}$r$::jsonb, NULL
 FROM questions q WHERE q.fingerprint = $r$5d5cb3ba2341d290364c9894e76d678129a1d64a14cd266b1794143455e40f0a$r$
+AND NOT EXISTS (SELECT 1 FROM question_sources qs WHERE qs.question_id = q.id AND qs.source_type = $r$uploaded_exam_paper$r$);
+
+INSERT INTO question_sources (question_id, source_type, source_id, source_label, metadata, created_by)
+SELECT q.id, $r$uploaded_exam_paper$r$, NULL, $r$明倫高中 111-1 期末考 英文$r$, $r${"paperNumber": 88, "source": "minglun-111-1"}$r$::jsonb, NULL
+FROM questions q WHERE q.fingerprint = $r$55d7d92aa66bb07542c14dfcb788e36c6f49018e96ab81b45555d054ba7236e0$r$
 AND NOT EXISTS (SELECT 1 FROM question_sources qs WHERE qs.question_id = q.id AND qs.source_type = $r$uploaded_exam_paper$r$);

@@ -468,3 +468,83 @@ describe("translation judging: generic wording only (no model/provider names stu
     expect(judgingModule).toContain("意思與參考答案相同或相近");
   });
 });
+
+describe("timed-exam scoring: free-point question 送分 (Q88, Wei 2026-12-12)", () => {
+  // 0170 Q88: 'Which of the following is closest in meaning to "concurred"
+  // in this passage?' (A) confused (B) agreed (C) questioned (D) declined.
+  // The paper's key marks it 送分 with no letter; Wei delegated the correct
+  // answer B "agreed" ("concur" = agree) and ordered it back in. It is
+  // stored as a normal single-choice question with metadata.freePoint: true.
+  const q88 = {
+    type: "single",
+    points: 1,
+    answer: ["agreed"],
+    options: ["confused", "agreed", "questioned", "declined"],
+    metadata: { freePoint: true, paperNumber: "111-1", paper: "高三 英文 練習題1" },
+  };
+  const q87Normal = {
+    type: "single",
+    points: 1,
+    answer: ["agreed"],
+    options: ["confused", "agreed", "questioned", "declined"],
+    metadata: { paperNumber: "111-1", paper: "高三 英文 練習題1" },
+  };
+
+  it("awards the point when the student picks the decided answer", () => {
+    const result = scoreTimedQuestion(q88, "agreed");
+    expect(result.earnedPoints).toBe(1);
+    expect(result.fullyCorrect).toBe(true);
+  });
+
+  it("awards the point even when the student picks a wrong option", () => {
+    expect(scoreTimedQuestion(q88, "confused").earnedPoints).toBe(1);
+    expect(scoreTimedQuestion(q88, "declined").earnedPoints).toBe(1);
+  });
+
+  it("awards the point even when the student leaves it blank or skips it", () => {
+    expect(scoreTimedQuestion(q88, undefined).earnedPoints).toBe(1);
+    expect(scoreTimedQuestion(q88, "").earnedPoints).toBe(1);
+  });
+
+  it("does not change scoring for a normal single-choice question", () => {
+    expect(scoreTimedQuestion(q87Normal, "confused").earnedPoints).toBe(0);
+    expect(scoreTimedQuestion(q87Normal, "agreed").earnedPoints).toBe(1);
+    expect(scoreTimedQuestion(q87Normal, undefined).earnedPoints).toBe(0);
+  });
+
+  it("the 0170 SQL stores Q88 as a free-point single with answer 'agreed'", () => {
+    const sql0170 = read("drizzle/0170_minglun_111_1_english_final.sql");
+    expect(sql0170).toContain('"freePoint": true');
+    expect(sql0170).toContain("此題送分");
+    expect(sql0170.match(/INSERT INTO questions /g)?.length).toBe(88);
+  });
+});
+
+describe("timed exam: word bank display + free-point settlement (Wei 2026-12-12)", () => {
+  it("the questions endpoint sends the word bank for fill-in questions that have one (never the answers)", () => {
+    expect(hubRoutes).toContain("wordBank");
+    expect(hubRoutes).toContain("meta.wordBank");
+    expect(hubRoutes).toContain("Display only — the accepted answers are NEVER sent to the client");
+  });
+
+  it("the fill-in renderer shows the 單字庫 above the blanks when the question has one", () => {
+    expect(hubPage).toContain("單字庫");
+    expect(hubPage).toContain("question.wordBank");
+  });
+
+  it("the timed-attempt response lists free-point questions for the result card", () => {
+    expect(hubRoutes).toContain("freePoints");
+    expect(hubRoutes).toContain("freePoint === true");
+  });
+
+  it("the result card shows 此題送分 with the decided answer", () => {
+    expect(hubPage).toContain("此題送分");
+    expect(hubPage).toContain("timedResult.freePoints");
+    expect(hubPage).toContain("正確答案");
+  });
+
+  it("the 0170 SQL carries a word bank on all 30 fill-in questions", () => {
+    const sql0170 = read("drizzle/0170_minglun_111_1_english_final.sql");
+    expect(sql0170.match(/"wordBank": \[/g)?.length).toBe(30);
+  });
+});

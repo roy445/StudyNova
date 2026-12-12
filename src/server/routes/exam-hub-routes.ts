@@ -126,7 +126,12 @@ export const routes: RouteDef[] = [
       // answers are NEVER sent to the client.
       const pickCount = question.type === "multiple" ? (typeof meta.pickCount === "number" && meta.pickCount > 0 ? meta.pickCount : Math.max(2, question.answer.length)) : undefined;
       const blanks = question.type === "fill" ? (fillBlanksFromMetadata(meta)?.map((blank) => ({ hint: blank.hint, points: blank.points })) ?? null) : null;
-      return { id: question.id, subject: question.subject, topic: question.topic, chapter: question.chapter, unit: question.unit, type: question.type, stem: question.stem, options: question.options, points: question.points, estimatedSeconds: question.estimatedSeconds, images, ...(pickCount !== undefined ? { pickCount } : {}), ...(blanks ? { blanks } : {}) };
+      // Fill-in word bank (Wei 2026-12-12: show it): the paper's printed
+      // option list for this question's group, as "(A) word" strings.
+      // Display only — the accepted answers are NEVER sent to the client,
+      // and questions whose paper prints no bank get none.
+      const wordBank = question.type === "fill" && Array.isArray(meta.wordBank) ? meta.wordBank.filter((w): w is string => typeof w === "string" && w.trim() !== "") : [];
+      return { id: question.id, subject: question.subject, topic: question.topic, chapter: question.chapter, unit: question.unit, type: question.type, stem: question.stem, options: question.options, points: question.points, estimatedSeconds: question.estimatedSeconds, images, ...(pickCount !== undefined ? { pickCount } : {}), ...(blanks ? { blanks } : {}), ...(wordBank.length ? { wordBank } : {}) };
     }) };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-attempt", auth: "user", handler: async (ctx) => {
@@ -144,8 +149,19 @@ export const routes: RouteDef[] = [
     // separately from the translation review, so the total stays honest.
     const translations: Array<{ questionId: string; studentAnswer: string; referenceAnswer: string; maxPoints: number; status: "judging" }> = [];
     let translationTotal = 0;
+    // Free-point questions (送分, Wei 2026-12-12): listed in the response
+    // so the result card can show 「此題送分」 with the decided answer.
+    // The scorer already awarded their points above; this is display only.
+    const freePoints: Array<{ questionNumber: number; letter: string; answer: string; points: number }> = [];
+    let questionNumber = 0;
     for (const { question } of rows) {
+      questionNumber += 1;
       const result = scoreTimedQuestion(question, body.answers[question.id]);
+      if ((question.metadata as Record<string, unknown> | null)?.freePoint === true) {
+        const answerText = (question.answer ?? [])[0] ?? "";
+        const letterIndex = question.options.indexOf(answerText);
+        freePoints.push({ questionNumber, letter: letterIndex >= 0 ? "ABCD"[letterIndex] : "", answer: answerText, points: question.points || 1 });
+      }
       if (result.answered) answeredCount += 1;
       if (question.type === "translation") {
         const maxPoints = translationMaxPoints(question);
@@ -165,7 +181,7 @@ export const routes: RouteDef[] = [
     const metadata = { mode: "timed_questions", answered: answeredCount, translations: translations.map((item) => ({ questionId: item.questionId, studentAnswer: item.studentAnswer })) };
     if (session) await db.update(examHubUsageLogs).set({ action: "completed", completedAt, durationSeconds: body.durationSeconds, score, total, metadata }).where(eq(examHubUsageLogs.id, session.id));
     else await db.insert(examHubUsageLogs).values({ hubId: hub.id, userId: user.userId, action: "completed", sessionId: body.sessionId, startedAt: new Date(completedAt.getTime() - body.durationSeconds * 1000), completedAt, durationSeconds: body.durationSeconds, score, total, metadata });
-    return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt, translations, translationTotal };
+    return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt, translations, translationTotal, freePoints };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-judge", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();

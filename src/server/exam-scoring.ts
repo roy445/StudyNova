@@ -68,6 +68,15 @@ export function scoreTimedQuestion(
   const points = question.points || 0;
   const norm = (v: string) => v.trim().toLocaleLowerCase();
 
+  // Free point (送分, Wei 2026-12-12): a question whose metadata marks it
+  // freePoint is always awarded its full points, whatever the student
+  // answered (including blank or skipped). Only Q88 (0170) uses this —
+  // the key marks it 送分 with no letter, and Wei delegated the correct
+  // answer B "agreed". No other question's scoring changes.
+  if (question.metadata?.freePoint === true) {
+    return { earnedPoints: points, fullyCorrect: true, answered: true };
+  }
+
   if (question.type === "translation") {
     const text = Array.isArray(response) ? response.join(" ") : (response ?? "");
     return { earnedPoints: 0, fullyCorrect: false, answered: Boolean(text.trim()) };
