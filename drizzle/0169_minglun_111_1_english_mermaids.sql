@@ -5,13 +5,13 @@
 -- 答案取自 PDF p.1 答案表（已逐題核對：72 題答案字母皆對應其選項，無不符）。
 -- 解析僅為最簡事實：正確選項的字母與其選項原文，不做推論、不寫分析。
 --
--- TITLE: hub name is "Mermaids" (Wei's rule: one meaningful English name,
--- no school / year / scope / grade in the title). Mermaids is Part V's whole
--- reading passage (Q85-92, incl. the paper's only image question Q88) — the
--- paper's most prominent single topic. School/year/scope live only in this
--- header comment and in question metadata (provenance), never in the title.
--- Taken titles NOT reused: "English Final" (113-1), "Graffiti" (1121),
--- "English Midterm" (111-1 old midterm paper, a DIFFERENT exam).
+-- TITLE: hub name is "高二 英文 練習題3" (Wei's format 2026-12-12: grade + 英文 +
+-- 練習題N, numbered by SQL order within the grade). This replaces the earlier
+-- "one meaningful English name" rule; the old title "Mermaids" is retired.
+-- Mermaids is Part V's whole reading passage (Q85-92, incl. the paper's only
+-- image question Q88) — the paper's most prominent single topic.
+-- School/year/scope live only in this header comment and in question metadata
+-- (provenance), never in the title.
 --
 -- EXAM IDENTITY: this is the 期末考 (final exam) for 111-1 高二. The answer-key
 -- header says 第01次期末考; the paper header says 期末考 — same exam, the key
@@ -129,12 +129,12 @@
 -- Dedicated question bank for the hub (inserted BEFORE the hub:
 -- exam_hubs.question_bank_id is a real FK to question_banks(id))
 INSERT INTO question_banks (id, name, description, subject, grade, education_level, scope, bank_kind, scope_metadata, visibility, status, created_by)
-SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$Mermaids 專屬題庫$r$, $r$明倫高中 111 學年度第 1 學期期末考 二年級英文科試題：管理員匯入的原卷題目$r$, $r$英文$r$, $r$2$r$, $r$senior$r$, $r$exam:9dba49a5-6aae-47c4-a32e-07a618446b5c$r$, $r$exam$r$, $r${"examHubId": "9dba49a5-6aae-47c4-a32e-07a618446b5c"}$r$::jsonb, $r$private$r$, $r$published$r$, (SELECT id FROM users WHERE role = 'owner' ORDER BY created_at ASC LIMIT 1)
+SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$高二 英文 練習題3 專屬題庫$r$, $r$明倫高中 111 學年度第 1 學期期末考 二年級英文科試題：管理員匯入的原卷題目$r$, $r$英文$r$, $r$2$r$, $r$senior$r$, $r$exam:9dba49a5-6aae-47c4-a32e-07a618446b5c$r$, $r$exam$r$, $r${"examHubId": "9dba49a5-6aae-47c4-a32e-07a618446b5c"}$r$::jsonb, $r$private$r$, $r$published$r$, (SELECT id FROM users WHERE role = 'owner' ORDER BY created_at ASC LIMIT 1)
 WHERE NOT EXISTS (SELECT 1 FROM question_banks WHERE scope = $r$exam:9dba49a5-6aae-47c4-a32e-07a618446b5c$r$);
 
 -- Exam hub (published, any school, grade 2, final exam)
 INSERT INTO exam_hubs (id, name, education_level, school_name, grade, exam_number, target_score, open_at, close_at, status, announcement, allow_vocabulary, allow_self_quiz, allow_timed_exam, allow_score_analysis, formal_scope, question_bank_id, created_by)
-SELECT $r$9dba49a5-6aae-47c4-a32e-07a618446b5c$r$::uuid, $r$Mermaids$r$, $r$senior$r$, $r$$r$, 2, $r$期末考$r$, 92, NULL, NULL, $r$published$r$, $r$Mermaids：92 題（單選 72 題、填空 20 題），每題 1 分，滿分 92 分，答錯不倒扣。$r$, false, false, true, true, $r${"educationLevel": "senior", "schoolName": "", "grade": 2, "semester": 1, "subject": "英文", "examNumber": "期末考", "chapters": [], "units": [], "vocabularyRange": [], "questionTypes": ["single", "fill"], "difficulty": "normal", "timeLimitSeconds": 5520}$r$::jsonb, $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, NULL
+SELECT $r$9dba49a5-6aae-47c4-a32e-07a618446b5c$r$::uuid, $r$高二 英文 練習題3$r$, $r$senior$r$, $r$$r$, 2, $r$期末考$r$, 92, NULL, NULL, $r$published$r$, $r$高二 英文 練習題3：92 題（單選 72 題、填空 20 題），每題 1 分，滿分 92 分，答錯不倒扣。$r$, false, false, true, true, $r${"educationLevel": "senior", "schoolName": "", "grade": 2, "semester": 1, "subject": "英文", "examNumber": "期末考", "chapters": [], "units": [], "vocabularyRange": [], "questionTypes": ["single", "fill"], "difficulty": "normal", "timeLimitSeconds": 5520}$r$::jsonb, $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, NULL
 WHERE NOT EXISTS (SELECT 1 FROM exam_hubs WHERE id = $r$9dba49a5-6aae-47c4-a32e-07a618446b5c$r$::uuid);
 
 -- Q1
@@ -725,121 +725,121 @@ WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$d57c9b1194740ce
 -- Q61
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 61-65 題】
-Its ＿＿＿＿ streets are surrounded by sparkling waters, and it is a sight to behold.$r$, $r$[]$r$::jsonb, $r$["metropolitan"]$r$::jsonb, $r$正確答案：metropolitan。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["metropolitan"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$50e3208e18c5dfc2b03d6287284c7c302f0e59b2bd134b85527ff61c653b7f53$r$, now() + (60 * interval '1 second'), now() + (60 * interval '1 second')
+Its ＿＿＿＿ streets are surrounded by sparkling waters, and it is a sight to behold.$r$, $r$[]$r$::jsonb, $r$["metropolitan"]$r$::jsonb, $r$正確答案：metropolitan。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["metropolitan"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$50e3208e18c5dfc2b03d6287284c7c302f0e59b2bd134b85527ff61c653b7f53$r$, now() + (60 * interval '1 second'), now() + (60 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$50e3208e18c5dfc2b03d6287284c7c302f0e59b2bd134b85527ff61c653b7f53$r$);
 
 -- Q62
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 61-65 題】
-There is no better way to experience Sydney Harbour than a(n) ＿＿＿＿ cruise.$r$, $r$[]$r$::jsonb, $r$["sightseeing"]$r$::jsonb, $r$正確答案：sightseeing。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["sightseeing"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$57e4309d28ad263ac8be076578f39db79a4b816317fa2253681d31fab1811eb2$r$, now() + (61 * interval '1 second'), now() + (61 * interval '1 second')
+There is no better way to experience Sydney Harbour than a(n) ＿＿＿＿ cruise.$r$, $r$[]$r$::jsonb, $r$["sightseeing"]$r$::jsonb, $r$正確答案：sightseeing。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["sightseeing"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$57e4309d28ad263ac8be076578f39db79a4b816317fa2253681d31fab1811eb2$r$, now() + (61 * interval '1 second'), now() + (61 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$57e4309d28ad263ac8be076578f39db79a4b816317fa2253681d31fab1811eb2$r$);
 
 -- Q63
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 61-65 題】
-Nearby is the well-known Sydney Opera House, a(n) ＿＿＿＿ and gorgeous building on the water known for its white sail-shaped roofs.$r$, $r$[]$r$::jsonb, $r$["elegant"]$r$::jsonb, $r$正確答案：elegant。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["elegant"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$5c9c4c3d4ce742781ae3fd99cab11a6f0b592229e34be92df9735b6ceed39188$r$, now() + (62 * interval '1 second'), now() + (62 * interval '1 second')
+Nearby is the well-known Sydney Opera House, a(n) ＿＿＿＿ and gorgeous building on the water known for its white sail-shaped roofs.$r$, $r$[]$r$::jsonb, $r$["elegant"]$r$::jsonb, $r$正確答案：elegant。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["elegant"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$5c9c4c3d4ce742781ae3fd99cab11a6f0b592229e34be92df9735b6ceed39188$r$, now() + (62 * interval '1 second'), now() + (62 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$5c9c4c3d4ce742781ae3fd99cab11a6f0b592229e34be92df9735b6ceed39188$r$);
 
 -- Q64
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 61-65 題】
-You may find over a hundred ＿＿＿＿ sites and building there.$r$, $r$[]$r$::jsonb, $r$["heritage"]$r$::jsonb, $r$正確答案：heritage。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["heritage"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$3f1a3113422a0efa8787fb3f3d8fceb8e9656a527836fb13868a7ae5ed6c5fbc$r$, now() + (63 * interval '1 second'), now() + (63 * interval '1 second')
+You may find over a hundred ＿＿＿＿ sites and building there.$r$, $r$[]$r$::jsonb, $r$["heritage"]$r$::jsonb, $r$正確答案：heritage。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["heritage"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$3f1a3113422a0efa8787fb3f3d8fceb8e9656a527836fb13868a7ae5ed6c5fbc$r$, now() + (63 * interval '1 second'), now() + (63 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$3f1a3113422a0efa8787fb3f3d8fceb8e9656a527836fb13868a7ae5ed6c5fbc$r$);
 
 -- Q65
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 61-65 題】
-If you like hiking, check out the Bondi-to-Coogee ＿＿＿＿ walk.$r$, $r$[]$r$::jsonb, $r$["coastal"]$r$::jsonb, $r$正確答案：coastal。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["coastal"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$f525a093383a34ba871780161dad290ca6f68865b9ef888fc8c47ff8e9245515$r$, now() + (64 * interval '1 second'), now() + (64 * interval '1 second')
+If you like hiking, check out the Bondi-to-Coogee ＿＿＿＿ walk.$r$, $r$[]$r$::jsonb, $r$["coastal"]$r$::jsonb, $r$正確答案：coastal。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["coastal"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$f525a093383a34ba871780161dad290ca6f68865b9ef888fc8c47ff8e9245515$r$, now() + (64 * interval '1 second'), now() + (64 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$f525a093383a34ba871780161dad290ca6f68865b9ef888fc8c47ff8e9245515$r$);
 
 -- Q66
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 66-75 題】
-You may try any kinds of ＿＿＿＿ to memorize yet the effect sometimes is not as good as you expect.$r$, $r$[]$r$::jsonb, $r$["tactics"]$r$::jsonb, $r$正確答案：tactics。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["tactics"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$1b7a50f8e6c5687df87cf6e3ada87128c0603047b2845071689d2a845263f662$r$, now() + (65 * interval '1 second'), now() + (65 * interval '1 second')
+You may try any kinds of ＿＿＿＿ to memorize yet the effect sometimes is not as good as you expect.$r$, $r$[]$r$::jsonb, $r$["tactics"]$r$::jsonb, $r$正確答案：tactics。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["tactics"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$1b7a50f8e6c5687df87cf6e3ada87128c0603047b2845071689d2a845263f662$r$, now() + (65 * interval '1 second'), now() + (65 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$1b7a50f8e6c5687df87cf6e3ada87128c0603047b2845071689d2a845263f662$r$);
 
 -- Q67
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 66-75 題】
-As great as doing ＿＿＿＿ exercise, we should also exercise our brains directly, such as reading, playing games, and learning new things.$r$, $r$[]$r$::jsonb, $r$["physical"]$r$::jsonb, $r$正確答案：physical。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["physical"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$1b955eb82af35fe6367d4375083f9d39bb6e75c852a5f5209929e9a38da66cac$r$, now() + (66 * interval '1 second'), now() + (66 * interval '1 second')
+As great as doing ＿＿＿＿ exercise, we should also exercise our brains directly, such as reading, playing games, and learning new things.$r$, $r$[]$r$::jsonb, $r$["physical"]$r$::jsonb, $r$正確答案：physical。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["physical"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$1b955eb82af35fe6367d4375083f9d39bb6e75c852a5f5209929e9a38da66cac$r$, now() + (66 * interval '1 second'), now() + (66 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$1b955eb82af35fe6367d4375083f9d39bb6e75c852a5f5209929e9a38da66cac$r$);
 
 -- Q68
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 66-75 題】
-Hence, we can ＿＿＿＿ growth in our minds.$r$, $r$[]$r$::jsonb, $r$["stimulate"]$r$::jsonb, $r$正確答案：stimulate。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["stimulate"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$16a0f5befdb5fd3112fb3febe847c3a69b53274c908a40ab2a045170095c344b$r$, now() + (67 * interval '1 second'), now() + (67 * interval '1 second')
+Hence, we can ＿＿＿＿ growth in our minds.$r$, $r$[]$r$::jsonb, $r$["stimulate"]$r$::jsonb, $r$正確答案：stimulate。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["stimulate"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$16a0f5befdb5fd3112fb3febe847c3a69b53274c908a40ab2a045170095c344b$r$, now() + (67 * interval '1 second'), now() + (67 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$16a0f5befdb5fd3112fb3febe847c3a69b53274c908a40ab2a045170095c344b$r$);
 
 -- Q69
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 66-75 題】
-In addition to exercising, memory can also be boosted by ＿＿＿＿ foods such as green vegetables and fresh fish, as well as nuts, berries, and other fruits.$r$, $r$[]$r$::jsonb, $r$["nutritious"]$r$::jsonb, $r$正確答案：nutritious。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["nutritious"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$1287335d05357fc3a935df41183e24f43a4038fb79a9b95465e4d3edf425e4fc$r$, now() + (68 * interval '1 second'), now() + (68 * interval '1 second')
+In addition to exercising, memory can also be boosted by ＿＿＿＿ foods such as green vegetables and fresh fish, as well as nuts, berries, and other fruits.$r$, $r$[]$r$::jsonb, $r$["nutritious"]$r$::jsonb, $r$正確答案：nutritious。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["nutritious"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$1287335d05357fc3a935df41183e24f43a4038fb79a9b95465e4d3edf425e4fc$r$, now() + (68 * interval '1 second'), now() + (68 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$1287335d05357fc3a935df41183e24f43a4038fb79a9b95465e4d3edf425e4fc$r$);
 
 -- Q70
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 66-75 題】
-Good diets help us avoid conditions such as high blood pressure and diabetes, which are ＿＿＿＿ with memory loss.$r$, $r$[]$r$::jsonb, $r$["linked"]$r$::jsonb, $r$正確答案：linked。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["linked"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$d55f2b0b54148687cb6f33a5ea9ab66be60a53c25cce6aa52bc7f06f687684b4$r$, now() + (69 * interval '1 second'), now() + (69 * interval '1 second')
+Good diets help us avoid conditions such as high blood pressure and diabetes, which are ＿＿＿＿ with memory loss.$r$, $r$[]$r$::jsonb, $r$["linked"]$r$::jsonb, $r$正確答案：linked。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["linked"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$d55f2b0b54148687cb6f33a5ea9ab66be60a53c25cce6aa52bc7f06f687684b4$r$, now() + (69 * interval '1 second'), now() + (69 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$d55f2b0b54148687cb6f33a5ea9ab66be60a53c25cce6aa52bc7f06f687684b4$r$);
 
 -- Q71
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 66-75 題】
-Sleeping is another basic behavior that ＿＿＿＿ our ability to remember new information.$r$, $r$[]$r$::jsonb, $r$["reinforces"]$r$::jsonb, $r$正確答案：reinforces。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["reinforces"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$05e9363c264bd9b9514c689770c5bd991d3ab30f8b4aea070af2d885801a0b84$r$, now() + (70 * interval '1 second'), now() + (70 * interval '1 second')
+Sleeping is another basic behavior that ＿＿＿＿ our ability to remember new information.$r$, $r$[]$r$::jsonb, $r$["reinforces"]$r$::jsonb, $r$正確答案：reinforces。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["reinforces"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$05e9363c264bd9b9514c689770c5bd991d3ab30f8b4aea070af2d885801a0b84$r$, now() + (70 * interval '1 second'), now() + (70 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$05e9363c264bd9b9514c689770c5bd991d3ab30f8b4aea070af2d885801a0b84$r$);
 
 -- Q72
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 66-75 題】
-Experts have reported that sleeping for over seven hours allows the brain to be ＿＿＿＿.$r$, $r$[]$r$::jsonb, $r$["restored"]$r$::jsonb, $r$正確答案：restored。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["restored"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$a15bef7a7622cbc6f510372b2cd5086e5a6926d88553a49ec42642f528f7dd89$r$, now() + (71 * interval '1 second'), now() + (71 * interval '1 second')
+Experts have reported that sleeping for over seven hours allows the brain to be ＿＿＿＿.$r$, $r$[]$r$::jsonb, $r$["restored"]$r$::jsonb, $r$正確答案：restored。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["restored"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$a15bef7a7622cbc6f510372b2cd5086e5a6926d88553a49ec42642f528f7dd89$r$, now() + (71 * interval '1 second'), now() + (71 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$a15bef7a7622cbc6f510372b2cd5086e5a6926d88553a49ec42642f528f7dd89$r$);
 
 -- Q73
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 66-75 題】
-When trying to remember ＿＿＿＿, it's best not to try to do too many things at once but to focus on one thing at a time.$r$, $r$[]$r$::jsonb, $r$["details"]$r$::jsonb, $r$正確答案：details。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["details"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$191f7073adcbb7f402369bcce42c0b536e4c16b3fd780775896227fe4ce0ae0c$r$, now() + (72 * interval '1 second'), now() + (72 * interval '1 second')
+When trying to remember ＿＿＿＿, it's best not to try to do too many things at once but to focus on one thing at a time.$r$, $r$[]$r$::jsonb, $r$["details"]$r$::jsonb, $r$正確答案：details。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["details"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$191f7073adcbb7f402369bcce42c0b536e4c16b3fd780775896227fe4ce0ae0c$r$, now() + (72 * interval '1 second'), now() + (72 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$191f7073adcbb7f402369bcce42c0b536e4c16b3fd780775896227fe4ce0ae0c$r$);
 
 -- Q74
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 66-75 題】
-A ＿＿＿＿ workplace can negatively affect your ability to focus.$r$, $r$[]$r$::jsonb, $r$["messy"]$r$::jsonb, $r$正確答案：messy。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["messy"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$acf640f7632a2ec79f457f8d399a2a2a552704f6442c39e88381384829000c78$r$, now() + (73 * interval '1 second'), now() + (73 * interval '1 second')
+A ＿＿＿＿ workplace can negatively affect your ability to focus.$r$, $r$[]$r$::jsonb, $r$["messy"]$r$::jsonb, $r$正確答案：messy。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["messy"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$acf640f7632a2ec79f457f8d399a2a2a552704f6442c39e88381384829000c78$r$, now() + (73 * interval '1 second'), now() + (73 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$acf640f7632a2ec79f457f8d399a2a2a552704f6442c39e88381384829000c78$r$);
 
 -- Q75
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 66-75 題】
-If your workspace is untidy you are more likely to lose concentration and get ＿＿＿＿.$r$, $r$[]$r$::jsonb, $r$["distracted"]$r$::jsonb, $r$正確答案：distracted。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["distracted"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$14fe66f2183f0380b789a063ce9afcfcc6fe9e02cfcb44a9f96f89daa2952289$r$, now() + (74 * interval '1 second'), now() + (74 * interval '1 second')
+If your workspace is untidy you are more likely to lose concentration and get ＿＿＿＿.$r$, $r$[]$r$::jsonb, $r$["distracted"]$r$::jsonb, $r$正確答案：distracted。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["distracted"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$14fe66f2183f0380b789a063ce9afcfcc6fe9e02cfcb44a9f96f89daa2952289$r$, now() + (74 * interval '1 second'), now() + (74 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$14fe66f2183f0380b789a063ce9afcfcc6fe9e02cfcb44a9f96f89daa2952289$r$);
 
 -- Q76
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 76-80 題】
-The Formosan black bear, also known as moon bears for the ＿＿＿＿-shaped white fur on their chests, is another one.$r$, $r$[]$r$::jsonb, $r$["crescent"]$r$::jsonb, $r$正確答案：crescent。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["crescent"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$434360a65971d2b76f5cde9e63196deef278c00412af6f27391c8751a5e8ed56$r$, now() + (75 * interval '1 second'), now() + (75 * interval '1 second')
+The Formosan black bear, also known as moon bears for the ＿＿＿＿-shaped white fur on their chests, is another one.$r$, $r$[]$r$::jsonb, $r$["crescent"]$r$::jsonb, $r$正確答案：crescent。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["crescent"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$434360a65971d2b76f5cde9e63196deef278c00412af6f27391c8751a5e8ed56$r$, now() + (75 * interval '1 second'), now() + (75 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$434360a65971d2b76f5cde9e63196deef278c00412af6f27391c8751a5e8ed56$r$);
 
 -- Q77
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 76-80 題】
-Despite currently only living in ＿＿＿＿ forests, they once roamed all across the island.$r$, $r$[]$r$::jsonb, $r$["mountainous"]$r$::jsonb, $r$正確答案：mountainous。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["mountainous"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$9767fedbd5f9370d2fdf2889a3eba8ceac9418deeaf5d64ae0e8b575fedd972d$r$, now() + (76 * interval '1 second'), now() + (76 * interval '1 second')
+Despite currently only living in ＿＿＿＿ forests, they once roamed all across the island.$r$, $r$[]$r$::jsonb, $r$["mountainous"]$r$::jsonb, $r$正確答案：mountainous。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["mountainous"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$9767fedbd5f9370d2fdf2889a3eba8ceac9418deeaf5d64ae0e8b575fedd972d$r$, now() + (76 * interval '1 second'), now() + (76 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$9767fedbd5f9370d2fdf2889a3eba8ceac9418deeaf5d64ae0e8b575fedd972d$r$);
 
 -- Q78
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 76-80 題】
-Due to hunting and their habitat ＿＿＿＿, there are only about 200–600 remaining in Taiwan.$r$, $r$[]$r$::jsonb, $r$["destruction"]$r$::jsonb, $r$正確答案：destruction。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["destruction"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$7fc5350e4fee3a062fa1e03b907034ca2ef6a4b40ba00dec479f1ce84f3fe616$r$, now() + (77 * interval '1 second'), now() + (77 * interval '1 second')
+Due to hunting and their habitat ＿＿＿＿, there are only about 200–600 remaining in Taiwan.$r$, $r$[]$r$::jsonb, $r$["destruction"]$r$::jsonb, $r$正確答案：destruction。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["destruction"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$7fc5350e4fee3a062fa1e03b907034ca2ef6a4b40ba00dec479f1ce84f3fe616$r$, now() + (77 * interval '1 second'), now() + (77 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$7fc5350e4fee3a062fa1e03b907034ca2ef6a4b40ba00dec479f1ce84f3fe616$r$);
 
 -- Q79
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 76-80 題】
-Moving from the mountains to the beaches, green turtles are viewed as ＿＿＿＿ animals.$r$, $r$[]$r$::jsonb, $r$["endangered"]$r$::jsonb, $r$正確答案：endangered。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["endangered"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$9b51aed2009dfbfebc6bdddf6db28c1d416bfdf9af433cb4d0f11e26c08e36bd$r$, now() + (78 * interval '1 second'), now() + (78 * interval '1 second')
+Moving from the mountains to the beaches, green turtles are viewed as ＿＿＿＿ animals.$r$, $r$[]$r$::jsonb, $r$["endangered"]$r$::jsonb, $r$正確答案：endangered。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["endangered"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$9b51aed2009dfbfebc6bdddf6db28c1d416bfdf9af433cb4d0f11e26c08e36bd$r$, now() + (78 * interval '1 second'), now() + (78 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$9b51aed2009dfbfebc6bdddf6db28c1d416bfdf9af433cb4d0f11e26c08e36bd$r$);
 
 -- Q80
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$fdc9e6f6-1f34-42db-84c5-e37e612d11a7$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 111-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 76-80 題】
-Although the ＿＿＿＿ may be slow acting, it is hoped that slow and steady will win the race.$r$, $r$[]$r$::jsonb, $r$["measure"]$r$::jsonb, $r$正確答案：measure。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["measure"]}], "paperNumber": "111-1", "paper": "Mermaids"}$r$::jsonb, $r$60570ede741572e87e0207a98ed8c908e3287bee4e3d397cadc8682a754545ab$r$, now() + (79 * interval '1 second'), now() + (79 * interval '1 second')
+Although the ＿＿＿＿ may be slow acting, it is hoped that slow and steady will win the race.$r$, $r$[]$r$::jsonb, $r$["measure"]$r$::jsonb, $r$正確答案：measure。$r$, $r${"blanks": [{"hint": "", "points": 1, "answers": ["measure"]}], "paperNumber": "111-1", "paper": "高二 英文 練習題3"}$r$::jsonb, $r$60570ede741572e87e0207a98ed8c908e3287bee4e3d397cadc8682a754545ab$r$, now() + (79 * interval '1 second'), now() + (79 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$60570ede741572e87e0207a98ed8c908e3287bee4e3d397cadc8682a754545ab$r$);
 
 -- Q81
