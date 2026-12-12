@@ -5,15 +5,15 @@ import { compressScope, gradeLabel, groupTracks, hubGrade, hubScopeItems, type L
 import { NoviAvatar } from "@/components/brand";
 
 /**
- * Per-subject tracks (Wei 2026-12-11): grade, subject and scope differ, so
- * hubs from different subjects must NOT share one learning map. Each subject
- * gets its own game-card track with its own dashed path — subjects are
- * parallel, no path connects them, no global total. Desktop: horizontal
- * dashed path per track. Mobile (390px): vertical zig-zag dashed path per
- * track — nodes wrap, nothing is fixed-width, no horizontal overflow.
- * Grey nodes mean 「題目準備中」 — never a fake lock; there is no
- * sequential gating rule. In "availability" mode no stars/checks imply
- * completion.
+ * English-only map (Wei 2026-12-12: the whole site is English now).
+ * groupTracks only ever yields 英文 tracks — 公民 / 地理 / 歷史 (and any
+ * other subject) never appear here, not even as a coming-soon node.
+ * Each track gets its own game-card with its own dashed path — no global
+ * total. Desktop: horizontal dashed path per track. Mobile (390px):
+ * vertical zig-zag dashed path per track — nodes wrap, nothing is
+ * fixed-width, no horizontal overflow. Grey nodes mean 「題目準備中」 —
+ * never a fake lock; there is no sequential gating rule. In
+ * "availability" mode no stars/checks imply completion.
  */
 export function LevelMap({ hubs, mode }: { hubs: LevelHub[]; mode: LevelMode }) {
   const tracks = groupTracks(hubs, mode);

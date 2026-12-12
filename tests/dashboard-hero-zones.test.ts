@@ -10,7 +10,8 @@ import { existsSync, readFileSync } from "node:fs";
  * the question bank); the hero primary CTA is 開始刷題 → /question-bank.
  * The 公民 hub is hidden from the dashboard entirely now — no LevelMap node
  * for it (the server-filtered /exam-hubs/available returns no civics hub)
- * and no recommendation line. 地理/歷史 are the map's coming-soon nodes.
+ * and no recommendation line. 地理/歷史 (and 公民) have no map node at all —
+ * groupTracks only yields 英文 tracks (Wei 2026-12-12: 兩個都藏).
  * Zone promo copy with real counts (24 sets, real vocab sizes) still lives
  * on the Features page and in the zone pages themselves.
  */
@@ -62,7 +63,7 @@ describe("dashboard hero: IELTS / TOEIC zone entries (campus redesign)", () => {
     expect(source).not.toContain('aria-label="科目複習"');
     expect(source).not.toContain('<div key={subject.name}');
     expect(source).not.toContain('"題目準備中"');
-    // Coming-soon subjects live in the map, not in cards on this page.
+    // Coming-soon (an 英文 hub with no questions yet) lives in the map, not in cards on this page.
     const levelMap = readFileSync("src/components/LevelMap.tsx", "utf8");
     expect(levelMap).toContain('"題目準備中"');
     expect(levelMap).toContain("coming-soon");

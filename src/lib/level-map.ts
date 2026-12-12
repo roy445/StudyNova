@@ -1,7 +1,8 @@
-// Per-subject tracks (Wei 2026-12-11): grade, subject and scope all differ,
-// so hubs from different subjects must NOT share one learning map. Each
-// subject gets its own track/path; subjects are parallel — no path connects
-// them, no implied order or total between subjects. Grey nodes mean
+// English-only tracks (Wei 2026-12-12: the whole site is English now —
+// no other subjects' questions will appear). Only hubs whose formal scope
+// subject is "英文" ever get a track; 公民 / 地理 / 歷史 (and any other
+// subject, or no subject at all) never appear on the map — no node, grey
+// or otherwise. Each track is one subject's own path; grey nodes mean
 // 「題目準備中」 — there is NO sequential gating rule in the product,
 // so a grey node is never labelled as a lock to unlock.
 
@@ -33,10 +34,6 @@ export type LevelHub = {
 
 export type LevelMode = "availability" | "progress";
 export type LevelState = "done" | "in-progress" | "available" | "coming-soon";
-
-export const LEVEL_SUBJECT_ORDER = ["公民", "地理", "歷史"];
-/** Hubs with no subject fall back to this track — a neutral label, never an invented subject name. */
-export const FALLBACK_TRACK_SUBJECT = "段考";
 
 /** The hub's grade: the DB column first, the formal scope as fallback. */
 export function hubGrade(hub: LevelHub): number | null {
@@ -96,25 +93,22 @@ export type Level = { hub: LevelHub; index: number; state: LevelState; label: st
 /** One subject's track: its own path, its own numbering, no link to other subjects. */
 export type Track = { subject: string; levels: Level[] };
 
-/** Group hubs into per-subject tracks. Track order: 公民 → 地理 → 歷史,
- *  unknown subjects after (sorted by name, zh-TW). Within a track hubs are
- *  ordered by grade, then exam number （一段 → 二段 → 三段 → 期末考）. */
+/** Group hubs into per-subject tracks. English-only (Wei 2026-12-12):
+ * only hubs whose formal scope subject is "英文" get a track — 公民 /
+ * 地理 / 歷史 and any other subject (or no subject) are dropped here, so
+ * they can never appear on the map, not even as a coming-soon node.
+ * Within a track hubs are ordered by grade, then exam number
+ * （一段 → 二段 → 三段 → 期末考）. */
 export function groupTracks(hubs: LevelHub[], mode: LevelMode): Track[] {
+  const englishHubs = hubs.filter((hub) => (hub.formalScope?.subject ?? "").trim() === "英文");
   const bySubject = new Map<string, LevelHub[]>();
-  for (const hub of hubs) {
-    const subject = (hub.formalScope?.subject ?? "").trim() || FALLBACK_TRACK_SUBJECT;
+  for (const hub of englishHubs) {
+    const subject = (hub.formalScope?.subject ?? "").trim();
     const list = bySubject.get(subject);
     if (list) list.push(hub);
     else bySubject.set(subject, [hub]);
   }
-  const subjects = [...bySubject.keys()].sort((a, b) => {
-    const ia = LEVEL_SUBJECT_ORDER.indexOf(a);
-    const ib = LEVEL_SUBJECT_ORDER.indexOf(b);
-    const ra = ia === -1 ? LEVEL_SUBJECT_ORDER.length : ia;
-    const rb = ib === -1 ? LEVEL_SUBJECT_ORDER.length : ib;
-    if (ra !== rb) return ra - rb;
-    return a.localeCompare(b, "zh-TW");
-  });
+  const subjects = [...bySubject.keys()].sort((a, b) => a.localeCompare(b, "zh-TW"));
   return subjects.map((subject) => ({
     subject,
     levels: [...(bySubject.get(subject) ?? [])].sort(compareHubsInTrack).map((hub, i) => ({

@@ -128,7 +128,7 @@ describe("zone closure: dashboard hero + feature grid", () => {
     expect(dashboard).not.toContain("return subject.open && subject.href ? (");
   });
 
-  it("closed subjects are LevelMap coming-soon nodes, not cards (mint style: faded, no grayscale)", () => {
+  it("closed subjects have no LevelMap node at all — the map is English-only (Wei 2026-12-12: 兩個都藏)", () => {
     // Campus redesign: the rotating hero carousel (and its zone slides) was
     // removed; the zone entries now live only in the dashboard feature grid.
     expect(dashboard).not.toContain("heroSlides");
@@ -139,25 +139,32 @@ describe("zone closure: dashboard hero + feature grid", () => {
     // closed branch now lives in LevelMap, as a plain non-link div.
     expect(dashboard).not.toContain('<div key={subject.name} aria-disabled="true"');
     expect(dashboard).not.toContain("opacity-75");
+    // Hide 2026-12-12 (Wei: 兩個都藏): closed subjects are dropped in the
+    // lib — groupTracks only yields 英文 tracks — so they are not grey
+    // nodes any more. Coming-soon rendering still exists, but only for an
+    // 英文 hub with no published questions yet.
     const levelMap = read("src/components/LevelMap.tsx");
     expect(levelMap).toContain("coming-soon");
     expect(levelMap).toContain('"題目準備中"');
     expect(levelMap).toContain("opacity-90");
+    const lib = read("src/lib/level-map.ts");
+    expect(lib).not.toContain("LEVEL_SUBJECT_ORDER");
+    expect(lib).toContain('=== "英文"');
     // Pivot 2026-12-12: the recommendation line under the map is gone —
     // the dashboard never looks up a civics hub any more.
     expect(dashboard).not.toContain("civicsHub");
     expect(dashboard).not.toContain("if (!civicsHub");
   });
 
-  it("geography and history are always coming-soon nodes; there are no IELTS/TOEIC zone cards", () => {
-    // Fix batch 9: no subject cards on the dashboard any more. 地理/歷史
-    // are coming-soon in the level map (questionCount 0 → "coming-soon",
-    // ordered 公民 → 地理 → 歷史), never fake-locked.
+  it("geography, history and civics are dropped from the map entirely; there are no IELTS/TOEIC zone cards", () => {
+    // Hide 2026-12-12 (Wei: 兩個都藏): 地理/歷史/公民 are dropped from
+    // the level map entirely (groupTracks filters to 英文), never
+    // coming-soon nodes, never fake-locked.
     expect(dashboard).not.toContain('open: false, status: "題目準備中"');
     expect(dashboard).not.toContain("IELTS 專區{!isAdmin &&");
     expect(dashboard).not.toContain("TOEIC 專區{!isAdmin &&");
     const levelMap = read("src/lib/level-map.ts");
-    expect(levelMap).toContain('LEVEL_SUBJECT_ORDER = ["公民", "地理", "歷史"]');
+    expect(levelMap).not.toContain('LEVEL_SUBJECT_ORDER = ["公民", "地理", "歷史"]');
     expect(levelMap).toContain('if (hub.questionCount <= 0) return "coming-soon";');
   });
 

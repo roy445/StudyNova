@@ -655,14 +655,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                     >
                       <span className="flex items-center gap-2"><span aria-hidden="true">✦</span>輸入兌換碼</span><span aria-hidden="true">→</span>
                     </button>
-                    <Link
-                      href="/study?tab=my-vocabulary"
-                      role="menuitem"
-                      onClick={() => setAccountMenuOpen(false)}
-                      className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm text-muted transition hover:bg-[#F4FAF9] hover:text-[var(--text)]"
-                    >
-                      <span>我的單字</span><span aria-hidden="true">→</span>
-                    </Link>
                     {user.isPro && <div className="px-3 py-2 text-xs text-[#0B7A6B]">PRO 剩餘 {proDays === null ? "∞" : `${proDays} 天`}</div>}
                     <Link href="/export?dataset=vocabulary" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="focus-ring flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm text-muted transition hover:bg-[#F4FAF9] hover:text-[var(--text)]"><span>我的單字匯出（選格式）</span><span aria-hidden="true">↓</span></Link>
                     {quotaRows.length > 0 && (

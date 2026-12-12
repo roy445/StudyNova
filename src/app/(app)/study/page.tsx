@@ -7,7 +7,7 @@ import { Badge, Button, Card, EmptyState, Select, Skeleton, useToast } from "@/c
 import { apiPost, useApi } from "@/lib/api";
 import { MaterialsPanel, NotesPanel, OcrPanel } from "@/features/study/panels-a";
 import { QuizPanel, WrongPanel } from "@/features/study/panels-b";
-import { FocusPanel, MyVocabularyPanel, QuickMemoryPanel, SentencesPanel, VoicePanel, VisualNotesPanel, WordLibraryPanel, WordsPanel } from "@/features/study/panels-c";
+import { FocusPanel, QuickMemoryPanel, SentencesPanel, VoicePanel, VisualNotesPanel } from "@/features/study/panels-c";
 import { learningSubjects } from "@/content/learning/ch1";
 
 const MORE_TOOLS = [
@@ -42,7 +42,9 @@ function StudyInner() {
   const centerControl = useApi<{ status: "enabled" | "repairing" | "disabled"; message: string }>("/learning/center-control");
   const examHubs = useApi<{ hubs: Array<{ id: string; name: string; examNumber: string; closeAt: string | null }> }>("/exam-hubs/available");
   const requestedTab = params.get("tab");
-  const [tab, setTab] = useState(requestedTab === "ai-generate" ? "quiz" : requestedTab === "timeline" || requestedTab === "plan" || !requestedTab || requestedTab === "workspace" ? "materials" : requestedTab);
+  // Hidden vocab tabs (Wei 2026-12-12: personal vocab panels hidden) fall
+  // back to materials instead of rendering an empty panel.
+  const [tab, setTab] = useState(requestedTab === "ai-generate" ? "quiz" : requestedTab === "timeline" || requestedTab === "plan" || !requestedTab || requestedTab === "workspace" || requestedTab === "words" || requestedTab === "word-library" || requestedTab === "my-vocabulary" ? "materials" : requestedTab);
   const [autoGenerate, setAutoGenerate] = useState(params.get("tab") === "ai-generate");
   const contentRef = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
@@ -68,7 +70,7 @@ function StudyInner() {
       </Link>
       <header className="space-y-1">
         <h1 className="text-xl font-bold sm:text-2xl">學習專區</h1>
-        <p className="text-xs text-muted sm:text-sm">線上課程、教材、OCR、測驗、錯題、單字、句子、錄音與專注計時，全部在同一個地方。</p>
+        <p className="text-xs text-muted sm:text-sm">線上課程、教材、OCR、測驗、錯題、句子、錄音與專注計時，全部在同一個地方。</p>
       </header>
 
       {examHubs.data?.hubs.length ? <Link href={`/exam-hubs/${examHubs.data.hubs[0].id}`} className="group block overflow-hidden rounded-[1.75rem] border-2 border-[#0E9F8A]/65 bg-[#D9F2EE] p-5 shadow-[0_2px_0_#e2e8f0] transition hover:-translate-y-0.5 hover:shadow-[0_2px_0_#e2e8f0]"><div className="flex flex-wrap items-center justify-between gap-4"><div><div className="flex flex-wrap items-center gap-2"><Badge tone="gold">限時段考考題專區</Badge><Badge tone="rose">現在開放</Badge></div><h2 className="mt-2 text-xl font-black text-[#1e293b] sm:text-2xl">{examHubs.data.hubs[0].name}</h2><p className="mt-1 text-sm text-slate-700">{examHubs.data.hubs[0].examNumber}・計時作答、完成後留下個人紀錄。</p></div><span className="rounded-xl bg-[#0B7A6B] px-4 py-2.5 text-sm font-black text-white">立即作答 →</span></div></Link> : null}
@@ -78,14 +80,14 @@ function StudyInner() {
         <Link href="/learning" className="group rounded-2xl border border-teal-300/30 bg-teal-300/[0.06] p-3 transition hover:-translate-y-0.5 hover:border-teal-200/70 sm:p-4"><span className="text-2xl sm:text-3xl">📚</span><h2 className="mt-1.5 font-black sm:mt-2">繼續學習</h2><p className="mt-1 text-[11px] leading-4 text-muted sm:text-xs">回到線上課程</p></Link>
         <button type="button" onClick={() => setTab("ocr")} className="group rounded-2xl border border-teal-300/35 bg-teal-300/[0.06] p-3 text-left transition hover:-translate-y-0.5 hover:border-teal-200/75 sm:p-4"><span className="text-2xl sm:text-3xl">▧</span><h2 className="mt-1.5 font-black sm:mt-2">圖片 OCR</h2><p className="mt-1 text-[11px] leading-4 text-muted sm:text-xs">拍照辨識講義與題目</p></button>
         <Link href="/english-reader" className="group col-span-2 rounded-2xl border-2 border-teal-300/40 bg-teal-300/[0.07] p-3 transition hover:-translate-y-0.5 hover:border-teal-200/80 sm:p-4"><span className="text-2xl sm:text-3xl">🔊</span><h2 className="mt-1.5 font-black sm:mt-2">英文閱讀器 <Badge tone="gold">PRO</Badge></h2><p className="mt-1 text-[11px] leading-4 text-muted sm:text-xs">上傳雜誌、PDF 或句子，分析單字並逐句朗讀高亮</p></Link>
-        <button type="button" onClick={() => { setTab("quiz"); setAutoGenerate(false); }} className="group rounded-2xl border border-amber-300/30 bg-amber-300/[0.05] p-3 text-left transition hover:-translate-y-0.5 hover:border-amber-200/70 sm:p-4"><span className="text-2xl sm:text-3xl">✓</span><h2 className="mt-1.5 font-black sm:mt-2">練習與單字</h2><p className="mt-1 text-[11px] leading-4 text-muted sm:text-xs">測驗與錯題複習</p></button>
+        <button type="button" onClick={() => { setTab("quiz"); setAutoGenerate(false); }} className="group rounded-2xl border border-amber-300/30 bg-amber-300/[0.05] p-3 text-left transition hover:-translate-y-0.5 hover:border-amber-200/70 sm:p-4"><span className="text-2xl sm:text-3xl">✓</span><h2 className="mt-1.5 font-black sm:mt-2">練習</h2><p className="mt-1 text-[11px] leading-4 text-muted sm:text-xs">測驗與錯題複習</p></button>
         <Link href="/ai-question-converter" className="group col-span-2 rounded-2xl border border-fuchsia-300/35 bg-fuchsia-300/[0.06] p-3 transition hover:-translate-y-0.5 hover:border-fuchsia-200/75 sm:p-4"><span className="text-2xl sm:text-3xl">🧩</span><h2 className="mt-1.5 font-black sm:mt-2">AI 題目互動化</h2><p className="mt-1 text-[11px] leading-4 text-muted sm:text-xs">上傳含答案的 PDF，先預覽再建立互動題組</p></Link>
         <button type="button" onClick={() => setTab("more")} className="group rounded-2xl border border-[#e2e8f0] bg-[#F4FAF9] p-3 text-left transition hover:-translate-y-0.5 hover:border-teal-300/40 sm:p-4"><span className="text-2xl sm:text-3xl">⋯</span><h2 className="mt-1.5 font-black sm:mt-2">更多功能</h2><p className="mt-1 text-[11px] leading-4 text-muted sm:text-xs">筆記、專注與工具</p></button>
       </div>
 
       {tab === "more" && <Card title="更多功能" subtitle="常用功能已放在上方，其他工具集中收在這裡。"><div className="grid grid-cols-2 gap-2 sm:grid-cols-2 lg:grid-cols-4">{MORE_TOOLS.map((tool) => <button type="button" key={tool.key} onClick={() => setTab(tool.key)} className="rounded-2xl border border-[var(--line)] bg-white p-2.5 text-left transition hover:border-teal-300/40 sm:p-3"><span className="text-xl sm:text-2xl">{tool.icon}</span><p className="mt-1.5 text-xs font-bold sm:mt-2 sm:text-sm">{tool.label}</p><p className="mt-1 text-[10px] leading-4 text-muted sm:text-xs">{tool.description}</p></button>)}</div></Card>}
 
-      <div ref={contentRef} className={`scroll-mt-24 scroll-mb-24 pb-[calc(5rem+env(safe-area-inset-bottom))] ${tab === "words" || tab === "word-library" || tab === "my-vocabulary" || tab === "visual-notes" ? "study-vocabulary-fullbleed" : ""}`}>
+      <div ref={contentRef} className={`scroll-mt-24 scroll-mb-24 pb-[calc(5rem+env(safe-area-inset-bottom))] ${tab === "visual-notes" ? "study-vocabulary-fullbleed" : ""}`}>
         {tab === "online-courses" && <OnlineCoursesPanel />}
         {tab === "one-page" && <OnePagePanel />}
         {tab === "materials" && <MaterialsPanel />}
@@ -93,10 +95,7 @@ function StudyInner() {
         {tab === "ocr" && <OcrPanel />}
         {tab === "quiz" && <QuizPanel key={autoGenerate ? "ai-generate" : "quiz"} autoGenerate={autoGenerate} />}
         {tab === "wrong" && <WrongPanel />}
-        {tab === "words" && <WordsPanel />}
         {tab === "visual-notes" && <VisualNotesPanel />}
-        {tab === "word-library" && <WordLibraryPanel />}
-        {tab === "my-vocabulary" && <MyVocabularyPanel />}
         {tab === "quick-memory" && <QuickMemoryPanel />}
         {tab === "sentences" && <SentencesPanel />}
         {tab === "voice" && <VoicePanel />}

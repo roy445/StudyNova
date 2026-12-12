@@ -9,57 +9,52 @@ const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
 function hub(over: Partial<LevelHub> & { subject?: string; formalScope?: LevelHub["formalScope"] }): LevelHub {
   return {
     id: over.id ?? "hub-1",
-    name: over.name ?? "高一三段・公民",
+    name: over.name ?? "高一 英文 練習題1",
     examNumber: over.examNumber ?? "第三次段考",
     closeAt: null,
     grade: over.grade,
-    formalScope: over.formalScope !== undefined ? over.formalScope : { subject: over.subject ?? "公民", chapters: [], units: [] },
+    formalScope: over.formalScope !== undefined ? over.formalScope : { subject: over.subject ?? "英文", chapters: [], units: [] },
     questionCount: over.questionCount ?? 50,
     targetScore: over.targetScore ?? 60,
     myProgress: over.myProgress ?? null,
   };
 }
 
-describe("level map: per-subject tracks", () => {
-  it("hubs of different subjects produce SEPARATE tracks, never one flat list", () => {
+describe("level map: English-only tracks (Wei 2026-12-12: 兩個都藏)", () => {
+  it("only 英文 hubs get a track; 公民 / 地理 / 歷史 hubs are dropped entirely", () => {
     const tracks = groupTracks([
       hub({ id: "h", subject: "歷史", name: "歷史段考" }),
       hub({ id: "g", subject: "地理", name: "地理段考" }),
       hub({ id: "c", subject: "公民", name: "公民段考" }),
+      hub({ id: "e", subject: "英文", name: "高一 英文 練習題1" }),
     ], "progress");
-    expect(tracks.map((t) => t.subject)).toEqual(["公民", "地理", "歷史"]);
-    expect(tracks.map((t) => t.levels.length)).toEqual([1, 1, 1]);
-    // Numbering restarts per track — no global Level N.
-    expect(tracks.every((t) => t.levels[0].label === "第 1 關")).toBe(true);
+    expect(tracks.map((t) => t.subject)).toEqual(["英文"]);
+    expect(tracks[0].levels.map((l) => l.hub.id)).toEqual(["e"]);
+    expect(tracks[0].levels[0].label).toBe("第 1 關");
   });
 
-  it("within one subject hubs order by grade, then exam number — 期末考 after 第三次段考", () => {
+  it("a hub with no subject (or an empty subject, or another subject) is dropped, never a fallback track", () => {
     const tracks = groupTracks([
-      hub({ id: "c-final", subject: "公民", grade: 1, examNumber: "期末考" }),
-      hub({ id: "c-3", subject: "公民", grade: 1, examNumber: "第三次段考" }),
-      hub({ id: "c-1", subject: "公民", grade: 1, examNumber: "第一次段考" }),
-      hub({ id: "c-g2", subject: "公民", grade: 2, examNumber: "第一次段考" }),
-    ], "progress");
-    expect(tracks).toHaveLength(1);
-    expect(tracks[0].levels.map((l) => l.hub.id)).toEqual(["c-1", "c-3", "c-final", "c-g2"]);
-    expect(tracks[0].levels.map((l) => l.label)).toEqual(["第 1 關", "第 2 關", "第 3 關", "第 4 關"]);
-  });
-
-  it("unknown subjects sort after 公民/地理/歷史, by name; missing subject falls back to 段考", () => {
-    const tracks = groupTracks([
-      hub({ id: "math", subject: "數學" }),
-      hub({ id: "civics", subject: "公民" }),
       hub({ id: "nosub", formalScope: null }),
-      hub({ id: "eng", subject: "英文" }),
+      hub({ id: "empty", formalScope: { subject: "", chapters: [], units: [] } }),
+      hub({ id: "math", subject: "數學" }),
+      hub({ id: "e", subject: "英文", name: "高一 英文 練習題1" }),
     ], "progress");
-    expect(tracks.map((t) => t.subject)).toEqual(["公民", "段考", "英文", "數學"]);
-    expect(tracks[1].levels[0].hub.id).toBe("nosub");
+    expect(tracks.map((t) => t.subject)).toEqual(["英文"]);
+    expect(tracks[0].levels.map((l) => l.hub.id)).toEqual(["e"]);
   });
 
-  it("a hub with no subject and no scope still lands in the 段考 track, never an invented name", () => {
-    const tracks = groupTracks([hub({ formalScope: { subject: "", chapters: [], units: [] } })], "progress");
+  it("within the 英文 track hubs order by grade, then exam number — 期末考 after 第三次段考", () => {
+    const tracks = groupTracks([
+      hub({ id: "e-final", subject: "英文", grade: 1, examNumber: "期末考", name: "高一 英文 練習題3" }),
+      hub({ id: "e-3", subject: "英文", grade: 1, examNumber: "第三次段考", name: "高一 英文 練習題2" }),
+      hub({ id: "e-1", subject: "英文", grade: 1, examNumber: "第一次段考", name: "高一 英文 練習題1" }),
+      hub({ id: "e-g2", subject: "英文", grade: 2, examNumber: "第一次段考", name: "高二 英文 練習題1" }),
+    ], "progress");
     expect(tracks).toHaveLength(1);
-    expect(tracks[0].subject).toBe("段考");
+    expect(tracks[0].subject).toBe("英文");
+    expect(tracks[0].levels.map((l) => l.hub.id)).toEqual(["e-1", "e-3", "e-final", "e-g2"]);
+    expect(tracks[0].levels.map((l) => l.label)).toEqual(["第 1 關", "第 2 關", "第 3 關", "第 4 關"]);
   });
 });
 
@@ -79,12 +74,12 @@ describe("level map: grade + exam order helpers", () => {
   });
   it("hubGrade prefers the DB column, falls back to the formal scope", () => {
     expect(hubGrade(hub({ grade: 2 }))).toBe(2);
-    expect(hubGrade(hub({ formalScope: { subject: "公民", grade: 3 } }))).toBe(3);
+    expect(hubGrade(hub({ formalScope: { subject: "英文", grade: 3 } }))).toBe(3);
     expect(hubGrade(hub({}))).toBeNull();
   });
   it("compressScope only strips a shared prefix, never rewrites text", () => {
     expect(compressScope(["B1L2", "B1L5", "B1L6", "B1L7"])).toBe("B1L2、5、6、7");
-    expect(compressScope(["公民第一章", "地理第二章"])).toBe("公民第一章、地理第二章");
+    expect(compressScope(["B1L2", "U7"])).toBe("B1L2、U7");
     expect(compressScope([])).toBe("");
   });
 });
@@ -109,10 +104,12 @@ describe("level map: honest state", () => {
     expect(levelState(hub({ myProgress: { timedCompleted: false, bestScore: null, bestTotal: null, started: false, wordProgress: true } }), "progress")).toBe("in-progress");
     expect(levelState(hub({ myProgress: null }), "progress")).toBe("available");
   });
-  it("groupTracks labels 第 N 關 per track, never invented names", () => {
-    const tracks = groupTracks([hub({ subject: "公民" }), hub({ subject: "地理", questionCount: 0 })], "progress");
-    expect(tracks.map((t) => t.levels.map((l) => l.label))).toEqual([["第 1 關"], ["第 1 關"]]);
-    expect(tracks[1].levels[0].state).toBe("coming-soon");
+  it("groupTracks labels 第 N 關 per track, never invented names; an 英文 hub with no questions is still coming-soon", () => {
+    const tracks = groupTracks([hub({ id: "e1", subject: "英文", name: "高一 英文 練習題1" }), hub({ id: "e2", subject: "英文", name: "高一 英文 練習題2", questionCount: 0 })], "progress");
+    expect(tracks).toHaveLength(1);
+    expect(tracks[0].levels.map((l) => l.label)).toEqual(["第 1 關", "第 2 關"]);
+    expect(tracks[0].levels[0].state).toBe("available");
+    expect(tracks[0].levels[1].state).toBe("coming-soon");
   });
 });
 
@@ -124,7 +121,7 @@ describe("level map: component (per-subject tracks, no global total)", () => {
     expect(src).not.toContain("orderLevels");
     expect(src).toContain("groupTracks");
     expect(src).toContain("TrackCard");
-    // Per-track heading: subject + its own count, e.g. 公民 • 2 關.
+    // Per-track heading: subject + its own count, e.g. 英文 • 2 關.
     expect(src).toContain("• {levels.length} 關");
     // Per-track Novi line, never a cross-subject total.
     expect(src).toContain("Novi 說：{subject}已完成 {doneCount}/{levels.length} 關！");
