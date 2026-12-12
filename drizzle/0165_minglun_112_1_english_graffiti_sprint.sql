@@ -1,4 +1,4 @@
--- 明倫高中 112-1 期末考 英文（一年級）：76 題（49 單選 + 25 填空 + 2 翻譯），段考衝刺題庫。
+-- 明倫高中 112-1 期末考 英文（一年級）：77 題（49 單選 + 26 填空 + 2 翻譯），段考衝刺題庫。
 -- Source: Wei's own paper (臺北市立明倫高級中學 112 學年度 一年級期末考英文科
 -- 試題卷，第 1 學期；範圍：課本 L7-L9、Review 3、Live 雜誌 12 月 w3+w4;1 月
 -- w1+w2; unit9+14；試題卷 pp.1-5 + 空白答案紙 p.6 + 已填答案紙 p.9 + 標準答案表
@@ -18,23 +18,25 @@
 -- numbered by SQL order within the grade). This replaces the earlier
 -- "one meaningful English name" rule; the old title "Graffiti" is retired.
 --
--- SCORE: 1 point per auto-scored question, raw count only. The paper's Part I
--- is 80% and Part II (written) is 20%; this migration covers 76 questions:
--- 49 single-choice + 25 fill (Q41-56, Q65, Part II A items 1-8), each 1 pt,
--- so target_score = 74 (NOT the paper's 100). The 2 translation items
--- (Part II B 9-10) carry points = 0 and maxPoints = 4 each: AI-judged, not
--- in the auto-scored target. Multi-blank fill questions split their 1 pt
--- across blanks (Q65: 0.5 + 0.5; Part II A item 7: 0.5 + 0.5; item 8:
--- 0.25 x 4); blanks sum to the question's points. Nothing converts to any
--- other scale, no band / TOEIC / 學測 conversion, no fake content.
+-- SCORE: 1 point per auto-scored question, raw count only — except Q66,
+-- which is 3 pts (1 per blank; the paper states "3% 每小題一分"). The
+-- paper's Part I is 80% and Part II (written) is 20%; this migration covers
+-- 77 questions: 49 single-choice + 26 fill (Q41-56, Q65, Q66, Part II A
+-- items 1-8), so target_score = 77 (NOT the paper's 100). The 2 translation
+-- items (Part II B 9-10) carry points = 0 and maxPoints = 4 each: AI-judged,
+-- not in the auto-scored target. Multi-blank fill questions split their
+-- 1 pt across blanks (Q65: 0.5 + 0.5; Part II A item 7: 0.5 + 0.5; item 8:
+-- 0.25 x 4); Q66's blanks are 1 pt each (paper-stated, not split); blanks
+-- sum to the question's points. Nothing converts to any other scale, no
+-- band / TOEIC / 學測 conversion, no fake content.
 --
 -- IMAGES: none. No question in this paper needs a photo, graph or figure
 -- (the Q66 table is plain text). No image files to upload.
 --
 -- TIMING: each question's created_at is now() + (N * interval '1 second')
 -- with N = paper-order offset: Part I Qn -> n-1 (Q1 -> 0 ... Q67 -> 66;
--- offset 65 stays empty — Q66 matching is NOT in this SQL), Part II A
--- item m -> 66+m (67-74), Part II B item m -> 66+m (75-76). now() is
+-- offset 65 is Q66), Part II A item m -> 66+m (67-74), Part II B item m
+-- -> 66+m (75-76). now() is
 -- constant inside one transaction, so without the offset all rows would tie
 -- and ORDER BY created_at (the /exam-hubs/:id/questions endpoint) could
 -- return them out of paper order.
@@ -56,7 +58,7 @@
 --     reading Q61-64: 4; integrated Q65: fill-in 1 / Q66: matching 1 / Q67: 1.
 --   Part II (written): A vocabulary fill-in items 1-8 (12 blanks) + B
 --     translation items 9 (4 blanks) + 10 (1 sentence).
---   SQL: 76 questions — 49 single-choice (Q1-40, Q57-60, Q61-64, Q67), 25 fill (Q41-56, Q65, Part II A items 1-8), 2 translation (Part II B 9-10); 1 hub, 1 bank.
+--   SQL: 77 questions — 49 single-choice (Q1-40, Q57-60, Q61-64, Q67), 26 fill (Q41-56, Q65, Q66, Part II A items 1-8), 2 translation (Part II B 9-10); 1 hub, 1 bank.
 --   TOTAL transcribed: 67 Part I items + 10 Part II items.
 --
 -- ANSWER-KEY COVERAGE: Q1-64 read from the paper's printed 標準答案表 (PDF
@@ -81,6 +83,11 @@
 --     47 must-see / 48 renowned / 49 recognize / 50 until / 51 international /
 --     52 brooding / 53 taking on / 54 alphabet / 55 employed / 56 laid out.
 --   Q65 fill (1, 2 blanks, 0.5 + 0.5): 1. experiments / 2. balances.
+--   Q66 fill (1, 3 blanks, 1 + 1 + 1 = 3 pts — paper: 3% 每小題一分):
+--     1. B (Butter cake) / 2. C (Angel food cake) / 3. A (Chiffon cake);
+--     each blank accepts the option letter or the cake name; hints are the
+--     neutral "A、B 或 C" (the hint is the input placeholder, so the
+--     correct letter must not be the hint).
 --   Part II A fill (8 items, 12 blanks): 1 criminal / 2 associate /
 --     3 destructive / 4 innocence / 5 clever / 6 advantage / 7 (1) potential
 --     (2) compete (0.5 + 0.5) / 8 (1) familiar (2) protection (3) helmets
@@ -95,9 +102,9 @@
 --     are) driving; they will have a car accident/car accidents). Item 10
 --     has no separate English lead-in in the source; its stem is the Chinese
 --     prompt + the paper's "(4%) 請依照提示翻譯，否則不給分" instruction.
--- HELD (transcribed in the JSONs, NOT in this SQL — no matching type built):
---   Q66 matching, 3 descriptions x 3 cake types (1): (1) B (2) C (3) A.
---   No multi-select questions exist in this paper (count 0); the AB/AC/AD
+-- HELD: nothing still held for 0165 — Q66 is now IN this SQL as a fill
+--   question (see above). No multi-select questions exist in this paper
+--   (count 0); the AB/AC/AD
 --   labels in the blank-filling banks are single option labels, not
 --   multi-select answers. No image questions exist in this paper (count 0).
 
@@ -109,7 +116,7 @@ WHERE NOT EXISTS (SELECT 1 FROM question_banks WHERE scope = $r$exam:2c6cbb73-e0
 
 -- Exam hub (published, any school, grade 1, final exam)
 INSERT INTO exam_hubs (id, name, education_level, school_name, grade, exam_number, target_score, open_at, close_at, status, announcement, allow_vocabulary, allow_self_quiz, allow_timed_exam, allow_score_analysis, formal_scope, question_bank_id, created_by)
-SELECT $r$2c6cbb73-e0c0-42a1-a1e0-b726e61f11d6$r$::uuid, $r$高一 英文 練習題2$r$, $r$senior$r$, $r$$r$, 1, $r$期末考$r$, 74, NULL, NULL, $r$published$r$, $r$高一 英文 練習題2: 76 questions (49 single-choice, 25 fill, 2 translation), 74 auto-scored points.$r$, false, false, true, true, $r${"educationLevel": "senior", "schoolName": "", "grade": 1, "semester": 1, "subject": "英文", "examNumber": "期末考", "chapters": ["課本 L7-L9", "Review 3", "Live 雜誌 12 月 w3+w4", "1 月 w1+w2", "unit9+14"], "units": [], "vocabularyRange": [], "questionTypes": ["single", "fill", "translation"], "difficulty": "normal", "timeLimitSeconds": 4560}$r$::jsonb, $r$6135ea56-1adf-47cd-9343-351628d31c0a$r$::uuid, NULL
+SELECT $r$2c6cbb73-e0c0-42a1-a1e0-b726e61f11d6$r$::uuid, $r$高一 英文 練習題2$r$, $r$senior$r$, $r$$r$, 1, $r$期末考$r$, 77, NULL, NULL, $r$published$r$, $r$高一 英文 練習題2: 77 questions (49 single-choice, 26 fill, 2 translation), 77 auto-scored points.$r$, false, false, true, true, $r${"educationLevel": "senior", "schoolName": "", "grade": 1, "semester": 1, "subject": "英文", "examNumber": "期末考", "chapters": ["課本 L7-L9", "Review 3", "Live 雜誌 12 月 w3+w4", "1 月 w1+w2", "unit9+14"], "units": [], "vocabularyRange": [], "questionTypes": ["single", "fill", "translation"], "difficulty": "normal", "timeLimitSeconds": 4620}$r$::jsonb, $r$6135ea56-1adf-47cd-9343-351628d31c0a$r$::uuid, NULL
 WHERE NOT EXISTS (SELECT 1 FROM exam_hubs WHERE id = $r$2c6cbb73-e0c0-42a1-a1e0-b726e61f11d6$r$::uuid);
 
 -- Q1
@@ -674,6 +681,34 @@ Chiffon cake may be relatively new, but it's already found its place in the hear
 A century ago, Harry Baker did ＿＿＿＿ on more than 400 cake recipes and finally created a new cake and called it chiffon cake. Today, chiffon cake is popular around the world; it perfectly ＿＿＿＿ sponge cake and butter cake.$r$, $r$[]$r$::jsonb, $r$[]$r$::jsonb, $r$正確答案：experiments、balances。$r$, $r${"paperNumber": "112-1", "paper": "高一 英文 練習題2", "blanks": [{"hint": "", "points": 0.5, "answers": ["experiments"]}, {"hint": "", "points": 0.5, "answers": ["balances"]}]}$r$::jsonb, $r$5c88876deb79c02f0938ef99f24571f9029f4f27b1798e3eb005180f66b15882$r$, now() + (64 * interval '1 second'), now() + (64 * interval '1 second')
 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$5c88876deb79c02f0938ef99f24571f9029f4f27b1798e3eb005180f66b15882$r$);
 
+-- Q66
+INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
+SELECT $r$6135ea56-1adf-47cd-9343-351628d31c0a$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 112-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$課本 L7-L9、Review 3、Live 雜誌 12 月 w3+w4;1 月 w1+w2; unit9+14$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 3, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 65-67 題】
+Flour, sugar, eggs, milk, and butter—that's all you need to make a good cake. For a great cake, though, you have to get creative, and that's what cooks have done for hundreds of years. They've added fruits and nuts, beaten the eggs into foam, and beautified the results with sweet designs that look almost too good to eat. It was in the 1920s that bakers had seemingly done everything possible to make a cake delicious.
+
+Then along came Harry Baker. When he moved to Hollywood in 1923, he was alone and needed a hobby. He started experimenting with cake recipes at night, hoping to find a way to make a cake that was as soft as the popular angel food cake but as rich as traditional butter cakes. After testing over 400 recipes, he finally got it right. The finished cake was as light and luxurious as chiffon fabric, so he called it chiffon cake.
+
+Baker initially kept his recipe a secret, allowing only certain local restaurants to make and sell it. Then, in 1947, he finally sold his creation to General Mills, which made the recipe public. They called it "the first new cake in a hundred years."
+
+Today, chiffon cake is one of the most popular cakes in bakeries all over the world. It's the perfect balance between butter cake and sponge cake. Unlike butter cake, it is light and delicate, and unlike sponge cake, it contains fat in the form of vegetable oil, which makes it moist and rich. Angel food cake is a similar soft, light cake, but it doesn't have any fat at all, so many people find it too dry.
+
+Bakers often flavor chiffon cake with fruits like lemon, orange, or grapefruit, but that's not the only way it's served. Because it doesn't fall apart easily, it's possible to fill it with all kinds of tasty ingredients. There are chocolate chiffon cakes filled with warm chocolate sauce and chiffon cake rolls with a layer of ice cream inside. In Japan, chiffon cupcakes filled with cream are popular, and some bakeries sell them exclusively.
+
+Chiffon cake may be relatively new, but it's already found its place in the hearts of dessert lovers all over the world. The next time you're at a bakery, pick up a slice and get ready for a sweet experience you won't soon forget.
+
+Lisa is meeting up with her two friends for afternoon tea. They order different cakes. Find out what they order based on the descriptions.
+(A) Chiffon cake (B) Butter cake (C) Angel food cake
+
+Lisa — The cake I ordered today is quite rich. It smells and tastes very buttery. It is very sweet too. It's perfect with a cup of black tea.
+1. Lisa ＿＿＿＿
+
+Mandy — My cake is a bit dry compared to the cake Chris has. But I don't mind as long as it is soft and light.
+2. Mandy ＿＿＿＿
+
+Chris — I always like this kind of cake. It is light, soft and moist. Instead of butter, it contains vegetable oil, so it's ideal for a vegetarian like me.
+3. Chris ＿＿＿＿$r$, $r$[]$r$::jsonb, $r$[]$r$::jsonb, $r$正確答案：1. B (Butter cake)、2. C (Angel food cake)、3. A (Chiffon cake)。$r$, $r${"paperNumber": "112-1", "paper": "高一 英文 練習題2", "blanks": [{"hint": "A、B 或 C", "points": 1, "answers": ["B", "Butter cake"]}, {"hint": "A、B 或 C", "points": 1, "answers": ["C", "Angel food cake"]}, {"hint": "A、B 或 C", "points": 1, "answers": ["A", "Chiffon cake"]}]}$r$::jsonb, $r$c90b9df1b09355fa68f8f90b71b5ab150e766e9ed3918dfc03ef3171f8888364$r$, now() + (65 * interval '1 second'), now() + (65 * interval '1 second')
+WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$c90b9df1b09355fa68f8f90b71b5ab150e766e9ed3918dfc03ef3171f8888364$r$);
+
 -- Q67
 INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
 SELECT $r$6135ea56-1adf-47cd-9343-351628d31c0a$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$明倫高中 112-1 期末考 英文$r$, $r$英文$r$, $r$英文段考$r$, $r$課本 L7-L9、Review 3、Live 雜誌 12 月 w3+w4;1 月 w1+w2; unit9+14$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 1, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$single$r$, $r$【第 65-67 題】
@@ -1073,6 +1108,11 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO question_bank_memberships (bank_id, question_id, relation, source_metadata)
 SELECT $r$6135ea56-1adf-47cd-9343-351628d31c0a$r$::uuid, q.id, $r$included$r$, $r${"scope": "exam:2c6cbb73-e0c0-42a1-a1e0-b726e61f11d6", "source": "minglun-112-1"}$r$::jsonb
+FROM questions q WHERE q.fingerprint = $r$c90b9df1b09355fa68f8f90b71b5ab150e766e9ed3918dfc03ef3171f8888364$r$
+ON CONFLICT DO NOTHING;
+
+INSERT INTO question_bank_memberships (bank_id, question_id, relation, source_metadata)
+SELECT $r$6135ea56-1adf-47cd-9343-351628d31c0a$r$::uuid, q.id, $r$included$r$, $r${"scope": "exam:2c6cbb73-e0c0-42a1-a1e0-b726e61f11d6", "source": "minglun-112-1"}$r$::jsonb
 FROM questions q WHERE q.fingerprint = $r$c56eea46b0872497f0d20ab1d028bb29164481a9d1afc551f80f5d4b690d43ac$r$
 ON CONFLICT DO NOTHING;
 
@@ -1449,6 +1489,11 @@ AND NOT EXISTS (SELECT 1 FROM question_sources qs WHERE qs.question_id = q.id AN
 INSERT INTO question_sources (question_id, source_type, source_id, source_label, metadata, created_by)
 SELECT q.id, $r$uploaded_exam_paper$r$, NULL, $r$明倫高中 112-1 期末考 英文$r$, $r${"paperNumber": 65, "source": "minglun-112-1"}$r$::jsonb, NULL
 FROM questions q WHERE q.fingerprint = $r$5c88876deb79c02f0938ef99f24571f9029f4f27b1798e3eb005180f66b15882$r$
+AND NOT EXISTS (SELECT 1 FROM question_sources qs WHERE qs.question_id = q.id AND qs.source_type = $r$uploaded_exam_paper$r$);
+
+INSERT INTO question_sources (question_id, source_type, source_id, source_label, metadata, created_by)
+SELECT q.id, $r$uploaded_exam_paper$r$, NULL, $r$明倫高中 112-1 期末考 英文$r$, $r${"paperNumber": 66, "source": "minglun-112-1"}$r$::jsonb, NULL
+FROM questions q WHERE q.fingerprint = $r$c90b9df1b09355fa68f8f90b71b5ab150e766e9ed3918dfc03ef3171f8888364$r$
 AND NOT EXISTS (SELECT 1 FROM question_sources qs WHERE qs.question_id = q.id AND qs.source_type = $r$uploaded_exam_paper$r$);
 
 INSERT INTO question_sources (question_id, source_type, source_id, source_label, metadata, created_by)
