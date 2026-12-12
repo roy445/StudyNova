@@ -4,8 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 /**
  * Campus redesign (2026-12-10): the rotating dashboard hero carousel was
  * removed. The dashboard hero is now a single static "今日主行動" card with
- * a 開始刷題 CTA (the 背單字 CTA was removed 2026-12-12 — Wei: 單字先隱藏;
- * the hero points only to 刷題, never to /features).
+ * a 開始刷題 CTA and a gold 背單字 CTA (restored 2026-12-12 — Wei: 單字總匯
+ * 要留著；it was hidden earlier the same day, then kept).
  * Pivot 2026-12-12 (Wei): 開始模考 hero button gone (mock exams live inside
  * the question bank); the hero primary CTA is 開始刷題 → /question-bank.
  * The 公民 hub is hidden from the dashboard entirely now — no LevelMap node
@@ -34,9 +34,10 @@ describe("dashboard hero: IELTS / TOEIC zone entries (campus redesign)", () => {
     expect(source).not.toContain("mockHref");
   });
 
-  it("hero CTAs point only to 刷題 — no 背單字, no link to /features (vocab hidden 2026-12-12)", () => {
-    expect(source).not.toContain("背單字 →");
-    expect(source).not.toContain('href="/exam-vocabulary"');
+  it("hero CTAs are 開始刷題 + gold 背單字, no link to /features (vocab restored 2026-12-12)", () => {
+    expect(source).toContain("背單字 →");
+    expect(source).toContain('href="/exam-vocabulary"');
+    expect(source).toContain('variant="game-gold"');
     expect(source).not.toContain('href="/features"');
     expect(source).not.toContain("看看其他功能");
   });

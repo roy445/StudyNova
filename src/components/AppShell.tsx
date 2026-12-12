@@ -39,9 +39,9 @@ function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
 type StudentNavItem = { href: string; label: string; icon: SymbolName; special?: boolean; closeAt?: string | null };
 /**
  * 學生導覽的唯一來源（2026-12-11 fix batch 9）：桌機側欄與手機底部導覽
- * 共用同一份清單，只有首頁 / Novi AI / 我的 Nova / 題庫大雜燴，加上條件式出現的
- * 段考衝刺（今天想來點刷刷題）。線上學習已於 2026-12-12 隱藏；單字總匯三明治
- * 已於 2026-12-12 隱藏（Wei：單字也是，先隱藏）。
+ * 共用同一份清單，只有首頁 / Novi AI / 我的 Nova / 題庫大雜燴 / 單字總匯三明治，
+ * 加上條件式出現的段考衝刺（今天想來點刷刷題）。線上學習已於 2026-12-12 隱藏；
+ * 單字總匯三明治於 2026-12-12 恢復（Wei：單字總匯要留著），排在最後。
  * 以前兩邊各寫一份 inline 邏輯，容易不同步。
  */
 function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null): StudentNavItem[] {
@@ -51,6 +51,7 @@ function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null):
     { href: "/profile", label: "我的 Nova", icon: "profile" },
     { href: "/question-bank", label: "題庫大雜燴", icon: "archive" },
     ...(examPrepOpen ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrepCloseAt }] : []),
+    { href: "/exam-vocabulary", label: "單字總匯三明治", icon: "tag" },
   ];
 }
 

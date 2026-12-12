@@ -76,38 +76,43 @@ describe("hide IELTS/TOEIC: no zone entry on any student surface", () => {
   });
 });
 
-describe("hide vocabulary: no 單字 entry on any student surface", () => {
-  it("the student nav has no vocab entry (route and data stay, nav only)", () => {
+describe("restore vocabulary (2026-12-12, Wei: 單字總匯要留著）: 單字總匯 is visible again as its own area", () => {
+  it("the student nav lists 單字總匯三明治 again (route and data stay, nav restored)", () => {
     const shell = read("src/components/AppShell.tsx");
-    expect(shell).not.toContain('label: "單字總匯三明治"');
-    expect(shell).not.toContain('href: "/exam-vocabulary"');
-    expect(shell).not.toContain("examVocabulary");
-    // The shell no longer fetches the vocab catalog at all.
+    expect(shell).toContain('label: "單字總匯三明治"');
+    expect(shell).toContain('href: "/exam-vocabulary"');
+    // The shell still does not fetch the vocab catalog itself.
     expect(shell).not.toContain("/exam-vocabulary/catalog");
   });
 
-  it("the dashboard has no vocab section and no 背單字 button", () => {
+  it("the dashboard shows the vocab section and the 背單字 button again", () => {
     const dashboard = read("src/app/(app)/dashboard/page.tsx");
-    expect(dashboard).not.toContain("ExamVocabularyReviewSection");
-    expect(dashboard).not.toContain("背單字 →");
-    expect(dashboard).not.toContain('href="/exam-vocabulary"');
+    expect(dashboard).toContain("ExamVocabularyReviewSection");
+    expect(dashboard).toContain("背單字 →");
+    expect(dashboard).toContain('href="/exam-vocabulary"');
+    expect(dashboard).toContain('variant="game-gold"');
   });
 
-  it("the features page shows only 刷題區 (no 單字區 card)", () => {
+  it("the features page shows 刷題區 and 單字區", () => {
     const features = read("src/app/(app)/features/page.tsx");
     expect(features).toContain('title: "刷題區"');
-    expect(features).not.toContain('title: "單字區"');
-    expect(features).not.toContain("/exam-vocabulary");
+    expect(features).toContain('title: "單字區"');
+    expect(features).toContain("/exam-vocabulary");
+    expect(features).toContain("目前開放刷題區與單字區");
   });
 
-  it("the guest landing has no vocab card and no 背單字 copy", () => {
+  it("the guest landing has the vocab card and 背單字 copy again", () => {
     const landing = read("src/app/LandingPageClient.tsx");
-    expect(landing).not.toContain("/exam-vocabulary");
-    expect(landing).not.toContain("背單字");
-    expect(landing).not.toContain("單字模擬考");
+    // Guest cards link through login (URL-encoded href), not directly.
+    expect(landing).toContain('href: "/login?next=%2Fexam-vocabulary"');
+    expect(landing).toContain("背單字");
+    expect(landing).toContain("單字模擬考");
+    expect(landing).toContain('id: "vocabulary"');
+    expect(landing).toContain('title: "單字區"');
+    expect(landing).toContain("先專注這三件事");
   });
 
-  it("the question bank no longer fetches or lists vocab sets", () => {
+  it("the question bank STILL does not fetch or list vocab sets (papers-only, Wei: 題庫只開放我給的）", () => {
     const page = read("src/app/(app)/question-bank/page.tsx");
     expect(page).not.toContain("/exam-vocabulary/catalog");
     expect(page).not.toContain("單字模擬考");

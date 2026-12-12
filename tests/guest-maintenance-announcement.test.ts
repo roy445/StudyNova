@@ -140,31 +140,32 @@ describe("guest landing redo (Wei 2026-12-11: style + copy + layout all new)", (
   it("drives the features section from one data list — add one entry, get one card", () => {
     expect(landingSrc).toContain("GUEST_FEATURES");
     expect(landingSrc).toContain("GUEST_FEATURES.map((feature, index)");
-    // Exactly the two features students can actually use today
-    // (vocab hidden 2026-12-12, Wei: 單字也是，先隱藏）.
-    for (const title of ['title: "刷題區"', 'title: "Novi 助理"']) {
+    // Exactly the three features students can actually use today
+    // (vocab restored 2026-12-12, Wei: 單字總匯要留著）.
+    for (const title of ['title: "刷題區"', 'title: "單字區"', 'title: "Novi 助理"']) {
       expect(landingSrc).toContain(title);
     }
-    expect(landingSrc).not.toContain('title: "單字區"');
     // Every entry has an id, an icon, copy, bullet points, a login-gated href and a tone.
     expect(landingSrc).toMatch(/id: "exam-practice"/);
-    expect(landingSrc).not.toMatch(/id: "vocabulary"/);
+    expect(landingSrc).toMatch(/id: "vocabulary"/);
     expect(landingSrc).toMatch(/id: "novi"/);
     expect(landingSrc).toContain('href: "/login?next=%2Fdashboard"');
-    expect(landingSrc).not.toContain('href: "/login?next=%2Fexam-vocabulary"');
+    expect(landingSrc).toContain('href: "/login?next=%2Fexam-vocabulary"');
     expect(landingSrc).toContain('href: "/login?next=%2Fai"');
-    // Tones are only the site palette: teal / coral.
+    // Tones are only the site palette: teal / sky / coral.
     expect(landingSrc).toContain('tone: "teal"');
+    expect(landingSrc).toContain('tone: "sky"');
     expect(landingSrc).toContain('tone: "coral"');
-    expect(landingSrc).not.toMatch(/tone: "(violet|gold|blue|purple|sky)"/);
+    expect(landingSrc).not.toMatch(/tone: "(violet|gold|blue|purple)"/);
     // The how-to-add rule is written in the file for the next feature.
     expect(landingSrc).toContain("只要在這裡加一筆");
   });
 
   it("rewrites the copy for high school students: only real features, nothing invented", () => {
     expect(landingSrc).toContain("段考英文，");
-    expect(landingSrc).toContain("一題一題練。");
+    expect(landingSrc).toContain("刷題、背單字。");
     expect(landingSrc).toContain("段考英文試卷一題一題練");
+    expect(landingSrc).toContain("段考單字照排程背");
     expect(landingSrc).toContain("不會的題目，直接問 Novi。");
     expect(landingSrc).toContain("現在就能用的功能");
     // No invented features, data, testimonials, student counts or grades.
@@ -176,23 +177,24 @@ describe("guest landing redo (Wei 2026-12-11: style + copy + layout all new)", (
   it("puts Novi the mascot in the hero preview", () => {
     expect(landingSrc).toContain("NoviAvatar");
     expect(landingSrc).toContain("嗨，我是 Novi。");
-    expect(landingSrc).toContain("今天想先練哪一份試卷？不會的問我。");
+    expect(landingSrc).toContain("今天想先練哪一份試卷，還是背單字？不會的問我。");
   });
 
   it("renders the new hero, the two feature cards and their points (maintenance OFF)", () => {
     const html = renderLanding(MAINTENANCE_OFF);
     expect(html).toContain("段考英文");
-    expect(html).toContain("一題一題練");
+    expect(html).toContain("刷題、背單字");
     expect(html).toContain("刷題區");
-    expect(html).not.toContain("單字區");
+    expect(html).toContain("單字區");
     expect(html).toContain("Novi 助理");
     expect(html).toContain("計時衝刺模式");
-    expect(html).not.toContain("照 FSRS 排程複習");
+    expect(html).toContain("照 FSRS 排程複習");
+    expect(html).toContain("單字模擬考");
     expect(html).toContain("隨時都能問，不用等");
     expect(html).toContain("嗨，我是 Novi。");
     expect(html).toContain('href="/login?next=%2Fai"');
     expect(html).toContain("第一次使用，從這裡開始");
-    expect(html).toContain("選年級，開始刷題");
+    expect(html).toContain("選年級，開始刷題或背單字");
     expect(html).toContain("準備好開始了嗎？");
   });
 

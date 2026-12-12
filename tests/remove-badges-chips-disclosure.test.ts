@@ -173,10 +173,10 @@ describe("rename 段考單字總複習 -> 單字總匯三明治 (2026-12-12, Wei
     expect(section).toContain('aria-label="單字總匯三明治"');
   });
 
-  it("the nav bar no longer lists vocab (hidden 2026-12-12, Wei: 單字也是，先隱藏）", () => {
+  it("the nav bar lists vocab again (restored 2026-12-12, Wei: 單字總匯要留著）", () => {
     const shell = read("src/components/AppShell.tsx");
-    expect(shell).not.toContain('label: "單字總匯三明治"');
-    expect(shell).not.toContain('href: "/exam-vocabulary"');
+    expect(shell).toContain('label: "單字總匯三明治"');
+    expect(shell).toContain('href: "/exam-vocabulary"');
     expect(shell).not.toContain("段考總單字");
   });
 
@@ -278,8 +278,8 @@ describe("hide 線上學習 again (pivot 2026-12-12, Wei — reversal of the rec
     expect(landing).not.toContain('id: "online-learning"');
     expect(landing).not.toContain("線上學習");
     expect(landing).not.toContain("/login?next=%2Flearning");
-    // The guest heading no longer counts three features.
-    expect(landing).not.toContain("先專注這三件事");
+    // The guest heading counts three features again (vocab restored 2026-12-12).
+    expect(landing).toContain("先專注這三件事");
   });
 });
 

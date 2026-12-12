@@ -9,7 +9,7 @@ const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
 // classes, and the Christmas server tokens must all be teal, not the old
 // cyan/violet/amber identity colours.
 describe("mint rebuild finish: sidebar labels", () => {
-  it("desktop and mobile nav render labels for exam-prep items (vocab nav entry removed 2026-12-12)", () => {
+  it("desktop and mobile nav render labels for exam-prep items (vocab nav entry restored 2026-12-12)", () => {
     const shell = read("src/components/AppShell.tsx");
     expect(shell).not.toContain("isExamPrep || isExamVocabulary ? null");
     expect(shell).toContain('<span className="truncate">{item.label}</span>');
@@ -17,9 +17,9 @@ describe("mint rebuild finish: sidebar labels", () => {
     // truncating (long labels like 今天想來點刷刷題 must render in full at 390px).
     expect(shell).toContain('<span className="max-w-full break-words text-center leading-[1.25]">{item.label}</span>');
     expect(shell).not.toContain('<span className="max-w-full truncate">{item.label}</span>');
-    // Vocab hidden 2026-12-12 (Wei: 單字也是，先隱藏）: no vocab nav entry.
-    expect(shell).not.toContain('label: "單字總匯三明治"');
-    expect(shell).not.toContain('href: "/exam-vocabulary"');
+    // Vocab restored 2026-12-12 (Wei: 單字總匯要留著）: the nav entry is back.
+    expect(shell).toContain('label: "單字總匯三明治"');
+    expect(shell).toContain('href: "/exam-vocabulary"');
   });
 
   it("PK is not a nav item any more (dead branch removed, fix batch 9)", () => {
