@@ -1733,6 +1733,59 @@ input:focus, textarea:focus, select:focus { border-color: #0e9f8a; }
 .game-path-vertical-done {
   border-left: 3px dashed #0e9f8a;
 }
+/* Completed node icon: teal fill + white check (same teal as
+   .game-node-teal; the check, not a star, says "done"). */
+.game-node-done {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 3px solid #1e293b;
+  border-radius: 999px;
+  background: #0e9f8a;
+  color: #ffffff;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 4px 0 #1e293b;
+}
+/* Completed node card: teal-tinted fill + teal border, so a finished
+   level reads as done at a glance. Incomplete nodes stay white/outline. */
+.level-node-done {
+  background: #d9f2ee;
+  border: 2px solid #0e9f8a;
+  padding: 0.5rem 0.25rem;
+}
+/* Track scroll row (Wei 2026-12-12: 「首頁學習地圖要可以滑動」):
+   horizontal swipe on touch, drag on mouse, arrow keys when focused.
+   The scrollbar is hidden — edge fades + the hint say it scrolls. */
+.level-map-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+}
+.level-map-scroll::-webkit-scrollbar { display: none; }
+.level-map-fade-left,
+.level-map-fade-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2.5rem;
+  pointer-events: none;
+}
+.level-map-fade-left {
+  left: 0;
+  background: linear-gradient(to right, #ffffff, rgba(255, 255, 255, 0));
+}
+.level-map-fade-right {
+  right: 0;
+  background: linear-gradient(to left, #ffffff, rgba(255, 255, 255, 0));
+}
 .game-novi-banner {
   position: relative;
   border: 2px solid #1e293b;
@@ -1800,7 +1853,7 @@ button:not(:disabled):active { transform: translateY(2px); }
 .flashcard-memory-novi { animation: novi-peek-bob 3.5s ease-in-out infinite; }
 .novi-hero-bob { display: inline-block; animation: novi-hero-bob 3.2s ease-in-out infinite; }
 .level-node { animation: level-node-pop .45s cubic-bezier(.22, 1, .36, 1) both; }
-.level-node-done .game-star { animation: level-node-pop .5s cubic-bezier(.22, 1, .36, 1) both; }
+.level-node-done .game-node-done { animation: level-node-pop .5s cubic-bezier(.22, 1, .36, 1) both; }
 .streak-flame { display: inline-block; animation: streak-flame-flicker 2.2s ease-in-out infinite; }
 /* Cards lift a touch on hover; nav links press in — same feedback as the
    global button :active rule, but visible on hover too. */
@@ -1810,7 +1863,7 @@ button:not(:disabled):active { transform: translateY(2px); }
 .app-nav-link:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) {
   .flashcard-memory-sticker, .flashcard-memory-novi, .novi-hero-bob,
-  .level-node, .level-node-done .game-star, .streak-flame { animation: none; }
+  .level-node, .level-node-done .game-node-done, .streak-flame { animation: none; }
   .game-card:hover, .game-card-lg:hover { transform: none; }
   .app-nav-link:active { transform: none; }
 }

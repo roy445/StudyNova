@@ -130,13 +130,18 @@ describe("level map: component (per-subject tracks, no global total)", () => {
     expect(src).toContain("opacity-90");
     expect(src).toContain("level-node");
   });
-  it("mobile: one track card per subject, vertical zig-zag under sm, no fixed widths", () => {
+  it("one horizontal scroll row per track at every width — swipe/drag, no fixed pixel widths", () => {
     const src = read("src/components/LevelMap.tsx");
-    expect(src).toContain("hidden sm:block");
-    expect(src).toContain("sm:hidden");
+    expect(src).toContain("level-map-scroll");
+    expect(src).toContain("snap-start");
+    // No desktop/mobile split any more — the vertical zig-zag is gone
+    // (Wei 2026-12-12: 首頁學習地圖要可以滑動）.
+    expect(src).not.toContain("hidden sm:block");
+    expect(src).not.toContain("sm:hidden");
+    expect(src).not.toContain("game-path-vertical");
     expect(src).not.toMatch(/w-\[\d+px\]/);
     expect(src).not.toMatch(/min-w-\[\d+px\]/);
-    // Scope/grade wrap instead of overflowing the narrow mobile node.
+    // Scope/grade wrap instead of overflowing the narrow fixed-width node.
     expect(src).toContain("break-words");
   });
 });

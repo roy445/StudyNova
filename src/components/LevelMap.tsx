@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { compressScope, gradeLabel, groupTracks, hubGrade, hubScopeItems, type Level, type LevelHub, type LevelMode, type Track } from "@/lib/level-map";
 import { NoviAvatar } from "@/components/brand";
@@ -8,12 +9,20 @@ import { NoviAvatar } from "@/components/brand";
  * English-only map (Wei 2026-12-12: the whole site is English now).
  * groupTracks only ever yields 英文 tracks — 公民 / 地理 / 歷史 (and any
  * other subject) never appear here, not even as a coming-soon node.
- * Each track gets its own game-card with its own dashed path — no global
- * total. Desktop: horizontal dashed path per track. Mobile (390px):
- * vertical zig-zag dashed path per track — nodes wrap, nothing is
- * fixed-width, no horizontal overflow. Grey nodes mean 「題目準備中」 —
- * never a fake lock; there is no sequential gating rule. In
- * "availability" mode no stars/checks imply completion.
+ * Each track is ONE horizontal scroll-snap row at every width
+ * (Wei 2026-12-12: 「首頁學習地圖要可以滑動」): touch swipe on mobile,
+ * mouse drag on desktop, keyboard focus + arrow keys on the container.
+ * The scroll is contained inside the track card — the page never gains
+ * horizontal overflow. Edge fades + a 「左右滑動」 hint show only when
+ * the row actually overflows. Nodes are fixed width (w-36) so about
+ * two peek at 390px, inviting a swipe.
+ * Completed nodes are unmistakable: a teal-filled circle with a white
+ * check plus a teal-tinted card (`.level-node-done`). Done is decided
+ * only by the real progress in levelState (timed attempt at/above the
+ * hub's own target) — never invented. In-progress (teal ▶), available
+ * (white number) and coming-soon (grey 🔒, 「題目準備中」) stay distinct;
+ * there is no sequential gating rule. In "availability" mode no
+ * check implies completion.
  */
 export function LevelMap({ hubs, mode }: { hubs: LevelHub[]; mode: LevelMode }) {
   const tracks = groupTracks(hubs, mode);
@@ -37,6 +46,80 @@ export function LevelMap({ hubs, mode }: { hubs: LevelHub[]; mode: LevelMode }) 
 function TrackCard({ track, mode }: { track: Track; mode: LevelMode }) {
   const { subject, levels } = track;
   const doneCount = levels.filter((l) => l.state === "done").length;
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef({ dragging: false, moved: 0, startX: 0, startScroll: 0 });
+  const suppressClickRef = useRef(false);
+  const [dragging, setDragging] = useState(false);
+  const [edges, setEdges] = useState({ left: false, right: false, scrollable: false });
+
+  const updateEdges = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    setEdges({
+      left: el.scrollLeft > 4,
+      right: el.scrollLeft < max - 4,
+      scrollable: max > 4,
+    });
+  }, []);
+
+  useEffect(() => {
+    updateEdges();
+    const el = scrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(updateEdges);
+    ro.observe(el);
+    window.addEventListener("resize", updateEdges);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", updateEdges);
+    };
+  }, [updateEdges]);
+
+  // Mouse drag-to-scroll (touch scrolls natively via pan-x). A drag that
+  // moves more than a tap suppresses the click that follows it, so a
+  // swipe never opens a hub by accident. Listeners live on window so a
+  // drag that leaves the row still ends cleanly.
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    dragRef.current = { dragging: true, moved: 0, startX: e.clientX, startScroll: el.scrollLeft };
+    const move = (ev: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d.dragging || !el) return;
+      const dx = ev.clientX - d.startX;
+      d.moved = Math.max(d.moved, Math.abs(dx));
+      el.scrollLeft = d.startScroll - dx;
+      if (d.moved > 4) setDragging(true);
+    };
+    const up = () => {
+      const d = dragRef.current;
+      if (!d.dragging) return;
+      d.dragging = false;
+      setDragging(false);
+      if (d.moved > 6) {
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 80);
+      }
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+  const onClickCapture = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (suppressClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickRef.current = false;
+    }
+  };
+
   const node = (level: Level) => {
     const { hub, state, label } = level;
     const grade = gradeLabel(hubGrade(hub));
@@ -45,7 +128,7 @@ function TrackCard({ track, mode }: { track: Track; mode: LevelMode }) {
     const inner = (
       <>
         {state === "done" ? (
-          <span className="game-star" aria-hidden="true">★</span>
+          <span className="game-node-done" aria-hidden="true">✓</span>
         ) : state === "in-progress" ? (
           <span className="game-node-teal" aria-hidden="true">▶</span>
         ) : state === "available" ? (
@@ -54,19 +137,19 @@ function TrackCard({ track, mode }: { track: Track; mode: LevelMode }) {
           <span className="game-lock" aria-hidden="true">🔒</span>
         )}
         <span className="mt-2 block text-center text-xs font-extrabold leading-4 text-[#1e293b]">{label}</span>
-        <span className="block max-w-[7rem] truncate text-center text-[11px] leading-4 text-[#64748b]">{hub.name}</span>
+        <span className="block max-w-full truncate text-center text-[11px] leading-4 text-[#64748b]">{hub.name}</span>
         {gradeScope ? (
-          <span className="block max-w-[9rem] break-words text-center text-[11px] leading-4 text-[#64748b]">{gradeScope}</span>
+          <span className="block max-w-full break-words text-center text-[11px] leading-4 text-[#64748b]">{gradeScope}</span>
         ) : null}
-        <span className="mt-1 block text-center text-[11px] font-bold leading-4 text-[#64748b]">
+        <span className={`mt-1 block text-center text-[11px] font-bold leading-4 ${state === "done" ? "text-[#0b7a6b]" : "text-[#64748b]"}`}>
           {state === "done" ? "已完成 ✓" : state === "in-progress" ? "進行中" : state === "available" ? `共 ${hub.questionCount} 題` : "題目準備中"}
         </span>
       </>
     );
     // Fix batch 9: nodes pop in staggered (70ms apart, within their own
-    // track) so the map feels alive; the done node's star pops again via
-    // .level-node-done .game-star.
-    const cls = `level-node flex min-w-0 flex-col items-center ${state === "done" ? "level-node-done" : ""}`;
+    // track) so the map feels alive; the done node's check pops again via
+    // .level-node-done .game-node-done.
+    const cls = `level-node flex w-full min-w-0 flex-col items-center ${state === "done" ? "level-node-done" : ""}`;
     const delay = { animationDelay: `${level.index * 70}ms` };
     return state === "coming-soon" ? (
       <div key={hub.id} className={`${cls} opacity-90`} style={delay} aria-label={`${label} ${hub.name}：題目準備中`}>{inner}</div>
@@ -86,34 +169,35 @@ function TrackCard({ track, mode }: { track: Track; mode: LevelMode }) {
             <span className="min-w-0 break-words">Novi 說：{subject}已完成 {doneCount}/{levels.length} 關！</span>
           </span>
         )}
+        {edges.scrollable && (
+          <span className="text-xs font-bold text-[#64748b]" aria-hidden="true">← 左右滑動查看更多 →</span>
+        )}
       </div>
-      {/* Desktop: horizontal dashed path */}
-      <div className="hidden sm:block">
-        <div className="flex items-start">
+      {/* One horizontal scroll-snap row at every width — swipe on touch,
+          drag on mouse, arrow keys when focused. The row is contained in
+          the card; the page never scrolls sideways. */}
+      <div className="relative">
+        <div
+          ref={scrollRef}
+          tabIndex={0}
+          role="region"
+          aria-label={`${subject}關卡，可左右滑動`}
+          className={`level-map-scroll focus-ring flex items-start rounded-2xl py-1 ${dragging ? "cursor-grabbing select-none" : "cursor-grab"}`}
+          onScroll={updateEdges}
+          onPointerDown={onPointerDown}
+          onClickCapture={onClickCapture}
+        >
           {levels.map((level, i) => (
-            <div key={level.hub.id} className="flex min-w-0 flex-1 items-start">
-              <div className="flex min-w-0 flex-1 justify-center">{node(level)}</div>
+            <div key={level.hub.id} className="flex shrink-0 snap-start items-start">
+              <div className="flex w-36 shrink-0 justify-center">{node(level)}</div>
               {i < levels.length - 1 && (
-                <div className={`mt-7 h-0 flex-1 ${level.state === "done" ? "game-path-done" : "game-path"}`} aria-hidden="true" />
+                <div className={`mt-7 h-0 w-8 shrink-0 ${level.state === "done" ? "game-path-done" : "game-path"}`} aria-hidden="true" />
               )}
             </div>
           ))}
         </div>
-      </div>
-      {/* Mobile: vertical zig-zag dashed path */}
-      <div className="sm:hidden">
-        <div className="flex flex-col">
-          {levels.map((level, i) => (
-            <div key={level.hub.id} className="flex flex-col items-center">
-              <div className={`flex w-full items-center gap-3 ${i % 2 === 1 ? "flex-row-reverse text-right" : ""}`}>
-                <div className="flex-1">{node(level)}</div>
-                <div className={`h-10 w-0 ${level.state === "done" ? "game-path-vertical-done" : "game-path-vertical"}`} aria-hidden="true" />
-                <div className="flex-1" />
-              </div>
-              {i < levels.length - 1 && <div className={`h-6 w-0 ${level.state === "done" ? "game-path-vertical-done" : "game-path-vertical"}`} aria-hidden="true" />}
-            </div>
-          ))}
-        </div>
+        {edges.left && <div className="level-map-fade-left" aria-hidden="true" />}
+        {edges.right && <div className="level-map-fade-right" aria-hidden="true" />}
       </div>
     </section>
   );
