@@ -145,8 +145,13 @@ export const routes: RouteDef[] = [
       const subjectBankIds = openSubjects.map((subject) => subject.questionBankId).filter((value): value is string => Boolean(value));
       const bankIds = subjectBankIds.length ? subjectBankIds : (result.activity.questionBankId ? [result.activity.questionBankId] : []);
       if (!bankIds.length) throw fail("REQ_NOTHING_TO_REVIEW", { message: "這個活動目前還沒有正式題庫。" });
-      const rawBankQuestions = await db.select({ id: questions.id, createdAt: questions.createdAt, metadata: questions.metadata }).from(questions).where(bankIds.length === 1 ? eq(questions.bankId, bankIds[0]) : inArray(questions.bankId, bankIds)).orderBy(asc(questions.createdAt));
+      const rawBankQuestions = await db.select({ id: questions.id, createdAt: questions.createdAt, type: questions.type, metadata: questions.metadata }).from(questions).where(bankIds.length === 1 ? eq(questions.bankId, bankIds[0]) : inArray(questions.bankId, bankIds)).orderBy(asc(questions.createdAt));
       const bankQuestions = rawBankQuestions.filter((question) => {
+        // Translation questions are AI-judged on meaning in the timed exam;
+        // the mastery flow is built around per-question right/wrong, so a
+        // translation here would either be marked wrong or never scored.
+        // Filter them out — never silently added to wrong-questions.
+        if (question.type === "translation") return false;
         if (isHiddenEnglishListeningQuestion(question)) return false;
         const metadata = question.metadata && typeof question.metadata === "object" ? question.metadata as Record<string, unknown> : {};
         const cropStatus = typeof metadata.cropStatus === "string" ? metadata.cropStatus : "";

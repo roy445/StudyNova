@@ -143,11 +143,13 @@ describe("Hub timed exam: explicit skip only (Wei 2026-12-12)", () => {
   });
 
   it("answering a skipped question clears the skipped state", () => {
-    expect(hubPage).toContain("function answerCurrent(value: string)");
+    expect(hubPage).toContain("function answerCurrent(value: string | string[])");
     expect(hubPage).toContain("next.delete(timedIndex);");
-    // Both answer paths (option tap + free-text input) go through it.
-    expect(hubPage).toContain("onClick={() => answerCurrent(option)}");
-    expect(hubPage).toContain("onChange={(event) => answerCurrent(event.target.value)}");
+    // All answer paths (single tap, multi toggle, fill input, translation
+    // textarea) go through answerCurrent via QuestionStem's onText prop.
+    expect(hubPage).toContain("onText={(value) => answerCurrent(value)}");
+    expect(hubPage).toContain("onClick={() => onText(option)}");
+    expect(hubPage).toContain("onChange={(event) => onText(event.target.value)}");
   });
 
   it("skipped questions still count as unanswered for the early-submit confirm", () => {

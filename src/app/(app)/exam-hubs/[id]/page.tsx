@@ -24,10 +24,13 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiGet, apiPost, useApi } from "@/lib/api";
-import { Badge, Button, Card, Confirm, ErrorState, Input, Modal, Skeleton, useToast } from "@/components/ui";
+import { Badge, Button, Card, Confirm, ErrorState, Input, Modal, Skeleton, Textarea, useToast } from "@/components/ui";
+import { FILL_BLANK_MARKER, type FillBlankClient } from "@/lib/question-types";
 
-type Question = { id: string; type: string; stem: string; options: string[]; points: number; estimatedSeconds: number; images?: Array<{ src: string; alt: string }> };
+type Question = { id: string; type: string; stem: string; options: string[]; points: number; estimatedSeconds: number; images?: Array<{ src: string; alt: string }>; pickCount?: number; blanks?: FillBlankClient[] };
 type HubControls = { name: string; examNumber: string; targetScore: number; announcement: string; allowTimedExam: boolean; allowScoreAnalysis: boolean };
+type TranslationResult = { questionId: string; studentAnswer: string; referenceAnswer: string; maxPoints: number; status: "judging" | "judged" | "unjudged" | "unanswered"; score?: number | null; reason?: string | null; comment?: string | null; wrongWords?: Array<{ written: string; correct: string }>; suggestions?: string[] };
+type TimedResult = { score: number | null; total: number | null; percentage: number | null; analysisEnabled: boolean; translations?: TranslationResult[]; translationTotal?: number };
 
 type PaletteState = "current" | "answered" | "skipped" | "unanswered";
 
@@ -37,6 +40,208 @@ function formatRemaining(seconds: number) {
   return `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
 }
 
+/** One question card body, rendered by type (Wei 2026-12-12). */
+function QuestionStem({ question, value, onToggle, onFill, onText }: {
+  question: Question;
+  value: string | string[] | undefined;
+  onToggle: (option: string) => void;
+  onFill: (blankIndex: number, value: string) => void;
+  onText: (value: string) => void;
+}) {
+  if (question.type === "multiple") {
+    const pickCount = question.pickCount ?? question.options.length;
+    const selected = (Array.isArray(value) ? value : []) as string[];
+    const full = selected.length >= pickCount;
+    return (
+      <div>
+        <p className="whitespace-pre-wrap text-lg font-semibold leading-8">{question.stem}</p>
+        <p className="mt-2 text-xs font-bold text-[var(--mint-teal-dark)]">多選題・請選出 {pickCount} 個（全對才給分）</p>
+        <p className="mt-1 text-xs text-muted" aria-live="polite">已選 {selected.length} / {pickCount} 個{full ? "・已選滿，點已選的選項可取消" : ""}</p>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {question.options.map((option) => {
+            const isSelected = selected.includes(option);
+            return (
+              <button
+                key={option}
+                type="button"
+                disabled={!isSelected && full}
+                onClick={() => onToggle(option)}
+                aria-pressed={isSelected}
+                className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm leading-6 transition ${isSelected ? "border-[var(--mint-teal)] bg-[var(--mint-teal)]/15 font-semibold" : "border-[var(--mint-line)] bg-white hover:border-[var(--mint-teal)]/70"} disabled:cursor-not-allowed disabled:opacity-60`}
+              >
+                <span aria-hidden className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 text-xs font-black ${isSelected ? "border-[var(--mint-teal)] bg-[var(--mint-teal)] text-white" : "border-[var(--mint-line)] bg-white text-transparent"}`}>✓</span>
+                {option}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+  if (question.type === "fill") {
+    const parts = question.stem.split(FILL_BLANK_MARKER);
+    const answers = (Array.isArray(value) ? value : []) as string[];
+    return (
+      <div>
+        <p className="mt-2 text-xs font-bold text-[var(--mint-teal-dark)]">填空題・在空格內填入單字（不分大小寫）</p>
+        <div className="mt-3 whitespace-pre-wrap text-lg font-semibold leading-9">
+          {parts.map((part, index) => (
+            <span key={index}>
+              {part}
+              {index < parts.length - 1 && (
+                <input
+                  type="text"
+                  aria-label={`第 ${index + 1} 個空格`}
+                  value={answers[index] ?? ""}
+                  onChange={(event) => onFill(index, event.target.value)}
+                  placeholder={question.blanks?.[index]?.hint || "填入單字"}
+                  className="focus-ring mx-1 inline-block w-28 rounded-lg border border-[var(--mint-line)] bg-white px-2 py-1 text-center text-base font-semibold"
+                />
+              )}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (question.type === "translation") {
+    const text = Array.isArray(value) ? value.join(" ") : (value ?? "");
+    return (
+      <div>
+        <p className="whitespace-pre-wrap text-lg font-semibold leading-8">{question.stem}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Badge tone="gold">翻譯題・AI 依意思評分</Badge>
+          <span className="text-xs text-muted">可以用自己的話寫，意思相近就算對；交卷後由 AI 批改給分。</span>
+        </div>
+        <Textarea className="mt-4 min-h-28" value={text} onChange={(event) => onText(event.target.value)} placeholder="寫下你的翻譯…" aria-label="你的翻譯" />
+      </div>
+    );
+  }
+  return (
+    <div>
+      <p className="whitespace-pre-wrap text-lg font-semibold leading-8">{question.stem}</p>
+      {question.options.length ? (
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {question.options.map((option) => (
+            <Button key={option} variant={value === option ? "primary" : "outline"} onClick={() => onText(option)}>{option}</Button>
+          ))}
+        </div>
+      ) : (
+        <Input className="mt-4" value={Array.isArray(value) ? (value[0] ?? "") : (value ?? "")} onChange={(event) => onText(event.target.value)} placeholder="輸入答案" />
+      )}
+    </div>
+  );
+}
+
+/** Highlight the student's wrong words inside their own translation. */
+function MarkedTranslation({ text, wrongWords }: { text: string; wrongWords: Array<{ written: string; correct: string }> }) {
+  const terms = [...new Set(wrongWords.map((w) => w.written.trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
+  if (!terms.length) return <>{text}</>;
+  const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  // Word boundaries: a short wrong word (e.g. "an") must not highlight
+  // the same letters inside another word (e.g. "and").
+  const parts = text.split(new RegExp(`\\b(${escaped.join("|")})\\b`, "gi"));
+  const lowerTerms = new Set(terms.map((term) => term.toLocaleLowerCase()));
+  return (
+    <>
+      {parts.map((part, index) =>
+        lowerTerms.has(part.toLocaleLowerCase()) ? (
+          <mark key={index} className="rounded bg-amber-200 px-0.5 font-semibold text-[#92400e]">{part}</mark>
+        ) : (
+          <span key={index}>{part}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+/**
+ * The dedicated translation review section (Wei 2026-12-12): all
+ * translation feedback lives here, separate from the choice/fill-in
+ * result — the student's translation (wrong words marked), the official
+ * reference answer, the score, 評語， 錯字 corrections, and 專屬化建議.
+ * While judging, an honest 翻譯評分中 state — never a fake score.
+ * When judging fails, 未評分 / 請自行對照 with the reference answer and
+ * NO score and no invented feedback.
+ */
+function TranslationReviewSection({ items, judging, onRetry }: {
+  items: TranslationResult[];
+  judging: boolean;
+  onRetry: () => void;
+}) {
+  const hasUnjudged = items.some((item) => item.status === "unjudged");
+  return (
+    <Card title="翻譯批改" subtitle="AI 依意思評分：寫法不同、意思相近也算對">
+      <div className="space-y-4">
+        {items.map((item, index) => (
+          <div key={item.questionId} className="rounded-2xl border border-[var(--mint-line)] p-4">
+            <p className="text-sm font-bold">翻譯第 {index + 1} 題</p>
+            {item.status === "judging" && (
+              <p className="mt-2 text-sm text-muted" aria-live="polite">翻譯評分中…請稍候。</p>
+            )}
+            <div className="mt-3">
+              <p className="text-xs font-bold text-muted">你的翻譯</p>
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-7">
+                {item.studentAnswer ? <MarkedTranslation text={item.studentAnswer} wrongWords={item.wrongWords ?? []} /> : <span className="text-muted">未作答</span>}
+              </p>
+            </div>
+            {item.status === "judged" && item.score !== null && (
+              <div className="mt-3 space-y-3">
+                <p className="text-sm font-bold">得分 {item.score} / {item.maxPoints} 分</p>
+                {item.comment && (
+                  <div>
+                    <p className="text-xs font-bold text-muted">評語</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-7">{item.comment}</p>
+                  </div>
+                )}
+                {item.reason && (
+                  <div>
+                    <p className="text-xs font-bold text-muted">評分說明</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-7">{item.reason}</p>
+                  </div>
+                )}
+                {(item.wrongWords ?? []).length > 0 && (
+                  <div>
+                    <p className="text-xs font-bold text-muted">錯字</p>
+                    <ul className="mt-1 space-y-1 text-sm leading-7">
+                      {(item.wrongWords ?? []).map((word, wordIndex) => (
+                        <li key={wordIndex} className="break-words">寫了「<span className="font-semibold text-[#92400e]">{word.written}</span>」→ 應為「<span className="font-semibold">{word.correct}</span>」</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {(item.suggestions ?? []).length > 0 && (
+                  <div>
+                    <p className="text-xs font-bold text-muted">專屬化建議</p>
+                    <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-7">
+                      {(item.suggestions ?? []).map((suggestion, suggestionIndex) => (
+                        <li key={suggestionIndex} className="break-words">{suggestion}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+            {item.status === "unjudged" && (
+              <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm leading-7 text-[#92400e]">未評分・請自行對照下方參考答案。</p>
+            )}
+            {item.status === "unanswered" && (
+              <p className="mt-3 rounded-xl bg-[var(--mint-teal-soft)] px-3 py-2 text-sm leading-7 text-muted">這題沒有作答，對照下方參考答案看看。</p>
+            )}
+            <div className="mt-3">
+              <p className="text-xs font-bold text-muted">官方參考答案</p>
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-7">{item.referenceAnswer || "（本次考卷未提供參考答案）"}</p>
+            </div>
+          </div>
+        ))}
+        {hasUnjudged && !judging && (
+          <Button variant="outline" onClick={onRetry}>重新評分翻譯</Button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 export default function ExamHubDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -44,11 +249,17 @@ export default function ExamHubDetailPage() {
   const api = useApi<{ hub: HubControls }>(`/exam-hubs/${params.id}`);
   const [timed, setTimed] = useState<{ sessionId: string; timeLimitSeconds: number; startedAt: string } | null>(null);
   const [timedQuestions, setTimedQuestions] = useState<Question[]>([]);
-  const [timedAnswers, setTimedAnswers] = useState<Record<string, string>>({});
+  // One answer per question: a string for single-choice / translation, an
+  // array for multi-select (the selected options) and fill-in (one typed
+  // word per blank, in blank order).
+  const [timedAnswers, setTimedAnswers] = useState<Record<string, string | string[]>>({});
   const [timedIndex, setTimedIndex] = useState(0);
   const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
   const [remaining, setRemaining] = useState(0);
-  const [timedResult, setTimedResult] = useState<{ score: number | null; total: number | null; percentage: number | null; analysisEnabled: boolean } | null>(null);
+  const [timedResult, setTimedResult] = useState<TimedResult | null>(null);
+  const [translationResults, setTranslationResults] = useState<TranslationResult[] | null>(null);
+  const [judgingTranslations, setJudgingTranslations] = useState(false);
+  const [lastSessionId, setLastSessionId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmEarlySubmit, setConfirmEarlySubmit] = useState(false);
@@ -57,7 +268,8 @@ export default function ExamHubDetailPage() {
 
   const hasAnswer = (question: Question) => {
     const value = timedAnswers[question.id];
-    return value !== undefined && value !== "";
+    if (Array.isArray(value)) return value.some((item) => item.trim() !== "");
+    return value !== undefined && value.trim() !== "";
   };
   const answeredCount = timedQuestions.filter(hasAnswer).length;
   const unansweredCount = timedQuestions.length - answeredCount;
@@ -88,7 +300,7 @@ export default function ExamHubDetailPage() {
     if (timedIndex < timedQuestions.length - 1) setTimedIndex(timedIndex + 1);
   }
 
-  function answerCurrent(value: string) {
+  function answerCurrent(value: string | string[]) {
     // Answering clears the skipped state: a skipped question that gets an
     // answer becomes answered (green), never amber.
     const question = timedQuestions[timedIndex];
@@ -100,6 +312,34 @@ export default function ExamHubDetailPage() {
       next.delete(timedIndex);
       return next;
     });
+  }
+
+  function toggleMultipleOption(question: Question, option: string) {
+    const current = (timedAnswers[question.id] as string[] | undefined) ?? [];
+    answerCurrent(current.includes(option) ? current.filter((item) => item !== option) : [...current, option]);
+  }
+
+  function setFillBlank(question: Question, blankIndex: number, value: string) {
+    const current = (timedAnswers[question.id] as string[] | undefined) ?? [];
+    const next = [...current];
+    next[blankIndex] = value;
+    answerCurrent(next);
+  }
+
+  /** Judge the submitted translations (async — the result card is already showing). */
+  async function judgeTranslations(sessionId: string, submitted: TranslationResult[]) {
+    if (!submitted.some((item) => item.status === "judging" || item.status === "unjudged")) return;
+    setJudgingTranslations(true);
+    try {
+      const judged = await apiPost<{ judgments: TranslationResult[] }>(`/exam-hubs/${params.id}/timed-judge`, { sessionId });
+      setTranslationResults(judged.judgments);
+    } catch {
+      // The whole judging call failed: keep the reference answers, mark
+      // every still-judging item 未評分 — never a fake score, never a crash.
+      setTranslationResults((current) => (current ?? []).map((item) => (item.status === "judging" ? { ...item, status: "unjudged" } : item)));
+    } finally {
+      setJudgingTranslations(false);
+    }
   }
 
   async function startTimed() {
@@ -121,6 +361,8 @@ export default function ExamHubDetailPage() {
       setSkipped(new Set());
       setRemaining(session.timeLimitSeconds);
       setTimedResult(null);
+      setTranslationResults(null);
+      setJudgingTranslations(false);
     } catch (err) {
       toast.push("error", err instanceof Error ? err.message : "無法開始限時段考");
     } finally {
@@ -130,12 +372,22 @@ export default function ExamHubDetailPage() {
 
   async function submitTimed() {
     if (!timed || submitting) return;
+    const sessionId = timed.sessionId;
     setSubmitting(true);
     try {
-      const response = await apiPost<{ score: number | null; total: number | null; percentage: number | null; analysisEnabled: boolean }>(`/exam-hubs/${params.id}/timed-attempt`, { sessionId: timed.sessionId, answers: timedAnswers, durationSeconds: timed.timeLimitSeconds - remaining });
+      const response = await apiPost<TimedResult>(`/exam-hubs/${params.id}/timed-attempt`, { sessionId, answers: timedAnswers, durationSeconds: timed.timeLimitSeconds - remaining });
       setTimedResult(response);
       setTimed(null);
+      setLastSessionId(sessionId);
       toast.push("success", `限時段考完成：${response.score}/${response.total}`);
+      // Translation judging runs after the result shows (async, never
+      // blocks it): the auto-scored result is visible immediately, the
+      // translation items show 翻譯評分中 until the judgments return.
+      const submittedTranslations = response.translations ?? [];
+      if (submittedTranslations.length) {
+        setTranslationResults(submittedTranslations);
+        void judgeTranslations(sessionId, submittedTranslations);
+      }
     } catch (err) {
       toast.push("error", err instanceof Error ? err.message : "提交限時段考失敗");
     } finally {
@@ -175,6 +427,13 @@ export default function ExamHubDetailPage() {
   // this is the belt-and-braces check).
   // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
   useEffect(() => { if (timed && remaining === 0 && !confirmEnd) void submitTimed(); }, [timed, remaining, confirmEnd]);
+
+  // Combined total (auto + translation) only when every translation is
+  // judged — a 0.5-step translation score is never silently folded into
+  // the auto total while a judgment is still pending or missing.
+  const allTranslationsJudged = Boolean(translationResults?.length) && (translationResults ?? []).every((item) => item.status === "judged");
+  const combinedScore = allTranslationsJudged && timedResult ? (timedResult.score ?? 0) + (translationResults ?? []).reduce((sum, item) => sum + (item.score ?? 0), 0) : null;
+  const combinedTotal = allTranslationsJudged && timedResult ? (timedResult.total ?? 0) + (translationResults ?? []).reduce((sum, item) => sum + item.maxPoints, 0) : null;
 
   if (api.loading) return <Card><Skeleton lines={8} /></Card>;
   if (api.error) return <ErrorState message={api.error} onRetry={api.reload} />;
@@ -252,16 +511,7 @@ export default function ExamHubDetailPage() {
               ))}
             </div>
           )}
-          <p className="whitespace-pre-wrap text-lg font-semibold leading-8">{timedQuestions[timedIndex].stem}</p>
-          {timedQuestions[timedIndex].options.length ? (
-            <div className="mt-4 grid gap-2 sm:grid-cols-2">
-              {timedQuestions[timedIndex].options.map((option) => (
-                <Button key={option} variant={timedAnswers[timedQuestions[timedIndex].id] === option ? "primary" : "outline"} onClick={() => answerCurrent(option)}>{option}</Button>
-              ))}
-            </div>
-          ) : (
-            <Input className="mt-4" value={timedAnswers[timedQuestions[timedIndex].id] ?? ""} onChange={(event) => answerCurrent(event.target.value)} placeholder="輸入答案" />
-          )}
+          <QuestionStem question={timedQuestions[timedIndex]} value={timedAnswers[timedQuestions[timedIndex].id]} onToggle={(option) => toggleMultipleOption(timedQuestions[timedIndex], option)} onFill={(blankIndex, value) => setFillBlank(timedQuestions[timedIndex], blankIndex, value)} onText={(value) => answerCurrent(value)} />
           <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="outline" disabled={timedIndex === 0} onClick={() => goToQuestion(timedIndex - 1)}>上一題</Button>
             {timedIndex < timedQuestions.length - 1 ? (
@@ -304,8 +554,22 @@ export default function ExamHubDetailPage() {
       {timedResult && api.data.hub.allowScoreAnalysis && (
         <Card title="⭐ 限時段考結果">
           <p className="text-3xl font-black tabular-nums text-[#92400e]">{timedResult.percentage}%</p>
-          <p className="text-sm text-muted">得分 {timedResult.score} / {timedResult.total}，紀錄已保存。</p>
+          <p className="text-sm text-muted">自動計分 {timedResult.score} / {timedResult.total} 分{(timedResult.translationTotal ?? 0) > 0 ? `；翻譯題另外 ${timedResult.translationTotal} 分，由 AI 依意思評分，見下方「翻譯批改」` : ""}，紀錄已保存。</p>
+          {combinedScore !== null && combinedTotal !== null && (
+            <p className="mt-2 text-sm font-bold">總分（含翻譯）：{combinedScore} / {combinedTotal} 分</p>
+          )}
+          {(translationResults ?? []).some((item) => item.status === "unjudged") && (
+            <p className="mt-2 text-sm text-muted">有翻譯題未評分，總分不含翻譯題；請對照下方參考答案。</p>
+          )}
         </Card>
+      )}
+
+      {translationResults && translationResults.length > 0 && (
+        <TranslationReviewSection
+          items={translationResults}
+          judging={judgingTranslations}
+          onRetry={() => { if (lastSessionId) void judgeTranslations(lastSessionId, translationResults); }}
+        />
       )}
     </div>
   );
