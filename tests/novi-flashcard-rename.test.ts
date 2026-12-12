@@ -9,8 +9,9 @@ const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
  * Novi + cute flashcards + rename (Wei 2026-12-10):
  * - 段考衝刺專區 is displayed as 「今天想來點刷刷題」 everywhere
  *   student-facing; routes (/exam-prep, /exam-hubs) unchanged.
- * - Dashboard 今日推薦練習 shows 「今天不如來刷點{subject}，範圍 {scope}」
- *   from real hub data only (formalScope.subject + units/chapters).
+ * - Dashboard 今日推薦練習 showed 「今天不如來刷點{subject}，範圍 {scope}」
+ *   from real hub data only (formalScope.subject + units/chapters) — removed
+ *   by the 2026-12-12 pivot (civics hidden; the dashboard never names a hub).
  * - Novi is the little-robot mascot (style A) at /brand/novi-stellar-avatar.png;
  *   the chat room (/ai) and floating panel are teal-redesigned, AI logic untouched.
  * - ExamVocabularyFlashcard is variant-split (fix batch 9, 2026-12-11):
@@ -44,14 +45,15 @@ describe("rename: 段考衝刺專區 -> 今天想來點刷刷題 (display only)"
   });
 });
 
-describe("dashboard recommendation: real hub data only", () => {
-  it("renders 今天不如來刷點{subject}，範圍 {scope} from formalScope", () => {
+describe("dashboard recommendation: removed by the 2026-12-12 pivot", () => {
+  it("the dashboard has no recommendation line and never looks up a hub's scope", () => {
     const dashboard = read("src/app/(app)/dashboard/page.tsx");
-    expect(dashboard).toContain("今天不如來刷點");
-    expect(dashboard).toContain("formalScope.subject");
-    expect(dashboard).toContain("formalScope.units");
-    expect(dashboard).toContain("formalScope.chapters");
-    expect(dashboard).toContain("compressScope");
+    expect(dashboard).not.toContain("今天不如來刷點");
+    expect(dashboard).not.toContain("formalScope.subject");
+    expect(dashboard).not.toContain("formalScope.units");
+    expect(dashboard).not.toContain("formalScope.chapters");
+    expect(dashboard).not.toContain("compressScope");
+    expect(dashboard).not.toContain("civicsHub");
   });
 
   it("never hardcodes a subject or scope as a fallback", () => {

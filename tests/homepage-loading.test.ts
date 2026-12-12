@@ -74,7 +74,7 @@ describe("one branded loading moment, no grey skeleton grids on the dashboard", 
     // The static hero and its real data are unchanged.
     expect(page).toContain('aria-label="今日主行動"');
     expect(page).toContain("topAnnouncements");
-    expect(page).toContain("mockHref");
+    expect(page).toContain('href="/question-bank"');
   });
 
   it("the vocab section loads in one state and never shows a per-set sync text", () => {

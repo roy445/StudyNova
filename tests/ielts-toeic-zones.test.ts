@@ -117,22 +117,21 @@ describe("Symbols, navigation and logos", () => {
     expect(features).toContain('{ href: "/exam-vocabulary", icon: "tag", title: "單字區"');
   });
 
-  it("dashboard no longer carries zone cards; its only zone-adjacent link is the sprint-hub 公民 card", () => {
+  it("dashboard no longer carries zone cards and has no zone-adjacent links at all (pivot 2026-12-12: civics hidden)", () => {
     // Mint rebuild (plan §2.1): the dashboard feature grid is gone — the
     // homepage shows 刷題 + 社會科 only. Zone entries live on the features
-    // page (see the test above and zone-closed-to-non-admin.test.ts). The
-    // dashboard's only route into a zone-adjacent surface is the 公民
-    // subject card, which links to its sprint hub (/exam-hubs/<id>,
-    // migration 0163) when /exam-hubs/available returns the 公民 hub with
-    // questionCount > 0. The old admin-only reading API is gone entirely.
+    // page (see the test above and zone-closed-to-non-admin.test.ts). Pivot
+    // 2026-12-12 (Wei: 全心全力做英文): the 公民 sprint-hub entry is gone
+    // too — the dashboard never names the civics hub any more. The old
+    // admin-only reading API is gone entirely.
     const dashboard = read("src/app/(app)/dashboard/page.tsx");
     expect(dashboard).not.toContain('href="/ielts"');
     expect(dashboard).not.toContain('href="/toeic"');
     expect(dashboard).not.toContain("IELTS 專區{!isAdmin &&");
     expect(dashboard).not.toContain("TOEIC 專區{!isAdmin &&");
     expect(dashboard).not.toContain('"/reading/passages?zone=toeic&category=civics"');
-    expect(dashboard).toContain('hub.formalScope?.subject === "公民"');
-    expect(dashboard).toContain("`/exam-hubs/${civicsHub.id}`");
+    expect(dashboard).not.toContain('hub.formalScope?.subject === "公民"');
+    expect(dashboard).not.toContain("civicsHub");
   });
 
   it("both zone logo files exist in public/", () => {

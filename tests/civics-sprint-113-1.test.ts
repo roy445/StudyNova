@@ -364,11 +364,12 @@ describe("0163 sprint: student access (route auth)", () => {
     expect(read("src/components/ReadingSection.tsx")).not.toContain("civics");
   });
 
-  it("the dashboard reaches the exam through the sprint hub, never the admin-only reading API", () => {
+  it("the dashboard no longer links to the civics hub at all (pivot 2026-12-12: civics hidden)", () => {
     const dashboard = read("src/app/(app)/dashboard/page.tsx");
     expect(dashboard).not.toContain('"/reading/passages');
-    expect(dashboard).toContain('hub.formalScope?.subject === "公民"');
-    expect(dashboard).toContain("`/exam-hubs/${civicsHub.id}`");
+    expect(dashboard).not.toContain('hub.formalScope?.subject === "公民"');
+    expect(dashboard).not.toContain("civicsHub");
+    expect(dashboard).not.toContain("今天不如來刷點");
   });
 });
 

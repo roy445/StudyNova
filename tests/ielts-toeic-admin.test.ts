@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 /**
@@ -670,10 +670,12 @@ describe("admin console page wiring (static)", () => {
     expect(page).not.toContain("listening-cover-");
   });
 
-  it("nav registers the console page in the AI group", () => {
+  it("nav no longer registers the console page (pivot 2026-12-12: IELTS/TOEIC admin hidden)", () => {
     const nav = read("src/app/admin/nav-sections.ts");
-    expect(nav).toContain('href: "/admin/ielts-toeic"');
-    expect(nav).toContain("IELTS／TOEIC 專區總覽");
+    expect(nav).not.toContain('href: "/admin/ielts-toeic"');
+    expect(nav).not.toContain("IELTS／TOEIC 專區總覽");
+    // The page file itself still exists (hidden, not deleted).
+    expect(existsSync("src/app/admin/ielts-toeic/page.tsx")).toBe(true);
   });
 
   it("router registers the new admin routes", () => {

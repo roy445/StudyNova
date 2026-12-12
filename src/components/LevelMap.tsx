@@ -21,7 +21,7 @@ export function LevelMap({ hubs, mode }: { hubs: LevelHub[]; mode: LevelMode }) 
     return (
       <div className="game-card p-4 text-sm text-muted">
         <p className="font-extrabold text-[#1e293b]">還沒有開放的關卡</p>
-        <p className="mt-1 text-xs leading-5">公民、地理、歷史的題目準備好後，關卡就會出現在這裡。</p>
+        <p className="mt-1 text-xs leading-5">段考題目準備好後，關卡就會出現在這裡。</p>
       </div>
     );
   }

@@ -123,9 +123,22 @@ describe("limits proposal consistency (SQL file vs repo defaults)", () => {
     for (const match of seed.matchAll(/\{\s*feature: "([a-z_]+)", label: "[^"]+", freeDailyLimit: (-?\d+), proDailyLimit: (-?\d+)/g)) {
       seedLimits.set(match[1], { free: Number(match[2]), pro: Number(match[3]) });
     }
-    expect(seedLimits.size).toBe(SERVER_FEATURE_DEFAULTS.length);
+    // The seed carries 3 extra legacy zone-listening features with no server
+    // default (hidden IELTS/TOEIC/VOA zones); everything else must match.
+    const legacyZoneFeatures = new Map([
+      ["ielts_listening", { free: 30, pro: -1 }],
+      ["toeic_listening", { free: 30, pro: -1 }],
+      ["voa_daily", { free: -1, pro: -1 }],
+    ]);
+    expect(seedLimits.size).toBe(SERVER_FEATURE_DEFAULTS.length + legacyZoneFeatures.size);
     for (const def of SERVER_FEATURE_DEFAULTS) {
       expect(seedLimits.get(def.feature), `seed is missing ${def.feature}`).toEqual({ free: def.freeDailyLimit, pro: def.proDailyLimit });
+    }
+    for (const [feature, limits] of legacyZoneFeatures) {
+      expect(seedLimits.get(feature), `seed is missing legacy zone feature ${feature}`).toEqual(limits);
+    }
+    for (const feature of seedLimits.keys()) {
+      expect(SERVER_FEATURE_DEFAULTS.some((def) => def.feature === feature) || legacyZoneFeatures.has(feature), `seed has unknown feature ${feature}`).toBe(true);
     }
   });
 });

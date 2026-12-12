@@ -21,7 +21,7 @@ export type LevelHub = {
   /** DB exam_hubs.grade (1–3). GET /exam-hubs/available already spreads the
    *  whole row, so the column is exposed with no migration and no route change. */
   grade?: number;
-  formalScope: { subject?: string; chapters?: string[]; units?: string[]; grade?: number } | null;
+  formalScope: { subject?: string; chapters?: string[]; units?: string[]; grade?: number; semester?: number | string } | null;
   questionCount: number;
   targetScore?: number;
   myProgress?: HubProgress | null;

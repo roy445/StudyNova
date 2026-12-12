@@ -34,7 +34,7 @@ describe("remove achievement badges + dashboard chips + exam disclosure (2026-12
 
   it("dashboard hero CTAs and map survive (no over-deletion)", () => {
     const src = read("src/app/(app)/dashboard/page.tsx");
-    expect(src).toContain("開始模考");
+    expect(src).toContain("開始刷題");
     expect(src).toContain("背單字");
     expect(src).toContain("<LevelMap");
   });
@@ -172,6 +172,39 @@ describe("rename 段考單字總複習 -> 單字總匯三明治 (2026-12-12, Wei
     expect(section).toContain("單字總匯三明治");
     expect(section).toContain('aria-label="單字總匯三明治"');
   });
+
+  it("the nav bar uses the new name (missed short label, 2026-12-12 follow-up)", () => {
+    const shell = read("src/components/AppShell.tsx");
+    expect(shell).toContain('label: "單字總匯三明治"');
+    expect(shell).toContain('href: "/exam-vocabulary"');
+    expect(shell).not.toContain("段考總單字");
+  });
+
+  it("the /exam-vocabulary page titles itself with the new name", () => {
+    const page = read("src/app/(app)/exam-vocabulary/page.tsx");
+    expect(page).toContain('title="單字總匯三明治"');
+    expect(page).toContain('title="單字總匯三明治尚在準備中"');
+    expect(page).not.toContain("英文段考總單字");
+  });
+
+  it("no student-facing surface still uses the old names", () => {
+    for (const rel of [
+      "src/app/(app)/vocabulary-overview/page.tsx",
+      "src/features/study/exam-vocabulary-review-section.tsx",
+      "src/lib/review-cards.ts",
+    ]) {
+      expect(read(rel)).not.toContain("英文段考總單字");
+      expect(read(rel)).not.toContain("段考總單字");
+    }
+    expect(read("src/app/(app)/vocabulary-overview/page.tsx")).toContain("單字總匯三明治");
+    expect(read("src/lib/review-cards.ts")).toContain("單字總匯三明治");
+  });
+
+  it("the bottom-nav label wraps instead of truncating (390px, 7-char label)", () => {
+    const shell = read("src/components/AppShell.tsx");
+    expect(shell).not.toContain('<span className="max-w-full truncate">{item.label}</span>');
+    expect(shell).toContain("break-words text-center leading-[1.25]");
+  });
 });
 
 describe("question-bank hub 題庫大雜燴 (2026-12-12, Wei)", () => {
@@ -214,17 +247,16 @@ describe("question-bank hub 題庫大雜燴 (2026-12-12, Wei)", () => {
   });
 });
 
-describe("reconnect 線上學習 for students (2026-12-12, Wei)", () => {
-  it("the nav has 線上學習 in the shared list (sidebar + bottom nav)", () => {
+describe("hide 線上學習 again (pivot 2026-12-12, Wei — reversal of the reconnect)", () => {
+  it("the nav has no 線上學習 entry in the shared list (sidebar + bottom nav)", () => {
     const shell = read("src/components/AppShell.tsx");
-    expect(shell).toContain('href: "/learning"');
-    expect(shell).toContain("線上學習");
-    expect(shell).toContain('icon: "book"');
+    expect(shell).not.toContain('href: "/learning"');
+    expect(shell).not.toContain('{ href: "/learning", label: "線上學習"');
   });
 
-  it("/learning is not blocked for logged-in non-admin students", () => {
+  it("the /learning route itself is untouched (hidden, not deleted)", () => {
     // The page has no admin/role gate and no center-control check; the
-    // video routes are auth:"user", not admin. The only block was the nav.
+    // video routes are auth:"user", not admin. Only the entry points were removed.
     const page = read("src/app/(app)/learning/page.tsx");
     expect(page).not.toContain("isAdmin");
     expect(page).not.toContain("center-control");
@@ -236,14 +268,14 @@ describe("reconnect 線上學習 for students (2026-12-12, Wei)", () => {
     expect(videoRoutes).toContain('path: "/admin/learning/videos", auth: "admin"');
   });
 
-  it("功能總覽 and the guest landing list 線上學習", () => {
+  it("功能總覽 and the guest landing no longer list 線上學習", () => {
     const features = read("src/app/(app)/features/page.tsx");
-    expect(features).toContain('href: "/learning"');
-    expect(features).toContain("線上學習");
+    expect(features).not.toContain('href: "/learning"');
+    expect(features).not.toContain("線上學習");
     const landing = read("src/app/LandingPageClient.tsx");
-    expect(landing).toContain('id: "online-learning"');
-    expect(landing).toContain("線上學習");
-    expect(landing).toContain("/login?next=%2Flearning");
+    expect(landing).not.toContain('id: "online-learning"');
+    expect(landing).not.toContain("線上學習");
+    expect(landing).not.toContain("/login?next=%2Flearning");
     // The guest heading no longer counts three features.
     expect(landing).not.toContain("先專注這三件事");
   });

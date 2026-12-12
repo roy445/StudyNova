@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Badge, Button, Card, EmptyState, ErrorState, Progress, Skeleton, Stat, useToast } from "@/components/ui";
 import { apiPost, useApi } from "@/lib/api";
 import { formatTaipeiDateTime } from "@/lib/date-time";
-import { computeTotalUsage } from "@/lib/plan-limit-text";
+import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
 
 type ReferralItem = {
   id: string;
@@ -88,9 +88,10 @@ export default function InvitePage() {
   const whatsappUrl = link ? `https://wa.me/?text=${encodeURIComponent(`${shareText} ${link}`)}` : "";
   const facebookUrl = link ? `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}` : "";
 
-  // 今日總用量：有限額功能的已用 / 上限合計（和帳號選單、個人設定同一套計算）。
+  // 今日總用量：只算詢問 AI 的額度（Wei 2026-12-12：用量機制只留詢問 AI；
+  // 和帳號選單、個人設定同一套計算）。其他功能已不限量，不再列在這裡。
   const quotaRows = (quotas.data?.quotas ?? [])
-    .filter((q) => q.enabled && (q.unlimited || q.limit > 0))
+    .filter((q) => isAiQuotaFeature(q.feature) && q.enabled && (q.unlimited || q.limit > 0))
     .map((q) => ({ ...q, pct: q.unlimited ? 0 : q.limit > 0 ? Math.min(100, Math.round((q.used / q.limit) * 100)) : 0 }))
     .sort((a, b) => b.pct - a.pct || a.label.localeCompare(b.label, "zh-TW"));
   const totalUsage = computeTotalUsage(quotaRows);
@@ -181,11 +182,11 @@ export default function InvitePage() {
         )}
       </Card>
 
-      <Card title="📊 今日總用量" subtitle="你今天各功能的總用量（有限額功能的已用 / 上限合計）。邀請好友可以賺每日額度加成。">
+      <Card title="📊 今日總用量" subtitle="你今天詢問 AI 的用量。邀請好友可以賺每日額度加成。">
         {quotas.loading && <Skeleton lines={4} />}
         {quotas.error && <ErrorState message={quotas.error} onRetry={quotas.reload} />}
         {quotas.data && !totalUsage && (
-          <EmptyState icon="📊" title="今日還沒有用量" hint={quotas.data.isPro ? "你是 Nova Pro，目前各功能都不限量。" : "使用任一功能後，這裡會顯示你的總用量進度條。"} />
+          <EmptyState icon="📊" title="今日還沒有用量" hint={quotas.data.isPro ? "你是 Nova Pro，詢問 AI 目前不限量。" : "問 Novi 後，這裡會顯示你的 AI 額度用量。"} />
         )}
         {quotas.data && totalUsage && (
           <>

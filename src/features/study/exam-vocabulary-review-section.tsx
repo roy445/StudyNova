@@ -102,7 +102,7 @@ export function ExamVocabularyReviewSection() {
       )}
       {!catalog.loading && !catalog.error && !isCatalogReady(catalog.data) && (
         <div className="mint-card-soft p-4 text-sm text-muted">
-          <p className="font-semibold text-[#1E293B]">英文段考總單字尚在準備中</p>
+          <p className="font-semibold text-[#1E293B]">單字總匯三明治尚在準備中</p>
           <p className="mt-1 text-xs leading-5">管理員開放後，這裡會顯示單元與段考全範圍。</p>
         </div>
       )}

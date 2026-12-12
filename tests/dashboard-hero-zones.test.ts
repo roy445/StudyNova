@@ -4,18 +4,13 @@ import { existsSync, readFileSync } from "node:fs";
 /**
  * Campus redesign (2026-12-10): the rotating dashboard hero carousel was
  * removed. The dashboard hero is now a single static "今日主行動" card with
- * a 開始模考 CTA (plus a 背單字 CTA since the 2026-12-10 hide-features
+ * a 開始刷題 CTA (plus a 背單字 CTA since the 2026-12-10 hide-features
  * batch — the hero points only to 刷題 / 單字, never to /features).
- *
- * Mint rebuild (2026-12-10): the dashboard feature grid is gone too — the
- * homepage shows 刷題 + 社會科 only. The IELTS / TOEIC zone entries live
- * on the Features page (reserved area; admin-only while unfinished, greyed
- * + 尚未完成 for non-admins — see zone-closed-to-non-admin.test.ts).
- * Fix batch 9 (2026-12-11): the dashboard's 科目複習 subject grid is gone
- * too — the 公民 hub is now presented once, as the LevelMap node, plus one
- * compact recommendation line under the map. 地理/歷史 are the map's
- * coming-soon nodes. The sprint hub (migration 0163) is still
- * student-visible — no admin-only reading API any more.
+ * Pivot 2026-12-12 (Wei): 開始模考 hero button gone (mock exams live inside
+ * the question bank); the hero primary CTA is 開始刷題 → /question-bank.
+ * The 公民 hub is hidden from the dashboard entirely now — no LevelMap node
+ * for it (the server-filtered /exam-hubs/available returns no civics hub)
+ * and no recommendation line. 地理/歷史 are the map's coming-soon nodes.
  * Zone promo copy with real counts (24 sets, real vocab sizes) still lives
  * on the Features page and in the zone pages themselves.
  */
@@ -30,10 +25,12 @@ describe("dashboard hero: IELTS / TOEIC zone entries (campus redesign)", () => {
     expect(source).not.toContain('aria-label="上一則公告"');
   });
 
-  it("has a single static hero action: 開始模考", () => {
+  it("has a single static hero action: 開始刷題", () => {
     expect(source).toContain('aria-label="今日主行動"');
-    expect(source).toContain("開始模考");
-    expect(source).toContain("mockHref");
+    expect(source).toContain("開始刷題");
+    expect(source).toContain('href="/question-bank"');
+    expect(source).not.toContain("開始模考 →");
+    expect(source).not.toContain("mockHref");
   });
 
   it("hero CTAs point only to 刷題 / 單字 — no link to /features (hide-features batch 2026-12-10)", () => {
@@ -47,25 +44,24 @@ describe("dashboard hero: IELTS / TOEIC zone entries (campus redesign)", () => {
     // Mint rebuild (plan §2.1): the dashboard feature grid is gone. The
     // homepage shows 刷題 + 社會科 only; IELTS / TOEIC zone entries live on
     // the features page (reserved area), role-gated there — see
-    // zone-closed-to-non-admin.test.ts. The dashboard's only zone-adjacent
-    // surface is the 公民 subject card, which links to its sprint hub
-    // (/exam-hubs/<id>, migration 0163) when /exam-hubs/available returns
-    // the 公民 hub with questionCount > 0. No reading API is called: the
-    // sprint bank is student-visible, so no 403 can close the card.
+    // zone-closed-to-non-admin.test.ts. Pivot 2026-12-12 (Wei: 全心全力做英文):
+    // the 公民 hub is hidden from the dashboard entirely — no recommendation
+    // line, no civicsHub lookup. The hub itself is still student-reachable
+    // through the question bank's server-filtered list (which excludes it)
+    // only by direct link; the dashboard never names it.
     expect(source).not.toContain("IELTS 專區{!isAdmin &&");
     expect(source).not.toContain("TOEIC 專區{!isAdmin &&");
     expect(source).not.toContain('href="/ielts"');
     expect(source).not.toContain('href="/toeic"');
     expect(source).not.toContain('"/reading/passages?zone=toeic&category=civics"');
-    expect(source).toContain('hub.formalScope?.subject === "公民"');
-    expect(source).toContain("`/exam-hubs/${civicsHub.id}`");
+    expect(source).not.toContain('hub.formalScope?.subject === "公民"');
+    expect(source).not.toContain("civicsHub");
+    expect(source).not.toContain("今天不如來刷點");
     // Fix batch 9: the subject grid is gone — no 科目複習 section, no
-    // per-subject card divs, no "題目準備中" copy on this page. The hub's
-    // single presentation is the LevelMap node + one recommendation line.
+    // per-subject card divs, no "題目準備中" copy on this page.
     expect(source).not.toContain('aria-label="科目複習"');
     expect(source).not.toContain('<div key={subject.name}');
     expect(source).not.toContain('"題目準備中"');
-    expect(source).toContain("今天不如來刷點");
     // Coming-soon subjects live in the map, not in cards on this page.
     const levelMap = readFileSync("src/components/LevelMap.tsx", "utf8");
     expect(levelMap).toContain('"題目準備中"');

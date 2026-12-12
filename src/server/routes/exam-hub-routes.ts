@@ -13,6 +13,10 @@ import { extractPdfQuestionChunks, parseNumberedChoiceQuestionText, renderPdfIma
 import { runAiJson } from "../ai";
 import { recordQuestionAnswer, recordQuestionAppearance } from "../question-stats";
 import { normalizeKkPhonetic } from "../pronunciation";
+import { fillBlanksFromMetadata, scoreTimedQuestion, translationMaxPoints, translationReferenceAnswer } from "../exam-scoring";
+import { judgeTranslation, type TranslationJudgment } from "../translation-judging";
+import { consumeFeature } from "../economy";
+import { AI_SOLUTION_FEATURE } from "../quota-policy";
 
 function openWindow() {
   const now = new Date();
@@ -46,17 +50,20 @@ async function matchingUserHubs(userId: string) {
 export const routes: RouteDef[] = [
   route({ method: "GET", path: "/exam-hubs/available", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser(); const result = await matchingUserHubs(user.userId);
+    // 公民隱藏（Wei 2026-12-12 全心做英文）：學生端列表不再列出公民段考專區。
+    // 只濾這支列表端點；hub 資料與直接路由（/exam-hubs/:id）不動，管理員也不受影響。
+    const visibleHubs = result.hubs.filter((hub) => (hub.formalScope as { subject?: string } | null)?.subject !== "公民");
     // Published-question count per hub bank (0 when the hub has no bank):
     // the dashboard's subject cards count from the sprint bank, never a
     // hardcoded number.
-    const bankIds = result.hubs.map((hub) => hub.questionBankId).filter((id): id is string => Boolean(id));
+    const bankIds = visibleHubs.map((hub) => hub.questionBankId).filter((id): id is string => Boolean(id));
     const counts = bankIds.length ? await db.select({ bankId: questionBankMemberships.bankId, count: sql<number>`count(*)::int` }).from(questionBankMemberships).innerJoin(questions, eq(questionBankMemberships.questionId, questions.id)).where(and(inArray(questionBankMemberships.bankId, bankIds), eq(questions.status, "published"))).groupBy(questionBankMemberships.bankId) : [];
     const countByBank = new Map(counts.map((row) => [row.bankId, row.count]));
     // Direction B level map (plan §3.2): per-hub progress for the requesting
     // user, batched (no N+1, no migration). Done = a completed timed attempt
     // at/above the hub's own targetScore; the client computes that from
     // bestScore/bestTotal + hub.targetScore.
-    const hubIds = result.hubs.map((hub) => hub.id);
+    const hubIds = visibleHubs.map((hub) => hub.id);
     const [usageRows, attemptRows, wordRows] = hubIds.length ? await Promise.all([
       db.select({ hubId: examHubUsageLogs.hubId, action: examHubUsageLogs.action, score: examHubUsageLogs.score, total: examHubUsageLogs.total }).from(examHubUsageLogs).where(and(eq(examHubUsageLogs.userId, user.userId), inArray(examHubUsageLogs.hubId, hubIds))),
       db.select({ hubId: examHubAttempts.hubId }).from(examHubAttempts).where(and(eq(examHubAttempts.userId, user.userId), inArray(examHubAttempts.hubId, hubIds))),
@@ -74,7 +81,7 @@ export const routes: RouteDef[] = [
     }
     for (const row of attemptRows) { const p = progressByHub.get(row.hubId); if (p) p.started = true; }
     for (const row of wordRows) { const p = progressByHub.get(row.hubId); if (p) p.wordProgress = true; }
-    return { hubs: result.hubs.map((hub) => ({ ...hub, questionCount: hub.questionBankId ? (countByBank.get(hub.questionBankId) ?? 0) : 0, myProgress: progressByHub.get(hub.id) ?? null })), profileComplete: Boolean(result.settings?.schoolLevel && result.settings.schoolName && result.settings.grade), needsProfile: !result.settings?.schoolName };
+    return { hubs: visibleHubs.map((hub) => ({ ...hub, questionCount: hub.questionBankId ? (countByBank.get(hub.questionBankId) ?? 0) : 0, myProgress: progressByHub.get(hub.id) ?? null })), profileComplete: Boolean(result.settings?.schoolLevel && result.settings.schoolName && result.settings.grade), needsProfile: !result.settings?.schoolName };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-start", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
@@ -110,29 +117,103 @@ export const routes: RouteDef[] = [
       // a missing file hides silently on the client — never a broken icon.
       const rawImages = (question.metadata as Record<string, unknown> | null)?.images;
       const images = Array.isArray(rawImages) ? rawImages.filter((img): img is { src: string; alt: string } => typeof img === "object" && img !== null && typeof (img as { src?: unknown }).src === "string" && typeof (img as { alt?: unknown }).alt === "string").map((img) => ({ src: img.src, alt: img.alt })) : [];
-      return { id: question.id, subject: question.subject, topic: question.topic, chapter: question.chapter, unit: question.unit, type: question.type, stem: question.stem, options: question.options, points: question.points, estimatedSeconds: question.estimatedSeconds, images };
+      const meta = (question.metadata ?? {}) as Record<string, unknown>;
+      // Multi-select: how many options to pick (the paper states it, e.g.
+      // "choose TWO"). Fill-in: the hint + points per blank — the accepted
+      // answers are NEVER sent to the client.
+      const pickCount = question.type === "multiple" ? (typeof meta.pickCount === "number" && meta.pickCount > 0 ? meta.pickCount : Math.max(2, question.answer.length)) : undefined;
+      const blanks = question.type === "fill" ? (fillBlanksFromMetadata(meta)?.map((blank) => ({ hint: blank.hint, points: blank.points })) ?? null) : null;
+      return { id: question.id, subject: question.subject, topic: question.topic, chapter: question.chapter, unit: question.unit, type: question.type, stem: question.stem, options: question.options, points: question.points, estimatedSeconds: question.estimatedSeconds, images, ...(pickCount !== undefined ? { pickCount } : {}), ...(blanks ? { blanks } : {}) };
     }) };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-attempt", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
-    const body = await ctx.json(z.object({ sessionId: z.string().uuid(), answers: z.record(z.string(), z.string()), durationSeconds: z.number().int().min(0).max(86400) }));
+    const body = await ctx.json(z.object({ sessionId: z.string().uuid(), answers: z.record(z.string(), z.union([z.string(), z.array(z.string().max(2000)).max(10)])), durationSeconds: z.number().int().min(0).max(86400) }));
     const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id);
     if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的限時段考題庫");
     const rows = await db.select({ question: questions }).from(questionBankMemberships).innerJoin(questionBanks, eq(questionBankMemberships.bankId, questionBanks.id)).innerJoin(questions, eq(questionBankMemberships.questionId, questions.id)).where(and(eq(questionBankMemberships.bankId, hub.questionBankId), eq(questionBanks.scope, `exam:${hub.id}`), eq(questionBanks.status, "published"), eq(questions.status, "published"))).orderBy(asc(questions.createdAt));
     let score = 0;
+    let answeredCount = 0;
+    // Translation questions are never auto-scored: they are AI-judged on
+    // meaning after submit (POST timed-judge). Their reference answers
+    // come only from the paper's answer key, and they are excluded from
+    // the auto-scored total — the result card shows the auto total
+    // separately from the translation review, so the total stays honest.
+    const translations: Array<{ questionId: string; studentAnswer: string; referenceAnswer: string; maxPoints: number; status: "judging" }> = [];
+    let translationTotal = 0;
     for (const { question } of rows) {
-      const expected = question.answer.map((value) => String(value).trim().toLocaleLowerCase());
-      const actual = String(body.answers[question.id] ?? "").trim().toLocaleLowerCase();
-      const correct = Boolean(actual && expected.includes(actual));
-      if (correct) score += question.points || 1;
-      await recordQuestionAnswer(question.id, correct, 0);
+      const result = scoreTimedQuestion(question, body.answers[question.id]);
+      if (result.answered) answeredCount += 1;
+      if (question.type === "translation") {
+        const maxPoints = translationMaxPoints(question);
+        translationTotal += maxPoints;
+        const studentAnswer = Array.isArray(body.answers[question.id]) ? (body.answers[question.id] as string[]).join(" ") : String(body.answers[question.id] ?? "");
+        translations.push({ questionId: question.id, studentAnswer: studentAnswer.trim(), referenceAnswer: translationReferenceAnswer(question, question.explanation), maxPoints, status: "judging" });
+        // No recordQuestionAnswer: a translation has no auto right/wrong,
+        // and recording it as wrong would pollute the question's accuracy.
+        continue;
+      }
+      score += result.earnedPoints;
+      await recordQuestionAnswer(question.id, result.fullyCorrect, 0);
     }
-    const total = rows.reduce((sum, { question }) => sum + (question.points || 1), 0);
+    const total = rows.filter(({ question }) => question.type !== "translation").reduce((sum, { question }) => sum + (question.points || 1), 0);
     const completedAt = new Date();
     const session = (await db.select().from(examHubUsageLogs).where(and(eq(examHubUsageLogs.sessionId, body.sessionId), eq(examHubUsageLogs.hubId, hub.id), eq(examHubUsageLogs.userId, user.userId))).limit(1))[0];
-    if (session) await db.update(examHubUsageLogs).set({ action: "completed", completedAt, durationSeconds: body.durationSeconds, score, total, metadata: { mode: "timed_questions", answered: Object.keys(body.answers).length } }).where(eq(examHubUsageLogs.id, session.id));
-    else await db.insert(examHubUsageLogs).values({ hubId: hub.id, userId: user.userId, action: "completed", sessionId: body.sessionId, startedAt: new Date(completedAt.getTime() - body.durationSeconds * 1000), completedAt, durationSeconds: body.durationSeconds, score, total, metadata: { mode: "timed_questions", answered: Object.keys(body.answers).length } });
-    return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt };
+    const metadata = { mode: "timed_questions", answered: answeredCount, translations: translations.map((item) => ({ questionId: item.questionId, studentAnswer: item.studentAnswer })) };
+    if (session) await db.update(examHubUsageLogs).set({ action: "completed", completedAt, durationSeconds: body.durationSeconds, score, total, metadata }).where(eq(examHubUsageLogs.id, session.id));
+    else await db.insert(examHubUsageLogs).values({ hubId: hub.id, userId: user.userId, action: "completed", sessionId: body.sessionId, startedAt: new Date(completedAt.getTime() - body.durationSeconds * 1000), completedAt, durationSeconds: body.durationSeconds, score, total, metadata });
+    return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt, translations, translationTotal };
+  }}),
+  route({ method: "POST", path: "/exam-hubs/:id/timed-judge", auth: "user", handler: async (ctx) => {
+    const user = ctx.requireUser();
+    const body = await ctx.json(z.object({ sessionId: z.string().uuid() }));
+    const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id);
+    if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的限時段考題庫");
+    // Only a completed attempt for this session can be judged — the
+    // translations come from the attempt's own stored answers, never from
+    // client-supplied question ids, so a student cannot judge arbitrary
+    // questions or re-judge someone else's attempt.
+    const session = (await db.select().from(examHubUsageLogs).where(and(eq(examHubUsageLogs.sessionId, body.sessionId), eq(examHubUsageLogs.hubId, hub.id), eq(examHubUsageLogs.userId, user.userId), eq(examHubUsageLogs.action, "completed"))).limit(1))[0];
+    if (!session) throw notFound("找不到已完成的限時段考紀錄");
+    const meta = (session.metadata ?? {}) as Record<string, unknown>;
+    const stored = (Array.isArray(meta.translationJudgments) ? meta.translationJudgments : []) as TranslationJudgment[];
+    const pending = (Array.isArray(meta.translations) ? meta.translations : []) as Array<{ questionId: string; studentAnswer: string }>;
+    const questionIds = pending.map((item) => item.questionId);
+    const qrows = questionIds.length ? await db.select().from(questions).where(inArray(questions.id, questionIds)) : [];
+    const qById = new Map(qrows.map((q) => [q.id, q]));
+    const unjudged = (questionId: string, studentAnswer: string, referenceAnswer: string, maxPoints: number): TranslationJudgment => ({ questionId, studentAnswer, referenceAnswer, maxPoints, score: null, reason: null, comment: null, wrongWords: [], suggestions: [], status: "unjudged" });
+    const judgments: TranslationJudgment[] = [];
+    for (const item of pending) {
+      const existing = stored.find((row) => row.questionId === item.questionId);
+      if (existing?.status === "judged") { judgments.push(existing); continue; }
+      const q = qById.get(item.questionId);
+      const studentAnswer = String(item.studentAnswer ?? "").trim();
+      const referenceAnswer = q ? translationReferenceAnswer(q, q.explanation) : "";
+      const maxPoints = q ? translationMaxPoints(q) : 4;
+      if (!q || !referenceAnswer) { judgments.push(unjudged(item.questionId, studentAnswer, referenceAnswer, maxPoints)); continue; }
+      if (!studentAnswer) { judgments.push({ ...unjudged(item.questionId, studentAnswer, referenceAnswer, maxPoints), status: "unanswered" }); continue; }
+      // Each judgment counts against the ask-AI daily quota (the one quota
+      // Wei kept) — but it spends no Nova: judging is part of taking the
+      // exam, not an optional AI ask. The idempotency key means a retry of
+      // the same question never double-counts a successful charge.
+      try {
+        await consumeFeature(user.userId, AI_SOLUTION_FEATURE, 1, `translation-judge:${body.sessionId}:${item.questionId}`, { chargeNova: false });
+      } catch {
+        judgments.push(unjudged(item.questionId, studentAnswer, referenceAnswer, maxPoints));
+        continue;
+      }
+      judgments.push(await judgeTranslation({ questionId: item.questionId, questionStem: q.stem, referenceAnswer, studentAnswer, maxPoints, userId: user.userId }));
+    }
+    // Persist the judgments on the attempt row (idempotent: a retry returns
+    // the stored judgments instead of calling the AI again). score/total
+    // stay the auto-scored integers — translation scores run in 0.5 steps
+    // and do not fit those columns; the combined total lives here in
+    // metadata when every translation is judged.
+    const allJudged = judgments.length > 0 && judgments.every((row) => row.status === "judged");
+    const translationScore = judgments.reduce((sum, row) => sum + (row.score ?? 0), 0);
+    const translationTotal = judgments.reduce((sum, row) => sum + row.maxPoints, 0);
+    await db.update(examHubUsageLogs).set({ metadata: { ...meta, translationJudgments: judgments, ...(allJudged ? { combinedScore: (session.score ?? 0) + translationScore, combinedTotal: (session.total ?? 0) + translationTotal } : {}) } }).where(eq(examHubUsageLogs.id, session.id));
+    return { judgments };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-abandon", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();

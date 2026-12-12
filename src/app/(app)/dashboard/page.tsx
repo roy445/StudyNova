@@ -7,27 +7,30 @@ import { NoviAvatar } from "@/components/brand";
 import { NoviLoading } from "@/components/NoviLoading";
 import { useApi } from "@/lib/api";
 import { useShellData, type DashboardSummary, type ExamPrepSummary } from "@/lib/shell-data";
-import { WordsPanel } from "@/features/study/panels-c";
 import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
 import { LevelMap } from "@/components/LevelMap";
 import AnnouncementMarquee from "@/components/AnnouncementMarquee";
 import ShareInviteButton from "@/components/ShareInviteButton";
-import { compressScope, type LevelHub } from "@/lib/level-map";
+import { type LevelHub } from "@/lib/level-map";
+import { isCivicsOnlyActivity } from "@/lib/question-bank";
 
 // Hide-features batch (2026-12-10, Wei): the dashboard shows ONLY 刷題區 +
 // 單字區. Every other feature section was removed from this page (not
 // deleted from the site — the routes still exist in the reserved area).
 // Fix batch 9 (2026-12-11, Wei): declutter — the single 公民 hub was shown
-// three times (LevelMap node + 科目複習 card + 今日推薦練習 card). Now the
-// LevelMap node is the one entry point; the recommendation survives only as
-// one compact line under the map, and the subject grid is gone. LevelMap
-// renders one track per subject now (Wei 2026-12-11) — 地理/歷史 are shown
-// as coming-soon nodes in their own tracks. The second Novi banner at the
+// three times (LevelMap node + 科目複習 card + 今日推薦練習 card). The
+// recommendation line and the subject grid are gone; LevelMap renders one
+// track per subject now (Wei 2026-12-11). The second Novi banner at the
 // bottom is gone too — the hero CTA + the Novi dock are enough.
 // Kept: hero (CTAs to 刷題 / 單字 / 分享給好友 — share reconnected 2026-12-11,
-// Wei: share button + rewards on desktop and mobile), 學習進度地圖 (LevelMap + 一行推薦),
-// 單字總匯三明治 (ExamVocabularyReviewSection), 每日單字 (WordsPanel),
+// Wei: share button + rewards on desktop and mobile), 學習進度地圖 (LevelMap),
+// 單字總匯三明治 (ExamVocabularyReviewSection).
 // Removed 2026-12-12 (Wei): the badge row and the three status pills below the hero.
+// Pivot 2026-12-12 (Wei): hero primary CTA is now 開始刷題 → /question-bank
+// (grade-first hub); 開始模考 hero button gone (mock exams live inside the
+// question bank). The civics recommendation line is gone (civics hidden);
+// the hero's 正在開放 line only ever names an open 段考衝刺 activity now,
+// never a hub. 每日單字 section removed from the dashboard (standalone 單字區 untouched).
 // Removed: 任務與獎勵、學習分析、
 // 成績趨勢、錯誤模式、精熟度、主動提醒、考試/段考倒數、活動、每週小考、
 // 最近成績、學習中心 / AI 教材 / OCR / IELTS / TOEIC / 線上 PK 等入口，
@@ -67,10 +70,8 @@ export default function DashboardPage() {
   return (
     <div className="space-y-4">
       {(() => {
-        const openPrep = examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open");
-        const firstHub = examHubs.data?.hubs[0];
-        const mockHref = openPrep ? `/exam-prep/${openPrep.id}` : firstHub ? `/exam-hubs/${firstHub.id}` : null;
-        const hasMock = Boolean(openPrep || firstHub);
+        // 正在開放的段考衝刺活動才具名；公民活動不具名（公民已隱藏）。
+        const openPrep = examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open" && !isCivicsOnlyActivity(activity));
         const topAnnouncements = data.announcements.filter((announcement) => announcement.importance === "high" || announcement.importance === "critical" || announcement.pinned).slice(0, 4);
         return (
           <section aria-label="今日主行動" className="game-novi-banner anim-in overflow-visible">
@@ -80,14 +81,12 @@ export default function DashboardPage() {
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#0B7A6B]">{data.greeting}・{data.today}</p>
                 <h1 className="mt-1 text-2xl font-black text-[#1e293b] sm:text-3xl">Novi 說：今天，先完成一件小事</h1>
-                <p className="mt-1 text-sm text-[#334155]">{hasMock ? `正在開放：${openPrep ? openPrep.name : firstHub!.name}` : "目前沒有開放的模考，題目準備好後會出現在這裡。"}</p>
+                <p className="mt-1 text-sm text-[#334155]">{openPrep ? `正在開放：${openPrep.name}` : "題庫都在題庫大雜燴，先選年級再開始刷。"}</p>
               </div>
               <div className="flex shrink-0 flex-col items-start gap-2 sm:flex-row sm:items-center">
-                {mockHref && (
-                  <Link href={mockHref}>
-                    <Button size="lg" className="!rounded-full px-8">開始模考 →</Button>
-                  </Link>
-                )}
+                <Link href="/question-bank">
+                  <Button size="lg" className="!rounded-full px-8">開始刷題 →</Button>
+                </Link>
                 <Link href="/exam-vocabulary">
                   <Button size="lg" variant="game-gold" className="!rounded-full px-6">背單字 →</Button>
                 </Link>
@@ -108,32 +107,9 @@ export default function DashboardPage() {
         ) : (
           <LevelMap hubs={examHubs.data?.hubs ?? []} mode="progress" />
         )}
-        {(() => {
-          // 今日推薦練習（舊的獨立卡片）已併成地圖下的一行連結：同一個公民 hub
-          // 只在這裡出現一次文案，科目／範圍只用 hub 的真實 formalScope 資料。
-          const civicsHub = examHubs.data?.hubs.find((hub) => hub.formalScope?.subject === "公民");
-          const civicsCount = civicsHub?.questionCount ?? 0;
-          if (!civicsHub || !civicsHub.formalScope || civicsCount <= 0) return null;
-          const recommendSubject = (civicsHub.formalScope.subject ?? "").trim();
-          const scopeItems = (civicsHub.formalScope.units?.length ? civicsHub.formalScope.units : civicsHub.formalScope.chapters ?? []).map((item) => item.trim()).filter(Boolean);
-          const scopeText = scopeItems.length ? compressScope(scopeItems) : "";
-          return (
-            <p className="text-sm">
-              <Link href={`/exam-hubs/${civicsHub.id}`} className="focus-ring font-black text-[#0B7A6B] hover:underline">
-                <span className="mr-1 text-[#FFC53D]" aria-hidden="true">★</span>今天不如來刷點{recommendSubject}{scopeText ? `，範圍 ${scopeText}` : ""} →
-              </Link>
-              <span className="ml-2 text-xs text-muted">共 {civicsCount} 題</span>
-            </p>
-          );
-        })()}
       </section>
 
       <ExamVocabularyReviewSection />
-
-      <section aria-label="每日單字" className="space-y-3">
-        <h2 className="text-lg font-black text-[#1E293B]">每日單字</h2>
-        <WordsPanel />
-      </section>
 
     </div>
   );

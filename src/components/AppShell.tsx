@@ -10,7 +10,7 @@ import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, trackAnalytics, use
 import { ShellDataContext, type DashboardSummary, type ExamPrepSummary } from "@/lib/shell-data";
 import { onIdle } from "@/lib/idle";
 import type { ExamVocabCatalog } from "@/lib/exam-vocabulary-review";
-import { computeTotalUsage } from "@/lib/plan-limit-text";
+import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
 import { APP_VERSION } from "@/lib/app-version";
 import { MaintenanceNotice } from "@/components/MaintenanceNotice";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -40,18 +40,18 @@ function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
 type StudentNavItem = { href: string; label: string; icon: SymbolName; special?: boolean; closeAt?: string | null };
 /**
  * 學生導覽的唯一來源（2026-12-11 fix batch 9）：桌機側欄與手機底部導覽
- * 共用同一份清單，只有首頁 / Novi AI / 我的 Nova，加上條件式出現的
- * 段考衝刺（今天想來點刷刷題）/ 段考總單字。以前兩邊各寫一份 inline 邏輯，容易不同步。
+ * 共用同一份清單，只有首頁 / Novi AI / 我的 Nova / 題庫大雜燴，加上條件式出現的
+ * 段考衝刺（今天想來點刷刷題）/ 單字總匯三明治。線上學習已於 2026-12-12 隱藏。
+ * 以前兩邊各寫一份 inline 邏輯，容易不同步。
  */
 function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null, examVocabEnabled: boolean): StudentNavItem[] {
   return [
     { href: "/dashboard", label: "首頁", icon: "home" },
     { href: "/ai", label: "Novi AI", icon: "nova" },
     { href: "/profile", label: "我的 Nova", icon: "profile" },
-    { href: "/learning", label: "線上學習", icon: "book" },
     { href: "/question-bank", label: "題庫大雜燴", icon: "archive" },
     ...(examPrepOpen ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrepCloseAt }] : []),
-    ...(examVocabEnabled ? [{ href: "/exam-vocabulary", label: "段考總單字", icon: "study" as SymbolName }] : []),
+    ...(examVocabEnabled ? [{ href: "/exam-vocabulary", label: "單字總匯三明治", icon: "study" as SymbolName }] : []),
   ];
 }
 
@@ -186,11 +186,12 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const examPrep = useApi<ExamPrepSummary>("/exam-prep/available");
   const examVocabulary = useApi<ExamVocabCatalog>("/exam-vocabulary/catalog");
   const account = useApi<{ membership: { tier: string; expiresAt: string | null } | null }>("/account/overview");
-  // 方案額度只在帳號選單打開時才抓，選單關著不浪費請求。
+  // 詢問 AI 額度只在帳號選單打開時才抓，選單關著不浪費請求。
   const quotas = useApi<{ quotas: Array<{ feature: string; label: string; enabled: boolean; proOnly: boolean; limit: number; used: number; remaining: number; unlimited: boolean; novaCost: number }>; isPro: boolean }>(accountMenuOpen ? "/quotas" : null);
-  // 額度列：只顯示有每日上限或不限量的啟用項目，用量最高的排前面，最多 5 項。
+  // 額度列：只顯示詢問 AI 的額度（Wei 2026-12-12：用量機制只留詢問 AI）。
+  // 其他功能已不限量，不再列在這裡；用量最高的排前面，最多 5 項。
   const quotaRows = (quotas.data?.quotas ?? [])
-    .filter((q) => q.enabled && (q.unlimited || q.limit > 0))
+    .filter((q) => isAiQuotaFeature(q.feature) && q.enabled && (q.unlimited || q.limit > 0))
     .map((q) => ({ ...q, pct: q.unlimited ? 0 : q.limit > 0 ? Math.min(100, Math.round((q.used / q.limit) * 100)) : 0 }))
     .sort((a, b) => b.pct - a.pct || a.label.localeCompare(b.label, "zh-TW"));
   // 今日總用量：有限額功能的已用 / 上限合計；不限量與未開放不計入。
@@ -672,7 +673,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                         <div className="my-1.5 border-t border-[var(--line)]" />
                         <div className="px-3 py-2">
                           <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-semibold">方案額度 · {quotas.data?.isPro ? "Nova Pro" : "免費方案"}</p>
+                            <p className="text-xs font-semibold">詢問 AI 額度 · {quotas.data?.isPro ? "Nova Pro" : "免費方案"}</p>
                             <Link href="/profile" role="menuitem" onClick={() => setAccountMenuOpen(false)} className="shrink-0 text-[11px] text-[#0B7A6B] underline">查看全部</Link>
                           </div>
                           {totalUsage && (
@@ -757,7 +758,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 >
                   {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#ffc53d]" aria-hidden="true" />}
                   <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0 sm:h-5 sm:w-5" /></span>
-                  <span className="max-w-full truncate">{item.label}</span>
+                  <span className="max-w-full break-words text-center leading-[1.25]">{item.label}</span>
                   {closingSoon && <span className="exam-nav-countdown">即將結束</span>}
                 </Link>
               </li>

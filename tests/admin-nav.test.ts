@@ -16,8 +16,8 @@ function extractFeatureIcons(source: string): string[] {
 }
 
 describe("admin navigation", () => {
-  it("has 7 plain-language groups and every item has a label, description and icon", () => {
-    expect(NAV_GROUPS).toHaveLength(7);
+  it("has 6 plain-language groups and every item has a label, description and icon", () => {
+    expect(NAV_GROUPS).toHaveLength(6);
     for (const group of NAV_GROUPS) {
       expect(group.label.trim().length).toBeGreaterThan(0);
       expect(group.description.trim().length).toBeGreaterThan(0);

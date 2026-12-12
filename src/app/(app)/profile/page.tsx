@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Badge, Button, Card, EmptyState, Field, Input, Progress, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "@/components/ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useApi } from "@/lib/api";
-import { computeTotalUsage } from "@/lib/plan-limit-text";
+import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
 import { prepareAvatarImage } from "@/lib/avatar-upload";
 
@@ -115,8 +115,11 @@ function ProfileInner() {
     }
   }
 
-  // 今日總用量：有限額功能的已用 / 上限合計；管理員全部不限量所以不顯示。
-  const totalUsage = computeTotalUsage(membership.data?.quotas ?? []);
+  // 詢問 AI 的額度（Wei 2026-12-12：用量機制只留詢問 AI）：這裡只列 ai_solution /
+  // ai_solution_upload，其他功能已不限量。今日總用量只算這兩個；管理員全部不限量所以不顯示。
+  const aiQuotas = (membership.data?.quotas ?? []).filter((q) => isAiQuotaFeature(q.feature));
+  const aiComparison = (membership.data?.comparison ?? []).filter((c) => isAiQuotaFeature(c.feature));
+  const totalUsage = computeTotalUsage(aiQuotas);
 
   return (
     <div className="space-y-4">
@@ -448,7 +451,7 @@ function ProfileInner() {
             </div>
           </Card>
 
-          <Card title="◒ 今日額度使用">
+          <Card title="◒ 詢問 AI 的額度">
             {totalUsage && (
               <div className="mb-3">
                 <div className="flex items-center justify-between text-xs">
@@ -459,7 +462,7 @@ function ProfileInner() {
               </div>
             )}
             <div className="space-y-2">
-              {membership.data?.quotas.map((q) => (
+              {aiQuotas.map((q) => (
                 <div key={q.feature}>
                   <div className="flex items-center justify-between text-xs">
                     <span>
@@ -481,7 +484,7 @@ function ProfileInner() {
                   </tr>
                 </thead>
                 <tbody>
-                  {membership.data?.comparison.map((c) => (
+                  {aiComparison.map((c) => (
                     <tr key={c.feature} className="border-t border-[var(--line)]">
                       <td className="py-1">{c.label}</td>
                       <td className="py-1 text-right tabular-nums">{c.free === 0 ? "—" : c.free}</td>

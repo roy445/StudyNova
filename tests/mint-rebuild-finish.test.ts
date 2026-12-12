@@ -13,7 +13,10 @@ describe("mint rebuild finish: sidebar labels", () => {
     const shell = read("src/components/AppShell.tsx");
     expect(shell).not.toContain("isExamPrep || isExamVocabulary ? null");
     expect(shell).toContain('<span className="truncate">{item.label}</span>');
-    expect(shell).toContain('<span className="max-w-full truncate">{item.label}</span>');
+    // Nav-rename fix 2026-12-12: the mobile bottom-nav label wraps instead of
+    // truncating (7-char 單字總匯三明治 must render in full at 390px).
+    expect(shell).toContain('<span className="max-w-full break-words text-center leading-[1.25]">{item.label}</span>');
+    expect(shell).not.toContain('<span className="max-w-full truncate">{item.label}</span>');
   });
 
   it("PK is not a nav item any more (dead branch removed, fix batch 9)", () => {

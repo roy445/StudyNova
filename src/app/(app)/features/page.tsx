@@ -8,12 +8,12 @@ import { NAV_GROUPS } from "@/app/admin/nav-sections";
 
 type Feature = { href: string; icon: SymbolName; image?: string; title: string; description: string; tone: string };
 
-// 目前開放刷題區、單字區與線上學習。其他學生端功能只是隱藏、沒有刪除，
-// 程式碼與路由都還在，日後 Wei 說要加回時再把卡片加回來。
+// 目前開放刷題區、單字區（線上課程卡片已於 2026-12-12 隱藏，見 Wei 指示）。
+// 其他學生端功能只是隱藏、沒有刪除，程式碼與路由都還在，
+// 日後 Wei 說要加回時再把卡片加回來。
 const FEATURES: Feature[] = [
   { href: "/exam-hubs", icon: "school", title: "刷題區", description: "依學校、學制與年級顯示目前開放的段考刷題內容", tone: "teal" },
   { href: "/exam-vocabulary", icon: "tag", title: "單字區", description: "段考英文單字：單字卡、克漏字、綜合學習與模擬考", tone: "teal" },
-  { href: "/learning", icon: "book", title: "線上學習", description: "線上課程：照科目、章節一步一步學，學習路徑幫你排好順序", tone: "teal" },
 ];
 
 // 白卡＋彩色 icon 方塊（薄荷／天空藍／珊瑚／紫／藍／金棕），24px 圓角。

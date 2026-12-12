@@ -25,6 +25,7 @@ import { fail, todayStr } from "./core";
 import { classifyQuotaDatabaseError, type FeaturePermissionPolicy, serverDefaultForFeature } from "./quota-policy";
 import { computeFeatureLimits, isUsageLimitsActive, USAGE_LIMITS_EFFECTIVE_FROM_KEY } from "./usage-limits";
 import { getUserQuotaBonusMap } from "./quota-bonus";
+import { isAiQuotaFeature } from "@/lib/plan-limit-text";
 
 /* ------------------------------------------------------------ helpers */
 
@@ -271,7 +272,10 @@ export async function featureState(
     return { feature, label: perm.label, enabled: perm.enabled, proOnly: false, limit: -1, used: 0, remaining: Number.MAX_SAFE_INTEGER, monthlyLimit: -1, monthlyUsed: 0, monthlyRemaining: Number.MAX_SAFE_INTEGER, unlimited: true, novaCost: 0 };
   }
   const pro = await isProUser(userId);
-  const limitsActive = opts?.limitsActive ?? isUsageLimitsActive(await readUsageLimitsEffectiveFrom());
+  // 用量機制只留詢問 AI（Wei 2026-12-12）：只有 ai_solution /
+  // ai_solution_upload 還看全域生效日；其他功能一律不限量。
+  // 功能開關（enabled）與 Pro 門檻（proOnly）照常執行，Nova 扣點也不變。
+  const limitsActive = isAiQuotaFeature(feature) && (opts?.limitsActive ?? isUsageLimitsActive(await readUsageLimitsEffectiveFrom()));
   const today = todayStr();
   const usageRows = await db
     .select()

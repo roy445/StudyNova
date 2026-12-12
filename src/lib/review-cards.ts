@@ -158,7 +158,7 @@ export function buildReviewCard(item: ReviewDueItem, lookups: ReviewLookups = EM
     }
     case "exam_vocabulary": {
       const found = lookups.examVocabById.get(item.contentId);
-      return vocabCard(item, found, kindLabel, found?.setTitle ?? metadataText(item.metadata, ["setTitle"]) ?? "英文段考總單字");
+      return vocabCard(item, found, kindLabel, found?.setTitle ?? metadataText(item.metadata, ["setTitle"]) ?? "單字總匯三明治");
     }
     case "wrong_question": {
       const found = lookups.wrongById.get(item.contentId);

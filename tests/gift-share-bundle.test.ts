@@ -248,7 +248,7 @@ describe("share page (/invite)", () => {
 /* ------------------------------------------------------- admin analytics */
 
 describe("admin sharing analytics", () => {
-  it("the analytics endpoint and page exist and are linked in the admin nav", () => {
+  it("the analytics endpoint and page exist; the admin nav link is hidden by the pivot", () => {
     expect(existsSync(join(repoRoot, "src/app/admin/referrals/page.tsx"))).toBe(true);
     const routes = readSource("src/server/routes/referral-routes.ts");
     expect(routes).toContain('path: "/admin/referrals/analytics"');
@@ -256,9 +256,11 @@ describe("admin sharing analytics", () => {
     expect(routes).toContain("logShareEvent");
     expect(routes).toContain("quotaBonuses");
     expect(routes).toContain("topInviters");
+    // Pivot 2026-12-12 (Wei: 後台只留現在前端所需的): the referrals page
+    // still exists and the endpoint still works — only the nav entry is hidden.
     const nav = readSource("src/app/admin/nav-sections.ts");
-    expect(nav).toContain('href: "/admin/referrals"');
-    expect(nav).toContain("分享與邀請分析");
+    expect(nav).not.toContain('href: "/admin/referrals"');
+    expect(nav).not.toContain('label: "分享與邀請分析"');
     const page = readSource("src/app/admin/referrals/page.tsx");
     expect(page).toContain("/admin/referrals/analytics");
     expect(page).toContain("轉換率");

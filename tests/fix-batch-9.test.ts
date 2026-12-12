@@ -146,16 +146,18 @@ describe("nav redo (item 3)", () => {
 });
 
 describe("dashboard declutter (item 1)", () => {
-  it("the 公民 hub is presented once (LevelMap node + one compact line)", () => {
+  it("the 公民 hub is presented nowhere on the dashboard (pivot 2026-12-12: civics hidden)", () => {
     const dashboard = read("src/app/(app)/dashboard/page.tsx");
     expect(dashboard).not.toContain('aria-label="科目複習"');
     expect(dashboard).not.toContain('aria-label="今日推薦練習"');
     expect(dashboard).not.toContain("grid-cols-3");
     expect(dashboard).not.toContain("lg:grid-cols-2");
     expect(dashboard).toContain("LevelMap");
-    // The recommendation copy survives as one line under the map, real data only.
-    expect(dashboard).toContain("今天不如來刷點");
-    expect(dashboard).toContain("formalScope.subject");
+    // Pivot 2026-12-12 (Wei: 全心全力做英文): the recommendation line is
+    // gone and the dashboard never looks up the civics hub.
+    expect(dashboard).not.toContain("今天不如來刷點");
+    expect(dashboard).not.toContain("formalScope.subject");
+    expect(dashboard).not.toContain("civicsHub");
   });
 
   it("there is only one Novi banner on the dashboard", () => {
