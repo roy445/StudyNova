@@ -23,6 +23,19 @@ export function parseGradeParam(value: string | string[] | null | undefined): Gr
   return null;
 }
 
+/**
+ * /exam-hubs/available 的 ?grade=（Wei 2026-12-13：題庫要能看全部年級）：
+ * all → 全部年級；1／2／3 → 該年級；其他（缺失、認不得）→ null，代表看
+ * 學生自己的年級（預設：儀表板學習地圖、段考專區列表、學習頁的「我的年級」視圖）。
+ */
+export type AvailableGrade = GradeChoice | "all";
+
+export function parseAvailableGradeParam(value: string | null | undefined): AvailableGrade | null {
+  if (value === "all") return "all";
+  if (value === "1" || value === "2" || value === "3") return Number(value) as GradeChoice;
+  return null;
+}
+
 export type GradeHubLike = {
   grade?: number;
   formalScope?: { subject?: string; grade?: number } | null;

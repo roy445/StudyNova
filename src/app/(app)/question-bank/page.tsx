@@ -113,7 +113,10 @@ function QuestionBankInner() {
   const params = useSearchParams();
   const grade = parseGradeParam(params.get("grade"));
   const semester = parseSemesterParam(params.get("semester"));
-  const hubsApi = useApi<HubsResponse>("/exam-hubs/available");
+  // 題庫要看全部年級（Wei 2026-12-13）：/exam-hubs/available 預設只回學生
+  // 自己的年級，那樣高二／高三的卡片永遠是 0。?grade=all 抓全部年級，
+  // 年級／學期／段的分流在下面用題庫自己的規則做。
+  const hubsApi = useApi<HubsResponse>("/exam-hubs/available?grade=all");
   const prepApi = useApi<PrepResponse>("/exam-prep/available");
   const loading = hubsApi.loading || prepApi.loading;
   const error = hubsApi.error ?? prepApi.error;

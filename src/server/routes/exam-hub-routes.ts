@@ -17,7 +17,7 @@ import { fillBlanksFromMetadata, scoreTimedQuestion, translationMaxPoints, trans
 import { judgeTranslation, type TranslationJudgment } from "../translation-judging";
 import { consumeFeature } from "../economy";
 import { AI_SOLUTION_FEATURE } from "../quota-policy";
-import { isWeisPaperHub } from "@/lib/question-bank";
+import { isWeisPaperHub, parseAvailableGradeParam } from "@/lib/question-bank";
 import { analysisExportResponse, loadHubUsageExport, parseAnalysisFormat } from "../analysis-export";
 
 function openWindow() {
@@ -42,16 +42,33 @@ async function enqueueAiBackground(jobId: string) {
   void queue().drain(1);
 }
 
-async function matchingUserHubs(userId: string) {
+/**
+ * 學生看得到的段考專區：已開放（published＋在開放時間窗內）且學制／學校相符。
+ * 年級預設是學生自己的年級（settings.grade）：儀表板學習地圖、段考專區列表、
+ * 學習頁都是「我的年級」視圖，靠這個預設。
+ * opts.grade 可以改：1／2／3 只看該年級；null 不限年級——題庫用 ?grade=all
+ * 抓全部年級再自己分流，點開單一試卷／開始限時考試也用不限年級解析，否則
+ * 題庫列出來的試卷點進去會 404。年級只是列表分流，不是取用權限：已開放的
+ * 英文試卷任何年級的學生都能練習；學制、學校、開放時間、published 的門不動。
+ */
+async function matchingUserHubs(userId: string, opts?: { grade?: number | null }) {
   const settings = (await db.select().from(userSettings).where(eq(userSettings.userId, userId)).limit(1))[0];
   if (!settings) return { settings: null, hubs: [] };
-  const hubs = await db.select().from(examHubs).where(and(openWindow(), eq(examHubs.educationLevel, settings.schoolLevel), eq(examHubs.grade, settings.grade), or(eq(examHubs.schoolName, ""), eq(examHubs.schoolName, settings.schoolName)))).orderBy(asc(examHubs.openAt), desc(examHubs.createdAt));
+  const grade = opts?.grade === undefined ? settings.grade : opts.grade;
+  const conditions = [openWindow(), eq(examHubs.educationLevel, settings.schoolLevel), or(eq(examHubs.schoolName, ""), eq(examHubs.schoolName, settings.schoolName))];
+  if (grade !== null) conditions.push(eq(examHubs.grade, grade));
+  const hubs = await db.select().from(examHubs).where(and(...conditions)).orderBy(asc(examHubs.openAt), desc(examHubs.createdAt));
   return { settings, hubs };
 }
 
 export const routes: RouteDef[] = [
   route({ method: "GET", path: "/exam-hubs/available", auth: "user", handler: async (ctx) => {
-    const user = ctx.requireUser(); const result = await matchingUserHubs(user.userId);
+    const user = ctx.requireUser();
+    // ?grade=（題庫用，Wei 2026-12-13）：all → 全部年級，1／2／3 → 該年級；
+    // 不帶或認不得 → 學生自己的年級（儀表板學習地圖、段考專區列表、學習頁
+    // 的預設，不動）。沒有 ?grade=all 時，高二／高三的試卷永遠到不了題庫。
+    const gradeParam = parseAvailableGradeParam(ctx.query.get("grade"));
+    const result = await matchingUserHubs(user.userId, gradeParam === null ? undefined : gradeParam === "all" ? { grade: null } : { grade: gradeParam });
     // 英文專用（Wei 2026-12-12：整個網站都是英文為主，不會有其他科目的題目）：
     // 學生端列表只列出 Wei 給的英文試卷（formalScope.subject === "英文"）。
     // 公民與其他科目、以及沒有標示英文的 hub 都不列出。
@@ -89,7 +106,7 @@ export const routes: RouteDef[] = [
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-start", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
-    const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id);
+    const hub = (await matchingUserHubs(user.userId, { grade: null })).hubs.find((item) => item.id === ctx.params.id);
     if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的限時段考題庫");
     requireHubFeature(hub, "allowTimedExam");
     const sessionId = randomUUID();
@@ -104,7 +121,7 @@ export const routes: RouteDef[] = [
     return { sessionId, startedAt: row.startedAt, hubId: hub.id, timeLimitSeconds: Math.max(300, Number((hub.formalScope as Record<string, unknown>)?.timeLimitSeconds ?? 1800)) };
   }}),
   route({ method: "GET", path: "/exam-hubs/:id", auth: "user", handler: async (ctx) => {
-    const user = ctx.requireUser(); const result = await matchingUserHubs(user.userId); const hub = result.hubs.find((item) => item.id === ctx.params.id);
+    const user = ctx.requireUser(); const result = await matchingUserHubs(user.userId, { grade: null }); const hub = result.hubs.find((item) => item.id === ctx.params.id);
     if (!hub) throw notFound("找不到目前開放的段考專區");
     // No vocabulary on the exam hub (Wei 2026-12-11): the detail endpoint
     // returns the hub only; hub words are no longer fetched or rendered.
@@ -112,7 +129,7 @@ export const routes: RouteDef[] = [
   }}),
   route({ method: "GET", path: "/exam-hubs/:id/questions", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
-    const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id);
+    const hub = (await matchingUserHubs(user.userId, { grade: null })).hubs.find((item) => item.id === ctx.params.id);
     if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的段考題庫");
     requireHubFeature(hub, "allowTimedExam");
     const rows = await db.select({ question: questions }).from(questionBankMemberships).innerJoin(questionBanks, eq(questionBankMemberships.bankId, questionBanks.id)).innerJoin(questions, eq(questionBankMemberships.questionId, questions.id)).where(and(eq(questionBankMemberships.bankId, hub.questionBankId), eq(questionBanks.scope, `exam:${hub.id}`), eq(questionBanks.status, "published"), eq(questions.status, "published"))).orderBy(asc(questions.createdAt));
@@ -138,7 +155,7 @@ export const routes: RouteDef[] = [
   route({ method: "POST", path: "/exam-hubs/:id/timed-attempt", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
     const body = await ctx.json(z.object({ sessionId: z.string().uuid(), answers: z.record(z.string(), z.union([z.string(), z.array(z.string().max(2000)).max(10)])), durationSeconds: z.number().int().min(0).max(86400) }));
-    const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id);
+    const hub = (await matchingUserHubs(user.userId, { grade: null })).hubs.find((item) => item.id === ctx.params.id);
     if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的限時段考題庫");
     const rows = await db.select({ question: questions }).from(questionBankMemberships).innerJoin(questionBanks, eq(questionBankMemberships.bankId, questionBanks.id)).innerJoin(questions, eq(questionBankMemberships.questionId, questions.id)).where(and(eq(questionBankMemberships.bankId, hub.questionBankId), eq(questionBanks.scope, `exam:${hub.id}`), eq(questionBanks.status, "published"), eq(questions.status, "published"))).orderBy(asc(questions.createdAt));
     let score = 0;
@@ -187,7 +204,7 @@ export const routes: RouteDef[] = [
   route({ method: "POST", path: "/exam-hubs/:id/timed-judge", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
     const body = await ctx.json(z.object({ sessionId: z.string().uuid() }));
-    const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id);
+    const hub = (await matchingUserHubs(user.userId, { grade: null })).hubs.find((item) => item.id === ctx.params.id);
     if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的限時段考題庫");
     // Only a completed attempt for this session can be judged — the
     // translations come from the attempt's own stored answers, never from
@@ -238,7 +255,7 @@ export const routes: RouteDef[] = [
   route({ method: "POST", path: "/exam-hubs/:id/timed-abandon", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
     const body = await ctx.json(z.object({ sessionId: z.string().uuid() }));
-    const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id);
+    const hub = (await matchingUserHubs(user.userId, { grade: null })).hubs.find((item) => item.id === ctx.params.id);
     if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的限時段考題庫");
     // Ending early must leave no record (Wei 2026-12-12): delete the
     // "started" usage-log row for this session, so the attempt never appears
@@ -271,7 +288,7 @@ export const routes: RouteDef[] = [
     // that hides score analysis must not leak scores through export.
     const user = ctx.requireUser();
     const format = parseAnalysisFormat(ctx.query.get("format"));
-    const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id);
+    const hub = (await matchingUserHubs(user.userId, { grade: null })).hubs.find((item) => item.id === ctx.params.id);
     if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的段考專區");
     if (!hub.allowScoreAnalysis) throw fail("QUOTA_FEATURE_DISABLED", { message: "本段考專區目前未開放成績分析。" });
     const data = await loadHubUsageExport({ hubId: hub.id, userId: user.userId });
