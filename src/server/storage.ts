@@ -167,8 +167,34 @@ async function readResponseHead(response: Response, maxBytes: number): Promise<B
  * 呼叫端要在失敗時刪除該 Blob，不要讓未驗證的檔案留在儲存空間。
  * 回傳 head() 的 size 與 contentType，供呼叫端續用。
  */
+/**
+ * Vercel Blob 直傳後，剛上傳的檔案要過一小段時間才會被 head() 看到。
+ * 2026-12-13 實測：onUploadCompleted 與上傳完成端點立刻呼叫 head() 會拿到
+ * 404（"The requested blob does not exist"），接著舊程式把 Blob 刪掉、
+ * 回報 SN-FILE-7006／7008，使用者被迫重新上傳。這裡用退避重試等它出現，
+ * 只有重試完還看不到才回傳 null（fail closed）。重試總長約 6.75 秒。
+ */
+const BLOB_HEAD_RETRY_DELAYS_MS = [250, 500, 1000, 2000, 3000];
+
+export async function headBlobWithRetry(pathname: string): Promise<Awaited<ReturnType<typeof headBlob>> | null> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt <= BLOB_HEAD_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      const metadata = await headBlob(pathname);
+      if (metadata) return metadata;
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < BLOB_HEAD_RETRY_DELAYS_MS.length) {
+      await new Promise((resolve) => setTimeout(resolve, BLOB_HEAD_RETRY_DELAYS_MS[attempt]));
+    }
+  }
+  if (lastError) console.error("[blob] head() retry exhausted", { pathname: pathname.slice(0, 180), error: lastError instanceof Error ? lastError.message.slice(0, 180) : "unknown" });
+  return null;
+}
+
 export async function verifyBlobFileType(pathname: string, claimedMime: string): Promise<{ size: number; contentType: string }> {
-  const metadata = await headBlob(pathname).catch(() => null);
+  const metadata = await headBlobWithRetry(pathname);
   if (!metadata) throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });
   const url = metadata.downloadUrl || metadata.url;
   if (!url) throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });

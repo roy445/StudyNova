@@ -19,7 +19,6 @@ type Novi = {
   balance: number;
   isPro: boolean;
 };
-type AiUsage = { budget: { plan: "free" | "pro"; daily: { used: number; limit: number; remaining: number; percent: number }; monthly: { used: number; limit: number; remaining: number; percent: number }; dailyResetAt: string; monthlyResetAt: string }; daily: Array<{ day: string; tokens: number; calls: number }> };
 
 function ProfileInner() {
   const toast = useToast();
@@ -40,7 +39,6 @@ function ProfileInner() {
   const novi = useApi<Novi>("/novi");
   const nova = useApi<{ account: { balance: number; lifetimeEarned: number; lifetimeSpent: number }; ledger: Array<{ id: string; amount: number; reason: string; createdAt: string; balanceAfter: number }>; xp: Array<{ id: string; amount: number; reason: string; createdAt: string }> }>("/nova");
   const membership = useApi<{ membership: { tier: string; expiresAt: string | null } | null; isPro: boolean; quotas: Array<{ feature: string; label: string; used: number; limit: number; unlimited: boolean; proOnly: boolean }>; comparison: Array<{ feature: string; label: string; free: number; pro: number; proOnly: boolean }>; history: Array<{ id: string; action: string; days: number; reason: string; createdAt: string }> }>("/membership");
-  const aiUsage = useApi<AiUsage>("/ai/usage");
   const renewal = useApi<{ membership: { expiresAt: string | null } | null; isPro: boolean; daysRemaining: number | null; request: { wantsRenewal: boolean; reason: string; requestedFeatures: string[]; otherFeedback: string } | null }>("/membership/renewal");
   const proPlans = useApi<{ enabled: boolean; plans: Array<{ id: string; days: number; priceNova: number }> }>("/membership/pro-exchange-plans");
   const push = useApi<{ configured: boolean; publicKey: string; subscriptions: number }>("/push/config");
@@ -181,10 +179,6 @@ function ProfileInner() {
 
       {tab === "profile" && (
         <div className="grid gap-4 lg:grid-cols-2">
-          {aiUsage.data && <Card className="border-[#1cb0f6]/30 bg-[#1cb0f6]" title="◒ AI Token 使用紀錄" subtitle="僅供個人使用分析，不會因 Token 數量阻擋你的 AI 請求。">
-            <p className="text-xs leading-5 text-muted">這裡只記錄實際 AI 輸入／輸出 Token，方便你了解使用情形；目前網站採用功能每日次數控管，不採用 Token 上限制度。</p>
-            {aiUsage.data.daily.length > 0 && <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[380px] text-xs"><thead className="text-left text-muted"><tr><th className="pb-2">日期</th><th className="pb-2 text-right">Token</th><th className="pb-2 text-right">AI 次數</th></tr></thead><tbody>{aiUsage.data.daily.map((item) => <tr key={item.day} className="border-t border-[var(--line)]"><td className="py-2">{item.day}</td><td className="py-2 text-right tabular-nums">{item.tokens.toLocaleString()}</td><td className="py-2 text-right tabular-nums">{item.calls}</td></tr>)}</tbody></table></div>}
-          </Card>}
           {(me.data?.user.role === "admin" || me.data?.user.role === "owner") && (
             <Card className="border-[#B45309]/40 bg-[#1cb0f6]" title="▣ 後台權力擁有者入口" subtitle="手機版也可以從這裡管理使用者、公告、推播、PRO 與每週小考。">
               <Link href="/admin" className="focus-ring flex items-center justify-between gap-3 rounded-xl border border-[#B45309]/30 bg-[#B45309]/10 px-4 py-3 text-sm text-[#92400E] transition hover:bg-[#B45309]/20">
@@ -203,7 +197,7 @@ function ProfileInner() {
                     {me.data?.user.avatarSeed.startsWith("upload:") && <Button size="sm" variant="ghost" disabled={avatarBusy} onClick={async () => { setAvatarBusy(true); try { await apiDelete("/account/avatar"); await me.reload(); toast.push("success", "已移除自訂頭像"); } catch (err) { toast.push("error", errorMessage(err)); } finally { setAvatarBusy(false); } }}>移除</Button>}
                   </div>
                   <input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label="選擇個人頭像圖片" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadAvatar(file); }} />
-                  <p className="mt-1 text-xs text-muted">JPEG／PNG／WebP；圖片會先在此裝置縮小，不會送到 AI。</p>
+                  {!me.data?.user.isPro && <p className="mt-1 text-xs text-muted">免費版每天最多更換 2 次頭像；Nova Pro 不限次數。</p>}
                 </div>
               </div>
               <Field label="顯示名稱">

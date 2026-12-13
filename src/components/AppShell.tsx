@@ -62,44 +62,6 @@ function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null):
 
 
 const FEATURE_BY_PATH: Record<string, string> = { "/learning": "learning", "/solve": "solve", "/ai": "ai", "/compress": "compress", "/export": "export", "/essay": "essay", "/study": "study", "/learning-workspace": "learning-workspace", "/study-plan": "study-plan", "/english-reader": "english-reader", "/weekly": "weekly", "/challenge": "challenge", "/online-pk": "online-pk", "/grades": "grades", "/report": "report", "/admin": "admin", "/profile": "profile", "/dashboard": "dashboard" };
-const FEATURE_GUIDANCE: Record<string, { title: string; text: string }> = {
-  learning: { title: "線上學習使用提醒", text: "課程內容依正式教材建立；尚未完成的科目與互動模型會明確顯示開發中，不使用假功能。" },
-  dashboard: { title: "首頁使用提醒", text: "今日建議僅供參考，可依時間與狀態自由選擇，不需要全部完成。" },
-  ai: { title: "Novi AI 使用提醒", text: "直接提問即可，不用選模式；涉及成績、錯題、計畫或寫入資料時，請先確認授權與動作預覽。" },
-  solve: { title: "解題專區使用提醒", text: "解題專區開放各科目；可以貼上文字或上傳題目圖片。AI 解析是學習輔助，請先理解步驟再確認答案。" },
-  compress: { title: "智慧壓縮使用提醒", text: "請確認原始檔案、目標大小與輸出格式；批次壓縮後請先預覽內容，再下載 ZIP。" },
-  export: { title: "資料匯出使用提醒", text: "只會匯出你的資料。請先查看樣本預覽，正式下載前會兩次確認並扣除對應 Nova。" },
-  essay: { title: "作文批改使用提醒", text: "AI 建議僅供學習參考，請自行檢查文意、引用與老師要求後再提交。" },
-  study: { title: "學習中心使用提醒", text: "複習與專注紀錄可依你的節奏調整；儲存前請確認日期、範圍與內容。" },
-  "learning-workspace": { title: "AI 教材工作區使用提醒", text: "請選取或匯入一份真實教材；摘要、講義、單字、測驗與複習會沿用同一個教材 ID。" },
-  "study-plan": { title: "Nova Plan 使用提醒", text: "這裡的計畫、分析與教材限制由你的真實學習紀錄與後台方案設定決定；不要上傳不屬於自己的私人資料。" },
-  "english-reader": { title: "英文閱讀器使用提醒", text: "目前限定英文科目與 Nova Pro；AI 只整理你提供的原文，請核對 OCR 與翻譯結果。" },
-  weekly: { title: "測驗與刷題使用提醒", text: "提交前請確認答案；測驗結果與獎勵會依系統最後提交紀錄計算。" },
-  challenge: { title: "挑戰功能使用提醒", text: "請確認挑戰對象、題目與截止時間；不要分享帳號、密碼或個人敏感資料。" },
-  "online-pk": { title: "線上 PK 使用提醒", text: "每題答案、計時與分數都由伺服器驗證；斷線可在短時間內重連，請不要分享私人房間密碼。" },
-  grades: { title: "成績分析使用提醒", text: "分析結果是學習參考，不代表正式校務成績；請確認輸入資料正確。" },
-  profile: { title: "帳號與 Nova 使用提醒", text: "請妥善保管帳號與兌換碼；Nova 交易與會員變更以系統紀錄為準。" },
-  report: { title: "學習報告使用提醒", text: "報告是根據你的學習紀錄產生的趨勢參考，不等同正式校務成績。" },
-  admin: { title: "管理後台使用提醒", text: "後台操作會留下 Audit Log；涉及服務開關、資料與獎勵設定時請先確認影響範圍。" },
-};
-const FEATURE_STEPS: Record<string, string[]> = {
-  dashboard: ["先看今日進度與待複習數量。", "選一個現在做得到的任務開始，不必一次完成全部。", "完成後勾選任務，系統會記錄進度與獎勵。"],
-  ai: ["Novi 可協助英文學習，也能處理你帶來的其他科目題目。", "英文圖片 OCR 請使用清楚的 JPG、PNG 或 WebP；其他科目請直接使用解題模式或詢問 Novi。", "AI 結果僅供學習參考，寫入教材、筆記或題庫前請先確認預覽。"],
-  solve: ["選擇題目科目，再貼上文字或上傳圖片／PDF。", "先選擇引導解題、完整解析或重點整理模式。", "確認 AI 步驟與答案；需要更多協助時可以直接開啟 Novi。"],
-  compress: ["選擇圖片或 PDF，確認檔案類型與大小。", "設定目標尺寸或品質後開始處理。", "先預覽結果，再下載單檔或 ZIP。"],
-  export: ["選擇要匯出的資料範圍與格式。", "查看樣本與檔案大小估算。", "確認扣除 Nova 後再下載，匯出紀錄會保留。"],
-  essay: ["貼上或上傳英文作文，確認題目與字數。", "等待 OCR 與批改完成，查看錯誤分類及修改建議。", "自行複核文意與老師要求，不要直接照抄 AI 結果。"],
-  study: ["StudyNova 主要提供英文教材、OCR、測驗、錯題與單字學習。", "圖片 OCR 每次使用前都會提醒：目前只支援英文科目；其他科目請到解題專區或直接詢問 Novi。", "AI 轉成筆記、題目或單字前，先查看辨識內容。"],
-  "study-plan": ["先查看今日專屬安排與學習雷達。", "完成任務後勾選區塊，Nova Plan 會依最新紀錄重新規劃。", "上傳教材前查看方案使用狀況；檔案大小、數量、容量與分析額度會由服務端驗證。"],
-  weekly: ["開始前查看範圍、時間與答題規則。", "每題作答後確認選項，提交前再檢查一次。", "完成後查看分數、錯題與獎勵紀錄。"],
-  challenge: ["選擇娛樂模式或 Nova Stake 模式，確認籌碼與負債規則。", "開始後依速度與正確率作答；已出現的題目與選項不會重複。", "完成後查看比分、錯題數與獎勵結算。"],
-  "online-pk": ["先選快速配對、邀請好友或建立自訂房間。", "開始後依照每題倒數作答；答案與計分由伺服器驗證。", "結算後可把錯題加入複習或單字資料夾。"],
-  grades: ["確認科目、日期範圍與成績資料。", "查看趨勢、弱點與建議學習方向。", "將建議轉成可執行的複習任務。"],
-  profile: ["查看帳號、會員、Nova 與學習偏好。", "修改設定後確認儲存結果。", "遇到問題保留錯誤代碼、Request ID 與發生時間。"],
-  report: ["查看英文學習期間、正確率、錯題與弱點趨勢。", "確認單字、句型、閱讀與測驗表現。", "其他科目若需要解答，請使用解題專區或直接詢問 Novi。"],
-  admin: ["先查看系統狀態與近期錯誤。", "修改服務開關或功能權限前確認影響範圍。", "完成後到 Audit Log 檢查操作結果與錯誤代碼。"],
-};
-
 type SearchResult = { kind: string; id: string; title: string; subject?: string };
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
 export function AppShell({ user, children, maintenance }: { user: ShellUser; children: React.ReactNode; maintenance?: MaintenanceState | null }) {
@@ -119,7 +81,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   // on any of it. shellReady flips once, shortly after entry.
   const [shellReady, setShellReady] = useState(false);
   const [notificationPromptStage, setNotificationPromptStage] = useState<0 | 1 | 2 | 3 | null>(null);
-  const [usageGuideOpen, setUsageGuideOpen] = useState(false);
   const [inAppBrowser] = useState(() => typeof navigator !== "undefined" && /FBAN|FBAV|Instagram|Line\/|Twitter|MicroMessenger|; wv\)|WebView/i.test(navigator.userAgent || ""));
   const [androidDevice] = useState(() => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || ""));
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
@@ -284,14 +245,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     return () => { if (guideTimer) window.clearTimeout(guideTimer); if (notificationTimer) window.clearTimeout(notificationTimer); cancelIdle?.(); window.removeEventListener("beforeinstallprompt", onInstall); window.removeEventListener("online", syncOfflineQueue); };
   }, []);
 
-  useEffect(() => {
-    if (typeof window === "undefined" || installGuideOpen) return;
-    const key = `sn-feature-guide-seen:${featureKey}`;
-    if (!FEATURE_STEPS[featureKey] || localStorage.getItem(key)) return;
-    // First-visit usage guide: after a real 15s delay, never 120ms into entry.
-    const timer = window.setTimeout(() => setUsageGuideOpen(true), 15_000);
-    return () => window.clearTimeout(timer);
-  }, [featureKey, installGuideOpen]);
 
   const markUsageRulesRead = useCallback(() => {
     const el = usageRulesRef.current;
@@ -864,7 +817,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         </div>
       </Modal>
             {/* First-login PWA and notification guide */}
-      <Modal open={installGuideOpen} onClose={() => { localStorage.setItem("sn-install-guide-seen", "1"); setInstallGuideOpen(false); window.setTimeout(() => setUsageGuideOpen(true), 5_000); }} title="先把 StudyNova 加到主畫面">
+      <Modal open={installGuideOpen} onClose={() => { localStorage.setItem("sn-install-guide-seen", "1"); setInstallGuideOpen(false); }} title="先把 StudyNova 加到主畫面">
         <div className="space-y-3 text-sm">
           {inAppBrowser && <div className="rounded-xl border-2 border-rose-300/70 bg-[#E5484D]/15 p-3 text-xs leading-5 text-[#E5484D]"><p className="font-black">目前是在 App 內建瀏覽器中</p><p className="mt-1">為了避免安裝失敗或被誤判，請點右上角／右下角的「⋯」或分享按鈕，選擇「在 Chrome／Safari 開啟」，再回到這裡安裝。StudyNova 不會要求下載任何不明檔案。</p></div>}
           {androidDevice && <div className="rounded-xl border-2 border-[#B45309]/40 bg-[#FEF3C7] p-3 text-xs leading-5 text-[#B45309]"><p className="font-black">Android 安裝提醒</p><p className="mt-1">若 Chrome 顯示安全警告，請先點「了解詳細」，確認網址是你的 StudyNova 網站，再按「仍要安裝」。請勿在網址不正確或來源不明時繼續。</p></div>}
@@ -880,13 +833,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         </div>
       </Modal>
 
-      <Modal open={usageGuideOpen} onClose={() => { localStorage.setItem("sn-usage-guide-seen", "1"); localStorage.setItem(`sn-feature-guide-seen:${featureKey}`, "1"); setUsageGuideOpen(false); }} title={FEATURE_GUIDANCE[featureKey]?.title ?? "StudyNova 使用方法與重要注意事項"}>
-        <div className="max-h-[68vh] space-y-3 overflow-y-auto pr-1 text-sm">
-          <div className="rounded-xl border-2 border-[#B45309]/40 bg-[#FEF3C7] p-3"><p className="font-black text-[#92400e]">先記住：StudyNova 是你的學習助手，不是壓力來源。</p><p className="mt-1 text-xs leading-5 text-muted">每日建議都可以跳過、調整或重新安排；請依自己的時間與狀態使用。</p></div>
-          {FEATURE_GUIDANCE[featureKey] && <div className="rounded-xl border border-[#0E9F8A]/30 bg-[#0E9F8A]/5 p-3"><p className="font-semibold text-[#0b6fa4]">{FEATURE_GUIDANCE[featureKey].text}</p><ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-muted">{FEATURE_STEPS[featureKey]?.map((step) => <li key={step}>{step}</li>)}</ol></div>}
-          <p className="text-[11px] text-muted">你可以在個人設定重新查看本說明；遇到異常請保留畫面與錯誤代碼，再到「回報問題」提交。</p>
-        </div>
-      </Modal>
 
       {/* Notifications */}
       <Modal open={notifOpen} onClose={() => setNotifOpen(false)} title="通知">

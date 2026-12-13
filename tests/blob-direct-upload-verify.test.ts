@@ -125,12 +125,21 @@ describe("verifyBlobFileType（直傳檔頭驗證）", () => {
     await expect(verifyBlobFileType(PATHNAME, "image/png")).rejects.toMatchObject({ code: "SN-FILE-7009" });
   });
 
-  it("Blob 抓不到就 fail closed（SN-FILE-7006），不採信宣稱", async () => {
+  it("head() 第一次 404 就重試：Blob 剛上傳還沒出現時，驗證會等它而不是立刻失敗（2026-12-13 實測）", async () => {
     mockHeadOk("image/png", 1234);
-    vi.mocked(head).mockRejectedValueOnce(new Error("blob gone"));
+    vi.mocked(head).mockRejectedValueOnce(new Error("The requested blob does not exist"));
+    mockFetchBytes(PNG, 206);
+    await expect(verifyBlobFileType(PATHNAME, "image/png")).resolves.toEqual({ size: 1234, contentType: "image/png" });
+    expect(vi.mocked(head).mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("head() 一直 404 就 fail closed（SN-FILE-7006），不採信宣稱", async () => {
+    vi.mocked(head).mockImplementation(async () => {
+      throw new Error("The requested blob does not exist");
+    });
     mockFetchBytes(PNG, 206);
     await expect(verifyBlobFileType(PATHNAME, "image/png")).rejects.toMatchObject({ code: "SN-FILE-7006" });
-  });
+  }, 15000);
 
   it("下載失敗／非 200 也 fail closed（SN-FILE-7006）", async () => {
     mockHeadOk("image/png", 1234);
@@ -214,15 +223,27 @@ describe("registerBlobObject（直傳登記驗證）", () => {
     expect(insertedRows).toHaveLength(1);
   });
 
-  it("Blob 無法驗證就 fail closed：登記被拒、Blob 被刪除", async () => {
-    vi.mocked(head).mockRejectedValueOnce(new Error("blob gone"));
+  it("head() 第一次 404 就重試：登記會等 Blob 出現，合法檔案登記成功、Blob 不會被刪除", async () => {
+    mockHeadOk("image/png", 1234);
+    vi.mocked(head).mockRejectedValueOnce(new Error("The requested blob does not exist"));
+    mockFetchBytes(PNG, 206);
+    const row = await registerBlobObject({ userId: "u-1", pathname: PATHNAME, filename: "real.png", mimeType: "image/png", sizeBytes: 1234 });
+    expect(row.id).toBe("obj-1");
+    expect(deletedBlobPaths).toHaveLength(0);
+    expect(insertedRows).toHaveLength(1);
+  });
+
+  it("Blob 一直無法驗證就 fail closed：登記被拒、Blob 被刪除", async () => {
+    vi.mocked(head).mockImplementation(async () => {
+      throw new Error("The requested blob does not exist");
+    });
     mockFetchBytes(PNG, 206);
     await expect(
       registerBlobObject({ userId: "u-1", pathname: PATHNAME, filename: "real.png", mimeType: "image/png", sizeBytes: 1234 }),
     ).rejects.toMatchObject({ code: "SN-FILE-7006" });
     expect(deletedBlobPaths).toEqual([PATHNAME]);
     expect(insertedRows).toHaveLength(0);
-  });
+  }, 15000);
 
   it("未設定 BLOB_READ_WRITE_TOKEN 就拒絕登記", async () => {
     delete process.env.BLOB_READ_WRITE_TOKEN;

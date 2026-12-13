@@ -1,9 +1,9 @@
-import { del, head } from "@vercel/blob";
+import { del } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { storageObjects } from "@/db/schema";
-import { verifyBlobFileType } from "@/server/storage";
+import { headBlobWithRetry, verifyBlobFileType } from "@/server/storage";
 import { AI_SOLUTION_UPLOAD_FEATURE } from "@/server/quota-policy";
 import { AppError, safeErrorMessage } from "@/server/errors";
 
@@ -66,7 +66,12 @@ export async function POST(request: Request) {
         const existing = await db.select({ id: storageObjects.id }).from(storageObjects).where(eq(storageObjects.storageKey, blob.pathname)).limit(1);
         if (existing[0]) return;
 
-        const metadata = await head(blob.pathname);
+        // 剛上傳的 Blob 要過一小段時間才會被 head() 看到；立刻 head() 會
+        // 404（2026-12-13 實測 "The requested blob does not exist"）。等它
+        // 出現再驗；重試完還看不到就先失敗、不要刪 Blob——它可能稍後才出現，
+        // 上傳完成端點還能補登記；刪了就真的沒了。
+        const metadata = await headBlobWithRetry(blob.pathname);
+        if (!metadata) throw new Error("雲端檔案尚未完成登記，請稍候重試。");
         const mimeType = String(metadata.contentType || blob.contentType || "").split(";")[0].trim().toLowerCase();
         if (!metadata.size || metadata.size > MAX_FILE_BYTES) {
           await del(blob.pathname).catch(() => undefined);

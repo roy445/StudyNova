@@ -43,9 +43,11 @@ describe("Novi unified chat: no mode selection (Wei 2026-12-11 22:04)", () => {
     expect(aiPage).toContain("sayPending");
   });
 
-  it("FEATURE_GUIDANCE no longer tells users to switch modes", () => {
+  it("the usage-guide modal is gone, so its guidance text is gone too (Wei 2026-12-13)", () => {
     expect(shell).not.toContain("切換模式後請查看用途說明");
-    expect(shell).toContain("直接提問即可，不用選模式");
+    expect(shell).not.toContain("FEATURE_GUIDANCE");
+    expect(shell).not.toContain("直接提問即可，不用選模式");
+    expect(shell).not.toContain("帳號與 Nova 使用提醒");
   });
 
   it("/ai page has no mode selector, no usage bar, and no unified-chat badge", () => {

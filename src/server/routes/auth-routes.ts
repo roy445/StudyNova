@@ -19,7 +19,7 @@ import {
   verifyPassword,
 } from "../core";
 import { clearLoginFailures, createSession, destroySession, getAccountLockout, getSession, isAdminRole, recordLoginFailure, SESSION_COOKIE } from "../auth";
-import { ensureDailyTasks, ensureUserEconomy, allFeatureStates, novaBalance } from "../economy";
+import { ensureDailyTasks, ensureUserEconomy, allFeatureStates, novaBalance, reserveAvatarChange } from "../economy";
 import { notify, resolveAudience } from "../notify";
 import { sendPasswordResetEmail } from "../email";
 import { checkDisplayName } from "../name-moderation";
@@ -506,18 +506,26 @@ export const routes: RouteDef[] = [
 
       const current = (await db.select({ avatarSeed: users.avatarSeed }).from(users).where(eq(users.userId, user.userId)).limit(1))[0];
       if (!current) throw notFound("找不到使用者資料");
+      // 免費版每天最多更換 2 次頭像（台北午夜重置）；Nova Pro 與管理員不限次數。
+      // 先佔位再存檔：存檔失敗就釋放額度，失敗的上傳不燒掉一次更換次數。
+      const reservation = await reserveAvatarChange(user.userId);
       const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/png" ? "png" : "webp";
-      const stored = await putObject({ userId: user.userId, filename: `profile-avatar.${extension}`, mimeType, data, allow: ["image"] });
-      const nextSeed = `upload:${stored.id}`;
       try {
-        await db.update(users).set({ avatarSeed: nextSeed, updatedAt: new Date() }).where(eq(users.userId, user.userId));
+        const stored = await putObject({ userId: user.userId, filename: `profile-avatar.${extension}`, mimeType, data, allow: ["image"] });
+        const nextSeed = `upload:${stored.id}`;
+        try {
+          await db.update(users).set({ avatarSeed: nextSeed, updatedAt: new Date() }).where(eq(users.userId, user.userId));
+        } catch (error) {
+          await deleteObject(stored.id, user.userId, false).catch(() => undefined);
+          throw error;
+        }
+        const previousId = uploadedAvatarObjectId(current.avatarSeed);
+        if (previousId && previousId !== stored.id) await deleteObject(previousId, user.userId, false).catch(() => undefined);
+        return { avatarSeed: nextSeed };
       } catch (error) {
-        await deleteObject(stored.id, user.userId, false).catch(() => undefined);
+        await reservation.release();
         throw error;
       }
-      const previousId = uploadedAvatarObjectId(current.avatarSeed);
-      if (previousId && previousId !== stored.id) await deleteObject(previousId, user.userId, false).catch(() => undefined);
-      return { avatarSeed: nextSeed };
     },
   }),
 

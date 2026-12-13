@@ -397,6 +397,68 @@ export async function consumeFeature(userId: string, feature: string, units = 1,
   return featureState(userId, feature);
 }
 
+/* ------------------------------------------------------- AVATAR CHANGE LIMIT */
+
+/** Feature key used to count avatar changes in feature_usage (Taipei day). */
+export const AVATAR_CHANGE_FEATURE = "avatar_change" as const;
+/** Free users may change their avatar this many times per day; PRO is unlimited. */
+export const AVATAR_CHANGE_FREE_DAILY_LIMIT = 2;
+
+/**
+ * Reserve one avatar change for today (server-side, Taipei midnight reset).
+ * Free users: at most AVATAR_CHANGE_FREE_DAILY_LIMIT changes per day.
+ * PRO members and admin/owner accounts are unlimited and do not consume a slot.
+ * The reservation is atomic (conditional increment), so concurrent requests
+ * cannot both pass the limit. Call the returned `release` if the change
+ * later fails, so a failed upload does not burn a change.
+ * Throws QUOTA_EXHAUSTED when the free daily limit is hit.
+ * (This is intentionally separate from the AI-quota feature gate: Wei
+ * 2026-12-12 kept daily limits only for AI inquiry, so avatar changes
+ * get their own dedicated counter instead of reusing consumeFeature.)
+ */
+export async function reserveAvatarChange(userId: string): Promise<{ release: () => Promise<void> }> {
+  const noOp = { release: async () => {} };
+  const adminRows = await db.select({ role: users.role }).from(users).where(eq(users.userId, userId)).limit(1);
+  const isAdmin = adminRows[0]?.role === "admin" || adminRows[0]?.role === "owner";
+  if (isAdmin) return noOp;
+  if (await isProUser(userId)) return noOp;
+  const today = todayStr();
+  await db
+    .insert(featureUsage)
+    .values({ userId, feature: AVATAR_CHANGE_FEATURE, usageDate: today, count: 0 })
+    .onConflictDoNothing();
+  const updated = await db
+    .update(featureUsage)
+    .set({ count: sql`${featureUsage.count} + 1` })
+    .where(
+      and(
+        eq(featureUsage.userId, userId),
+        eq(featureUsage.feature, AVATAR_CHANGE_FEATURE),
+        eq(featureUsage.usageDate, today),
+        sql`(${featureUsage.unlimited} = true or ${featureUsage.count} + 1 <= ${AVATAR_CHANGE_FREE_DAILY_LIMIT})`,
+      ),
+    )
+    .returning({ id: featureUsage.id });
+  if (!updated[0]) {
+    throw fail("QUOTA_EXHAUSTED", {
+      message: `今日更換頭像已達上限（${AVATAR_CHANGE_FREE_DAILY_LIMIT} 次），明天 00:00 會自動重置；Nova Pro 不限次數。`,
+      details: { feature: AVATAR_CHANGE_FEATURE, limit: AVATAR_CHANGE_FREE_DAILY_LIMIT },
+    });
+  }
+  let released = false;
+  return {
+    release: async () => {
+      if (released) return;
+      released = true;
+      await db
+        .update(featureUsage)
+        .set({ count: sql`greatest(0, ${featureUsage.count} - 1)` })
+        .where(and(eq(featureUsage.userId, userId), eq(featureUsage.feature, AVATAR_CHANGE_FEATURE), eq(featureUsage.usageDate, today)))
+        .catch(() => undefined);
+    },
+  };
+}
+
 export async function allFeatureStates(userId: string): Promise<QuotaState[]> {
   let features: string[];
   try {

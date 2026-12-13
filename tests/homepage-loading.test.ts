@@ -195,15 +195,19 @@ describe("the shell stays quiet on entry", () => {
     expect(shell).toContain("setTimeout(() => { started = true; heartbeat(); }, 10_000)");
   });
 
-  it("install and usage guides never pop at 0–120ms on first entry", () => {
+  it("install guide never pops at 0–120ms on first entry; the usage guide is gone (Wei 2026-12-13)", () => {
     const shell = read("src/components/AppShell.tsx");
     expect(shell).toContain("sn-visit-count");
     expect(shell).toContain("visits >= 2");
     expect(shell).toContain("window.setTimeout(() => setInstallGuideOpen(true), 5_000)");
-    expect(shell).toContain("window.setTimeout(() => setUsageGuideOpen(true), 15_000)");
-    expect(shell).toContain("window.setTimeout(() => setUsageGuideOpen(true), 5_000)");
     expect(shell).not.toContain("setInstallGuideOpen(true), 0)");
-    expect(shell).not.toContain("setUsageGuideOpen(true), 120)");
+    // The usage-guide modal is gone entirely: no trigger, no chain from the
+    // install guide, no modal. The install guide no longer opens it on close.
+    expect(shell).not.toContain("setUsageGuideOpen");
+    expect(shell).not.toContain("FEATURE_GUIDANCE");
+    expect(shell).not.toContain("FEATURE_STEPS");
+    expect(shell).not.toContain("sn-feature-guide-seen");
+    expect(shell).not.toContain("sn-usage-guide-seen");
   });
 
   it("the service-worker update check waits for idle", () => {

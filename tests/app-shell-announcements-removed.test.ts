@@ -25,10 +25,13 @@ describe("AppShell stacked announcements removed", () => {
     expect(source).not.toContain("summary.data?.dueWrong");
   });
 
-  it("keeps featureKey for analytics and the feature guide", () => {
+  it("keeps featureKey for analytics; the feature usage-guide modal is gone (Wei 2026-12-13)", () => {
     const source = readSource("src/components/AppShell.tsx");
     expect(source).toContain("const featureKey = ");
-    expect(source).toContain("FEATURE_GUIDANCE[featureKey]");
+    expect(source).not.toContain("FEATURE_GUIDANCE");
+    expect(source).not.toContain("FEATURE_STEPS");
+    expect(source).not.toContain("usageGuideOpen");
+    expect(source).not.toContain("使用提醒");
   });
 
   it("keeps the homepage carousel as the only announcement display", () => {

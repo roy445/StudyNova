@@ -1,4 +1,4 @@
-import { del, head } from "@vercel/blob";
+import { del } from "@vercel/blob";
 import { z } from "zod";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -29,7 +29,7 @@ import { subjectStats, buildPlan } from "./learning-routes";
 import { assertArtifactBodyComplete, parseNoteMarkdown, parseWordbankItems, renderArtifactPdf, renderMindMapImageCanvas, renderNoteImageCanvas, resolveArtifactKind } from "../ai-artifact-render";
 import { applyLogoWatermark, isLogoWatermarkEnabled } from "../logo-watermark";
 import { generateQuestions } from "./quiz-routes";
-import { deleteObject, putObject, verifyBlobFileType } from "../storage";
+import { deleteObject, headBlobWithRetry, putObject, verifyBlobFileType } from "../storage";
 import { analysisScopes, fileContexts, solutionSessions } from "@/db/schema";
 import { analyzeSolution, createFileContext } from "../unified-ai-engine";
 import { AppError } from "../errors";
@@ -900,7 +900,9 @@ export const routes: RouteDef[] = [
             // can reach this endpoint before that callback inserts storage_objects.
             // Reconcile the already-uploaded Blob here so users do not get stuck
             // retrying an upload that has actually succeeded.
-            const metadata = await head(pathname).catch(() => null);
+            // 直傳回呼可能還沒跑完，或 Blob 剛上傳還沒被 head() 看到
+            // （2026-12-13 實測會 404）。等它出現再補登記，不要立刻回 7008。
+            const metadata = await headBlobWithRetry(pathname);
             const mimeType = String(metadata?.contentType ?? "").split(";")[0].trim().toLowerCase();
             const sizeBytes = Number(metadata?.size ?? 0);
             if (!metadata || !sizeBytes || sizeBytes > AI_SOLUTION_MAX_FILE_BYTES || !AI_SOLUTION_CONTENT_TYPES.has(mimeType)) {
