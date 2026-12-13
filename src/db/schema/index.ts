@@ -22,6 +22,7 @@ export * from "./ai-teaching-room";
 export * from "./audit";
 export * from "./video-learning";
 export * from "./communication-audit";
+export * from "./mailing";
 export * from "./online-pk";
 export * from "./product-extensions";
 export * from "./exam-hub";

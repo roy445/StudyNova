@@ -17,7 +17,6 @@ import {
   questions,
   quizzes,
   sessions,
-  deletedAccounts,
   aiMemory,
   aiConversations,
   aiMessages,
@@ -29,7 +28,7 @@ import {
 } from "@/db/schema";
 import { ensureDailyTasks } from "./economy";
 import { notify } from "./notify";
-import { accountEmailTemplate, sendAccountEmail, systemAnnouncementEmailTemplate } from "./email";
+import { sendAccountEmail, systemAnnouncementEmailTemplate } from "./email";
 import { addDaysStr, isoWeekCode, todayStr, localWeekday, localHm } from "./core";
 import { analyzeQuestionWithAi } from "./question-analysis";
 import { checkDisplayName } from "./name-moderation";
@@ -43,6 +42,7 @@ import { processExamVocabularyImport } from "./exam-vocabulary-import";
 import { runMonthlyActiveAccountPromotion } from "./routes/ai-governance-routes";
 import { processEnglishReaderDocument, markEnglishReaderFailed, formatReaderFailureReason, shouldFailReaderImmediately } from "./english-reader-worker";
 import { runGradePromotion } from "./grade-promotion";
+import { runMailingBulkSend } from "./mailing";
 import { isTransientDbError } from "./db-errors";
 
 export type JobName =
@@ -74,7 +74,8 @@ export type JobName =
   | "quiz_expiry_cleanup"
   | "active_pro_monthly"
   | "english_reader_analyze"
-  | "grade_promotion";
+  | "grade_promotion"
+  | "mailing_bulk_send";
 
 
 export type JobPayload = Record<string, unknown>;
@@ -88,6 +89,10 @@ export interface QueueAdapter {
 }
 
 /* ------------------------------------------------------- job handlers */
+
+/** inactive_reminder 已停用後的回傳字串（定稿，一字不差）。 */
+export const INACTIVE_REMINDER_DISABLED_MESSAGE =
+  "非活躍自動提醒已停用（手動名單制）：本次未寄信、未刪除任何帳號，請改用管理後台「寄件專區」的不活躍名單手動處理";
 
 const handlers: Record<JobName, (payload: JobPayload) => Promise<string>> = {
   async release_publish(payload) {
@@ -326,31 +331,20 @@ const handlers: Record<JobName, (payload: JobPayload) => Promise<string>> = {
   },
 
   async inactive_reminder() {
-    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60_000);
-    const now = new Date();
-    const rows = await db.select({ userId: users.userId, email: users.email, novaId: users.novaId, displayName: users.displayName, lastLogin: users.lastLoginAt, lastSeen: users.lastSeenAt, created: users.createdAt, scheduledAt: users.deletionScheduledAt }).from(users).where(and(eq(users.status, "active"), eq(users.role, "student")));
-    let warned = 0;
-    let deleted = 0;
-    for (const row of rows) {
-      const inactiveSince = [row.lastLogin, row.lastSeen, row.created].filter(Boolean).sort((a, b) => (b?.getTime() ?? 0) - (a?.getTime() ?? 0))[0] ?? row.created;
-      if (inactiveSince > cutoff) continue;
-      if (row.scheduledAt && row.scheduledAt <= now) {
-        const reason = "長期未登入；寄出 7 天帳號刪除警告後仍未重新登入。";
-        await db.insert(deletedAccounts).values([{ identifierType: "email", identifier: row.email.toLowerCase(), reason }, { identifierType: "nova_id", identifier: row.novaId.toUpperCase(), reason }]).onConflictDoUpdate({ target: [deletedAccounts.identifierType, deletedAccounts.identifier], set: { reason, deletedAt: now } });
-        await db.delete(users).where(eq(users.userId, row.userId));
-        deleted += 1;
-        continue;
-      }
-      if (row.scheduledAt) continue;
-      const scheduledAt = new Date(now.getTime() + 7 * 86400000);
-      await db.update(users).set({ inactiveReminderCount: 1, inactiveFirstNotifiedAt: now, deletionScheduledAt: scheduledAt, updatedAt: now }).where(eq(users.userId, row.userId));
-      const link = `${process.env.NEXT_PUBLIC_APP_URL ?? "https://study-nova-psi.vercel.app"}/login`;
-      const email = accountEmailTemplate({ kind: "inactivity_warning", displayName: row.displayName, link, expiresText: "7 天" });
-      await sendAccountEmail(row.email, email, { kind: "inactivity_warning", displayName: row.displayName, metadata: { userId: row.userId, deletionScheduledAt: scheduledAt.toISOString() } });
-      await notify({ userId: row.userId, kind: "account_warning", title: "⚠️ 帳號即將永久刪除", body: "你已久未登入，請在 7 天內重新登入；逾期帳號與資料將永久刪除。", link: "/login", dedupeKey: `inactive-delete-warning:${row.userId}:${scheduledAt.toISOString()}`, push: true });
-      warned += 1;
-    }
-    return `非活躍帳號處理完成：寄出 ${warned} 封 7 天警告信，永久刪除 ${deleted} 個帳號`;
+    // 已停用（2026-12-13，改手動名單制）：不得寄信、不得刪帳號、不得寫 DB。
+    // cron-job.org 若仍每天打此 task，流程照走（驗 secret → enqueue → drain），
+    // 回傳停用字串，零副作用。提醒改由管理後台「寄件專區」手動寄送。
+    return INACTIVE_REMINDER_DISABLED_MESSAGE;
+  },
+
+  async mailing_bulk_send(payload) {
+    const bulkSendId = typeof payload.bulkSendId === "string" ? payload.bulkSendId : "";
+    if (!bulkSendId) throw new Error("缺少大量寄送任務 ID");
+    const variables = (payload.variables ?? {}) as Record<string, string>;
+    const link = typeof payload.link === "string" ? payload.link : undefined;
+    const push = typeof payload.push === "boolean" ? payload.push : undefined;
+    const result = await runMailingBulkSend(bulkSendId, { job: { variables, link, push } });
+    return result.detail;
   },
 
   async data_retention() {
@@ -514,6 +508,9 @@ const handlers: Record<JobName, (payload: JobPayload) => Promise<string>> = {
     return `批次分析完成：${succeeded} 成功、${qualityFailed} 品質待審核、${failed} 失敗`;
   },
 };
+
+/** 匯出 handlers 供測試直接呼叫（例如停用的 inactive_reminder no-op 斷言）；drain 仍走同一份表。 */
+export const jobHandlers: Record<JobName, (payload: JobPayload) => Promise<string>> = handlers;
 
 /* ------------------------------------------------------------ helpers */
 
@@ -687,7 +684,7 @@ export const CRON_TASKS: Array<{ task: CronTask; label: string; schedule: string
   { task: "weekly_report", label: "每週學習報告", schedule: "每週一 09:00" },
   { task: "membership_expiry", label: "Nova Pro 到期提醒", schedule: "每日 10:00" },
   { task: "activity_reminder", label: "活動提醒", schedule: "每日 12:00" },
-  { task: "inactive_reminder", label: "久未登入關懷提醒", schedule: "每日 18:30" },
+  { task: "inactive_reminder", label: "久未登入關懷提醒（已停用，改手動名單）", schedule: "已停用" },
   { task: "session_cleanup", label: "Session / 通知清理", schedule: "每日 03:00" },
   { task: "data_retention", label: "保守資料保留清理", schedule: "每日 03:30" },
   { task: "quiz_expiry_cleanup", label: "AI 題組三天期限清理", schedule: "每 30 分鐘" },

@@ -34,6 +34,7 @@ export const NAV_GROUPS: AdminNavGroup[] = [
   ] },
   { label: "會員與客服", description: "管帳號與會員", items: [
     { href: "/admin/members", label: "會員與權限", description: "帳號、Pro、額度與使用狀況", icon: "users" },
+    { href: "/admin/mailing", label: "寄件專區", description: "寄信、通知與久未登入名單", icon: "inbox" },
     { href: "/admin/pro-renewals", label: "Pro 續約與資格", description: "人工授予與續約處理", icon: "crown" },
   ] },
   { label: "AI", description: "AI 用量", items: [

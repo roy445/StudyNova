@@ -1,0 +1,1387 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "@/components/ui";
+import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, useApi } from "@/lib/api";
+import { formatTaipeiDate, formatTaipeiDateTime, parseTaipeiDateTimeInput } from "@/lib/date-time";
+
+/* ------------------------------------------------------------------ types */
+
+type Overview = {
+  smtpConfigured: boolean;
+  pushConfigured: boolean;
+  counts: { reminderCandidates: number; inReminderWindow: number; deletionCandidates: number; totalInactive30d: number };
+  staleAutoScheduleCount: number;
+  recentBulkSends: Array<{ id: string; scenario: string; channel: string; status: string; total: number; sent: number; failed: number; createdAt: string }>;
+  templatesCount: number;
+};
+
+type InactiveUser = {
+  id: string; name: string; email: string; novaId: string;
+  grade: number; schoolLevel: string; tier: string; status: string;
+  lastActivity: string; daysInactive: number;
+  inactiveFirstNotifiedAt: string | null; inactiveReminderCount: number;
+  daysSinceReminder: number | null; deletionScheduledAt: string | null;
+  flag: "reminder-candidate" | "in-window" | "deletion-candidate";
+  userUrl: string;
+};
+
+type InactiveResponse = {
+  users: InactiveUser[];
+  total: number; page: number; pageSize: number;
+  counts: { reminderCandidates: number; inReminderWindow: number; deletionCandidates: number };
+};
+
+type MailingTemplate = {
+  id: string; name: string; scenario: string; subject: string; body: string;
+  variables: string[]; createdAt: string; updatedAt: string;
+};
+
+type RecipientSample = { id: string; name: string; email: string; novaId: string };
+type RecipientPreview = { count: number; sample: RecipientSample[]; smtpConfigured: boolean; warnings?: string[] };
+
+type GenerateResult = { subject: string; body: string; html: string; missingVariables: string[] };
+
+type LogItem = Record<string, unknown>;
+type CommunicationLogs = { links: LogItem[]; emails: LogItem[]; generatedAt: string };
+
+type BulkSendStatus = {
+  id: string; scenario: string; channel: string; status: string;
+  total: number; sent: number; failed: number; skipped: number;
+  cap: number; error: string; createdAt: string; completedAt: string | null;
+};
+
+type AnnouncementItem = { id: string; title: string; link: string; status: string };
+
+const FLAG_TABS: Array<[string, string]> = [
+  ["all", "全部"],
+  ["reminder", "待提醒"],
+  ["window", "寬限期內"],
+  ["deletion", "刪除候選人"],
+];
+
+const FLAG_LABEL: Record<InactiveUser["flag"], string> = {
+  "reminder-candidate": "待提醒",
+  "in-window": "寬限期內",
+  "deletion-candidate": "刪除候選人",
+};
+
+const FLAG_TONE: Record<InactiveUser["flag"], "gold" | "cyan" | "rose"> = {
+  "reminder-candidate": "gold",
+  "in-window": "cyan",
+  "deletion-candidate": "rose",
+};
+
+const SCENARIO_LABEL: Record<string, string> = {
+  inactivity_warning: "不活躍提醒",
+  general: "一般通知",
+  announcement: "公告轉寄",
+  custom: "自訂",
+};
+
+const GRADE_LABEL: Record<number, string> = { 1: "國一", 2: "國二", 3: "國三", 4: "高一", 5: "高二", 6: "高三" };
+
+/** 預設的大聲版不活躍提醒範本（規格 §12.5）。後端首次開頁會寫入相同內容；這裡只在表為空時提供一鍵建立。 */
+const LOUD_TEMPLATE = {
+  name: "不活躍提醒（大聲版）",
+  scenario: "inactivity_warning",
+  subject: "⚠️ 你的 StudyNova 帳號將被刪除 — 請在 {{deadlineDate}} 前登入",
+  body: "{{name}}，你已經 {{daysInactive}} 天沒有登入 StudyNova（上次活動：{{lastActiveDate}}）。\n\n請在 {{deadlineDate}} 前重新登入，保住你的帳號。\n\n如果你在 {{deadlineDate}} 前沒有回來登入，你的帳號與全部學習資料可能會被永久刪除，且無法復原。是否刪除由 StudyNova 管理員決定。\n\n立即登入，保住我的帳號：{{loginLink}}\n\n登入後帳號即恢復正常；如有問題請聯絡客服。此信由 StudyNova 系統發送，請勿直接回覆。",
+  variables: ["name", "daysInactive", "lastActiveDate", "deadlineDate", "loginLink"],
+};
+
+/** 台北時間 YYYY-MM-DD（提醒日＋7 天 = 預設寬限截止日）。 */
+function taipeiDatePlusDays(days: number): string {
+  const now = new Date(Date.now() + days * 86400000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+async function copyText(value: string, toast: ReturnType<typeof useToast>, okMessage = "已複製"): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast.push("success", okMessage);
+  } catch {
+    toast.push("error", "複製失敗，請手動選取複製");
+  }
+}
+
+function gradeLabel(grade: number, schoolLevel: string): string {
+  if (GRADE_LABEL[grade]) return GRADE_LABEL[grade];
+  return schoolLevel === "junior" ? `國中 ${grade} 年級` : `高中 ${grade} 年級`;
+}
+
+export default function AdminMailingPage() {
+  const toast = useToast();
+  const overview = useApi<Overview>("/admin/mailing/overview");
+  const templatesQuery = useApi<{ templates: MailingTemplate[] }>("/admin/mailing/templates");
+  const announcements = useApi<{ announcements: AnnouncementItem[] }>("/admin/announcements");
+  const inviteCode = useApi<{ code?: string; referralCode?: string }>("/referrals/mine");
+  const communication = useApi<CommunicationLogs>("/admin/communication-logs");
+
+  /* 寄送區共用的範本選擇（收件人預覽也要帶 templateId，狀態放前面）。 */
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const selectedTemplateIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedTemplateIdRef.current = selectedTemplateId || null;
+  }, [selectedTemplateId]);
+
+  /* ------------------------------------------------------- 不活躍名單 */
+  const [flag, setFlag] = useState("all");
+  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [page, setPage] = useState(1);
+  const inactivePath = useMemo(
+    () => `/admin/mailing/inactive?flag=${flag}&q=${encodeURIComponent(search)}&page=${page}&pageSize=25`,
+    [flag, search, page],
+  );
+  const inactive = useApi<InactiveResponse>(inactivePath, [inactivePath]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<InactiveUser | null>(null);
+  const [deleteReason, setDeleteReason] = useState("久未登入，經提醒後仍未回來，由管理員決定刪除");
+
+  const toggleSelect = (id: string) =>
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  const selectAllOnPage = () => {
+    const ids = inactive.data?.users.map((user) => user.id) ?? [];
+    setSelectedIds((prev) => Array.from(new Set([...prev, ...ids])));
+  };
+
+  const jumpToDeletion = () => {
+    setFlag("deletion");
+    setPage(1);
+    document.getElementById("inactive-list")?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  /* ------------------------------------------------- 收件人（寄送區共用） */
+  type AudienceMode = "all" | "pro" | "users" | "grade" | "specific" | "single" | "inactive";
+  const [audienceMode, setAudienceMode] = useState<AudienceMode>("all");
+  const [gradePick, setGradePick] = useState("4");
+  const [specificQuery, setSpecificQuery] = useState("");
+  const [specificUsers, setSpecificUsers] = useState<RecipientSample[]>([]);
+  const [singleEmail, setSingleEmail] = useState("");
+  const [singleUser, setSingleUser] = useState<RecipientSample | null>(null);
+  const [preview, setPreview] = useState<RecipientPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+
+  /** 依目前收件人選擇，算出要送進 preview／send endpoint 的 audience／userIds。 */
+  const resolveRecipients = useCallback(async (): Promise<{ audience?: string; audienceIds?: string[]; userIds?: string[] }> => {
+    if (audienceMode === "all") return { audience: "all" };
+    if (audienceMode === "pro") return { audience: "pro" };
+    if (audienceMode === "users") return { audience: "users" };
+    // 只寄指定使用者時，明確帶 audience: "users" + 空 audienceIds：後端只取
+    // userIds，不會把 audience 預設解析成全體使用者。
+    if (audienceMode === "specific") return { audience: "users", audienceIds: [], userIds: specificUsers.map((user) => user.id) };
+    if (audienceMode === "single") {
+      if (!singleUser) throw new Error("請先輸入 Email 並查詢帳號，確認收件人");
+      return { audience: "users", audienceIds: [], userIds: [singleUser.id] };
+    }
+    // 年級與不活躍名單：合約裡唯一帶年級的清單就是不活躍名單，分頁撈取後在前端篩年級。
+    // 每頁 50 人、最多 8 頁（400 人，剛好是單輪 Gmail 上限）。
+    const wantedGrade = audienceMode === "grade" ? Number(gradePick) : null;
+    const wantedFlag = audienceMode === "inactive" ? flag : "all";
+    const ids: string[] = [];
+    if (audienceMode === "inactive" && selectedIds.length > 0) return { audience: "users", audienceIds: [], userIds: selectedIds };
+    for (let p = 1; p <= 8; p += 1) {
+      const chunk = await apiGet<InactiveResponse>(`/admin/mailing/inactive?flag=${wantedFlag}&page=${p}&pageSize=50`, { fresh: true });
+      const kept = wantedGrade == null ? chunk.users : chunk.users.filter((user) => user.grade === wantedGrade);
+      ids.push(...kept.map((user) => user.id));
+      if (chunk.users.length < 50) break;
+    }
+    return { audience: "users", audienceIds: [], userIds: ids };
+  }, [audienceMode, gradePick, specificUsers, singleUser, flag, selectedIds]);
+
+  const refreshPreview = useCallback(async () => {
+    setPreviewLoading(true);
+    try {
+      const recipients = await resolveRecipients();
+      const result = await apiPost<RecipientPreview>("/admin/mailing/recipients/preview", {
+        ...recipients,
+        templateId: selectedTemplateIdRef.current ?? undefined,
+      });
+      setPreview(result);
+    } catch (error) {
+      setPreview(null);
+      toast.push("error", errorMessage(error));
+    } finally {
+      setPreviewLoading(false);
+    }
+  }, [resolveRecipients, toast]);
+
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    previewTimer.current = setTimeout(() => void refreshPreview(), 500);
+    return () => {
+      if (previewTimer.current) clearTimeout(previewTimer.current);
+    };
+  }, [audienceMode, gradePick, specificUsers, singleUser, selectedIds, flag, refreshPreview]);
+
+  const searchSpecific = async () => {
+    if (!specificQuery.trim()) return;
+    try {
+      const result = await apiGet<{ users: Array<{ userId: string; displayName: string; email: string; novaId: string }> }>(
+        `/admin/users?q=${encodeURIComponent(specificQuery.trim())}&pageSize=5`,
+        { fresh: true },
+      );
+      const found = result.users.map((user) => ({ id: user.userId, name: user.displayName, email: user.email, novaId: user.novaId }));
+      if (!found.length) {
+        toast.push("error", "找不到符合的使用者");
+        return;
+      }
+      setSpecificUsers((prev) => Array.from(new Map([...prev, ...found].map((user) => [user.id, user])).values()));
+      setSpecificQuery("");
+    } catch (error) {
+      toast.push("error", errorMessage(error));
+    }
+  };
+
+  const lookupSingleEmail = async () => {
+    const email = singleEmail.trim();
+    if (!email) {
+      toast.push("error", "請先輸入 Email");
+      return;
+    }
+    try {
+      const result = await apiGet<{ users: Array<{ userId: string; displayName: string; email: string; novaId: string }> }>(
+        `/admin/users?q=${encodeURIComponent(email)}&pageSize=5`,
+        { fresh: true },
+      );
+      const exact = result.users.find((user) => user.email.toLowerCase() === email.toLowerCase());
+      if (!exact) {
+        setSingleUser(null);
+        toast.push("error", "找不到這個 Email 對應的使用者，請確認對方已註冊");
+        return;
+      }
+      setSingleUser({ id: exact.userId, name: exact.displayName, email: exact.email, novaId: exact.novaId });
+      toast.push("success", `已找到 ${exact.displayName}（${exact.novaId}）`);
+    } catch (error) {
+      toast.push("error", errorMessage(error));
+    }
+  };
+
+  /* ------------------------------------------------------------- 寄送區 */
+  const selectedTemplate = templatesQuery.data?.templates.find((item) => item.id === selectedTemplateId) ?? null;
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
+  const [emailLink, setEmailLink] = useState("");
+  const [emailVariables, setEmailVariables] = useState<Record<string, string>>({});
+  const [sendAt, setSendAt] = useState("");
+  const [sendChannel, setSendChannel] = useState<"email" | "notification" | "both">("email");
+  const [notifTitle, setNotifTitle] = useState("");
+  const [notifBody, setNotifBody] = useState("");
+  const [notifLink, setNotifLink] = useState("/dashboard");
+  const [notifPush, setNotifPush] = useState(true);
+  const [confirmSend, setConfirmSend] = useState(false);
+  const [sendResult, setSendResult] = useState<{ bulkSendId: string; total: number; capped?: boolean; message?: string } | null>(null);
+  const [bulkStatus, setBulkStatus] = useState<BulkSendStatus | null>(null);
+  const [resumeBusy, setResumeBusy] = useState(false);
+
+  // 選範本時把主旨／內文帶入編輯器（事件處理內同步，不用 effect）；連結預設為登入頁。
+  const selectTemplate = (id: string) => {
+    setSelectedTemplateId(id);
+    const template = templatesQuery.data?.templates.find((item) => item.id === id);
+    if (!template) return;
+    setEmailSubject(template.subject);
+    setEmailBody(template.body);
+    setEmailVariables((prev) => ({
+      deadlineDate: prev.deadlineDate || taipeiDatePlusDays(7),
+      loginLink: prev.loginLink || `${window.location.origin}/login`,
+    }));
+    setEmailLink((prev) => prev || `${window.location.origin}/login`);
+  };
+
+  const deadlineDate = emailVariables.deadlineDate || taipeiDatePlusDays(7);
+  const loginLink = emailVariables.loginLink || emailLink || `${typeof window === "undefined" ? "" : window.location.origin}/login`;
+
+  /** 大聲版即時預覽：用變數值把紅色橫幅＋大字截止日＋登入按鈕畫出來。 */
+  const loudPreview = useMemo(() => {
+    if (selectedTemplate?.scenario !== "inactivity_warning") return null;
+    const name = emailVariables.name || "同學";
+    const days = emailVariables.daysInactive || "—";
+    const last = emailVariables.lastActiveDate || "—";
+    return { name, days, last, deadlineDate, loginLink };
+  }, [selectedTemplate, emailVariables, deadlineDate, loginLink]);
+
+  const submitSend = async () => {
+    try {
+      const recipients = await resolveRecipients();
+      const variables = { ...emailVariables, deadlineDate, loginLink };
+      if (sendChannel === "notification") {
+        if (!notifTitle.trim()) throw new Error("請輸入通知標題");
+        const result = await apiPost<{ bulkSendId: string; queued: boolean; total: number; status: string }>(
+          "/admin/mailing/send-notification",
+          { title: notifTitle.trim(), body: notifBody, link: notifLink || "/dashboard", ...recipients, push: notifPush, confirm: true },
+        );
+        setSendResult({ bulkSendId: result.bulkSendId, total: result.total, message: `已排入通知佇列，共 ${result.total} 位收件人` });
+        toast.push("success", "通知已排入佇列");
+      } else {
+        if (!selectedTemplate) throw new Error("請先選擇信件範本");
+        const result = await apiPost<{ bulkSendId: string; queued: boolean; total: number; capped: boolean; status: string; message: string }>(
+          "/admin/mailing/send-email",
+          {
+            templateId: selectedTemplate.id,
+            ...recipients,
+            variables,
+            ...(sendAt ? { sendAt: parseTaipeiDateTimeInput(sendAt) ?? undefined } : {}),
+            confirm: true,
+          },
+        );
+        setSendResult({ bulkSendId: result.bulkSendId, total: result.total, capped: result.capped, message: result.message });
+        toast.push("success", result.message || "已排入寄送佇列");
+        if (sendChannel === "both") {
+          await apiPost("/admin/mailing/send-notification", {
+            title: notifTitle.trim() || emailSubject,
+            body: notifBody || emailBody.slice(0, 800),
+            link: notifLink || "/dashboard",
+            ...recipients,
+            push: notifPush,
+            confirm: true,
+          });
+        }
+      }
+      setConfirmSend(false);
+      await overview.reload();
+    } catch (error) {
+      toast.push("error", errorMessage(error));
+    }
+  };
+
+  /** 寄一封測試信給自己：用「單一 Email」欄位查到的帳號，只寄給那一個人。 */
+  const sendTestToSelf = async () => {
+    if (!selectedTemplate) {
+      toast.push("error", "請先選擇信件範本");
+      return;
+    }
+    if (!singleUser) {
+      toast.push("error", "請先在「單一 Email」輸入你的 Email 並查詢帳號");
+      return;
+    }
+    try {
+      const result = await apiPost<{ bulkSendId: string; total: number; message: string }>("/admin/mailing/send-email", {
+        templateId: selectedTemplate.id,
+        audience: "users",
+        audienceIds: [],
+        userIds: [singleUser.id],
+        variables: { ...emailVariables, deadlineDate, loginLink },
+        confirm: true,
+      });
+      toast.push("success", result.message || `測試信已排入佇列（${singleUser.email}）`);
+      setSendResult({ bulkSendId: result.bulkSendId, total: result.total, message: result.message });
+    } catch (error) {
+      toast.push("error", errorMessage(error));
+    }
+  };
+
+  const fetchBulkStatus = async (id: string) => {
+    try {
+      const result = await apiGet<BulkSendStatus>(`/admin/mailing/bulk-sends/${id}`, { fresh: true });
+      setBulkStatus(result);
+    } catch (error) {
+      toast.push("error", errorMessage(error));
+    }
+  };
+
+  /** 續寄：partial_capped／failed 的任務從同一 bulkSendId 續寄剩餘收件人（已寄過的
+   *  不重寄）。續寄時不帶變數：提醒信的寬限截止日以續寄當天重算（提醒日＋7 天）。 */
+  const resumeBulkSend = async (id: string) => {
+    setResumeBusy(true);
+    try {
+      const result = await apiPost<{ bulkSendId: string; queued: boolean; total: number; status: string }>(
+        `/admin/mailing/bulk-sends/${id}/resume`,
+        {},
+      );
+      toast.push("success", result.queued ? "已重新排入佇列，續寄剩餘收件人" : "續寄已在佇列中，稍後再查詢狀態");
+      await fetchBulkStatus(id);
+      await overview.reload();
+    } catch (error) {
+      toast.push("error", errorMessage(error));
+    } finally {
+      setResumeBusy(false);
+    }
+  };
+
+  /* ----------------------------------------------------------- 範本管理 */
+  const [templateForm, setTemplateForm] = useState({ id: "", name: "", scenario: "general", subject: "", body: "", variables: "" });
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const [generateResult, setGenerateResult] = useState<GenerateResult | null>(null);
+  const [generateFor, setGenerateFor] = useState("");
+
+  const startNewTemplate = (scenario = "general") => {
+    setTemplateForm({ id: "", name: "", scenario, subject: "", body: "", variables: "" });
+    setGenerateResult(null);
+  };
+
+  const createLoudTemplate = async () => {
+    try {
+      setTemplateBusy(true);
+      const created = await apiPost<{ template: MailingTemplate }>("/admin/mailing/templates", LOUD_TEMPLATE);
+      toast.push("success", "已建立大聲版不活躍提醒範本");
+      await templatesQuery.reload();
+      selectTemplate(created.template.id);
+    } catch (error) {
+      toast.push("error", errorMessage(error));
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const saveTemplate = async () => {
+    if (!templateForm.name.trim()) {
+      toast.push("error", "請輸入範本名稱");
+      return;
+    }
+    try {
+      setTemplateBusy(true);
+      const payload = {
+        name: templateForm.name.trim(),
+        scenario: templateForm.scenario,
+        subject: templateForm.subject,
+        body: templateForm.body,
+        variables: templateForm.variables.split(/[,，\n]/).map((v) => v.trim()).filter(Boolean),
+      };
+      if (templateForm.id) {
+        await apiPatch(`/admin/mailing/templates/${templateForm.id}`, payload);
+        toast.push("success", "範本已更新");
+      } else {
+        const created = await apiPost<{ template: MailingTemplate }>("/admin/mailing/templates", payload);
+        toast.push("success", "範本已建立");
+        setSelectedTemplateId(created.template.id);
+        setEmailSubject(created.template.subject);
+        setEmailBody(created.template.body);
+      }
+      setTemplateForm({ id: "", name: "", scenario: "general", subject: "", body: "", variables: "" });
+      await templatesQuery.reload();
+    } catch (error) {
+      toast.push("error", errorMessage(error));
+    } finally {
+      setTemplateBusy(false);
+    }
+  };
+
+  const deleteTemplate = async (id: string, name: string) => {
+    if (!window.confirm(`確定刪除範本「${name}」嗎？已寄出的紀錄不受影響。`)) return;
+    try {
+      await apiDelete(`/admin/mailing/templates/${id}`);
+      toast.push("success", "範本已刪除");
+      if (selectedTemplateId === id) setSelectedTemplateId("");
+      await templatesQuery.reload();
+    } catch (error) {
+      toast.push("error", errorMessage(error));
+    }
+  };
+
+  const runGenerate = async (template: MailingTemplate, variables: Record<string, string>, userId?: string) => {
+    try {
+      const result = await apiPost<GenerateResult>(`/admin/mailing/templates/${template.id}/generate`, {
+        ...(userId ? { userId } : {}),
+        variables,
+      });
+      setGenerateResult(result);
+      setGenerateFor(template.name);
+      return result;
+    } catch (error) {
+      toast.push("error", errorMessage(error));
+      return null;
+    }
+  };
+
+  /* ----------------------------------------------------------- 文案產生器 */
+  const [copyTemplateId, setCopyTemplateId] = useState("");
+  const [copyVariables, setCopyVariables] = useState<Record<string, string>>({});
+  const [copyResult, setCopyResult] = useState<GenerateResult | null>(null);
+  const copyTemplate = templatesQuery.data?.templates.find((item) => item.id === copyTemplateId) ?? null;
+  const copyVariableList = useMemo(() => {
+    const fromTemplate = copyTemplate?.variables ?? [];
+    const found = new Set<string>();
+    for (const match of (copyTemplate?.body ?? "").matchAll(/\{\{(\w+)\}\}/g)) found.add(match[1]);
+    for (const match of (copyTemplate?.subject ?? "").matchAll(/\{\{(\w+)\}\}/g)) found.add(match[1]);
+    return Array.from(new Set([...fromTemplate, ...found]));
+  }, [copyTemplate]);
+
+  const runCopyGenerate = async () => {
+    if (!copyTemplate) {
+      toast.push("error", "請先選擇範本");
+      return;
+    }
+    const defaults: Record<string, string> = {
+      deadlineDate: taipeiDatePlusDays(7),
+      loginLink: `${window.location.origin}/login`,
+      lastActiveDate: formatTaipeiDate(new Date(Date.now() - 42 * 86400000)),
+      daysInactive: "42",
+    };
+    const variables = { ...defaults, ...copyVariables };
+    const result = await runGenerate(copyTemplate, variables, singleUser?.id);
+    if (result) setCopyResult(result);
+  };
+
+  const bringCopyToComposer = () => {
+    if (!copyTemplate) return;
+    setSelectedTemplateId(copyTemplate.id);
+    setEmailSubject(copyTemplate.subject);
+    setEmailBody(copyTemplate.body);
+    setEmailVariables((prev) => ({ ...prev, ...copyVariables }));
+    document.getElementById("send-zone")?.scrollIntoView({ behavior: "smooth" });
+    toast.push("success", "已帶入寄送區，請確認收件對象後寄出");
+  };
+
+  /* ------------------------------------------- 行政工具（自 support 頁搬入） */
+  const [resetForm, setResetForm] = useState({ email: "", reason: "使用者申請重設密碼", expiresMinutes: "60" });
+  const [resetResult, setResetResult] = useState<{ link: string; expiresAt: string; customerMessage: string } | null>(null);
+  const [emailForm, setEmailForm] = useState({ to: "", displayName: "", kind: "reactivate", link: "", note: "", expiresText: "" });
+  const [emailResult, setEmailResult] = useState<string | null>(null);
+  const [linkForm, setLinkForm] = useState({ kind: "password_reset", email: "", value: "30", expiresMinutes: "60", reason: "" });
+  const [linkResult, setLinkResult] = useState<{ link: string; code?: string; label: string; expiresAt?: string | null; customerMessage: string } | null>(null);
+  const [paperGrade, setPaperGrade] = useState("4");
+  const [paperSemester, setPaperSemester] = useState("1");
+
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const inviteLink = inviteCode.data?.code || inviteCode.data?.referralCode
+    ? `${origin}/register?ref=${inviteCode.data.code ?? inviteCode.data.referralCode}`
+    : "";
+  const paperLink = `${origin}/question-bank?grade=${paperGrade}&semester=${paperSemester}`;
+  const loginPageLink = `${origin}/login`;
+
+  /* ------------------------------------------------------------- 寄送紀錄 */
+  const [logKind, setLogKind] = useState("");
+  const [logBulkId, setLogBulkId] = useState("");
+  const [logRecipient, setLogRecipient] = useState("");
+  const [logQuery, setLogQuery] = useState<{ kind: string; bulkId: string; recipient: string } | null>(null);
+  const logsPath = useMemo(() => {
+    if (!logQuery) return null;
+    const params = new URLSearchParams({ limit: "100" });
+    if (logQuery.kind) params.set("kind", logQuery.kind);
+    if (logQuery.bulkId) params.set("mailingBulkSendId", logQuery.bulkId);
+    if (logQuery.recipient) params.set("recipient", logQuery.recipient);
+    return `/admin/communication-logs?${params.toString()}`;
+  }, [logQuery]);
+  const filteredLogs = useApi<CommunicationLogs>(logsPath, [logsPath]);
+  const [bulkLookupId, setBulkLookupId] = useState("");
+
+  const hasLoudTemplate = (templatesQuery.data?.templates ?? []).some((t) => t.scenario === "inactivity_warning");
+
+  return (
+    <div className="space-y-6">
+      <header className="rounded-3xl border border-teal-300/20 bg-[#E3F3FB] p-5 sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.2em] text-[#0b6fa4]">
+              <span className="size-2 rounded-full bg-teal-300" />Mailing Center
+            </div>
+            <h1 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">寄件專區</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+              寄信與站內通知都在這裡處理：選範本、選收件人、確認後寄出。不活躍使用者只列名單，由你在這裡手動提醒、自己決定是否刪除。
+            </p>
+          </div>
+          <Button variant="outline" onClick={() => void Promise.all([overview.reload(), inactive.reload(), templatesQuery.reload()])}>
+            重新整理
+          </Button>
+        </div>
+        {overview.loading && <Skeleton lines={2} />}
+        {overview.error && <ErrorState message={overview.error} onRetry={overview.reload} />}
+        {overview.data && (
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <Stat label="待提醒" value={overview.data.counts.reminderCandidates} tone="gold" hint="30 天沒登入" />
+            <Stat label="寬限期內" value={overview.data.counts.inReminderWindow} tone="cyan" hint="已提醒，等回來" />
+            <Stat label="刪除候選人" value={overview.data.counts.deletionCandidates} tone="violet" hint="提醒滿 7 天未回來" />
+            <Stat label="30 天未登入" value={overview.data.counts.totalInactive30d} hint="名單總數" />
+            <Stat label="信件範本" value={overview.data.templatesCount} hint={overview.data.smtpConfigured ? "SMTP 已設定" : "SMTP 未設定"} />
+          </div>
+        )}
+        {overview.data && (
+          <div className="mt-4 flex flex-wrap gap-2 text-xs">
+            <Badge tone={overview.data.smtpConfigured ? "green" : "rose"}>
+              {overview.data.smtpConfigured ? "Gmail SMTP 已設定，可以寄信" : "Gmail SMTP 未設定，寄信按鈕已停用"}
+            </Badge>
+            <Badge tone={overview.data.pushConfigured ? "green" : "muted"}>
+              {overview.data.pushConfigured ? "推播已設定" : "推播未設定，通知僅站內顯示"}
+            </Badge>
+            {overview.data.staleAutoScheduleCount > 0 && (
+              <Badge tone="gold">舊自動排程（已失效）{overview.data.staleAutoScheduleCount} 人，僅顯示、不會觸發任何動作</Badge>
+            )}
+          </div>
+        )}
+      </header>
+
+      {overview.data && overview.data.counts.deletionCandidates > 0 && (
+        <section aria-label="刪除候選人警告" className="rounded-3xl border-2 border-[#e5484d] bg-[#e5484d] p-5 text-white shadow-[0_4px_0_#1e293b] sm:p-6">
+          <p className="text-2xl font-black leading-9 sm:text-3xl">⚠️ 有 {overview.data.counts.deletionCandidates} 位使用者提醒後滿 7 天未回來</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-white/90">
+            是否刪除由你決定——系統不會自動刪除任何帳號。請逐一確認後，再到會員管理刪除，或先再寄一次提醒。
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={jumpToDeletion}>查看刪除候選人名單</Button>
+          </div>
+        </section>
+      )}
+
+      {/* ------------------------------------------------------- 不活躍名單 */}
+      <section id="inactive-list" className="overflow-hidden rounded-3xl border border-[#e2e8f0] bg-white shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)]">
+        <div className="border-b border-[#e2e8f0] px-4 py-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[.18em] text-[#0b6fa4]/75">Inactive users</p>
+              <h2 className="mt-1 text-xl font-bold">久未登入名單</h2>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                30 天沒登入即列入名單；手動提醒後 7 天內是寬限期，滿 7 天未回來列為刪除候選人，由你決定是否刪除。名單只列學生帳號。
+              </p>
+            </div>
+            <div className="flex w-full gap-2 sm:w-auto">
+              <Input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="搜尋 Nova ID／Email／姓名" className="min-w-0 flex-1 sm:w-64" />
+              <Button size="sm" variant="outline" onClick={() => { setSearch(searchInput.trim()); setPage(1); }}>搜尋</Button>
+            </div>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <Tabs
+              tabs={FLAG_TABS.map(([key, label]) => ({
+                key,
+                label: `${label}${key === "all" ? "" : ` ${inactive.data?.counts[key === "reminder" ? "reminderCandidates" : key === "window" ? "inReminderWindow" : "deletionCandidates"] ?? 0}`}`,
+              }))}
+              active={flag}
+              onChange={(key) => { setFlag(key); setPage(1); }}
+            />
+          </div>
+        </div>
+
+        <div className="p-4 sm:p-6">
+          {inactive.loading && <Skeleton lines={5} />}
+          {inactive.error && <ErrorState message={inactive.error} onRetry={inactive.reload} />}
+          {!inactive.loading && !inactive.data?.users.length && (
+            <EmptyState icon="✓" title="目前沒有符合條件的使用者" hint="30 天內都有活動，或提醒後已回來登入的使用者不會出現在名單上。" />
+          )}
+
+          {/* 桌面：表格 */}
+          <div className="hidden overflow-x-auto sm:block">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#e2e8f0] text-xs text-slate-500">
+                  <th className="w-10 py-2"><span className="sr-only">勾選</span></th>
+                  <th className="py-2">使用者</th>
+                  <th className="py-2">年級／方案</th>
+                  <th className="py-2">最後活動</th>
+                  <th className="py-2">未登入</th>
+                  <th className="py-2">提醒狀態</th>
+                  <th className="py-2">旗標</th>
+                  <th className="py-2 text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {inactive.data?.users.map((user) => (
+                  <tr key={user.id} className="border-b border-[#e2e8f0] align-top last:border-0">
+                    <td className="py-3 pr-2">
+                      <input type="checkbox" aria-label={`勾選 ${user.name}`} checked={selectedIds.includes(user.id)} onChange={() => toggleSelect(user.id)} className="mt-1 size-4" />
+                    </td>
+                    <td className="py-3 pr-2">
+                      <p className="font-bold text-[#1e293b]">{user.name}</p>
+                      <p className="mt-0.5 break-all font-mono text-xs text-slate-500">{user.novaId}</p>
+                      <p className="break-all text-xs text-slate-500">{user.email}</p>
+                    </td>
+                    <td className="py-3 pr-2">{gradeLabel(user.grade, user.schoolLevel)}<br /><span className="text-xs text-slate-500">{user.tier === "pro" ? "Pro" : "一般"}</span></td>
+                    <td className="py-3 pr-2 whitespace-nowrap">{formatTaipeiDateTime(user.lastActivity)}</td>
+                    <td className="py-3 pr-2 font-bold tabular-nums">{user.daysInactive} 天</td>
+                    <td className="py-3 pr-2 text-xs leading-5 text-slate-600">
+                      {user.inactiveReminderCount > 0 ? (
+                        <>已提醒 {user.inactiveReminderCount} 次<br />上次：{formatTaipeiDate(user.inactiveFirstNotifiedAt)}{user.daysSinceReminder != null && user.flag === "in-window" ? <><br />剩餘寬限 {7 - user.daysSinceReminder} 天</> : null}</>
+                      ) : (
+                        "尚未提醒"
+                      )}
+                      {user.deletionScheduledAt && <><br /><span className="text-amber-700">舊自動排程（已失效）</span></>}
+                    </td>
+                    <td className="py-3 pr-2"><Badge tone={FLAG_TONE[user.flag]}>{FLAG_LABEL[user.flag]}</Badge></td>
+                    <td className="py-3 text-right">
+                      <div className="flex flex-wrap justify-end gap-1">
+                        <Button size="sm" variant="ghost" onClick={() => { setSelectedIds([user.id]); setAudienceMode("inactive"); document.getElementById("send-zone")?.scrollIntoView({ behavior: "smooth" }); }}>寄提醒</Button>
+                        <Link href={user.userUrl} className="focus-ring inline-flex min-h-[36px] items-center rounded-full px-3 py-1.5 text-xs font-extrabold text-[#1e293b] hover:bg-[#f4faf9]">查看</Link>
+                        {user.flag === "deletion-candidate" && (
+                          <Button size="sm" variant="danger" onClick={() => setDeleteTarget(user)}>刪除</Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* 手機：卡片 */}
+          <div className="space-y-3 sm:hidden">
+            {inactive.data?.users.map((user) => (
+              <article key={user.id} className={`rounded-2xl border-2 p-4 ${user.flag === "deletion-candidate" ? "border-[#e5484d] bg-[#fff5f5]" : "border-[#e2e8f0] bg-white"}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <label className="flex min-w-0 items-start gap-2">
+                    <input type="checkbox" aria-label={`勾選 ${user.name}`} checked={selectedIds.includes(user.id)} onChange={() => toggleSelect(user.id)} className="mt-1 size-4 shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block truncate font-bold text-[#1e293b]">{user.name}</span>
+                      <span className="mt-0.5 block break-all font-mono text-xs text-slate-500">{user.novaId}</span>
+                      <span className="block break-all text-xs text-slate-500">{user.email}</span>
+                    </span>
+                  </label>
+                  <Badge tone={FLAG_TONE[user.flag]}>{FLAG_LABEL[user.flag]}</Badge>
+                </div>
+                <dl className="mt-3 space-y-1 border-t border-[#e2e8f0] pt-3 text-xs leading-5 text-slate-600">
+                  <div className="flex justify-between gap-2"><dt className="text-slate-400">年級／方案</dt><dd className="text-right font-semibold text-[#1e293b]">{gradeLabel(user.grade, user.schoolLevel)}・{user.tier === "pro" ? "Pro" : "一般"}</dd></div>
+                  <div className="flex justify-between gap-2"><dt className="text-slate-400">最後活動</dt><dd className="text-right">{formatTaipeiDateTime(user.lastActivity)}</dd></div>
+                  <div className="flex justify-between gap-2"><dt className="text-slate-400">未登入天數</dt><dd className="text-right font-bold text-[#1e293b]">{user.daysInactive} 天</dd></div>
+                  <div className="flex justify-between gap-2"><dt className="text-slate-400">提醒狀態</dt><dd className="text-right">{user.inactiveReminderCount > 0 ? `已提醒 ${user.inactiveReminderCount} 次・${formatTaipeiDate(user.inactiveFirstNotifiedAt)}${user.daysSinceReminder != null && user.flag === "in-window" ? `・剩 ${7 - user.daysSinceReminder} 天` : ""}` : "尚未提醒"}</dd></div>
+                  {user.deletionScheduledAt && <div className="flex justify-between gap-2"><dt className="text-slate-400">舊排程</dt><dd className="text-right text-amber-700">舊自動排程（已失效）</dd></div>}
+                </dl>
+                {user.flag === "deletion-candidate" && (
+                  <p className="mt-3 rounded-xl bg-[#e5484d] px-3 py-2 text-xs font-bold leading-5 text-white">已提醒滿 7 天未回來，是否刪除由你決定——系統不會自動刪除。</p>
+                )}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button size="sm" onClick={() => { setSelectedIds([user.id]); setAudienceMode("inactive"); document.getElementById("send-zone")?.scrollIntoView({ behavior: "smooth" }); }}>寄提醒</Button>
+                  <Link href={user.userUrl} className="focus-ring inline-flex min-h-[36px] items-center rounded-full border-2 border-[#1e293b] bg-white px-3 py-1.5 text-xs font-extrabold text-[#1e293b]">查看帳號</Link>
+                  {user.flag === "deletion-candidate" && (
+                    <Button size="sm" variant="danger" onClick={() => setDeleteTarget(user)}>刪除帳號</Button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-slate-500">
+              共 {inactive.data?.total ?? 0} 人
+              {selectedIds.length > 0 ? `・已勾選 ${selectedIds.length} 人` : ""}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={selectAllOnPage}>全選本頁</Button>
+              <Button size="sm" variant="outline" onClick={() => setSelectedIds([])} disabled={selectedIds.length === 0}>清除勾選</Button>
+              <Button
+                size="sm"
+                disabled={selectedIds.length === 0}
+                onClick={() => {
+                  setAudienceMode("inactive");
+                  document.getElementById("send-zone")?.scrollIntoView({ behavior: "smooth" });
+                  toast.push("success", `已選取 ${selectedIds.length} 人，請在寄送區確認後寄出`);
+                }}
+              >
+                寄提醒給已選取（{selectedIds.length}）
+              </Button>
+              <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>上一頁</Button>
+              <Button size="sm" variant="ghost" disabled={!inactive.data || page * 25 >= inactive.data.total} onClick={() => setPage((p) => p + 1)}>下一頁</Button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ----------------------------------------------------------- 寄送區 */}
+      <section id="send-zone" className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#0b6fa4]/75">Send</p>
+          <h2 className="mt-1 text-xl font-bold">寄送區</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-500">選範本、選收件人、看預覽人數，確認後才寄出。大量寄送走背景佇列，單輪最多 400 封，超過的請隔天續寄。</p>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card title="信件範本與內容" subtitle="主旨與內文可直接改，改完只影響這次寄送，不會改到範本本身。">
+            <Field label="信件範本" required>
+              <Select value={selectedTemplateId} onChange={(event) => selectTemplate(event.target.value)}>
+                <option value="">請選擇範本…</option>
+                {(templatesQuery.data?.templates ?? []).map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}（{SCENARIO_LABEL[template.scenario] ?? template.scenario}）
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {!hasLoudTemplate && (
+              <div className="mt-3 rounded-xl border border-amber-300/25 bg-amber-300/[.07] p-3 text-xs leading-5 text-[#92400e]">
+                還沒有「不活躍提醒」範本。
+                <Button size="sm" variant="ghost" className="ml-2" loading={templateBusy} onClick={createLoudTemplate}>建立大聲版提醒範本</Button>
+              </div>
+            )}
+            <div className="mt-3 grid gap-3">
+              <Field label="主旨"><Input value={emailSubject} onChange={(event) => setEmailSubject(event.target.value)} placeholder="信件主旨" /></Field>
+              <Field label="內文"><Textarea value={emailBody} onChange={(event) => setEmailBody(event.target.value)} className="!min-h-[140px]" placeholder="信件內文，可用 {{name}}、{{deadlineDate}} 等變數" /></Field>
+              <Field label="連結" hint="預設為登入頁連結，會帶入 {{loginLink}}，點了到 /login 登入保住帳號。">
+                <Input type="url" value={emailLink} onChange={(event) => { setEmailLink(event.target.value); setEmailVariables((prev) => ({ ...prev, loginLink: event.target.value })); }} placeholder="https://study-nova-psi.vercel.app/login" />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="寬限截止日" hint="台北時間，預設提醒日＋7 天"><Input type="date" value={deadlineDate} onChange={(event) => setEmailVariables((prev) => ({ ...prev, deadlineDate: event.target.value }))} /></Field>
+                <Field label="排程寄送（選填）" hint="留空 = 立即寄送"><Input type="datetime-local" value={sendAt} onChange={(event) => setSendAt(event.target.value)} /></Field>
+              </div>
+            </div>
+            <div className="mt-3">
+              <Field label="寄送管道">
+                <Select value={sendChannel} onChange={(event) => setSendChannel(event.target.value as "email" | "notification" | "both")}>
+                  <option value="email">只寄 Email</option>
+                  <option value="notification">只發站內通知（＋推播）</option>
+                  <option value="both">Email＋站內通知都寄</option>
+                </Select>
+              </Field>
+            </div>
+            {(sendChannel === "notification" || sendChannel === "both") && (
+              <div className="mt-3 grid gap-3 rounded-xl border border-[#e2e8f0] bg-[#F4FAF9] p-3">
+                <Field label="通知標題" required><Input value={notifTitle} onChange={(event) => setNotifTitle(event.target.value)} placeholder="站內通知標題（1–160 字）" /></Field>
+                <Field label="通知內文"><Textarea value={notifBody} onChange={(event) => setNotifBody(event.target.value)} className="!min-h-[80px]" placeholder="通知內文（≤800 字），留空時用信件內文前 800 字" /></Field>
+                <Field label="通知連結"><Input value={notifLink} onChange={(event) => setNotifLink(event.target.value)} placeholder="/dashboard" /></Field>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={notifPush} onChange={(event) => setNotifPush(event.target.checked)} />
+                  同時推播（未設定推播時僅站內通知）
+                </label>
+              </div>
+            )}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button variant="outline" onClick={sendTestToSelf} disabled={!selectedTemplate || !overview.data?.smtpConfigured}>
+                寄一封測試信給自己
+              </Button>
+              {!overview.data?.smtpConfigured && <span className="self-center text-xs text-rose-600">SMTP 未設定，無法寄信</span>}
+            </div>
+          </Card>
+
+          <Card title="收件對象" subtitle="人數即時計算，寄出前請再看一次抽樣名單。">
+            <Field label="收件對象">
+              <Select value={audienceMode} onChange={(event) => setAudienceMode(event.target.value as typeof audienceMode)}>
+                <option value="all">全部使用者</option>
+                <option value="pro">Pro 會員</option>
+                <option value="users">一般使用者</option>
+                <option value="grade">指定年級（久未登入名單內）</option>
+                <option value="specific">指定帳號</option>
+                <option value="single">單一 Email</option>
+                <option value="inactive">久未登入名單（已勾選／目前篩選）</option>
+              </Select>
+            </Field>
+            {audienceMode === "grade" && (
+              <div className="mt-3">
+                <Field label="年級" hint="合約裡唯一帶年級的清單就是久未登入名單，所以年級收件人只取自名單內的使用者。">
+                  <Select value={gradePick} onChange={(event) => setGradePick(event.target.value)}>
+                    {[1, 2, 3, 4, 5, 6].map((g) => <option key={g} value={String(g)}>{GRADE_LABEL[g]}</option>)}
+                  </Select>
+                </Field>
+              </div>
+            )}
+            {audienceMode === "specific" && (
+              <div className="mt-3">
+                <div className="flex gap-2">
+                  <Input value={specificQuery} onChange={(event) => setSpecificQuery(event.target.value)} placeholder="輸入 Nova ID／Email／姓名搜尋" className="min-w-0 flex-1" />
+                  <Button size="sm" variant="outline" onClick={searchSpecific}>加入</Button>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {specificUsers.map((user) => (
+                    <span key={user.id} className="inline-flex items-center gap-1 rounded-full border border-[#e2e8f0] bg-[#F4FAF9] px-3 py-1 text-xs">
+                      {user.name}・{user.novaId}
+                      <button aria-label={`移除 ${user.name}`} onClick={() => setSpecificUsers((prev) => prev.filter((item) => item.id !== user.id))} className="font-bold text-slate-500">✕</button>
+                    </span>
+                  ))}
+                  {specificUsers.length === 0 && <span className="text-xs text-slate-400">尚未加入任何帳號</span>}
+                </div>
+              </div>
+            )}
+            {audienceMode === "single" && (
+              <div className="mt-3">
+                <div className="flex gap-2">
+                  <Input type="email" value={singleEmail} onChange={(event) => setSingleEmail(event.target.value)} placeholder="student@example.com" className="min-w-0 flex-1" />
+                  <Button size="sm" variant="outline" onClick={lookupSingleEmail}>查詢帳號</Button>
+                </div>
+                {singleUser && <p className="mt-2 text-xs text-slate-600">收件人：{singleUser.name}（{singleUser.novaId}）・{singleUser.email}</p>}
+                <p className="mt-2 text-xs leading-5 text-slate-500">「寄一封測試信給自己」也是用這裡查到的帳號：輸入你自己的 Email、查詢後再按測試信按鈕。</p>
+              </div>
+            )}
+            {audienceMode === "inactive" && (
+              <p className="mt-3 rounded-xl bg-[#F4FAF9] p-3 text-xs leading-5 text-slate-600">
+                {selectedIds.length > 0
+                  ? `使用名單上已勾選的 ${selectedIds.length} 人。`
+                  : `未勾選時，使用目前名單篩選（${FLAG_TABS.find(([key]) => key === flag)?.[1] ?? "全部"}）的全部使用者。`}
+              </p>
+            )}
+            <div className="mt-4 rounded-xl border border-[#e2e8f0] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold">收件人預覽</p>
+                <Button size="sm" variant="ghost" onClick={() => void refreshPreview()}>重新計算</Button>
+              </div>
+              {previewLoading && <Skeleton lines={2} />}
+              {!previewLoading && preview && (
+                <>
+                  <p className="mt-2 text-2xl font-black tabular-nums">{preview.count} <span className="text-sm font-bold text-slate-500">人</span></p>
+                  {preview.sample.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-xs text-slate-600">
+                      {preview.sample.map((user) => <li key={user.id} className="break-all">{user.name}・{user.novaId}・{user.email}</li>)}
+                      {preview.count > preview.sample.length && <li className="text-slate-400">…等 {preview.count} 人</li>}
+                    </ul>
+                  )}
+                  {preview.warnings?.map((warning) => <p key={warning} className="mt-2 text-xs font-bold text-amber-700">{warning}</p>)}
+                  {!preview.smtpConfigured && sendChannel !== "notification" && (
+                    <p className="mt-2 text-xs font-bold text-rose-600">SMTP 未設定，現在寄出會被拒絕，請先設定 Gmail SMTP。</p>
+                  )}
+                </>
+              )}
+              {!previewLoading && !preview && <p className="mt-2 text-xs text-slate-400">尚無預覽資料。</p>}
+            </div>
+            <Button
+              full
+              className="mt-4"
+              disabled={(sendChannel !== "notification" && !overview.data?.smtpConfigured) || (preview?.count ?? 0) === 0}
+              onClick={() => setConfirmSend(true)}
+            >
+              確認並寄出{preview ? `（${preview.count} 人）` : ""}
+            </Button>
+            {sendResult && (
+              <div className="mt-3 space-y-2 rounded-xl border border-teal-300/25 bg-teal-300/[.06] p-3 text-xs leading-5">
+                <p className="font-bold text-[#0b6fa4]">{sendResult.message ?? "已排入佇列"}</p>
+                <p className="break-all text-slate-500">任務編號：{sendResult.bulkSendId}</p>
+                {sendResult.capped && <p className="font-bold text-amber-700">已達 Gmail 單輪上限 400 封，剩餘收件人請明天再從同一任務續寄。</p>}
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="ghost" onClick={() => void fetchBulkStatus(sendResult.bulkSendId)}>查詢任務狀態</Button>
+                  <Button size="sm" variant="ghost" onClick={() => { setLogBulkId(sendResult.bulkSendId); setLogQuery({ kind: "mailing_bulk", bulkId: sendResult.bulkSendId, recipient: "" }); document.getElementById("send-logs")?.scrollIntoView({ behavior: "smooth" }); }}>查看寄送紀錄</Button>
+                </div>
+              </div>
+            )}
+            {bulkStatus && (
+              <div className="mt-3 rounded-xl border border-[#e2e8f0] p-3 text-xs leading-6">
+                <p><b>任務狀態：</b>{bulkStatus.status}・共 {bulkStatus.total} 人・已寄 {bulkStatus.sent}・失敗 {bulkStatus.failed}・跳過 {bulkStatus.skipped}（上限 {bulkStatus.cap}）</p>
+                {bulkStatus.error && <p className="text-rose-600">{bulkStatus.error}</p>}
+                {bulkStatus.completedAt && <p className="text-slate-500">完成：{formatTaipeiDateTime(bulkStatus.completedAt)}</p>}
+                {(bulkStatus.status === "partial_capped" || bulkStatus.status === "failed") && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Button size="sm" onClick={() => void resumeBulkSend(bulkStatus.id)} loading={resumeBusy}>續寄剩餘收件人</Button>
+                    <span className="text-slate-500">已寄過的不會重寄；提醒信續寄時寬限截止日以續寄當天重算。</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </Card>
+        </div>
+
+        {/* 大聲版即時預覽 */}
+        {loudPreview && (
+          <Card title="大聲版預覽" subtitle="這就是收件人會看到的樣子：紅色橫幅、大字截止日、登入按鈕。">
+            <div className="overflow-hidden rounded-2xl border border-[#e2e8f0]">
+              <div className="bg-[#e5484d] px-4 py-4 text-center text-2xl font-black text-white sm:text-3xl">⚠️ 帳號即將刪除</div>
+              <div className="space-y-3 bg-white p-4 sm:p-6">
+                <p className="text-center text-xl font-black leading-8 text-[#1e293b] sm:text-2xl">請在 {loudPreview.deadlineDate} 前重新登入</p>
+                <p className="text-sm leading-7 text-slate-600">
+                  {loudPreview.name}，你已經 {loudPreview.days} 天沒有登入 StudyNova（上次活動：{loudPreview.last}）。
+                </p>
+                <p className="text-sm font-bold leading-7 text-[#1e293b]">
+                  如果你在 {loudPreview.deadlineDate} 前沒有回來登入，你的帳號與全部學習資料可能會被永久刪除，且無法復原。是否刪除由 StudyNova 管理員決定。
+                </p>
+                <div className="pt-1 text-center">
+                  <a href={loudPreview.loginLink} className="focus-ring inline-block rounded-full bg-[#e5484d] px-6 py-3 text-base font-black text-white">立即登入，保住我的帳號</a>
+                  <p className="mt-2 break-all text-xs text-slate-400">{loudPreview.loginLink}</p>
+                </div>
+                <p className="text-xs leading-5 text-slate-400">登入後帳號即恢復正常；如有問題請聯絡客服。此信由 StudyNova 系統發送，請勿直接回覆。</p>
+              </div>
+            </div>
+            <p className="mt-3 text-xs leading-5 text-slate-500">
+              提醒信寄出成功後，該使用者的提醒紀錄會更新（提醒次數＋1、寬限期重設為新的 7 天）；寄送失敗時不寫提醒紀錄。
+            </p>
+          </Card>
+        )}
+      </section>
+
+      {/* --------------------------------------------------------- 範本管理 */}
+      <section className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.18em] text-[#0b6fa4]/75">Templates</p>
+            <h2 className="mt-1 text-xl font-bold">範本管理</h2>
+            <p className="mt-1 text-xs leading-5 text-slate-500">範本支援 {"{{name}}"}、{"{{novaId}}"}、{"{{email}}"}、{"{{daysInactive}}"}、{"{{lastActiveDate}}"}、{"{{deadlineDate}}"}、{"{{loginLink}}"}、{"{{reason}}"} 等變數。</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => startNewTemplate("general")}>新增範本</Button>
+            {!hasLoudTemplate && <Button size="sm" variant="outline" onClick={createLoudTemplate} loading={templateBusy}>建立大聲版提醒範本</Button>}
+          </div>
+        </div>
+        {templatesQuery.loading && <Skeleton lines={3} />}
+        {templatesQuery.error && <ErrorState message={templatesQuery.error} onRetry={templatesQuery.reload} />}
+        {!templatesQuery.loading && !(templatesQuery.data?.templates.length) && (
+          <EmptyState icon="✉" title="還沒有任何範本" hint="先建立一個範本，或建立大聲版不活躍提醒範本。" />
+        )}
+        <div className="grid gap-3 lg:grid-cols-2">
+          {(templatesQuery.data?.templates ?? []).map((template) => (
+            <article key={template.id} className="min-w-0 rounded-2xl border border-[#e2e8f0] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate font-bold text-[#1e293b]">{template.name}</p>
+                  <p className="mt-0.5 text-xs text-slate-500">{SCENARIO_LABEL[template.scenario] ?? template.scenario}・更新於 {formatTaipeiDate(template.updatedAt)}</p>
+                </div>
+                <Badge tone={template.scenario === "inactivity_warning" ? "rose" : "muted"}>{SCENARIO_LABEL[template.scenario] ?? template.scenario}</Badge>
+              </div>
+              <p className="mt-2 break-words text-sm font-semibold leading-6">{template.subject}</p>
+              <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-xs leading-5 text-slate-500">{template.body}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => { selectTemplate(template.id); document.getElementById("send-zone")?.scrollIntoView({ behavior: "smooth" }); }}>用這個寄送</Button>
+                <Button size="sm" variant="ghost" onClick={() => void runGenerate(template, { deadlineDate: taipeiDatePlusDays(7), loginLink, daysInactive: "42", lastActiveDate: formatTaipeiDate(new Date(Date.now() - 42 * 86400000)) })}>預覽渲染</Button>
+                <Button size="sm" variant="ghost" onClick={() => { setTemplateForm({ id: template.id, name: template.name, scenario: template.scenario, subject: template.subject, body: template.body, variables: template.variables.join(", ") }); setGenerateResult(null); }}>編輯</Button>
+                <Button size="sm" variant="ghost" onClick={() => void deleteTemplate(template.id, template.name)}>刪除</Button>
+              </div>
+            </article>
+          ))}
+        </div>
+
+        {generateResult && (
+          <div className="rounded-2xl border border-[#e2e8f0] bg-[#F4FAF9] p-4">
+            <p className="text-sm font-bold">渲染預覽（{generateFor}）</p>
+            <p className="mt-2 break-words text-sm font-semibold">主旨：{generateResult.subject}</p>
+            {generateResult.missingVariables.length > 0 && (
+              <p className="mt-1 text-xs font-bold text-amber-700">缺少變數：{generateResult.missingVariables.join("、")}（已保留原文，未靜默刪除）</p>
+            )}
+            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-white p-3 text-xs leading-6 text-slate-600">{generateResult.body}</pre>
+            {generateResult.html && (
+              <div className="mt-3 overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
+                <div dangerouslySetInnerHTML={{ __html: generateResult.html }} />
+              </div>
+            )}
+          </div>
+        )}
+
+        <Card title={templateForm.id ? "編輯範本" : "新增範本"} subtitle="變數用半形逗號分隔，例如：name, deadlineDate, loginLink">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="範本名稱" required><Input value={templateForm.name} onChange={(event) => setTemplateForm({ ...templateForm, name: event.target.value })} placeholder="例如：不活躍提醒（大聲版）" /></Field>
+            <Field label="情境">
+              <Select value={templateForm.scenario} onChange={(event) => setTemplateForm({ ...templateForm, scenario: event.target.value })}>
+                <option value="inactivity_warning">不活躍提醒</option>
+                <option value="general">一般通知</option>
+                <option value="announcement">公告轉寄</option>
+                <option value="custom">自訂</option>
+              </Select>
+            </Field>
+          </div>
+          <div className="mt-3 grid gap-3">
+            <Field label="主旨"><Input value={templateForm.subject} onChange={(event) => setTemplateForm({ ...templateForm, subject: event.target.value })} /></Field>
+            <Field label="內文"><Textarea value={templateForm.body} onChange={(event) => setTemplateForm({ ...templateForm, body: event.target.value })} className="!min-h-[140px]" /></Field>
+            <Field label="可用變數"><Input value={templateForm.variables} onChange={(event) => setTemplateForm({ ...templateForm, variables: event.target.value })} placeholder="name, deadlineDate, loginLink" /></Field>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button onClick={saveTemplate} loading={templateBusy}>{templateForm.id ? "儲存修改" : "建立範本"}</Button>
+            {templateForm.id && <Button variant="outline" onClick={() => startNewTemplate("general")}>取消編輯</Button>}
+          </div>
+        </Card>
+      </section>
+
+      {/* --------------------------------------------------------- 文案產生器 */}
+      <section className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#0b6fa4]/75">Copy generator</p>
+          <h2 className="mt-1 text-xl font-bold">文案產生器</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-500">選情境範本、填變數，產生純文字版與 Email 版文案：複製後貼給使用者，或帶入寄送區直接寄出。</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="範本">
+            <Select value={copyTemplateId} onChange={(event) => { setCopyTemplateId(event.target.value); setCopyVariables({}); setCopyResult(null); }}>
+              <option value="">請選擇範本…</option>
+              {(templatesQuery.data?.templates ?? []).map((template) => (
+                <option key={template.id} value={template.id}>{template.name}（{SCENARIO_LABEL[template.scenario] ?? template.scenario}）</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="帶入指定使用者（選填）" hint="有選時，{{name}} 等變數會用該使用者的資料">
+            <Select value={singleUser?.id ?? ""} onChange={(event) => {
+              const found = specificUsers.find((u) => u.id === event.target.value) ?? (singleUser?.id === event.target.value ? singleUser : null);
+              if (found) setSingleUser(found);
+            }}>
+              <option value="">用範例值</option>
+              {singleUser && <option value={singleUser.id}>{singleUser.name}・{singleUser.novaId}</option>}
+              {specificUsers.filter((u) => u.id !== singleUser?.id).map((u) => <option key={u.id} value={u.id}>{u.name}・{u.novaId}</option>)}
+            </Select>
+          </Field>
+        </div>
+        {copyTemplate && copyVariableList.length > 0 && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {copyVariableList.map((name) => (
+              <Field key={name} label={`{{${name}}}`}>
+                <Input
+                  value={copyVariables[name] ?? ""}
+                  onChange={(event) => setCopyVariables((prev) => ({ ...prev, [name]: event.target.value }))}
+                  placeholder={name === "deadlineDate" ? taipeiDatePlusDays(7) : name === "loginLink" ? loginPageLink : name === "reason" ? "例如：申訴審核通過" : ""}
+                />
+              </Field>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={runCopyGenerate} disabled={!copyTemplate}>產生文案</Button>
+          <Button variant="outline" onClick={bringCopyToComposer} disabled={!copyTemplate}>帶入寄送區寄出</Button>
+        </div>
+        {copyResult && (
+          <div className="grid gap-3 lg:grid-cols-2">
+            <div className="min-w-0 rounded-2xl border border-[#e2e8f0] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold">純文字版</p>
+                <Button size="sm" variant="ghost" onClick={() => void copyText(`${copyResult.subject}\n\n${copyResult.body}`, toast, "已複製純文字版")}>複製純文字版</Button>
+              </div>
+              <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[#f1f5f9] p-3 text-xs leading-6 text-slate-600">{copyResult.subject}{"\n\n"}{copyResult.body}</pre>
+            </div>
+            <div className="min-w-0 rounded-2xl border border-[#e2e8f0] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold">Email 版</p>
+                <Button size="sm" variant="ghost" onClick={() => void copyText(copyResult.html, toast, "已複製 Email 版 HTML")}>複製 Email 版</Button>
+              </div>
+              {copyResult.html
+                ? <div className="mt-2 max-h-80 overflow-auto rounded-xl border border-[#e2e8f0]"><div dangerouslySetInnerHTML={{ __html: copyResult.html }} /></div>
+                : <p className="mt-2 text-xs text-slate-400">此範本沒有 Email 版 HTML，請用純文字版。</p>}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* ------------------------------------------- 行政工具（自 support 頁搬入，常駐展開） */}
+      <section className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#0b6fa4]/75">Admin tools</p>
+          <h2 className="mt-1 text-xl font-bold">行政工具與連結產生</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-500">密碼重設、獎勵連結、通知信與寄送紀錄集中管理（原在「回報與表單回覆」頁，現已搬到這裡）。</p>
+        </div>
+
+        <Card title="連結與郵件紀錄" subtitle="所有使用者獎勵／重設連結，以及寄出的郵件內容與狀態。">
+          <div className="mb-3 flex justify-end"><Button size="sm" variant="ghost" onClick={() => void communication.reload()}>重新整理紀錄</Button></div>
+          {communication.loading && <Skeleton lines={3} />}
+          {communication.error && <ErrorState message={communication.error} onRetry={communication.reload} />}
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div className="min-w-0 space-y-2">
+              <p className="text-sm font-semibold">產生的連結（{communication.data?.links.length ?? 0}）</p>
+              {(communication.data?.links ?? []).map((item) => (
+                <details key={String(item.id)} className="rounded-xl border border-[#e2e8f0] bg-white p-3 text-xs">
+                  <summary className="cursor-pointer break-all"><b>{String(item.kind)}</b>・{String(item.recipient || "未指定收件人")}・{formatTaipeiDateTime(String(item.createdAt))}</summary>
+                  <pre className="mt-2 whitespace-pre-wrap break-all text-slate-500">{JSON.stringify(item, null, 2)}</pre>
+                </details>
+              ))}
+            </div>
+            <div className="min-w-0 space-y-2">
+              <p className="text-sm font-semibold">郵件訊息（{communication.data?.emails.length ?? 0}）</p>
+              {(communication.data?.emails ?? []).map((item) => (
+                <details key={String(item.id)} className="rounded-xl border border-[#e2e8f0] bg-white p-3 text-xs">
+                  <summary className="cursor-pointer break-all"><b>{String(item.status)}</b>・{String(item.recipient)}・{String(item.subject)}</summary>
+                  <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-slate-500">{JSON.stringify(item, null, 2)}</pre>
+                </details>
+              ))}
+            </div>
+          </div>
+        </Card>
+
+        <div className="grid gap-4 xl:grid-cols-2">
+          <Card title="產生密碼重設連結" subtitle="一次性限時連結，可複製給使用者。">
+            <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr_120px_auto] sm:items-end">
+              <Field label="使用者 Email"><Input type="email" value={resetForm.email} onChange={(event) => setResetForm({ ...resetForm, email: event.target.value })} placeholder="student@example.com" /></Field>
+              <Field label="申請原因"><Input value={resetForm.reason} onChange={(event) => setResetForm({ ...resetForm, reason: event.target.value })} /></Field>
+              <Field label="期限（分鐘）"><Input type="number" min={10} max={10080} value={resetForm.expiresMinutes} onChange={(event) => setResetForm({ ...resetForm, expiresMinutes: event.target.value })} /></Field>
+              <Button onClick={async () => { try { const result = await apiPost<{ link: string; expiresAt: string; customerMessage: string }>("/admin/password-reset-links", { email: resetForm.email, reason: resetForm.reason, expiresMinutes: Number(resetForm.expiresMinutes) }); setResetResult(result); toast.push("success", "已產生密碼重設連結"); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生</Button>
+            </div>
+            {resetResult && <div className="mt-3 space-y-2 rounded-xl border border-amber-300/25 bg-amber-300/[.06] p-3 text-xs"><p className="text-[#92400e]">有效期限：{formatTaipeiDateTime(resetResult.expiresAt)}</p><Input readOnly value={resetResult.link} /><Button size="sm" variant="ghost" onClick={() => void copyText(resetResult.link, toast, "已複製連結")}>複製連結</Button><pre className="whitespace-pre-wrap break-all rounded-lg bg-[#f1f5f9] p-2 text-slate-500">{resetResult.customerMessage}</pre></div>}
+          </Card>
+          <Card title="分類連結中心" subtitle="產生 Pro、Nova、申訴與測試員相關的限時連結。">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="連結分類">
+                <Select value={linkForm.kind} onChange={(event) => setLinkForm({ ...linkForm, kind: event.target.value })}>
+                  <option value="password_reset">密碼重設</option>
+                  <option value="appeal">帳號申訴</option>
+                  <option value="reactivate">帳號重新啟動</option>
+                  <option value="pro_reward">Pro 資格</option>
+                  <option value="nova_reward">Nova 獎勵</option>
+                  <option value="tester_approved">測試員通過</option>
+                  <option value="tester_rejected">測試員不通過</option>
+                </Select>
+              </Field>
+              <Field label="有效時間（分鐘）"><Input type="number" min={10} value={linkForm.expiresMinutes} onChange={(event) => setLinkForm({ ...linkForm, expiresMinutes: event.target.value })} /></Field>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <Field label="使用者 Email（測試員連結必填）"><Input type="email" value={linkForm.email} onChange={(event) => setLinkForm({ ...linkForm, email: event.target.value })} placeholder="student@example.com" /></Field>
+              <Field label="獎勵數值（天數／點數）"><Input type="number" min={1} value={linkForm.value} onChange={(event) => setLinkForm({ ...linkForm, value: event.target.value })} /></Field>
+            </div>
+            <div className="mt-3"><Field label="原因"><Input value={linkForm.reason} onChange={(event) => setLinkForm({ ...linkForm, reason: event.target.value })} placeholder="例如：申訴審核通過" /></Field></div>
+            <Button className="mt-3" onClick={async () => { try { const result = await apiPost<{ link: string; code?: string; label: string; expiresAt?: string | null; customerMessage: string }>("/admin/action-links", { kind: linkForm.kind, email: linkForm.email || undefined, value: Number(linkForm.value), expiresMinutes: Number(linkForm.expiresMinutes), reason: linkForm.reason || undefined, baseUrl: window.location.origin }); setLinkResult(result); toast.push("success", `已產生${result.label}`); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生連結</Button>
+            {linkResult && <div className="mt-3 space-y-2 rounded-xl border border-teal-300/25 bg-teal-300/[.06] p-3 text-xs"><b className="text-[#0b6fa4]">{linkResult.label}</b><Input readOnly value={linkResult.link} /><Button size="sm" variant="ghost" onClick={() => void copyText(linkResult.link, toast, "已複製連結")}>複製連結</Button>{linkResult.code && <p className="break-all text-slate-500">兌換碼：{linkResult.code}</p>}{linkResult.expiresAt && <p className="text-slate-500">有效期限：{formatTaipeiDateTime(linkResult.expiresAt)}</p>}<pre className="whitespace-pre-wrap break-all rounded-lg bg-[#f1f5f9] p-2 text-slate-500">{linkResult.customerMessage}</pre></div>}
+          </Card>
+        </div>
+
+        <Card title="StudyNova 帳號通知信" subtitle="單封帳號通知信：指定 Email 寄送，適合測試或個別處理。">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="收件 Email"><Input type="email" value={emailForm.to} onChange={(event) => setEmailForm({ ...emailForm, to: event.target.value })} /></Field>
+            <Field label="使用者名稱"><Input value={emailForm.displayName} onChange={(event) => setEmailForm({ ...emailForm, displayName: event.target.value })} /></Field>
+            <Field label="信件類型">
+              <Select value={emailForm.kind} onChange={(event) => setEmailForm({ ...emailForm, kind: event.target.value })}>
+                <option value="reactivate">帳號重新啟動</option>
+                <option value="password_reset">密碼重設</option>
+                <option value="pro_reward">Pro／獎勵資格</option>
+                <option value="inactivity_warning">不活躍提醒（手動單封）</option>
+              </Select>
+            </Field>
+            <Field label="連結"><Input type="url" value={emailForm.link} onChange={(event) => setEmailForm({ ...emailForm, link: event.target.value })} placeholder={loginPageLink} /></Field>
+          </div>
+          <Field label="補充內容（選填）"><Textarea value={emailForm.note} onChange={(event) => setEmailForm({ ...emailForm, note: event.target.value })} className="!min-h-[80px]" /></Field>
+          <Button className="mt-3" onClick={async () => { try { const result = await apiPost<{ sent: boolean; reason?: string; customerMessage: string }>("/admin/account-emails", emailForm); setEmailResult(result.customerMessage); toast.push("success", result.sent ? "已寄出品牌通知信" : `模板已建立；${result.reason ?? "尚未寄出"}`); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生並寄送信件</Button>
+          {emailResult && <pre className="mt-3 whitespace-pre-wrap break-all rounded-xl bg-[#f1f5f9] p-3 text-xs leading-6 text-slate-500">{emailResult}</pre>}
+        </Card>
+
+        <Card title="常用連結快速複製" subtitle="邀請、公告、題庫與登入頁連結，一鍵複製貼給使用者。">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="我的邀請連結" hint="好友用此連結註冊，獎勵於好友開始使用後發放">
+              <div className="flex gap-2">
+                <Input readOnly value={inviteLink || "載入中…"} className="min-w-0 flex-1" />
+                <Button size="sm" variant="ghost" disabled={!inviteLink} onClick={() => void copyText(inviteLink, toast, "已複製邀請連結")}>複製</Button>
+              </div>
+            </Field>
+            <Field label="登入頁連結" hint="提醒信裡的登入連結就是這個">
+              <div className="flex gap-2">
+                <Input readOnly value={loginPageLink} className="min-w-0 flex-1" />
+                <Button size="sm" variant="ghost" onClick={() => void copyText(loginPageLink, toast, "已複製登入頁連結")}>複製</Button>
+              </div>
+            </Field>
+            <Field label="題庫連結" hint="依年級與學期產生題庫頁連結">
+              <div className="flex flex-wrap gap-2">
+                <Select value={paperGrade} onChange={(event) => setPaperGrade(event.target.value)}><option value="1">國一</option><option value="2">國二</option><option value="3">國三</option><option value="4">高一</option><option value="5">高二</option><option value="6">高三</option></Select>
+                <Select value={paperSemester} onChange={(event) => setPaperSemester(event.target.value)}><option value="1">上學期</option><option value="2">下學期</option></Select>
+                <Input readOnly value={paperLink} className="min-w-0 flex-1" />
+                <Button size="sm" variant="ghost" onClick={() => void copyText(paperLink, toast, "已複製題庫連結")}>複製</Button>
+              </div>
+            </Field>
+            <Field label="公告連結" hint="公告本身的連結（預設為儀表板）">
+              <div className="space-y-2">
+                {(announcements.data?.announcements ?? []).slice(0, 5).map((item) => (
+                  <div key={item.id} className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-xs">{item.title}</span>
+                    <Button size="sm" variant="ghost" onClick={() => void copyText(`${origin}${item.link}`, toast, "已複製公告連結")}>複製連結</Button>
+                  </div>
+                ))}
+                {!announcements.data?.announcements.length && <span className="text-xs text-slate-400">尚無公告</span>}
+              </div>
+            </Field>
+          </div>
+        </Card>
+      </section>
+
+      {/* ----------------------------------------------------------- 寄送紀錄 */}
+      <section id="send-logs" className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.18em] text-[#0b6fa4]/75">Send logs</p>
+          <h2 className="mt-1 text-xl font-bold">寄送紀錄</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-500">依種類、任務編號或收件 Email 篩選寄送紀錄；最近的大量寄送任務列在下方。</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+          <Field label="種類">
+            <Select value={logKind} onChange={(event) => setLogKind(event.target.value)}>
+              <option value="">全部</option>
+              <option value="mailing_bulk">大量寄送</option>
+              <option value="inactivity_warning">不活躍提醒</option>
+              <option value="account">帳號通知</option>
+            </Select>
+          </Field>
+          <Field label="任務編號"><Input value={logBulkId} onChange={(event) => setLogBulkId(event.target.value)} placeholder="mailing bulk-send id" /></Field>
+          <Field label="收件 Email（片段）"><Input value={logRecipient} onChange={(event) => setLogRecipient(event.target.value)} placeholder="例如：@example.com" /></Field>
+          <Button onClick={() => setLogQuery({ kind: logKind, bulkId: logBulkId.trim(), recipient: logRecipient.trim() })}>查詢紀錄</Button>
+        </div>
+        {filteredLogs.loading && <Skeleton lines={3} />}
+        {filteredLogs.error && <ErrorState message={filteredLogs.error} onRetry={filteredLogs.reload} />}
+        {filteredLogs.data && (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div className="min-w-0 space-y-2">
+              <p className="text-sm font-semibold">郵件訊息（{filteredLogs.data.emails.length}）</p>
+              {filteredLogs.data.emails.map((item) => (
+                <details key={String(item.id)} className="rounded-xl border border-[#e2e8f0] bg-white p-3 text-xs">
+                  <summary className="cursor-pointer break-all"><b>{String(item.status)}</b>・{String(item.recipient)}・{String(item.subject)}</summary>
+                  <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-slate-500">{JSON.stringify(item, null, 2)}</pre>
+                </details>
+              ))}
+              {!filteredLogs.data.emails.length && <EmptyState icon="◇" title="沒有符合條件的郵件紀錄" />}
+            </div>
+            <div className="min-w-0 space-y-2">
+              <p className="text-sm font-semibold">產生的連結（{filteredLogs.data.links.length}）</p>
+              {filteredLogs.data.links.map((item) => (
+                <details key={String(item.id)} className="rounded-xl border border-[#e2e8f0] bg-white p-3 text-xs">
+                  <summary className="cursor-pointer break-all"><b>{String(item.kind)}</b>・{String(item.recipient || "未指定收件人")}・{formatTaipeiDateTime(String(item.createdAt))}</summary>
+                  <pre className="mt-2 whitespace-pre-wrap break-all text-slate-500">{JSON.stringify(item, null, 2)}</pre>
+                </details>
+              ))}
+              {!filteredLogs.data.links.length && <EmptyState icon="◇" title="沒有符合條件的連結紀錄" />}
+            </div>
+          </div>
+        )}
+        <div className="rounded-2xl border border-[#e2e8f0] p-4">
+          <p className="text-sm font-bold">最近的大量寄送任務</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Input value={bulkLookupId} onChange={(event) => setBulkLookupId(event.target.value)} placeholder="輸入任務編號查詢狀態" className="min-w-0 flex-1" />
+            <Button size="sm" variant="outline" disabled={!bulkLookupId.trim()} onClick={() => void fetchBulkStatus(bulkLookupId.trim())}>查詢狀態</Button>
+          </div>
+          <ul className="mt-3 space-y-2 text-xs leading-5">
+            {(overview.data?.recentBulkSends ?? []).map((send) => (
+              <li key={send.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F4FAF9] px-3 py-2">
+                <span className="min-w-0 break-all">
+                  <b>{SCENARIO_LABEL[send.scenario] ?? send.scenario}</b>・{send.channel}・{send.status}・共 {send.total} 人・已寄 {send.sent}・失敗 {send.failed}
+                  <span className="block text-slate-400">{formatTaipeiDateTime(send.createdAt)}</span>
+                </span>
+                <Button size="sm" variant="ghost" onClick={() => void fetchBulkStatus(send.id)}>狀態</Button>
+              </li>
+            ))}
+            {!(overview.data?.recentBulkSends?.length) && <li className="text-slate-400">尚無大量寄送任務。</li>}
+          </ul>
+          {bulkStatus && (
+            <div className="mt-3 rounded-xl border border-[#e2e8f0] p-3 text-xs leading-6">
+              <p><b>任務狀態：</b>{bulkStatus.status}・共 {bulkStatus.total} 人・已寄 {bulkStatus.sent}・失敗 {bulkStatus.failed}・跳過 {bulkStatus.skipped}（上限 {bulkStatus.cap}）</p>
+              {bulkStatus.error && <p className="text-rose-600">{bulkStatus.error}</p>}
+              {bulkStatus.completedAt && <p className="text-slate-500">完成：{formatTaipeiDateTime(bulkStatus.completedAt)}</p>}
+              {(bulkStatus.status === "partial_capped" || bulkStatus.status === "failed") && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Button size="sm" onClick={() => void resumeBulkSend(bulkStatus.id)} loading={resumeBusy}>續寄剩餘收件人</Button>
+                  <span className="text-slate-500">已寄過的不會重寄；提醒信續寄時寬限截止日以續寄當天重算。</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------- Modals */}
+      <Modal open={confirmSend} onClose={() => setConfirmSend(false)} title="確認寄出">
+        <div className="space-y-3 text-sm leading-7">
+          <p>
+            收件人：<b>{preview ? `${preview.count} 人` : "計算中…"}</b>
+            {audienceMode === "grade" && `（${GRADE_LABEL[Number(gradePick)]}，久未登入名單內）`}
+            {audienceMode === "inactive" && selectedIds.length > 0 && `（名單已勾選 ${selectedIds.length} 人）`}
+          </p>
+          <p>管道：<b>{sendChannel === "email" ? "只寄 Email" : sendChannel === "notification" ? "只發站內通知（＋推播）" : "Email＋站內通知都寄"}</b></p>
+          {sendChannel !== "notification" && (
+            <>
+              <p>範本：<b>{selectedTemplate?.name ?? "未選擇"}</b></p>
+              <p className="break-words">主旨：<b>{emailSubject || "（未填）"}</b></p>
+              {sendAt && <p>排程：<b>{sendAt}（台北時間）</b></p>}
+            </>
+          )}
+          {(sendChannel === "notification" || sendChannel === "both") && <p>通知標題：<b>{notifTitle.trim() || emailSubject || "（未填）"}</b></p>}
+          <p className="rounded-xl bg-amber-300/[.07] p-3 text-xs leading-5 text-[#92400e]">
+            寄出後無法收回。大量寄送單輪最多 400 封 Email，超過的收件人不會寄出，請隔天從同一任務續寄。
+            不活躍提醒信寄出成功後，收件人的提醒紀錄會更新（提醒次數＋1、寬限期重設為新的 7 天）。
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirmSend(false)}>取消</Button>
+            <Button onClick={() => void submitSend()} disabled={(sendChannel !== "notification" && !overview.data?.smtpConfigured) || (preview?.count ?? 0) === 0}>
+              確認寄出
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {deleteTarget && (
+        <Modal open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title={`刪除 ${deleteTarget.name} 的帳號？`}>
+          <div className="space-y-3 text-sm leading-7">
+            <p>這會呼叫既有的會員管理刪除流程（永久刪除帳號與全部資料，無法復原）。是否刪除由你決定；系統不會自動刪除。</p>
+            <Field label="刪除原因" required><Input value={deleteReason} onChange={(event) => setDeleteReason(event.target.value)} /></Field>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="ghost" onClick={() => setDeleteTarget(null)}>取消</Button>
+              <Button variant="danger" onClick={async () => {
+                try {
+                  const result = await apiPost<{ results: Array<{ userId: string; ok: boolean; detail: string }> }>("/admin/users/bulk", {
+                    userIds: [deleteTarget.id],
+                    action: "delete_account",
+                    reason: deleteReason,
+                  });
+                  const item = result.results[0];
+                  if (item?.ok) {
+                    toast.push("success", `已刪除 ${deleteTarget.name} 的帳號`);
+                    setDeleteTarget(null);
+                    await inactive.reload();
+                    await overview.reload();
+                  } else {
+                    toast.push("error", item?.detail ?? "刪除失敗");
+                  }
+                } catch (error) {
+                  toast.push("error", errorMessage(error));
+                }
+              }}>確認刪除</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

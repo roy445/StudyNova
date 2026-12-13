@@ -52,6 +52,8 @@ import {
   linkGenerationLogs,
   testerDecisionLinks,
   emailMessageLogs,
+  mailingTemplates,
+  mailingBulkSends,
   customizationCategories,
   customizationVersions,
   pushSubscriptions,
@@ -82,6 +84,7 @@ import { analysisPrompt, qualityGate } from "../question-analysis";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
 import { checkDisplayName } from "../name-moderation";
 import { getRegistrationControl } from "../registration";
+import { ensureDefaultTemplates, generateTemplatePreview, getMailingOverview, listInactiveUsers, recordManualReminder, resolveMailingRecipients, startMailingBulkSend } from "../mailing";
 import { getPkConfig, normalizePkConfig } from "../pk-config";
 import { finishPkMatch } from "./pk-routes";
 import { publishPkEvent } from "../pk-realtime";
@@ -2052,6 +2055,16 @@ export const routes: RouteDef[] = [
       if (!body.link && body.kind !== "inactivity_warning") throw badRequest("此類型通知信需要登入或操作連結");
       const message = accountEmailTemplate({ ...body, link: body.link ?? `${new URL(ctx.req.url).origin}/login` });
       const result = await sendAccountEmail(body.to, message, { actorId: ctx.requireUser().userId, kind: body.kind, displayName: body.displayName, metadata: { source: "account-emails", link: body.link, note: body.note ?? "" } });
+      // 單封不活躍提醒信寄出成功時，順手寫手動提醒紀錄（重設 7 天寬限期、
+      // 次數 +1、清除舊自動排程殘留）。寄送失敗不寫；寫入失敗不影響回應。
+      if (body.kind === "inactivity_warning" && result.sent) {
+        try {
+          const target = (await db.select({ userId: users.userId }).from(users).where(eq(users.email, body.to)).limit(1))[0];
+          if (target) await recordManualReminder(target.userId);
+        } catch (error) {
+          console.error("[account-emails] failed to record manual reminder", { to: body.to, error });
+        }
+      }
       return { ...result, subject: message.subject, customerMessage: message.text };
     },
   }),
@@ -2062,11 +2075,286 @@ export const routes: RouteDef[] = [
     auth: "admin",
     handler: async (ctx) => {
       const limit = Math.min(200, Math.max(1, Number(ctx.query.get("limit") ?? 100)));
+      const kind = (ctx.query.get("kind") ?? "").trim();
+      const mailingBulkSendId = (ctx.query.get("mailingBulkSendId") ?? "").trim();
+      const recipient = (ctx.query.get("recipient") ?? "").trim();
       const [links, emails] = await Promise.all([
         db.select().from(linkGenerationLogs).orderBy(desc(linkGenerationLogs.createdAt)).limit(limit),
-        db.select().from(emailMessageLogs).orderBy(desc(emailMessageLogs.createdAt)).limit(limit),
+        db
+          .select()
+          .from(emailMessageLogs)
+          .where(
+            and(
+              kind ? eq(emailMessageLogs.kind, kind) : undefined,
+              mailingBulkSendId ? sql`${emailMessageLogs.metadata}->>'mailingBulkSendId' = ${mailingBulkSendId}` : undefined,
+              recipient ? ilike(emailMessageLogs.recipient, `%${recipient}%`) : undefined,
+            ),
+          )
+          .orderBy(desc(emailMessageLogs.createdAt))
+          .limit(limit),
       ]);
       return { links, emails, generatedAt: new Date().toISOString() };
+    },
+  }),
+
+  /* ------------------------------------------------- mailing center */
+  route({
+    method: "GET",
+    path: "/admin/mailing/overview",
+    auth: "admin",
+    handler: async () => {
+      await ensureDefaultTemplates();
+      return getMailingOverview();
+    },
+  }),
+
+  route({
+    method: "GET",
+    path: "/admin/mailing/inactive",
+    auth: "admin",
+    handler: async (ctx) => {
+      const flag = ctx.query.get("flag") ?? "all";
+      const q = ctx.query.get("q") ?? "";
+      const page = Math.max(1, Number(ctx.query.get("page") ?? 1) || 1);
+      const pageSize = Math.min(50, Math.max(10, Number(ctx.query.get("pageSize") ?? 25) || 25));
+      return listInactiveUsers({ flag, q, page, pageSize });
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/admin/mailing/recipients/preview",
+    auth: "admin",
+    handler: async (ctx) => {
+      const body = await ctx.json(
+        z.object({
+          // audience 選填：未指定時只取 userIds（不得預設 "all"，否則「單一 Email／
+          // 指定使用者」會誤解析成全體使用者）。
+          audience: z.enum(["all", "pro", "users", "admin", "group"]).optional(),
+          audienceIds: z.array(z.string().uuid()).max(500).default([]),
+          userIds: z.array(z.string().uuid()).max(500).default([]),
+          templateId: z.string().uuid().optional(),
+        }),
+      );
+      const { profiles, warnings } = await resolveMailingRecipients(body);
+      return { count: profiles.length, sample: profiles.slice(0, 5), smtpConfigured: smtpConfigured(), warnings };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/admin/mailing/send-email",
+    auth: "admin",
+    handler: async (ctx) => {
+      const admin = ctx.requireUser();
+      const body = await ctx.json(
+        z.object({
+          templateId: z.string().uuid(),
+          // audience 選填：未指定時只取 userIds（不得預設 "all"，否則「單一 Email／
+          // 指定使用者／測試信」會誤寄給全體使用者）。
+          audience: z.enum(["all", "pro", "users", "admin", "group"]).optional(),
+          audienceIds: z.array(z.string().uuid()).max(500).default([]),
+          userIds: z.array(z.string().uuid()).max(500).default([]),
+          variables: z.record(z.string(), z.string()).default({}),
+          sendAt: z.string().datetime().optional(),
+          confirm: z.boolean(),
+        }),
+      );
+      if (body.confirm !== true) throw badRequest("請先確認寄送內容再送出");
+      if (!smtpConfigured()) throw badRequest("尚未設定 Gmail SMTP：SMTP_USER 與 SMTP_PASSWORD，無法寄信");
+      const template = (await db.select().from(mailingTemplates).where(eq(mailingTemplates.id, body.templateId)).limit(1))[0];
+      if (!template) throw notFound("找不到範本");
+      const sendAt = body.sendAt ? new Date(body.sendAt) : null;
+      const started = await startMailingBulkSend({
+        adminId: admin.userId,
+        channel: "email",
+        scenario: template.scenario,
+        templateId: template.id,
+        subject: template.subject,
+        body: template.body,
+        audience: body.audience,
+        audienceIds: body.audienceIds,
+        userIds: body.userIds,
+        variables: body.variables,
+        sendAt,
+        enqueue: (job) => queue().enqueue(job),
+      });
+      await adminLog({ actorId: admin.userId, action: "mailing.send_email", targetType: "mailing_bulk_send", targetId: started.bulkSendId, after: { templateId: template.id, scenario: template.scenario, total: started.total, sendAt: sendAt?.toISOString() ?? null }, ip: ctx.ip });
+      return { bulkSendId: started.bulkSendId, queued: started.queued, total: started.total, capped: started.capped, status: started.status, message: `已排入寄送佇列，共 ${started.total} 位收件人` };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/admin/mailing/send-notification",
+    auth: "admin",
+    handler: async (ctx) => {
+      const admin = ctx.requireUser();
+      const body = await ctx.json(
+        z.object({
+          title: z.string().min(1).max(160),
+          body: z.string().max(800),
+          link: z.string().max(240).optional(),
+          // audience 選填：未指定時只取 userIds（不得預設 "all"）。
+          audience: z.enum(["all", "pro", "users", "admin", "group"]).optional(),
+          audienceIds: z.array(z.string().uuid()).max(500).default([]),
+          userIds: z.array(z.string().uuid()).max(500).default([]),
+          push: z.boolean().default(true),
+          confirm: z.boolean(),
+        }),
+      );
+      if (body.confirm !== true) throw badRequest("請先確認寄送內容再送出");
+      const started = await startMailingBulkSend({
+        adminId: admin.userId,
+        channel: "notification",
+        scenario: "general",
+        subject: body.title,
+        body: body.body,
+        audience: body.audience,
+        audienceIds: body.audienceIds,
+        userIds: body.userIds,
+        link: body.link ?? "/dashboard",
+        push: body.push,
+        enqueue: (job) => queue().enqueue(job),
+      });
+      await adminLog({ actorId: admin.userId, action: "mailing.send_notification", targetType: "mailing_bulk_send", targetId: started.bulkSendId, after: { title: body.title, total: started.total }, ip: ctx.ip });
+      return { bulkSendId: started.bulkSendId, queued: started.queued, total: started.total, status: started.status };
+    },
+  }),
+
+  route({
+    method: "GET",
+    path: "/admin/mailing/templates",
+    auth: "admin",
+    handler: async () => {
+      await ensureDefaultTemplates();
+      const templates = await db.select().from(mailingTemplates).orderBy(desc(mailingTemplates.updatedAt));
+      return { templates };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/admin/mailing/templates",
+    auth: "admin",
+    handler: async (ctx) => {
+      const admin = ctx.requireUser();
+      const body = await ctx.json(
+        z.object({
+          name: z.string().min(1).max(80),
+          scenario: z.enum(["inactivity_warning", "general", "announcement", "custom"]),
+          subject: z.string().max(200).default(""),
+          body: z.string().max(10000).default(""),
+          variables: z.array(z.string().max(60)).max(50).default([]),
+        }),
+      );
+      const rows = await db.insert(mailingTemplates).values({ ...body, createdBy: admin.userId, updatedBy: admin.userId }).returning();
+      await adminLog({ actorId: admin.userId, action: "mailing.template.create", targetType: "mailing_template", targetId: rows[0].id, after: rows[0], ip: ctx.ip });
+      return new Response(JSON.stringify({ ok: true, data: { template: rows[0] } }), { status: 201, headers: { "content-type": "application/json" } });
+    },
+  }),
+
+  route({
+    method: "PATCH",
+    path: "/admin/mailing/templates/:id",
+    auth: "admin",
+    handler: async (ctx) => {
+      const admin = ctx.requireUser();
+      const body = await ctx.json(
+        z.object({
+          name: z.string().min(1).max(80).optional(),
+          scenario: z.enum(["inactivity_warning", "general", "announcement", "custom"]).optional(),
+          subject: z.string().max(200).optional(),
+          body: z.string().max(10000).optional(),
+          variables: z.array(z.string().max(60)).max(50).optional(),
+        }),
+      );
+      const before = (await db.select().from(mailingTemplates).where(eq(mailingTemplates.id, ctx.params.id)).limit(1))[0];
+      if (!before) throw notFound("找不到範本");
+      const rows = await db.update(mailingTemplates).set({ ...body, updatedBy: admin.userId, updatedAt: new Date() }).where(eq(mailingTemplates.id, before.id)).returning();
+      await adminLog({ actorId: admin.userId, action: "mailing.template.update", targetType: "mailing_template", targetId: before.id, before, after: rows[0], ip: ctx.ip });
+      return { template: rows[0] };
+    },
+  }),
+
+  route({
+    method: "DELETE",
+    path: "/admin/mailing/templates/:id",
+    auth: "admin",
+    handler: async (ctx) => {
+      const admin = ctx.requireUser();
+      const before = (await db.select().from(mailingTemplates).where(eq(mailingTemplates.id, ctx.params.id)).limit(1))[0];
+      if (!before) throw notFound("找不到範本");
+      await db.delete(mailingTemplates).where(eq(mailingTemplates.id, before.id));
+      await adminLog({ actorId: admin.userId, action: "mailing.template.delete", targetType: "mailing_template", targetId: before.id, before, ip: ctx.ip });
+      return { deleted: true };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/admin/mailing/templates/:id/generate",
+    auth: "admin",
+    handler: async (ctx) => {
+      const body = await ctx.json(
+        z.object({
+          userId: z.string().uuid().optional(),
+          variables: z.record(z.string(), z.string()).default({}),
+        }),
+      );
+      return generateTemplatePreview(ctx.params.id, { userId: body.userId, variables: body.variables });
+    },
+  }),
+
+  route({
+    method: "GET",
+    path: "/admin/mailing/bulk-sends/:id",
+    auth: "admin",
+    handler: async (ctx) => {
+      const row = (await db.select().from(mailingBulkSends).where(eq(mailingBulkSends.id, ctx.params.id)).limit(1))[0];
+      if (!row) throw notFound("找不到大量寄送任務");
+      return {
+        id: row.id,
+        scenario: row.scenario,
+        channel: row.channel,
+        status: row.status,
+        total: row.total,
+        sent: row.sent,
+        failed: row.failed,
+        skipped: row.skipped,
+        cap: row.cap,
+        error: row.error,
+        createdAt: row.createdAt,
+        completedAt: row.completedAt,
+      };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/admin/mailing/bulk-sends/:id/resume",
+    auth: "admin",
+    handler: async (ctx) => {
+      const admin = ctx.requireUser();
+      const body = await ctx.json(
+        z.object({
+          variables: z.record(z.string(), z.string()).default({}),
+          link: z.string().max(240).optional(),
+          push: z.boolean().optional(),
+        }),
+      );
+      const row = (await db.select().from(mailingBulkSends).where(eq(mailingBulkSends.id, ctx.params.id)).limit(1))[0];
+      if (!row) throw notFound("找不到大量寄送任務");
+      if (row.status === "done") throw badRequest("此任務已完成，不需續寄");
+      if (row.status === "queued" || row.status === "running") throw badRequest("任務尚未結束，請稍後再試");
+      const { queued } = await queue().enqueue({
+        name: "mailing_bulk_send",
+        payload: { bulkSendId: row.id, variables: body.variables, link: body.link, push: body.push },
+        uniqueKey: `mailing-bulk:${row.id}:continue:${row.sent}`,
+        runAt: new Date(),
+      });
+      await adminLog({ actorId: admin.userId, action: "mailing.bulk_send.resume", targetType: "mailing_bulk_send", targetId: row.id, after: { status: row.status, sent: row.sent }, ip: ctx.ip });
+      return { bulkSendId: row.id, queued, total: row.total, status: row.status };
     },
   }),
 

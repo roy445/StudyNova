@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   hashPassword,
   verifyPassword,
@@ -15,7 +16,7 @@ import {
 } from "@/server/core";
 import { fail, deriveErrorCode, lookupErrorCode, CATALOG_LIST, ERROR_CATALOG } from "@/server/errors";
 import { extractJson } from "@/server/ai";
-import { CRON_TASKS, isWeekOpen } from "@/server/queue";
+import { CRON_TASKS, INACTIVE_REMINDER_DISABLED_MESSAGE, isWeekOpen, jobHandlers } from "@/server/queue";
 
 describe("password hashing", () => {
   it("verifies the correct password and rejects wrong ones", () => {
@@ -85,6 +86,33 @@ describe("trend detection", () => {
 describe("scheduled learning reminders", () => {
   it("exposes the inactive reminder task", () => {
     expect(CRON_TASKS.some((task) => task.task === "inactive_reminder")).toBe(true);
+  });
+
+  it("marks the inactive reminder task as disabled (manual list instead)", () => {
+    const task = CRON_TASKS.find((t) => t.task === "inactive_reminder");
+    expect(task?.label).toContain("已停用，改手動名單");
+    expect(task?.schedule).toBe("已停用");
+  });
+
+  it("inactive_reminder is a no-op: returns the disabled message and does nothing", async () => {
+    // 即使有使用者早已過期也一樣：handler 不收使用者資料、不碰 DB、不寄信、不刪帳號。
+    expect(await jobHandlers.inactive_reminder({})).toBe(
+      "非活躍自動提醒已停用（手動名單制）：本次未寄信、未刪除任何帳號，請改用管理後台「寄件專區」的不活躍名單手動處理",
+    );
+    expect(INACTIVE_REMINDER_DISABLED_MESSAGE).toBe(
+      "非活躍自動提醒已停用（手動名單制）：本次未寄信、未刪除任何帳號，請改用管理後台「寄件專區」的不活躍名單手動處理",
+    );
+  });
+
+  it("the inactive_reminder handler body contains no db, email or notify calls", () => {
+    const source = readFileSync("src/server/queue.ts", "utf8");
+    const start = source.indexOf("async inactive_reminder()");
+    expect(start).toBeGreaterThan(-1);
+    const end = source.indexOf("\n  },", start);
+    const body = source.slice(start, end);
+    for (const forbidden of ["db.select", "db.update", "db.insert", "db.delete", "sendAccountEmail", "notify(", "deletedAccounts", "accountEmailTemplate"]) {
+      expect(body).not.toContain(forbidden);
+    }
   });
 
   it("keeps weekly exam scheduling deterministic", () => {

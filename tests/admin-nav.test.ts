@@ -61,6 +61,18 @@ describe("admin navigation", () => {
     }
   });
 
+  it("lists 寄件專區 under 會員與客服 with the inbox icon", () => {
+    const group = NAV_GROUPS.find((g) => g.label === "會員與客服");
+    expect(group).toBeDefined();
+    const item = group?.items.find((i) => i.href === "/admin/mailing");
+    expect(item).toBeDefined();
+    expect(item?.label).toBe("寄件專區");
+    expect(item?.icon).toBe("inbox");
+    const membersIndex = group?.items.findIndex((i) => i.href === "/admin/members") ?? -1;
+    const mailingIndex = group?.items.findIndex((i) => i.href === "/admin/mailing") ?? -1;
+    expect(mailingIndex).toBeGreaterThan(membersIndex);
+  });
+
   it("gives every user-facing feature on 功能總覽 a dedicated existing icon", () => {
     const symbolSource = readFileSync(join(repoRoot, "src", "components", "Symbol.tsx"), "utf8");
     const known = new Set(extractSymbolNames(symbolSource));

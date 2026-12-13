@@ -194,6 +194,7 @@ describe("Item 8 — admin nav keeps only what the current frontend needs", () =
       "/admin/system",
       "/admin/announcements",
       "/admin/members",
+      "/admin/mailing",
       "/admin/pro-renewals",
       "/admin/ai-usage",
       "/admin/question-banks",

@@ -1,0 +1,590 @@
+import { describe, expect, it } from "vitest";
+import { eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { emailMessageLogs, jobQueue, users } from "@/db/schema";
+import { INACTIVE_REMINDER_DISABLED_MESSAGE, runCronTask } from "@/server/queue";
+import {
+  DEFAULT_TEMPLATES,
+  MAILING_EMAILS_PER_RUN_CAP,
+  buildTemplateValues,
+  flagForUser,
+  htmlToText,
+  mailingHtmlShell,
+  renderTemplate,
+  resolveMailingRecipients,
+  runMailingBulkSend,
+  type MailingBulkSendRow,
+  type MailingRecipientProfile,
+  type MailingStore,
+} from "@/server/mailing";
+import { routes } from "@/server/routes/admin-routes";
+import { fail } from "@/server/core";
+
+const NOW = new Date("2026-12-13T12:00:00Z"); // 台北 2026-12-13 20:00
+const DAY = 86_400_000;
+const daysAgo = (n: number) => new Date(NOW.getTime() - n * DAY);
+
+/* ---------------------------------------------------------- 旗標邏輯 */
+
+describe("flagForUser", () => {
+  const base = {
+    lastLoginAt: daysAgo(40),
+    lastSeenAt: null,
+    createdAt: daysAgo(200),
+    inactiveReminderCount: 0,
+    inactiveFirstNotifiedAt: null as Date | null,
+  };
+
+  it("29 days inactive is not listed", () => {
+    expect(flagForUser({ ...base, lastLoginAt: daysAgo(29) }, NOW)).toBe("active");
+  });
+
+  it("30 days inactive, never reminded, is a reminder candidate", () => {
+    expect(flagForUser({ ...base, lastLoginAt: daysAgo(30) }, NOW)).toBe("reminder-candidate");
+  });
+
+  it("reminded 6 days ago is in-window", () => {
+    expect(
+      flagForUser({ ...base, inactiveReminderCount: 1, inactiveFirstNotifiedAt: daysAgo(6) }, NOW),
+    ).toBe("in-window");
+  });
+
+  it("reminded 7 days ago is a deletion candidate (boundary day counts)", () => {
+    expect(
+      flagForUser({ ...base, inactiveReminderCount: 1, inactiveFirstNotifiedAt: daysAgo(7) }, NOW),
+    ).toBe("deletion-candidate");
+  });
+
+  it("returns to active when the user came back after the reminder", () => {
+    expect(
+      flagForUser(
+        {
+          ...base,
+          lastLoginAt: daysAgo(2),
+          inactiveReminderCount: 2,
+          inactiveFirstNotifiedAt: daysAgo(10),
+        },
+        NOW,
+      ),
+    ).toBe("active");
+  });
+
+  it("ignores a stale deletionScheduledAt left by the old auto job", () => {
+    // 舊 job 殘留的排程不參與旗標計算：40 天未登入、從未手動提醒 → 待提醒，
+    // 不是刪除候選人；已提醒 3 天 → 寬限期內。
+    expect(flagForUser({ ...base }, NOW)).toBe("reminder-candidate");
+    expect(
+      flagForUser({ ...base, inactiveReminderCount: 1, inactiveFirstNotifiedAt: daysAgo(3) }, NOW),
+    ).toBe("in-window");
+  });
+});
+
+/* ---------------------------------------------------------- 範本渲染 */
+
+describe("renderTemplate", () => {
+  it("substitutes variables and HTML-escapes values", () => {
+    const { rendered, missingVariables } = renderTemplate("嗨 {{name}}，連結：{{loginLink}}", {
+      name: "<小明>&\"'",
+      loginLink: "https://example.com/login?a=1&b=2",
+    });
+    expect(rendered).toContain("嗨 &lt;小明&gt;&amp;&quot;&#39;");
+    expect(rendered).toContain("https://example.com/login?a=1&amp;b=2");
+    expect(missingVariables).toEqual([]);
+  });
+
+  it("keeps unknown variables verbatim and reports them", () => {
+    const { rendered, missingVariables } = renderTemplate("你好 {{name}}，{{unknown}} 留著", { name: "小明" });
+    expect(rendered).toBe("你好 小明，{{unknown}} 留著");
+    expect(missingVariables).toEqual(["unknown"]);
+  });
+
+  it("renders the login link as both button and plain text", () => {
+    const { rendered } = renderTemplate('<a href="{{loginLink}}">登入</a><br>{{loginLink}}', {
+      loginLink: "https://study-nova-psi.vercel.app/login",
+    });
+    expect(rendered).toContain('href="https://study-nova-psi.vercel.app/login"');
+    expect(rendered).toContain("<br>https://study-nova-psi.vercel.app/login");
+  });
+});
+
+describe("inactivity_warning default template", () => {
+  const user = {
+    displayName: "陳小明",
+    novaId: "NV-ABCD-1234",
+    email: "a@example.com",
+    lastLoginAt: new Date("2026-11-01T08:00:00Z"),
+    lastSeenAt: null,
+    createdAt: new Date("2026-09-01T00:00:00Z"),
+  };
+
+  it("builds Taipei deadline (+7d) and last-active date", () => {
+    const values = buildTemplateValues(user, {}, NOW);
+    expect(values.deadlineDate).toBe("2026-12-20");
+    expect(values.lastActiveDate).toBe("2026-11-01");
+    expect(values.daysInactive).toBe("42");
+    expect(values.loginLink).toBe("https://study-nova-psi.vercel.app/login");
+  });
+
+  it("renders the loud template: red banner, big deadline, login button, no auto-delete wording", () => {
+    const template = DEFAULT_TEMPLATES.find((t) => t.scenario === "inactivity_warning")!;
+    expect(template).toBeDefined();
+    const values = buildTemplateValues(user, {}, NOW);
+    const subject = renderTemplate(template.subject, values);
+    const body = renderTemplate(template.body, values);
+    expect(subject.rendered).toContain("2026-12-20");
+    expect(body.rendered).toContain("帳號即將刪除");
+    expect(body.rendered).toContain("請在 2026-12-20 前重新登入");
+    expect(body.rendered).toContain("陳小明，你已經 42 天沒有登入");
+    expect(body.rendered).toContain("上次活動：2026-11-01");
+    expect(body.rendered).toContain("可能會被永久刪除");
+    expect(body.rendered).toContain("是否刪除由 StudyNova 管理員決定");
+    expect(body.rendered).toContain("立即登入，保住我的帳號");
+    expect(body.rendered).toContain('href="https://study-nova-psi.vercel.app/login"');
+    expect(body.missingVariables).toEqual([]);
+    // 文案紅線：不得暗示系統會自動刪除。
+    expect(body.rendered).not.toContain("自動刪除");
+    expect(body.rendered).not.toContain("系統將在");
+  });
+
+  it("wraps the body in the brand shell and derives plain text", () => {
+    const html = mailingHtmlShell({ bodyHtml: "<p>嗨</p>" });
+    expect(html).toContain("Study<span");
+    expect(html).toContain("此信由 StudyNova 系統發送，請勿直接回覆。");
+    expect(htmlToText("<p>第一行</p><p>第二行</p>")).toContain("第一行");
+    expect(htmlToText("<p>第一行</p><p>第二行</p>")).toContain("第二行");
+  });
+});
+
+/* ------------------------------------------------- bulk-send（記憶體 store） */
+
+type MemUser = MailingRecipientProfile & { deletionScheduledAt: Date | null };
+
+function makeUser(id: string, overrides: Partial<MemUser> = {}): MemUser {
+  return {
+    userId: id,
+    email: `${id}@example.com`,
+    displayName: `學生${id}`,
+    novaId: `NV-${id.toUpperCase()}`,
+    lastLoginAt: daysAgo(40),
+    lastSeenAt: null,
+    createdAt: daysAgo(200),
+    inactiveReminderCount: 0,
+    inactiveFirstNotifiedAt: null,
+    deletionScheduledAt: new Date("2026-12-20T00:00:00Z"), // 舊自動排程殘留
+    ...overrides,
+  };
+}
+
+function makeBulkSend(overrides: Partial<MailingBulkSendRow> = {}): MailingBulkSendRow {
+  return {
+    id: "bulk-1",
+    templateId: "tpl-1",
+    scenario: "inactivity_warning",
+    channel: "email",
+    subject: DEFAULT_TEMPLATES[0].subject,
+    body: DEFAULT_TEMPLATES[0].body,
+    audience: "users",
+    audienceIds: [],
+    recipientIds: [],
+    status: "queued",
+    total: 0,
+    sent: 0,
+    failed: 0,
+    skipped: 0,
+    cap: MAILING_EMAILS_PER_RUN_CAP,
+    error: "",
+    createdBy: "admin-1",
+    createdAt: NOW,
+    updatedAt: NOW,
+    completedAt: null,
+    ...overrides,
+  };
+}
+
+interface MemWorld {
+  store: MailingStore;
+  users: Map<string, MemUser>;
+  row: MailingBulkSendRow;
+  emailLogs: Array<{ recipient: string; status: string; metadata: Record<string, unknown> }>;
+  sentCalls: Array<{ to: string; metadata: Record<string, unknown> }>;
+  notifiedKeys: Set<string>;
+  reminders: Array<{ userId: string; at: Date }>;
+  failEmails: Set<string>;
+}
+
+function makeWorld(users: MemUser[], bulkSend: MailingBulkSendRow): MemWorld {
+  const usersById = new Map(users.map((u) => [u.userId, u]));
+  const row: MailingBulkSendRow = { ...bulkSend, total: bulkSend.recipientIds.length };
+  const emailLogs: MemWorld["emailLogs"] = [];
+  const sentCalls: MemWorld["sentCalls"] = [];
+  const notifiedKeys = new Set<string>();
+  const reminders: MemWorld["reminders"] = [];
+  const failEmails = new Set<string>();
+  const store: MailingStore = {
+    async getBulkSend(id) {
+      return id === row.id ? { ...row, recipientIds: [...row.recipientIds] } : null;
+    },
+    async setRunning(id) {
+      if (id === row.id) row.status = "running";
+    },
+    async listSentEmailRecipients(bulkSendId) {
+      return new Set(
+        emailLogs
+          .filter((l) => l.metadata.mailingBulkSendId === bulkSendId && l.status === "sent")
+          .map((l) => l.recipient.toLowerCase()),
+      );
+    },
+    async getRecipient(userId) {
+      const u = usersById.get(userId);
+      return u ? { ...u } : null;
+    },
+    async recordReminder(userId, at) {
+      const u = usersById.get(userId);
+      if (!u) return;
+      u.inactiveFirstNotifiedAt = at;
+      u.inactiveReminderCount += 1;
+      u.deletionScheduledAt = null;
+      reminders.push({ userId, at });
+    },
+    async updateBulkSend(id, patch) {
+      if (id !== row.id) return;
+      row.sent = patch.sent;
+      row.failed = patch.failed;
+      row.skipped = patch.skipped;
+      row.status = patch.status;
+      row.error = patch.error ?? "";
+      row.completedAt = patch.completedAt ?? null;
+    },
+  };
+  return { store, users: usersById, row, emailLogs, sentCalls, notifiedKeys, reminders, failEmails };
+}
+
+/** 模擬 sendAccountEmail：成功就寫一筆 sent log；failEmails 內的收件人回傳 sent:false。 */
+function makeSendEmail(world: MemWorld) {
+  return async (
+    to: string,
+    _message: { subject: string; html: string; text: string },
+    meta: { actorId: string | null; kind: string; displayName: string; metadata: Record<string, unknown> },
+  ) => {
+    world.sentCalls.push({ to, metadata: meta.metadata });
+    if (world.failEmails.has(to)) {
+      world.emailLogs.push({ recipient: to, status: "failed", metadata: meta.metadata });
+      return { sent: false, configured: true };
+    }
+    world.emailLogs.push({ recipient: to, status: "sent", metadata: meta.metadata });
+    return { sent: true, configured: true };
+  };
+}
+
+/** 模擬 notify：dedupeKey 重複回傳 false（靠 notif_dedupe_uq 冪等）。 */
+function makeSendNotification(world: MemWorld) {
+  return async (input: { userId: string; dedupeKey?: string }) => {
+    if (input.dedupeKey && world.notifiedKeys.has(input.dedupeKey)) return false;
+    if (input.dedupeKey) world.notifiedKeys.add(input.dedupeKey);
+    return true;
+  };
+}
+
+describe("runMailingBulkSend (in-memory store)", () => {
+  it("sends one log per recipient and records the manual reminder on success", async () => {
+    const users = [makeUser("u1"), makeUser("u2"), makeUser("u3")];
+    const world = makeWorld(users, makeBulkSend({ recipientIds: ["u1", "u2", "u3"] }));
+    const result = await runMailingBulkSend("bulk-1", {
+      now: NOW,
+      store: world.store,
+      sendEmail: makeSendEmail(world),
+      sendNotification: makeSendNotification(world),
+      notifyAdminsFn: async () => 0,
+    });
+    expect(result.status).toBe("done");
+    expect(result.sent).toBe(3);
+    expect(result.failed).toBe(0);
+    expect(result.skipped).toBe(0);
+    expect(world.row.status).toBe("done");
+    expect(world.emailLogs).toHaveLength(3);
+    expect(world.emailLogs.every((l) => l.status === "sent")).toBe(true);
+    expect(world.emailLogs[0].metadata).toEqual({ mailingBulkSendId: "bulk-1", templateId: "tpl-1", scenario: "inactivity_warning" });
+    // 提醒紀錄：次數 +1、首次提醒時間＝寄送時間、舊自動排程殘留清為 null。
+    for (const u of users) {
+      const after = world.users.get(u.userId)!;
+      expect(after.inactiveReminderCount).toBe(1);
+      expect(after.inactiveFirstNotifiedAt).toEqual(NOW);
+      expect(after.deletionScheduledAt).toBeNull();
+    }
+    expect(world.reminders).toHaveLength(3);
+  });
+
+  it("a single failure does not stop the batch, and no reminder is recorded for the failed recipient", async () => {
+    const users = [makeUser("u1"), makeUser("u2"), makeUser("u3")];
+    const world = makeWorld(users, makeBulkSend({ recipientIds: ["u1", "u2", "u3"] }));
+    world.failEmails.add("u2@example.com");
+    const result = await runMailingBulkSend("bulk-1", {
+      now: NOW,
+      store: world.store,
+      sendEmail: makeSendEmail(world),
+      sendNotification: makeSendNotification(world),
+      notifyAdminsFn: async () => 0,
+    });
+    expect(result.status).toBe("done");
+    expect(result.sent).toBe(2);
+    expect(result.failed).toBe(1);
+    expect(world.sentCalls.map((c) => c.to)).toEqual(["u1@example.com", "u2@example.com", "u3@example.com"]);
+    expect(world.users.get("u2")!.inactiveReminderCount).toBe(0);
+    expect(world.users.get("u2")!.inactiveFirstNotifiedAt).toBeNull();
+    expect(world.users.get("u1")!.inactiveReminderCount).toBe(1);
+    expect(world.users.get("u3")!.inactiveReminderCount).toBe(1);
+  });
+
+  it("is idempotent: a re-run after done sends nothing new", async () => {
+    const users = [makeUser("u1"), makeUser("u2")];
+    const world = makeWorld(users, makeBulkSend({ recipientIds: ["u1", "u2"] }));
+    const sendEmail = makeSendEmail(world);
+    const first = await runMailingBulkSend("bulk-1", {
+      now: NOW,
+      store: world.store,
+      sendEmail,
+      sendNotification: makeSendNotification(world),
+      notifyAdminsFn: async () => 0,
+    });
+    expect(first.status).toBe("done");
+    const second = await runMailingBulkSend("bulk-1", {
+      now: NOW,
+      store: world.store,
+      sendEmail,
+      sendNotification: makeSendNotification(world),
+      notifyAdminsFn: async () => 0,
+    });
+    expect(second.detail).toBe("大量寄送 bulk-1 已完成，不重複寄送");
+    expect(second.sent).toBe(2);
+    expect(world.sentCalls).toHaveLength(2);
+    expect(world.emailLogs.filter((l) => l.status === "sent")).toHaveLength(2);
+  });
+
+  it("is idempotent inside the loop: a lease-recovery re-run skips every already-sent recipient", async () => {
+    const users = [makeUser("u1"), makeUser("u2")];
+    const world = makeWorld(users, makeBulkSend({ recipientIds: ["u1", "u2"] }));
+    await runMailingBulkSend("bulk-1", {
+      now: NOW,
+      store: world.store,
+      sendEmail: makeSendEmail(world),
+      sendNotification: makeSendNotification(world),
+      notifyAdminsFn: async () => 0,
+    });
+    // 模擬第一次執行在標記 done 前當掉：queue lease 回收後重跑，狀態仍是 running。
+    world.row.status = "running";
+    const second = await runMailingBulkSend("bulk-1", {
+      now: NOW,
+      store: world.store,
+      sendEmail: makeSendEmail(world),
+      sendNotification: makeSendNotification(world),
+      notifyAdminsFn: async () => 0,
+    });
+    expect(second.status).toBe("done");
+    expect(second.skipped).toBe(2);
+    expect(second.sent).toBe(2);
+    expect(world.sentCalls).toHaveLength(2);
+    expect(world.emailLogs.filter((l) => l.status === "sent")).toHaveLength(2);
+  });
+
+  it("notification dedupe: a re-run does not rebuild notifications", async () => {
+    const users = [makeUser("u1"), makeUser("u2")];
+    const world = makeWorld(users, makeBulkSend({ channel: "notification", scenario: "general", recipientIds: ["u1", "u2"] }));
+    const sendNotification = makeSendNotification(world);
+    const first = await runMailingBulkSend("bulk-1", {
+      now: NOW,
+      store: world.store,
+      sendEmail: makeSendEmail(world),
+      sendNotification,
+      notifyAdminsFn: async () => 0,
+    });
+    expect(first.sent).toBe(2);
+    expect(world.notifiedKeys.size).toBe(2);
+    world.row.status = "running";
+    const second = await runMailingBulkSend("bulk-1", {
+      now: NOW,
+      store: world.store,
+      sendEmail: makeSendEmail(world),
+      sendNotification,
+      notifyAdminsFn: async () => 0,
+    });
+    expect(second.skipped).toBe(2);
+    expect(second.sent).toBe(2);
+    expect(world.notifiedKeys.size).toBe(2);
+  });
+
+  it("caps at 400 emails per run and resumes the rest without resending", async () => {
+    const users = Array.from({ length: 500 }, (_, i) => makeUser(`u${i + 1}`));
+    const world = makeWorld(users, makeBulkSend({ recipientIds: users.map((u) => u.userId) }));
+    const sendEmail = makeSendEmail(world);
+    const first = await runMailingBulkSend("bulk-1", {
+      now: NOW,
+      store: world.store,
+      sendEmail,
+      sendNotification: makeSendNotification(world),
+      notifyAdminsFn: async () => 0,
+    });
+    expect(first.status).toBe("partial_capped");
+    expect(first.sent).toBe(400);
+    expect(first.capped).toBe(true);
+    expect(first.detail).toContain("已達單輪上限 400");
+    expect(first.detail).toContain("剩餘 100 人");
+    expect(world.sentCalls).toHaveLength(400);
+    // 隔天續寄：同一 bulkSendId 重新執行。
+    const second = await runMailingBulkSend("bulk-1", {
+      now: new Date(NOW.getTime() + DAY),
+      store: world.store,
+      sendEmail,
+      sendNotification: makeSendNotification(world),
+      notifyAdminsFn: async () => 0,
+    });
+    expect(second.status).toBe("done");
+    expect(second.sent).toBe(500);
+    expect(second.skipped).toBe(400);
+    expect(world.sentCalls).toHaveLength(500);
+    expect(new Set(world.sentCalls.map((c) => c.to)).size).toBe(500);
+  });
+
+  it("resending a reminder resets the 7-day window", async () => {
+    const user = makeUser("u1", { inactiveReminderCount: 1, inactiveFirstNotifiedAt: daysAgo(10) });
+    const world = makeWorld([user], makeBulkSend({ recipientIds: ["u1"] }));
+    const result = await runMailingBulkSend("bulk-1", {
+      now: NOW,
+      store: world.store,
+      sendEmail: makeSendEmail(world),
+      sendNotification: makeSendNotification(world),
+      notifyAdminsFn: async () => 0,
+    });
+    expect(result.sent).toBe(1);
+    const after = world.users.get("u1")!;
+    expect(after.inactiveReminderCount).toBe(2);
+    expect(after.inactiveFirstNotifiedAt).toEqual(NOW);
+    expect(flagForUser(after, NOW)).toBe("in-window");
+  });
+});
+
+/* ------------------------------------------------------ 路由層（admin） */
+
+const sendEmailRoute = routes.find((r) => r.method === "POST" && r.path === "/admin/mailing/send-email") as unknown as {
+  handler: (ctx: unknown) => Promise<unknown>;
+};
+
+function fakeAdminCtx(body: unknown) {
+  return {
+    req: new Request("http://localhost/admin/mailing/send-email", { method: "POST" }),
+    params: {},
+    query: new URLSearchParams(),
+    user: { userId: "admin-1", displayName: "管理員", role: "admin" },
+    ip: "127.0.0.1",
+    json: async (schema: { safeParse: (v: unknown) => { success: boolean; data?: unknown; error?: { issues: Array<{ path: Array<string | number>; message: string }> } } }) => {
+      const parsed = schema.safeParse(body);
+      if (!parsed.success) {
+        throw fail("REQ_VALIDATION", {
+          message: parsed.error!.issues.map((i) => `${i.path.join(".") || "欄位"}：${i.message}`).join("；"),
+        });
+      }
+      return parsed.data;
+    },
+    formData: async () => new FormData(),
+    requireUser: () => ({ userId: "admin-1", displayName: "管理員", role: "admin" }),
+  };
+}
+
+describe("mailing admin routes", () => {
+  it("every /admin/mailing/* route requires admin auth", () => {
+    const mailingRoutes = routes.filter((r) => r.path.startsWith("/admin/mailing/"));
+    expect(mailingRoutes.length).toBeGreaterThanOrEqual(12);
+    for (const r of mailingRoutes) expect(r.auth).toBe("admin");
+  });
+
+  it("SMTP unconfigured: POST /admin/mailing/send-email returns 400 and does not enqueue", async () => {
+    const prevUser = process.env.SMTP_USER;
+    const prevPass = process.env.SMTP_PASSWORD;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASSWORD;
+    try {
+      await expect(
+        sendEmailRoute.handler(
+          fakeAdminCtx({ templateId: "11111111-1111-4111-8111-111111111111", audience: "all", audienceIds: [], userIds: [], variables: {}, confirm: true }),
+        ),
+      ).rejects.toMatchObject({ status: 400 });
+    } finally {
+      if (prevUser !== undefined) process.env.SMTP_USER = prevUser;
+      if (prevPass !== undefined) process.env.SMTP_PASSWORD = prevPass;
+    }
+  });
+
+  it("confirm !== true: POST /admin/mailing/send-email returns 400", async () => {
+    await expect(
+      sendEmailRoute.handler(
+        fakeAdminCtx({ templateId: "11111111-1111-4111-8111-111111111111", audience: "all", audienceIds: [], userIds: [], variables: {}, confirm: false }),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+/* --------------------------- 收件人解析（scratch Postgres，否則跳過） */
+
+// 回歸測試：只帶 userIds、不帶 audience 時，後端不得把 audience 預設解析成
+// 全體使用者（舊預設 "all" 會讓「單一 Email／測試信」誤寄給所有人）。
+// 執行方式：DATABASE_URL=<scratch> MAILING_SCRATCH_DATABASE_URL=<scratch> npx vitest run tests/mailing.test.ts
+// 預設不跑（未設 MAILING_SCRATCH_DATABASE_URL 時跳過）。
+const SCRATCH_URL = process.env.MAILING_SCRATCH_DATABASE_URL ?? "";
+const describeScratch = SCRATCH_URL && process.env.DATABASE_URL === SCRATCH_URL ? describe : describe.skip;
+
+describeScratch("resolveMailingRecipients (scratch Postgres)", () => {
+  it("userIds-only (no audience) resolves to exactly those users, not all active users", async () => {
+    const stamp = Date.now().toString(36);
+    const mk = (tag: string) => ({
+      novaId: `NV-MAIL-${stamp}-${tag}`,
+      email: `mailing-${stamp}-${tag}@example.com`,
+      passwordHash: "test-hash",
+      displayName: `測試${tag}`,
+    });
+    const [u1, u2] = await db.insert(users).values([mk("u1"), mk("u2")]).returning({ userId: users.userId });
+    const [u3] = await db.insert(users).values([mk("u3")]).returning({ userId: users.userId });
+    try {
+      const noAudience = await resolveMailingRecipients({ audience: undefined, audienceIds: [], userIds: [u1.userId] });
+      expect(noAudience.ids).toEqual([u1.userId]);
+      expect(noAudience.profiles).toHaveLength(1);
+      expect(noAudience.profiles[0].email).toBe(`mailing-${stamp}-u1@example.com`);
+      const explicitUsers = await resolveMailingRecipients({ audience: "users", audienceIds: [], userIds: [u1.userId, u2.userId] });
+      expect(explicitUsers.ids).toEqual([u1.userId, u2.userId]);
+      expect(explicitUsers.ids).not.toContain(u3.userId);
+    } finally {
+      await db.delete(users).where(inArray(users.userId, [u1.userId, u2.userId, u3.userId]));
+    }
+  });
+
+  it("runCronTask('inactive_reminder') end-to-end: a past-due user gets no email and is not deleted", async () => {
+    const stamp = Date.now().toString(36);
+    const [pastDue] = await db
+      .insert(users)
+      .values({
+        novaId: `NV-MAIL-${stamp}-pastdue`,
+        email: `mailing-${stamp}-pastdue@example.com`,
+        passwordHash: "test-hash",
+        displayName: "久未登入",
+        lastLoginAt: daysAgo(40),
+        createdAt: daysAgo(200),
+        deletionScheduledAt: new Date("2026-12-20T00:00:00Z"), // 舊自動排程殘留
+      })
+      .returning();
+    try {
+      const logsBefore = await db.select({ id: emailMessageLogs.id }).from(emailMessageLogs);
+      const userBefore = (await db.select().from(users).where(eq(users.userId, pastDue.userId)))[0];
+      const out = await runCronTask("inactive_reminder", `verify-${stamp}`);
+      expect(out.deduped).toBe(false);
+      expect(out.failed).toBe(0);
+      const mine = out.results.find((r) => r.name === "inactive_reminder");
+      expect(mine?.ok).toBe(true);
+      expect(mine?.detail).toBe(INACTIVE_REMINDER_DISABLED_MESSAGE);
+      const logsAfter = await db.select({ id: emailMessageLogs.id }).from(emailMessageLogs);
+      expect(logsAfter.length).toBe(logsBefore.length);
+      const userAfter = (await db.select().from(users).where(eq(users.userId, pastDue.userId)))[0];
+      expect(userAfter).toEqual(userBefore);
+    } finally {
+      await db.delete(users).where(eq(users.userId, pastDue.userId));
+      await db.delete(jobQueue).where(eq(jobQueue.uniqueKey, `inactive_reminder:verify-${stamp}`));
+    }
+  });
+});
