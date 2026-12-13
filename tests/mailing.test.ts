@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { eq, inArray } from "drizzle-orm";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { eq, ilike, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { emailMessageLogs, jobQueue, mailingTemplates, users } from "@/db/schema";
+import { DEFAULT_MAILING_TEMPLATE_SCENARIOS, emailMessageLogs, jobQueue, mailingTemplates, users } from "@/db/schema";
 import { INACTIVE_REMINDER_DISABLED_MESSAGE, runCronTask } from "@/server/queue";
 import {
   DEFAULT_TEMPLATES,
@@ -11,11 +11,14 @@ import {
   OLD_INACTIVITY_WARNING_BODY_HTML,
   OLD_INACTIVITY_WARNING_BODY_TEXT,
   OLD_INACTIVITY_WARNING_SUBJECT,
+  assertNoDefaultTemplate,
   buildTemplateValues,
   ensureDefaultTemplates,
   flagForUser,
+  generateTemplatePreview,
   htmlToText,
   inactivityTemplateNeedsUpgrade,
+  listMailingTemplates,
   mailingHtmlShell,
   renderTemplate,
   resolveMailingRecipients,
@@ -159,6 +162,69 @@ describe("inactivity_warning default template", () => {
     expect(html).toContain("此信由 StudyNova 系統發送，請勿直接回覆。");
     expect(htmlToText("<p>第一行</p><p>第二行</p>")).toContain("第一行");
     expect(htmlToText("<p>第一行</p><p>第二行</p>")).toContain("第二行");
+  });
+});
+
+/* --------------------------- 範本去重（靜態：seed／schema／SQL／頁面一致） */
+
+describe("mailing template dedupe (static)", () => {
+  const repoRoot = process.cwd();
+  const schemaSrc = readFileSync(join(repoRoot, "src", "db", "schema", "mailing.ts"), "utf8");
+  const migration0190 = readFileSync(join(repoRoot, "drizzle", "0190_mailing_default_template_unique.sql"), "utf8");
+  const dedupeSql = readFileSync(join(repoRoot, "drizzle", "mailing_dedupe_default_templates.sql"), "utf8");
+  const pageSrc = readFileSync(join(repoRoot, "src", "app", "admin", "mailing", "page.tsx"), "utf8");
+
+  it("the 10 default scenarios agree across seed, schema, migration and dedupe SQL", () => {
+    const seeded = [...DEFAULT_TEMPLATES.map((t) => t.scenario)].sort();
+    expect([...DEFAULT_MAILING_TEMPLATE_SCENARIOS].sort()).toEqual(seeded);
+    expect(seeded).toHaveLength(10);
+    for (const scenario of seeded) {
+      expect(schemaSrc).toContain(`"${scenario}"`);
+      expect(migration0190).toContain(`'${scenario}'`);
+      expect(dedupeSql).toContain(`'${scenario}'`);
+    }
+  });
+
+  it("the schema has a partial unique index on scenario (not a plain unique index)", () => {
+    expect(schemaSrc).toContain('uniqueIndex("mailing_templates_default_scenario_uq")');
+    expect(schemaSrc).toContain("defaultMailingTemplateScenarioCondition");
+    expect(migration0190).toContain('CREATE UNIQUE INDEX IF NOT EXISTS "mailing_templates_default_scenario_uq"');
+    expect(migration0190).toContain('WHERE "scenario" IN (');
+    // 不是整欄唯一：general／announcement／custom 不在判斷式內，照樣可以多筆。
+    expect(migration0190).not.toContain("'general'");
+    expect(migration0190).not.toContain("'announcement'");
+    expect(migration0190).not.toContain("'custom'");
+  });
+
+  it("0190 says to run the dedupe cleanup first (the index fails on duplicates)", () => {
+    expect(migration0190).toContain("mailing_dedupe_default_templates.sql");
+    expect(migration0190).toContain("先跑");
+    expect(dedupeSql).toContain("0190_mailing_default_template_unique.sql");
+    expect(dedupeSql).toContain("BEFORE 0190");
+  });
+
+  it("dedupe SQL keeps the newest row per default scenario and never touches admin templates", () => {
+    expect(dedupeSql).toContain("PARTITION BY scenario");
+    expect(dedupeSql).toContain("ORDER BY updated_at DESC, created_at DESC");
+    expect(dedupeSql).toContain("rn > 1");
+    expect(dedupeSql).not.toContain("'general'");
+    expect(dedupeSql).not.toContain("'announcement'");
+    expect(dedupeSql).not.toContain("'custom'");
+  });
+
+  it("per-template preview lives inside the card (390px: fluid, scrollable, no shared box below the grid)", () => {
+    // 預覽掛在卡片內：打同一支 generate endpoint，主旨＋缺少變數＋品牌 HTML 都在卡片裡。
+    expect(pageSrc).toContain("templatePreviews[template.id]");
+    expect(pageSrc).toContain("/admin/mailing/templates/${template.id}/generate");
+    expect(pageSrc).toContain("主旨：{templatePreviews[template.id].subject}");
+    expect(pageSrc).toContain("缺少變數：{templatePreviews[template.id].missingVariables.join(");
+    expect(pageSrc).toContain("dangerouslySetInnerHTML={{ __html: templatePreviews[template.id].html }}");
+    // 390px 不爆版：卡片與預覽框都是流式寬度，預覽框內部可捲動。
+    expect(pageSrc).toContain("max-h-80 min-w-0 overflow-auto");
+    // 格子下方共用的那個預覽框已經拿掉。
+    expect(pageSrc).not.toContain("generateFor");
+    expect(pageSrc).not.toContain("預覽渲染");
+    expect(pageSrc).not.toContain("渲染預覽（");
   });
 });
 
@@ -746,6 +812,212 @@ describeScratch("resolveMailingRecipients (scratch Postgres)", () => {
       expect(rows).toHaveLength(10);
     } finally {
       await db.delete(mailingTemplates).where(inArray(mailingTemplates.scenario, scenarios));
+    }
+  });
+
+  /* --------------------------- 範本去重（scratch Postgres） */
+
+  const runSqlFile = async (rel: string) => {
+    await db.execute(sql.raw(readFileSync(join(process.cwd(), rel), "utf8")));
+  };
+
+  const cleanTemplateTestRows = async () => {
+    await db.delete(mailingTemplates).where(inArray(mailingTemplates.scenario, [...DEFAULT_MAILING_TEMPLATE_SCENARIOS]));
+    await db.delete(mailingTemplates).where(ilike(mailingTemplates.name, "去重測試%"));
+  };
+
+  const createTemplateRoute = routes.find((r) => r.method === "POST" && r.path === "/admin/mailing/templates") as unknown as {
+    handler: (ctx: unknown) => Promise<unknown>;
+  };
+
+  function fakeAdminCtxWithUser(adminId: string, body: unknown) {
+    return {
+      ...fakeAdminCtx(body),
+      user: { userId: adminId, displayName: "管理員", role: "admin" },
+      requireUser: () => ({ userId: adminId, displayName: "管理員", role: "admin" }),
+    };
+  }
+
+  it("listMailingTemplates: one row per default scenario even with duplicates in the table", async () => {
+    // 先拿掉唯一索引，才塞得進重複列（模擬清重複 SQL 跑之前的 live DB）。
+    await db.execute(sql.raw(`DROP INDEX IF EXISTS "mailing_templates_default_scenario_uq"`));
+    await cleanTemplateTestRows();
+    const old = new Date("2026-12-01T00:00:00Z");
+    const mid = new Date("2026-12-05T00:00:00Z");
+    const latest = new Date("2026-12-10T00:00:00Z");
+    const mk = (scenario: string, tag: string, at: Date) => ({
+      name: `去重測試-${tag}`,
+      scenario,
+      subject: "主旨",
+      body: "內文",
+      variables: [] as string[],
+      createdAt: at,
+      updatedAt: at,
+    });
+    await db.insert(mailingTemplates).values([
+      mk("welcome", "welcome-old", old),
+      mk("welcome", "welcome-mid", mid),
+      mk("welcome", "welcome-new", latest),
+      mk("inactivity_warning", "warn-old", old),
+      mk("inactivity_warning", "warn-new", latest),
+      mk("general", "general-1", old),
+      mk("general", "general-2", latest),
+      mk("custom", "custom-1", mid),
+    ]);
+    try {
+      const listed = await listMailingTemplates();
+      const welcome = listed.filter((t) => t.scenario === "welcome");
+      expect(welcome).toHaveLength(1);
+      expect(welcome[0].name).toBe("去重測試-welcome-new");
+      expect(listed.filter((t) => t.scenario === "inactivity_warning")).toHaveLength(1);
+      expect(listed.filter((t) => t.scenario === "general")).toHaveLength(2);
+      expect(listed.filter((t) => t.scenario === "custom")).toHaveLength(1);
+    } finally {
+      await cleanTemplateTestRows();
+    }
+  });
+
+  it("ensureDefaultTemplates called concurrently creates no duplicates (0190 index in place)", async () => {
+    await runSqlFile("drizzle/0190_mailing_default_template_unique.sql");
+    const idx = await db.execute(
+      sql.raw(`SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'mailing_templates_default_scenario_uq'`),
+    );
+    expect(idx.rows).toHaveLength(1);
+    await cleanTemplateTestRows();
+    try {
+      await Promise.all(Array.from({ length: 5 }, () => ensureDefaultTemplates()));
+      let rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, [...DEFAULT_MAILING_TEMPLATE_SCENARIOS]));
+      expect(rows).toHaveLength(10);
+      expect(new Set(rows.map((r) => r.scenario)).size).toBe(10);
+      await ensureDefaultTemplates();
+      rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, [...DEFAULT_MAILING_TEMPLATE_SCENARIOS]));
+      expect(rows).toHaveLength(10);
+    } finally {
+      await cleanTemplateTestRows();
+    }
+  });
+
+  it("POST /admin/mailing/templates rejects a second default-scenario row but allows general", async () => {
+    const stamp = Date.now().toString(36);
+    await ensureDefaultTemplates();
+    const [admin] = await db
+      .insert(users)
+      .values({
+        novaId: `NV-MAIL-${stamp}-admin`,
+        email: `mailing-${stamp}-admin@example.com`,
+        passwordHash: "test-hash",
+        displayName: "管理員",
+        role: "admin",
+      })
+      .returning({ userId: users.userId });
+    try {
+      // 預設情境已有一筆：400，叫管理員去編輯現有範本。
+      let thrown: unknown;
+      try {
+        await createTemplateRoute.handler(
+          fakeAdminCtxWithUser(admin.userId, { name: "再建一次", scenario: "inactivity_warning", subject: "x", body: "y", variables: [] }),
+        );
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toMatchObject({ status: 400 });
+      expect(String((thrown as Error).message)).toContain("編輯現有範本");
+      await expect(assertNoDefaultTemplate("inactivity_warning")).rejects.toMatchObject({ status: 400 });
+      // general 不受限：連建兩筆都 201。
+      const first = (await createTemplateRoute.handler(
+        fakeAdminCtxWithUser(admin.userId, { name: "去重測試-general-1", scenario: "general", subject: "s", body: "b", variables: [] }),
+      )) as Response;
+      expect(first.status).toBe(201);
+      const second = (await createTemplateRoute.handler(
+        fakeAdminCtxWithUser(admin.userId, { name: "去重測試-general-2", scenario: "general", subject: "s", body: "b", variables: [] }),
+      )) as Response;
+      expect(second.status).toBe(201);
+      await expect(assertNoDefaultTemplate("general")).resolves.toBeUndefined();
+    } finally {
+      await cleanTemplateTestRows();
+      await db.delete(users).where(eq(users.userId, admin.userId));
+    }
+  });
+
+  it("generateTemplatePreview renders the branded shell with demo variables filled", async () => {
+    await ensureDefaultTemplates();
+    try {
+      const row = (await db.select().from(mailingTemplates).where(eq(mailingTemplates.scenario, "inactivity_warning")).limit(1))[0];
+      expect(row).toBeDefined();
+      const preview = await generateTemplatePreview(row.id, {});
+      const deadline = preview.subject.match(/20\d\d-\d\d-\d\d/)?.[0];
+      expect(deadline).toBeTruthy();
+      expect(preview.missingVariables).toEqual([]);
+      expect(preview.body).toContain(`請在 ${deadline} 前重新登入`);
+      expect(preview.body).not.toContain("{{");
+      expect(preview.html).toContain("studynova-logo-square.png");
+      expect(preview.html).toContain("novi-stellar-avatar.png");
+      expect(preview.html).toContain("帳號即將刪除");
+      expect(preview.html).toContain("StudyNova 團隊 敬上");
+    } finally {
+      await cleanTemplateTestRows();
+    }
+  });
+
+  it("dedupe cleanup SQL keeps the newest row per default scenario, leaves admin templates alone, and is idempotent", async () => {
+    await db.execute(sql.raw(`DROP INDEX IF EXISTS "mailing_templates_default_scenario_uq"`));
+    await cleanTemplateTestRows();
+    const old = new Date("2026-12-01T00:00:00Z");
+    const mid = new Date("2026-12-05T00:00:00Z");
+    const latest = new Date("2026-12-10T00:00:00Z");
+    const mk = (scenario: string, tag: string, at: Date) => ({
+      name: `去重測試-${tag}`,
+      scenario,
+      subject: "主旨",
+      body: "內文",
+      variables: [] as string[],
+      createdAt: at,
+      updatedAt: at,
+    });
+    await db.insert(mailingTemplates).values([
+      mk("welcome", "welcome-old", old),
+      mk("welcome", "welcome-mid", mid),
+      mk("welcome", "welcome-new", latest),
+      mk("inactivity_warning", "warn-old", old),
+      mk("inactivity_warning", "warn-new", latest),
+      mk("general", "general-1", old),
+      mk("general", "general-2", latest),
+    ]);
+    try {
+      await runSqlFile("drizzle/mailing_dedupe_default_templates.sql");
+      let rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, ["welcome", "inactivity_warning", "general"]));
+      expect(rows.filter((r) => r.scenario === "welcome")).toHaveLength(1);
+      expect(rows.find((r) => r.scenario === "welcome")?.name).toBe("去重測試-welcome-new");
+      expect(rows.filter((r) => r.scenario === "inactivity_warning")).toHaveLength(1);
+      expect(rows.filter((r) => r.scenario === "general")).toHaveLength(2);
+      // 再跑一次：什麼都不刪。
+      await runSqlFile("drizzle/mailing_dedupe_default_templates.sql");
+      rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, ["welcome", "inactivity_warning", "general"]));
+      expect(rows).toHaveLength(4);
+      // 收尾：清完後把 0190 索引建回來，留給後面的測試一個乾淨狀態。
+      await runSqlFile("drizzle/0190_mailing_default_template_unique.sql");
+      const idx = await db.execute(
+        sql.raw(`SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'mailing_templates_default_scenario_uq'`),
+      );
+      expect(idx.rows).toHaveLength(1);
+    } finally {
+      await cleanTemplateTestRows();
+    }
+  });
+
+  it("ensureDefaultTemplates still seeds when the 0190 index is not yet in the DB (42P10 fallback)", async () => {
+    // 模擬程式先上線、0190 還沒跑的時間窗：ON CONFLICT 沒有仲裁目標會報
+    // 42P10，seed 必須退回 check-then-insert 而不是讓管理頁 500。
+    await db.execute(sql.raw(`DROP INDEX IF EXISTS "mailing_templates_default_scenario_uq"`));
+    await cleanTemplateTestRows();
+    try {
+      await ensureDefaultTemplates();
+      const rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, [...DEFAULT_MAILING_TEMPLATE_SCENARIOS]));
+      expect(rows).toHaveLength(10);
+      expect(new Set(rows.map((r) => r.scenario)).size).toBe(10);
+    } finally {
+      await cleanTemplateTestRows();
+      await runSqlFile("drizzle/0190_mailing_default_template_unique.sql");
     }
   });
 });

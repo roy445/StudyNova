@@ -84,7 +84,7 @@ import { analysisPrompt, qualityGate } from "../question-analysis";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
 import { checkDisplayName } from "../name-moderation";
 import { getRegistrationControl } from "../registration";
-import { ensureDefaultTemplates, generateTemplatePreview, getMailingOverview, listInactiveUsers, recordManualReminder, resolveMailingRecipients, startMailingBulkSend } from "../mailing";
+import { assertNoDefaultTemplate, ensureDefaultTemplates, generateTemplatePreview, getMailingOverview, isDefaultTemplateConflict, listInactiveUsers, listMailingTemplates, recordManualReminder, resolveMailingRecipients, startMailingBulkSend } from "../mailing";
 import { getPkConfig, normalizePkConfig } from "../pk-config";
 import { finishPkMatch } from "./pk-routes";
 import { publishPkEvent } from "../pk-realtime";
@@ -2228,8 +2228,8 @@ export const routes: RouteDef[] = [
     auth: "admin",
     handler: async () => {
       await ensureDefaultTemplates();
-      const templates = await db.select().from(mailingTemplates).orderBy(desc(mailingTemplates.updatedAt));
-      return { templates };
+      // 去重後清單：預設情境每種只留最新一筆（清重複 SQL 跑完之前也乾淨）。
+      return { templates: await listMailingTemplates() };
     },
   }),
 
@@ -2248,7 +2248,17 @@ export const routes: RouteDef[] = [
           variables: z.array(z.string().max(60)).max(50).default([]),
         }),
       );
-      const rows = await db.insert(mailingTemplates).values({ ...body, createdBy: admin.userId, updatedBy: admin.userId }).returning();
+      // 預設情境已有範本就拒絕再建（400，請管理員直接編輯現有範本）；
+      // general／announcement／custom 不受限。並行寫入漏網時，唯一索引
+      // 報 23505，也轉成同一句 400，不要變成 500。
+      await assertNoDefaultTemplate(body.scenario);
+      let rows;
+      try {
+        rows = await db.insert(mailingTemplates).values({ ...body, createdBy: admin.userId, updatedBy: admin.userId }).returning();
+      } catch (error) {
+        if (isDefaultTemplateConflict(error)) throw badRequest("已有相同情境的預設範本，請直接編輯現有範本，不要重複建立。");
+        throw error;
+      }
       await adminLog({ actorId: admin.userId, action: "mailing.template.create", targetType: "mailing_template", targetId: rows[0].id, after: rows[0], ip: ctx.ip });
       return new Response(JSON.stringify({ ok: true, data: { template: rows[0] } }), { status: 201, headers: { "content-type": "application/json" } });
     },
@@ -2271,7 +2281,15 @@ export const routes: RouteDef[] = [
       );
       const before = (await db.select().from(mailingTemplates).where(eq(mailingTemplates.id, ctx.params.id)).limit(1))[0];
       if (!before) throw notFound("找不到範本");
-      const rows = await db.update(mailingTemplates).set({ ...body, updatedBy: admin.userId, updatedAt: new Date() }).where(eq(mailingTemplates.id, before.id)).returning();
+      // 改情境改成預設情境時，同樣不能撞到已有的那一筆（和建立同一條規則）。
+      if (body.scenario && body.scenario !== before.scenario) await assertNoDefaultTemplate(body.scenario);
+      let rows;
+      try {
+        rows = await db.update(mailingTemplates).set({ ...body, updatedBy: admin.userId, updatedAt: new Date() }).where(eq(mailingTemplates.id, before.id)).returning();
+      } catch (error) {
+        if (isDefaultTemplateConflict(error)) throw badRequest("已有相同情境的預設範本，請直接編輯現有範本，不要重複建立。");
+        throw error;
+      }
       await adminLog({ actorId: admin.userId, action: "mailing.template.update", targetType: "mailing_template", targetId: before.id, before, after: rows[0], ip: ctx.ip });
       return { template: rows[0] };
     },

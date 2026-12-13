@@ -404,12 +404,12 @@ export default function AdminMailingPage() {
   /* ----------------------------------------------------------- 範本管理 */
   const [templateForm, setTemplateForm] = useState({ id: "", name: "", scenario: "general", subject: "", body: "", variables: "" });
   const [templateBusy, setTemplateBusy] = useState(false);
-  const [generateResult, setGenerateResult] = useState<GenerateResult | null>(null);
-  const [generateFor, setGenerateFor] = useState("");
+  /* 每張範本卡片自己的預覽（展開在卡片內，不再共用格子下方那個框）。 */
+  const [templatePreviews, setTemplatePreviews] = useState<Record<string, GenerateResult>>({});
+  const [previewLoadingId, setPreviewLoadingId] = useState("");
 
   const startNewTemplate = (scenario = "general") => {
     setTemplateForm({ id: "", name: "", scenario, subject: "", body: "", variables: "" });
-    setGenerateResult(null);
   };
 
   const createLoudTemplate = async () => {
@@ -473,16 +473,38 @@ export default function AdminMailingPage() {
 
   const runGenerate = async (template: MailingTemplate, variables: Record<string, string>, userId?: string) => {
     try {
-      const result = await apiPost<GenerateResult>(`/admin/mailing/templates/${template.id}/generate`, {
+      return await apiPost<GenerateResult>(`/admin/mailing/templates/${template.id}/generate`, {
         ...(userId ? { userId } : {}),
         variables,
       });
-      setGenerateResult(result);
-      setGenerateFor(template.name);
-      return result;
     } catch (error) {
       toast.push("error", errorMessage(error));
       return null;
+    }
+  };
+
+  /** 範本卡片內的預覽：打同一支 generate endpoint（和真正寄送同一條渲染
+   *  路徑），結果展開在該卡片內。已展開時再按一次就收起。 */
+  const toggleTemplatePreview = async (template: MailingTemplate) => {
+    if (templatePreviews[template.id]) {
+      setTemplatePreviews((prev) => {
+        const next = { ...prev };
+        delete next[template.id];
+        return next;
+      });
+      return;
+    }
+    setPreviewLoadingId(template.id);
+    try {
+      const result = await runGenerate(template, {
+        deadlineDate: taipeiDatePlusDays(7),
+        loginLink,
+        daysInactive: "42",
+        lastActiveDate: formatTaipeiDate(new Date(Date.now() - 42 * 86400000)),
+      });
+      if (result) setTemplatePreviews((prev) => ({ ...prev, [template.id]: result }));
+    } finally {
+      setPreviewLoadingId("");
     }
   };
 
@@ -1002,29 +1024,28 @@ export default function AdminMailingPage() {
               <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-xs leading-5 text-slate-500">{template.body}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" onClick={() => { selectTemplate(template.id); document.getElementById("send-zone")?.scrollIntoView({ behavior: "smooth" }); }}>用這個寄送</Button>
-                <Button size="sm" variant="ghost" onClick={() => void runGenerate(template, { deadlineDate: taipeiDatePlusDays(7), loginLink, daysInactive: "42", lastActiveDate: formatTaipeiDate(new Date(Date.now() - 42 * 86400000)) })}>預覽渲染</Button>
-                <Button size="sm" variant="ghost" onClick={() => { setTemplateForm({ id: template.id, name: template.name, scenario: template.scenario, subject: template.subject, body: template.body, variables: template.variables.join(", ") }); setGenerateResult(null); }}>編輯</Button>
+                <Button size="sm" variant="ghost" loading={previewLoadingId === template.id} onClick={() => void toggleTemplatePreview(template)}>
+                  {templatePreviews[template.id] ? "收起預覽" : "預覽"}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => { setTemplateForm({ id: template.id, name: template.name, scenario: template.scenario, subject: template.subject, body: template.body, variables: template.variables.join(", ") }); }}>編輯</Button>
                 <Button size="sm" variant="ghost" onClick={() => void deleteTemplate(template.id, template.name)}>刪除</Button>
               </div>
+              {templatePreviews[template.id] && (
+                <div className="mt-3 min-w-0 rounded-xl border border-[#e2e8f0] bg-[#F4FAF9] p-3">
+                  <p className="break-words text-sm font-bold">預覽：{template.name}</p>
+                  <p className="mt-2 break-words text-sm font-semibold">主旨：{templatePreviews[template.id].subject}</p>
+                  {templatePreviews[template.id].missingVariables.length > 0 && (
+                    <p className="mt-1 break-words text-xs font-bold text-amber-700">缺少變數：{templatePreviews[template.id].missingVariables.join("、")}（已保留原文，未靜默刪除）</p>
+                  )}
+                  <div className="mt-2 max-h-80 min-w-0 overflow-auto rounded-xl border border-[#e2e8f0] bg-white">
+                    <div dangerouslySetInnerHTML={{ __html: templatePreviews[template.id].html }} />
+                  </div>
+                  <p className="mt-2 text-xs leading-5 text-slate-500">範例值預覽（陳小明、42 天未登入）；真正寄出時會帶入收件人自己的資料。</p>
+                </div>
+              )}
             </article>
           ))}
         </div>
-
-        {generateResult && (
-          <div className="rounded-2xl border border-[#e2e8f0] bg-[#F4FAF9] p-4">
-            <p className="text-sm font-bold">渲染預覽（{generateFor}）</p>
-            <p className="mt-2 break-words text-sm font-semibold">主旨：{generateResult.subject}</p>
-            {generateResult.missingVariables.length > 0 && (
-              <p className="mt-1 text-xs font-bold text-amber-700">缺少變數：{generateResult.missingVariables.join("、")}（已保留原文，未靜默刪除）</p>
-            )}
-            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-white p-3 text-xs leading-6 text-slate-600">{generateResult.body}</pre>
-            {generateResult.html && (
-              <div className="mt-3 overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
-                <div dangerouslySetInnerHTML={{ __html: generateResult.html }} />
-              </div>
-            )}
-          </div>
-        )}
 
         <Card title={templateForm.id ? "編輯範本" : "新增範本"} subtitle="變數用半形逗號分隔，例如：name, deadlineDate, loginLink">
           <div className="grid gap-3 sm:grid-cols-2">

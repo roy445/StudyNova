@@ -1,6 +1,8 @@
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  DEFAULT_MAILING_TEMPLATE_SCENARIOS,
+  defaultMailingTemplateScenarioCondition,
   emailMessageLogs,
   mailingBulkSends,
   mailingTemplates,
@@ -9,6 +11,7 @@ import {
   userSettings,
 } from "@/db/schema";
 import { addDaysStr, badRequest, notFound, todayStr } from "./core";
+import { getDbErrorInfo } from "./db-errors";
 import { appBaseUrl, brandedEmailShell, sendAccountEmail, smtpConfigured } from "./email";
 import { notify, notifyAdmins, pushConfigured, resolveAudience, type NotifyInput } from "./notify";
 
@@ -344,21 +347,103 @@ export function inactivityTemplateNeedsUpgrade(existing: { subject: string; body
 
 /** 管理員首次開寄件專區時補齊預設範本（避免 migration 與文案耦合）：
  *  缺少的情境就新增；已存在的不動；只有「不活躍提醒」且仍是舊版短文案時，
- *  才升級成正式版（管理員改過的絕不覆寫）。冪等，可重複執行。 */
+ *  才升級成正式版（管理員改過的絕不覆寫）。冪等，可重複執行。
+ *
+ *  原子性：新增走 INSERT ... ON CONFLICT DO NOTHING（仲裁目標是
+ *  mailing_templates_default_scenario_uq 部分唯一索引，見
+ *  drizzle/0190）。並行呼叫只會有一個成功寫入，其餘直接跳過——以前的
+ *  check-then-insert 在兩個請求同時看到「沒有」時會各寫一筆，就是範本
+ *  重複的根源。索引還沒建好前（0190 未跑），ON CONFLICT 沒有仲裁目標
+ *  會報 42P10，此時退回舊的 check-then-insert（和以前一樣，不比以前差）；
+ *  索引建好後一律走原子路徑。升級只動「最新一筆」正規列，舊重複列留給
+ *  清重複 SQL 處理。 */
 export async function ensureDefaultTemplates(): Promise<void> {
   for (const t of DEFAULT_TEMPLATES) {
-    const existing = (await db.select().from(mailingTemplates).where(eq(mailingTemplates.scenario, t.scenario)).limit(1))[0];
-    if (!existing) {
-      await db.insert(mailingTemplates).values({ ...t, createdBy: null, updatedBy: null });
-      continue;
+    let inserted = false;
+    try {
+      const rows = await db
+        .insert(mailingTemplates)
+        .values({ ...t, createdBy: null, updatedBy: null })
+        .onConflictDoNothing({
+          target: mailingTemplates.scenario,
+          where: defaultMailingTemplateScenarioCondition(mailingTemplates.scenario),
+        })
+        .returning({ id: mailingTemplates.id });
+      inserted = rows.length > 0;
+    } catch (error) {
+      if (getDbErrorInfo(error).code !== "42P10") throw error;
+      const existing = (
+        await db
+          .select({ id: mailingTemplates.id })
+          .from(mailingTemplates)
+          .where(eq(mailingTemplates.scenario, t.scenario))
+          .limit(1)
+      )[0];
+      if (!existing) {
+        await db.insert(mailingTemplates).values({ ...t, createdBy: null, updatedBy: null });
+        inserted = true;
+      }
     }
-    if (t.scenario === "inactivity_warning" && inactivityTemplateNeedsUpgrade(existing)) {
-      await db
-        .update(mailingTemplates)
-        .set({ subject: t.subject, body: t.body, variables: t.variables, updatedAt: new Date() })
-        .where(eq(mailingTemplates.id, existing.id));
+    if (inserted) continue;
+    if (t.scenario === "inactivity_warning") {
+      const canonical = (
+        await db
+          .select()
+          .from(mailingTemplates)
+          .where(eq(mailingTemplates.scenario, "inactivity_warning"))
+          .orderBy(desc(mailingTemplates.updatedAt), desc(mailingTemplates.createdAt))
+          .limit(1)
+      )[0];
+      if (canonical && inactivityTemplateNeedsUpgrade(canonical)) {
+        await db
+          .update(mailingTemplates)
+          .set({ subject: t.subject, body: t.body, variables: t.variables, updatedAt: new Date() })
+          .where(eq(mailingTemplates.id, canonical.id));
+      }
     }
   }
+}
+
+export type MailingTemplateRow = typeof mailingTemplates.$inferSelect;
+
+/** 範本清單（去重後）：10 個預設情境每種只留最新一筆（updatedAt、再
+ *  createdAt），管理員自訂的 general／announcement／custom 全數保留。
+ *  清重複 SQL 跑完之前，後台看起來就是乾淨的；跑完之後結果不變。 */
+export async function listMailingTemplates(): Promise<MailingTemplateRow[]> {
+  const rows = await db
+    .select()
+    .from(mailingTemplates)
+    .orderBy(desc(mailingTemplates.updatedAt), desc(mailingTemplates.createdAt));
+  const seenDefault = new Set<string>();
+  return rows.filter((row) => {
+    if (!(DEFAULT_MAILING_TEMPLATE_SCENARIOS as readonly string[]).includes(row.scenario)) return true;
+    if (seenDefault.has(row.scenario)) return false;
+    seenDefault.add(row.scenario);
+    return true;
+  });
+}
+
+/** 預設情境已有範本時拒絕再建：請管理員直接編輯現有範本。general／
+ *  announcement／custom 不受限。唯一索引建好後，漏網的並行寫入會報
+ *  23505，由呼叫端轉成同樣的 400。 */
+export async function assertNoDefaultTemplate(scenario: string): Promise<void> {
+  if (!(DEFAULT_MAILING_TEMPLATE_SCENARIOS as readonly string[]).includes(scenario)) return;
+  const existing = (
+    await db
+      .select({ id: mailingTemplates.id })
+      .from(mailingTemplates)
+      .where(eq(mailingTemplates.scenario, scenario))
+      .limit(1)
+  )[0];
+  if (!existing) return;
+  const name = DEFAULT_TEMPLATES.find((t) => t.scenario === scenario)?.name ?? scenario;
+  throw badRequest(`已有「${name}」範本，請直接編輯現有範本，不要重複建立。`);
+}
+
+/** 寫入範本時違反預設情境唯一索引（23505）→ 轉成同一句 400，別讓它
+ *  變成 500。 */
+export function isDefaultTemplateConflict(error: unknown): boolean {
+  return getDbErrorInfo(error).code === "23505";
 }
 
 /* -------------------------------------------------- 手動提醒紀錄（§12.7） */
@@ -530,7 +615,7 @@ export async function getMailingOverview(now = new Date()) {
     .from(mailingBulkSends)
     .orderBy(desc(mailingBulkSends.createdAt))
     .limit(5);
-  const [templates] = await db.select({ count: sql<number>`count(*)::int` }).from(mailingTemplates);
+  const templates = await listMailingTemplates();
   return {
     smtpConfigured: smtpConfigured(),
     pushConfigured: pushConfigured(),
@@ -542,7 +627,8 @@ export async function getMailingOverview(now = new Date()) {
     },
     staleAutoScheduleCount: stale?.count ?? 0,
     recentBulkSends: recent,
-    templatesCount: templates?.count ?? 0,
+    // 去重後的筆數：與範本管理看到的清單一致（重複列不算兩次）。
+    templatesCount: templates.length,
   };
 }
 
