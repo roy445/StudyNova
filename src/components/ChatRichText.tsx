@@ -56,13 +56,39 @@ function InlineText({ value }: { value: string }) {
   })}</>;
 }
 
+
+const LINK_PATTERN = /(\[[^\]]+\]\([^)\s]+\))/g;
+
+/** Markdown 連結 [文字](網址)：站內路徑（/開頭）直接連過去；http(s) 開新分頁；其他寫法（例如 javascript:）一律只顯示文字，絕不變成連結。 */
+function renderInline(value: string, keyPrefix: string): React.ReactNode {
+  const parts = value.split(LINK_PATTERN).filter(Boolean);
+  return parts.map((part, index) => {
+    const link = part.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
+    if (link) {
+      const [, label, url] = link;
+      if (url.startsWith("/")) {
+        return <a key={`${keyPrefix}-link-${index}`} href={url} className="font-semibold text-[#0B7A6B] underline">{label}</a>;
+      }
+      if (/^https?:\/\//i.test(url)) {
+        return <a key={`${keyPrefix}-link-${index}`} href={url} target="_blank" rel="noreferrer" className="font-semibold text-[#0B7A6B] underline">{label}</a>;
+      }
+      return <React.Fragment key={`${keyPrefix}-text-${index}`}>{part}</React.Fragment>;
+    }
+    const boldParts = part.split(/(\*\*[^*]+\*\*)/g);
+    return boldParts.map((boldPart, boldIndex) =>
+      boldPart.startsWith("**") && boldPart.endsWith("**")
+        ? <strong key={`${keyPrefix}-b-${index}-${boldIndex}`}><InlineText value={boldPart.slice(2, -2)} /></strong>
+        : <InlineText key={`${keyPrefix}-t-${index}-${boldIndex}`} value={boldPart} />,
+    );
+  });
+}
+
 export function ChatRichText({ content, className = "" }: { content: string; className?: string }) {
   const lines = content.replace(/\\r\\n/g, "\n").split("\n");
   return <div className={`min-w-0 max-w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${className}`}>{lines.map((line, index) => {
     const match = line.match(/^(\s*)([-*]|\d+[.)])\s+(.*)$/);
     const text = match ? match[3] : line;
-    const boldParts = text.split(/(\*\*[^*]+\*\*)/g);
-    const rendered = boldParts.map((part, partIndex) => part.startsWith("**") && part.endsWith("**") ? <strong key={partIndex}><InlineText value={part.slice(2, -2)} /></strong> : <InlineText key={partIndex} value={part} />);
+    const rendered = renderInline(text, `line-${index}`);
     return <div key={index} className={match ? "pl-4 before:mr-2 before:text-[var(--mint-teal-dark)] before:content-['•']" : undefined}>{rendered}</div>;
   })}</div>;
 }

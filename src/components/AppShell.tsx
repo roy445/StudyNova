@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LogoMark, NoviAvatar, Wordmark } from "./brand";
+import { LogoMark, Wordmark } from "./brand";
 import { SymbolIcon, type SymbolName } from "./Symbol";
 import { Badge, Button, Field, Input, Modal, Skeleton, useToast } from "./ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, trackAnalytics, useApi } from "@/lib/api";
@@ -15,6 +15,7 @@ import { MaintenanceNotice } from "@/components/MaintenanceNotice";
 import { UserAvatar } from "@/components/UserAvatar";
 import { prepareAvatarImage } from "@/lib/avatar-upload";
 import GiftEventPopup from "@/components/GiftEventPopup";
+import NoviFloatingChat from "@/components/NoviFloatingChat";
 import GiftRain from "@/components/GiftRain";
 import type { MaintenanceState } from "@/server/maintenance";
 
@@ -756,30 +757,30 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         </ul>
       </nav>
 
-      {/* Novi dock */}
-      <div className="print:hidden novi-dock fixed right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 sm:right-5">
-        <div className="flex items-center gap-1.5">
-          {noviMinimized ? (
-            <button onClick={() => setNoviMinimized(false)} className="focus-ring glass rounded-full px-3 py-2 text-xs font-bold text-[#0B7A6B]" aria-label="展開 Novi">
-              ✦
-            </button>
-          ) : (
-            <>
-              <button
-                onClick={() => setNoviMinimized(true)}
-                className="focus-ring glass rounded-full px-2 py-1 text-[10px] text-muted"
-                aria-label="縮小 Novi"
-                title="縮小"
-              >
-                －
+      {/* Novi dock: the button opens the floating chat directly (Wei 2026-12-13 13:14), no navigation to /ai. Hidden on the /ai page itself, where the full chatroom already is. */}
+      {pathname !== "/ai" && !pathname.startsWith("/ai/") && (
+        <div className="print:hidden novi-dock fixed right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 sm:right-5">
+          <div className="flex items-center gap-1.5">
+            {noviMinimized ? (
+              <button onClick={() => setNoviMinimized(false)} className="focus-ring glass rounded-full px-3 py-2 text-xs font-bold text-[#0B7A6B]" aria-label="展開 Novi">
+                ✦
               </button>
-              <button onClick={() => router.push("/ai")} className="focus-ring novi-fab rounded-full" aria-label="開啟 Novi 小助理">
-                <NoviAvatar size={64} state="idle" />
-              </button>
-            </>
-          )}
+            ) : (
+              <>
+                <button
+                  onClick={() => setNoviMinimized(true)}
+                  className="focus-ring glass rounded-full px-2 py-1 text-[10px] text-muted"
+                  aria-label="縮小 Novi"
+                  title="縮小"
+                >
+                  －
+                </button>
+                <NoviFloatingChat />
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Search modal */}
       <Modal open={searchOpen} onClose={() => setSearchOpen(false)} title="全站搜尋">

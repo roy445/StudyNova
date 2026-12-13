@@ -152,3 +152,53 @@ export function artifactBodyRules(userText: string): string {
   ];
   return parts.join("");
 }
+
+/**
+ * 浮動 Novi 聊天室的「目前頁面」上下文（Wei 2026-12-13 13:14：點右下角
+ * 直接開始對話，Novi 要看得到使用者正在看的頁面、幫他操作）。
+ *
+ * 頁面文字由客戶端在送出訊息時現抓現傳，只用在那一次回覆，不存進
+ * 對話紀錄、不寫進記憶、不進資料庫。伺服器只在對話授權了 "page"
+ * 時才使用它（pageContextPart 守門），沒授權時連傳來的文字也直接丟掉。
+ */
+export const PAGE_CONTEXT_MAX_CHARS = 5000;
+
+/** Novi 可以在回覆裡建議的站內路徑（只列真實存在的頁面，絕對不要編網址）。 */
+export const PAGE_NAV_LINKS = [
+  { path: "/dashboard", label: "首頁" },
+  { path: "/question-bank", label: "題庫大雜燴" },
+  { path: "/exam-vocabulary", label: "單字總匯三明治" },
+  { path: "/study-plan", label: "讀書計畫" },
+  { path: "/grades", label: "成績" },
+  { path: "/materials", label: "教材" },
+  { path: "/study", label: "學習中心" },
+  { path: "/profile", label: "我的 Nova" },
+  { path: "/ai", label: "Novi AI 聊天室" },
+] as const;
+
+export type PageContextInput = { url: string; title: string; text: string };
+
+/** 只有在對話授權了 "page" 且客戶端真的傳來頁面文字時，才把本頁放進提示詞。 */
+export function pageContextPart(allowContext: string[], page: PageContextInput | undefined): string | null {
+  if (!allowContext.includes("page") || !page) return null;
+  const text = (page.text ?? "").trim();
+  if (!text) return null;
+  const title = (page.title ?? "").trim();
+  const url = (page.url ?? "").trim();
+  return `【目前頁面】${title ? `「${title}」` : ""}${url ? `（${url}）` : ""}
+${text.slice(0, PAGE_CONTEXT_MAX_CHARS)}`;
+}
+
+/** 有本頁內容時的系統提示詞：只講頁面上有的東西，帶路用站內連結，不替學生操作。 */
+export const PAGE_CONTEXT_RULE =
+  "本頁內容規則：上面「目前頁面」是學生現在正在看的頁面的文字（已授權）。" +
+  "回答和頁面有關的問題時，只根據這段文字回答，不要編造頁面上沒有的按鈕、題目或內容；" +
+  "不知道就直接說不知道，不要猜。幫學生操作時，用白話告訴他要點哪裡、按什麼（例如：點右上角的「開始測驗」）；" +
+  "需要帶他去另一個頁面時，用 [文字](/路徑) 的格式給可點的站內連結，只能用下面這些真實路徑，不要自己編網址：" +
+  PAGE_NAV_LINKS.map((link) => `${link.label} ${link.path}`).join("、") +
+  "。你不能代替學生點按鈕、送出表單或做任何操作，只能告訴他怎麼做、給他連結讓他自己點。";
+
+/** 還沒授權本頁時的系統提示詞：請學生授權，不要猜頁面上有什麼。 */
+export const PAGE_CONTEXT_OFF_HINT =
+  "本頁內容未授權：學生還沒讓 Novi 看這個頁面，所以你看不到頁面上的文字。" +
+  "如果學生問起這個頁面上的東西，先請他按聊天室裡的「讓 Novi 看本頁」授權，不要猜頁面上有什麼。";

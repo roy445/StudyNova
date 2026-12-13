@@ -24,3 +24,25 @@ describe("ChatRichText chemistry formulas", () => {
     expect(html).not.toContain("\\sqrt");
   });
 });
+
+describe("ChatRichText links (floating Novi can link to site pages)", () => {
+  it("renders an internal [text](/path) link as a plain anchor", () => {
+    const html = renderToStaticMarkup(React.createElement(ChatRichText, { content: "去 [題庫大雜燴](/question-bank) 開始刷題。" }));
+    expect(html).toContain('<a href="/question-bank"');
+    expect(html).toContain("題庫大雜燴");
+    expect(html).not.toContain("](/question-bank)");
+  });
+
+  it("renders an external link with target _blank and keeps bold working beside it", () => {
+    const html = renderToStaticMarkup(React.createElement(ChatRichText, { content: "看 **重點** 和 [說明](https://example.com/help)。" }));
+    expect(html).toContain("<strong>");
+    expect(html).toContain("重點");
+    expect(html).toContain('<a href="https://example.com/help" target="_blank"');
+  });
+
+  it("never turns a javascript: URL into a link", () => {
+    const html = renderToStaticMarkup(React.createElement(ChatRichText, { content: "不要點 [這裡](javascript:alert(1))。" }));
+    expect(html).not.toContain("<a");
+    expect(html).toContain("javascript:alert(1)");
+  });
+});

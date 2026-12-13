@@ -38,7 +38,7 @@ import { readObject } from "../storage";
 import { AI_SOLUTION_UPLOAD_FEATURE } from "../quota-policy";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
 import { parseStickerKinds } from "../novi-sticker-catalog";
-import { artifactBodyRules, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, isLongFormChatRequest, isTranslationArtifactRequest } from "../ai-chat-rules";
+import { artifactBodyRules, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, isLongFormChatRequest, isTranslationArtifactRequest, pageContextPart, PAGE_CONTEXT_OFF_HINT, PAGE_CONTEXT_RULE } from "../ai-chat-rules";
 const MODES = {
   teacher: "學習教練模式：像一位有耐心的台灣國高中學習教練，先確認學生理解程度，再一步步教學。",
   solve: "解題模式：完整寫出解題步驟與最後答案，指出常見錯誤。",
@@ -51,8 +51,8 @@ const MODES = {
 } as const;
 /** 每次新對話 Novi 的第一則訊息：自我介紹（Wei 2026-12-11：每一次新對話都要）。舊對話不重插。 */
 export const NOVI_SELF_INTRO =
-  "嗨，我是 Novi，你的專屬 AI 學習夥伴。把題目、文章或照片傳給我，我陪你一步一步弄懂；想規劃讀書、分析弱點或複習錯題，也可以直接說。";
-const CONTEXT_KEYS = ["grades", "wrong", "materials", "plan", "tasks", "settings"] as const;
+  "嗨，我是 Novi，你的專屬 AI 學習夥伴。把題目、文章或照片傳給我，我陪你一步一步弄懂；想規劃讀書、分析弱點或複習錯題，也可以直接說。今天需要我幫你什麼？";
+const CONTEXT_KEYS = ["grades", "wrong", "materials", "plan", "tasks", "settings", "page"] as const;
 const AI_SOLUTION_MAX_FILE_BYTES = 18 * 1024 * 1024;
 const AI_SOLUTION_CONTENT_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif", "image/heic", "application/pdf"]);
 /** The database query is ordered newest-first; restore chronological order after limiting. */
@@ -247,7 +247,7 @@ export const routes: RouteDef[] = [
         z.object({
           title: z.string().max(80).optional(),
           mode: z.enum(["teacher", "solve", "hint", "exam", "note", "wrong", "review", "quick"]).default("teacher"),
-          allowContext: z.array(z.enum(CONTEXT_KEYS)).max(6).default([]),
+          allowContext: z.array(z.enum(CONTEXT_KEYS)).max(7).default([]),
           contextMaterialId: z.string().uuid().nullable().optional(),
         }),
       );
@@ -354,7 +354,7 @@ export const routes: RouteDef[] = [
           title: z.string().min(1).max(80).optional(),
           archived: z.boolean().optional(),
           mode: z.enum(["teacher", "solve", "hint", "exam", "note", "wrong", "review", "quick"]).optional(),
-          allowContext: z.array(z.enum(CONTEXT_KEYS)).max(6).optional(),
+          allowContext: z.array(z.enum(CONTEXT_KEYS)).max(7).optional(),
           contextMaterialId: z.string().uuid().nullable().optional(),
         }),
       );
@@ -386,7 +386,7 @@ export const routes: RouteDef[] = [
     rate: { limit: 25, windowSec: 60, key: "ai-chat-messages" },
     handler: async (ctx) => {
       const user = ctx.requireUser();
-      const body = await ctx.json(z.object({ content: z.string().min(1, "請輸入訊息").max(4000), contextId: z.string().uuid().optional(), contextIds: z.array(z.string().uuid()).max(30).default([]), featureKey: z.enum(["ai_context", "learning_ai_chat", "learning_ai_question_generation"]).default("ai_context") }));
+      const body = await ctx.json(z.object({ content: z.string().min(1, "請輸入訊息").max(4000), contextId: z.string().uuid().optional(), contextIds: z.array(z.string().uuid()).max(30).default([]), featureKey: z.enum(["ai_context", "learning_ai_chat", "learning_ai_question_generation"]).default("ai_context"), pageContext: z.object({ url: z.string().max(500), title: z.string().max(200), text: z.string().max(8000) }).optional() }));
       const conv = (await db.select().from(aiConversations).where(eq(aiConversations.id, ctx.params.id)).limit(1))[0];
       if (!conv) throw notFound("找不到對話");
       if (conv.userId !== user.userId) throw forbidden();
@@ -398,6 +398,8 @@ export const routes: RouteDef[] = [
         const historyRows = await db.select({ role: aiMessages.role, content: aiMessages.content }).from(aiMessages).where(eq(aiMessages.conversationId, conv.id)).orderBy(desc(aiMessages.createdAt)).limit(12);
         const history = latestConversationMessages(historyRows, 12);
       const context = await buildContext(user.userId, conv.allowContext, conv.contextMaterialId);
+      // 本頁內容：只有對話授權了 "page" 才用；只用在這一次回覆，不存進對話紀錄、不寫進記憶。
+      const pagePart = pageContextPart(conv.allowContext, body.pageContext);
       const policy = await getAiPolicy("ai_chat");
       const requestedContextIds = [...new Set([...(body.contextIds ?? []), ...(body.contextId ? [body.contextId] : [])])];
       if (requestedContextIds.length) await db.insert(aiConversationFileContexts).values(requestedContextIds.map((fileContextId) => ({ conversationId: conv.id, fileContextId }))).onConflictDoNothing();
@@ -428,6 +430,7 @@ export const routes: RouteDef[] = [
             "importance 規則：normal 是一般說明；important 是考試重點、常見錯誤或需要特別注意的內容；critical 是安全、截止時間、明確答案或不可忽略的關鍵提醒。回答中可用 markdown 條列整理內容。\n" +
             CHAT_TRANSLATION_RULE + "\n" +
             CHAT_HIGHLIGHT_RULE + "\n" +
+            (pagePart ? PAGE_CONTEXT_RULE : PAGE_CONTEXT_OFF_HINT) + "\n" +
             "語氣規則：用平實、專業的語氣回答，像一位認真的學習助理。不要用口語裝熟，不要說「哈哈」「懂你」「加油」「幫妳生成了」「請確認」「囉」這類話；不要加表情符號；不要用感嘆號堆疊。每次回覆至少補充一點有用的解釋或下一步，不要只回一句空泛鼓勵。遇到錯誤、考試重點或重要提醒仍要清楚、準確、尊重。不要輸出貼圖網址、圖片 Markdown 或虛構貼圖代碼。\n" +
             "化學與數學公式規則：優先直接輸出 Unicode 化學式，例如 H₂O、CO₂、HCl、O₃、SO₄²⁻，不要輸出美元符號、LaTeX 分隔符或程式碼標記；元素名稱與元素符號要同時清楚顯示，例如 氫（H）、氧（O）、氯（Cl）。\n" +
             artifactBodyRules(body.content) + "\n" +
@@ -435,6 +438,7 @@ export const routes: RouteDef[] = [
             "繁體中文回答。不得杜撰使用者資料。若本次訊息附有圖片，必須實際查看圖片；圖片是主要證據，OCR 文字只是輔助。不要回答使用者沒有傳圖片。",
           parts: [
             { kind: "text", text: context ? `使用者已授權的學習資料：\n${context}` : "使用者未授權任何個人資料，只能根據對話內容回答。" },
+            ...(pagePart ? [{ kind: "text" as const, text: pagePart }] : []),
             { kind: "text", text: `對話紀錄：\n${history.map((m) => `${m.role === "user" ? "學生" : "Novi"}：${m.content}`).join("\n").slice(-3500)}${attachmentText ? `\n\n本次訊息附圖辨識內容：\n${attachmentText}` : ""}` },
             ...attachmentParts,
           ],

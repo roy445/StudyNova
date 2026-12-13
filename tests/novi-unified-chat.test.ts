@@ -134,15 +134,15 @@ describe("Dashboard hero: Novi still, 背單字 restored (vocab restored 2026-12
   });
 });
 
-describe("Novi dock panel removed; FAB opens /ai directly (Wei 2026-12-12)", () => {
-  it("no page-prompt text renders anywhere", () => {
+describe("Novi floating chat: FAB opens a chat directly (Wei 2026-12-13 13:14; reverses the 2026-12-12 removal)", () => {
+  it("no canned page-prompt text renders anywhere", () => {
     expect(shell).not.toContain("PAGE_PROMPTS");
     expect(shell).not.toContain("pagePrompt");
     expect(shell).not.toContain("首頁提供學習紀錄、錯題、單字與公告");
     expect(shell).not.toContain("需要我協助你完成目前這一步嗎？");
   });
 
-  it("the inline panel and its quick-chat logic are gone", () => {
+  it("the old inline quick-chat logic stays gone from AppShell (the panel lives in its own component)", () => {
     expect(shell).not.toContain("noviOpen");
     expect(shell).not.toContain("quickChat");
     expect(shell).not.toContain("sendQuickChat");
@@ -152,16 +152,21 @@ describe("Novi dock panel removed; FAB opens /ai directly (Wei 2026-12-12)", () 
     expect(shell).not.toContain("嗨！點下面的輸入框就能直接和我聊天");
   });
 
-  it("the FAB navigates straight to /ai and the minimize control stays", () => {
-    expect(shell).toContain('onClick={() => router.push("/ai")}');
-    expect(shell).toContain('aria-label="開啟 Novi 小助理"');
+  it("the FAB opens the floating chat panel, not /ai; the minimize control stays", () => {
+    expect(shell).not.toContain('router.push("/ai")');
+    expect(shell).toContain("NoviFloatingChat");
     expect(shell).toContain("noviMinimized");
     expect(shell).toContain('aria-label="縮小 Novi"');
     expect(shell).toContain('aria-label="展開 Novi"');
   });
 
-  it("new conversations still start with Novi's self-intro (server-side)", () => {
+  it("the dock hides on the /ai page itself (the full chatroom is there)", () => {
+    expect(shell).toContain('pathname !== "/ai"');
+  });
+
+  it("new conversations still start with Novi's self-intro (server-side), now asking today's question", () => {
     expect(aiRoutes).toContain("NOVI_SELF_INTRO");
     expect(aiRoutes).toContain('role: "assistant", content: NOVI_SELF_INTRO');
+    expect(aiRoutes).toContain("今天需要我幫你什麼？");
   });
 });

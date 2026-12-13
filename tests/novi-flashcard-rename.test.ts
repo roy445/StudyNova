@@ -76,7 +76,10 @@ describe("Novi style A: mascot + teal chat room (UI only)", () => {
 
   it("floating panel uses the Novi fab styling", () => {
     expect(read("src/app/globals.css")).toContain(".novi-fab");
-    expect(read("src/components/AppShell.tsx")).toContain("novi-fab");
+    // The FAB moved into its own component (Wei 2026-12-13 13:14: the button
+    // opens the floating chat directly); AppShell renders that component.
+    expect(read("src/components/NoviFloatingChat.tsx")).toContain("novi-fab");
+    expect(read("src/components/AppShell.tsx")).toContain("NoviFloatingChat");
   });
 });
 
