@@ -38,8 +38,8 @@ describe("dashboard feed: all live announcements, no showHome filter", () => {
   });
 });
 
-describe("dashboard page: the hero carries a one-line announcement list (Wei 2026-12-13)", () => {
-  it("renders a single static hero with 開始模考 and the one-line list, no carousel", () => {
+describe("dashboard page: the hero carries a marquee announcement strip (Wei 2026-12-13 21:09)", () => {
+  it("renders a single static hero with 開始刷題 and the marquee list, no carousel", () => {
     const source = readFileSync("src/app/(app)/dashboard/page.tsx", "utf8");
     // The compact carousel is gone from the dashboard, and so is the
     // rotating big hero (campus redesign: one clear action, no auto-rotate).
@@ -50,18 +50,19 @@ describe("dashboard page: the hero carries a one-line announcement list (Wei 202
     expect(source).not.toContain("setInterval");
     expect(source).not.toContain('aria-label="上一則公告"');
     expect(source).not.toContain('aria-label="下一則公告"');
-    // The static hero is the single action; important announcements show
-    // as a one-line list under it (Wei 2026-12-13 — one line only, but
-    // prominent; important ones in red) instead of expanding one by one
-    // — the links live in the list, right here on the dashboard.
+    // Wei 2026-12-13 21:09: announcements are a marquee (跑馬燈), not
+    // static one-line rows — the 2026-12-13 one-line rows were replaced by
+    // the existing AnnouncementMarquee component (important items turn red
+    // inside it). The hero CTA is 開始刷題 (the 開始模考 button left with
+    // the 2026-12-12 pivot); the "查看全部公告 →" footer stays.
     expect(source).toContain('aria-label="今日主行動"');
-    expect(source).toContain("開始模考");
+    expect(source).toContain("開始刷題");
     expect(source).toContain("topAnnouncements");
     expect(source).toContain('aria-label="最新公告"');
-    expect(source).toContain("查看詳情 →");
+    expect(source).toContain("AnnouncementMarquee");
+    expect(source).toContain("<AnnouncementMarquee announcements={topAnnouncements} />");
     expect(source).toContain("查看全部公告 →");
-    expect(source).toContain('href={`/announcements/${announcement.id}`}');
-    expect(source).not.toContain("AnnouncementMarquee");
+    expect(source).not.toContain("查看詳情 →");
     // Hide-features batch (2026-12-10): the date helpers left with the
     // hidden analytics/countdown sections; the dashboard no longer
     // formats dates itself.
@@ -73,6 +74,17 @@ describe("dashboard page: the hero carries a one-line announcement list (Wei 202
     // with the rest of the non-刷題/單字 sections.
     expect(source).not.toContain('title="▤ 每週小考"');
     expect(source).not.toContain('title="▤ 公告與每週小考"');
+  });
+
+  it("the marquee turns important items red (Wei 2026-12-13 21:09)", () => {
+    const source = readFileSync("src/components/AnnouncementMarquee.tsx", "utf8");
+    expect(source).toContain('announcement.pinned || announcement.importance === "high" || announcement.importance === "critical"');
+    expect(source).toContain("bg-[#FDECEC]");
+    expect(source).toContain("bg-[#DC2626]");
+    expect(source).toContain("text-[#991B1B]");
+    expect(source).toContain("重要");
+    expect(source).toContain("marquee-shell");
+    expect(source).toContain('role="marquee"');
   });
 
   it("the AnnouncementCarousel component is untouched (still used on the landing page)", () => {
@@ -115,12 +127,13 @@ describe("new announcements default to NOT showing on the visitor page", () => {
 
 /**
  * Visual harness: builds a standalone HTML page mirroring the redesigned
- * static dashboard hero (campus style: light card, green hero band,
- * 開始模考 + 背單字 CTAs, static announcement links underneath, no carousel), so a
- * real browser screenshot proves the hero renders at 390px and 1280px
+ * dashboard hero (campus style: light card, green hero band,
+ * 開始刷題 + 背單字 CTAs, marquee announcement strip underneath, no carousel),
+ * so a real browser screenshot proves the hero renders at 390px and 1280px
  * with no overflow. Tailwind utilities are approximated with plain CSS
  * (no Tailwind build here); the markup, text and aria labels are the
- * real ones.
+ * real ones. The marquee track is w-max by design — the shell clips it, so
+ * the page itself must not scroll horizontally.
  */
 describe("dashboard hero visual harness", () => {
   it("generates a dashboard hero harness page from the real hero markup", () => {
@@ -135,6 +148,14 @@ html{background:#ffffff} body{margin:0;background:#ffffff;color:#1e293b;font-fam
 .hero-link{font-size:14px;font-weight:700;color:#0b6fa4}
 .hero-ann{display:block;padding:12px 20px;font-size:14px;font-weight:600;color:#1e293b;text-decoration:none;border-top:1px solid #e2e8f0}
 .hero-ann-badge{border-radius:999px;background:#ddf4ff;color:#0b6fa4;padding:2px 8px;font-size:11px;font-weight:800;margin-right:8px}
+.marquee-shell{overflow:hidden;white-space:nowrap}
+.marquee-track{display:flex;width:max-content;align-items:center;padding:12px 0;animation:nova-marquee 40s linear infinite}
+.marquee-half{display:flex;flex-shrink:0;align-items:center}
+.marquee-item{display:inline-flex;flex-shrink:0;align-items:center;gap:8px;white-space:nowrap;border-radius:999px;padding:4px 12px;margin:0 8px;font-size:14px;font-weight:600;color:#1e293b;text-decoration:none}
+.marquee-item.important{background:#FDECEC;color:#991B1B}
+.marquee-badge{flex-shrink:0;border-radius:999px;background:#0E9F8A;padding:2px 8px;font-size:11px;font-weight:800;color:#fff}
+.marquee-badge.important{background:#DC2626}
+@keyframes nova-marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @media (min-width:640px){.hero-band{flex-direction:row;align-items:center;justify-content:space-between;padding:24px}.hero-title{font-size:30px}}
 #overflow-check{position:fixed;left:8px;bottom:8px;background:#000;color:#fff;font:12px monospace;padding:4px 8px;z-index:99}
 </style></head><body>
@@ -145,12 +166,13 @@ html{background:#ffffff} body{margin:0;background:#ffffff;color:#1e293b;font-fam
     <h1 class="hero-title">今天，先完成一件小事</h1>
     <p class="hero-body">正在開放：段考衝刺中心</p>
   </div><div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
-    <a href="/exam-prep/1" class="hero-cta">開始模考 →</a>
+    <a href="/question-bank" class="hero-cta">開始刷題 →</a>
     <a href="/exam-vocabulary" class="hero-link">背單字 →</a>
   </div></div>
-  <a href="/announcements/854c8a83-6f6a-4b2e-8270-f1caa234d448" class="hero-ann"><span class="hero-ann-badge">公告</span>新用量機制上路</a>
+  <div class="marquee-shell" role="marquee" aria-label="最新公告"><div class="marquee-track"><span class="marquee-half"><a href="/announcements/redesign" class="marquee-item important"><span class="marquee-badge important">重要</span>StudyNova 大改版！LOGO 也換新了</a><a href="/announcements/nova" class="marquee-item important"><span class="marquee-badge important">重要</span>💎 Nova 取得管道與每日任務</a></span><span class="marquee-half" aria-hidden="true"><a href="/announcements/redesign" class="marquee-item important" tabindex="-1"><span class="marquee-badge important">重要</span>StudyNova 大改版！LOGO 也換新了</a><a href="/announcements/nova" class="marquee-item important" tabindex="-1"><span class="marquee-badge important">重要</span>💎 Nova 取得管道與每日任務</a></span></div></div>
+  <div style="background:#F8FAFC;padding:8px 12px"><a href="/announcements" style="font-size:12px;font-weight:700;color:#0b6fa4">查看全部公告 →</a></div>
 </section>
-<p style="color:#64748b;font-size:12px">靜態主行動卡：儀表板上方一張卡、開始模考與背單字兩個按鈕，沒有自動輪播。</p>
+<p style="color:#64748b;font-size:12px">主行動卡：儀表板上方一張卡、開始刷題與背單字兩個按鈕，下方是跑馬燈公告（重要的整項紅色），沒有自動輪播。</p>
 </div>
 <div id="overflow-check">measuring…</div>
 <script>
@@ -163,8 +185,12 @@ el.textContent = "innerWidth=" + window.innerWidth + " scrollWidth=" + document.
     mkdirSync(outDir, { recursive: true });
     writeFileSync(join(outDir, "dashboard-hero-harness.html"), html);
     expect(html).toContain("今日主行動");
-    expect(html).toContain("開始模考");
-    expect(html).toContain("新用量機制上路");
+    expect(html).toContain("開始刷題");
+    expect(html).toContain("StudyNova 大改版！LOGO 也換新了");
+    expect(html).toContain("marquee-shell");
+    expect(html).toContain("marquee-track");
+    expect(html).toContain("FDECEC");
+    expect(html).toContain("查看全部公告 →");
     expect(html).not.toContain("上一則公告");
     expect(html).not.toContain("hero-dot-active");
   });

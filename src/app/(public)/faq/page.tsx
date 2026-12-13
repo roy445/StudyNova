@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, Skeleton, Tabs, useToast } from "@/components/ui";
 import { apiGet, apiPost, useApi } from "@/lib/api";
@@ -16,10 +16,16 @@ function FaqInner() {
   const [tab, setTab] = useState(params.get("code") ? "codes" : "faq");
   const [q, setQ] = useState("");
   const [codeQuery, setCodeQuery] = useState(params.get("code") ?? "");
-  const [open, setOpen] = useState<string | null>(null);
+  // Wei 2026-12-13：公告 CTA 可用 /faq?open=<slug> 直接展開某一條（例如重新安裝教學）。
+  const [open, setOpen] = useState<string | null>(params.get("open"));
   const [lookup, setLookup] = useState<{ code: string; definition: CodeDef | null; documented: boolean } | null>(null);
   const [searching, setSearching] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    document.getElementById(`faq-${open}`)?.scrollIntoView({ block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const faq = useApi<{ faq: Faq[]; categories: string[] }>("/support/faq");
   const codes = useApi<{ total: number; categories: string[]; codes: CodeDef[] }>("/support/error-codes");
 
@@ -89,7 +95,7 @@ function FaqInner() {
                 {items.map((f) => {
                   const isOpen = open === f.slug;
                   return (
-                    <div key={f.id} className="glass-soft overflow-hidden">
+                    <div key={f.id} id={`faq-${f.slug}`} className="glass-soft overflow-hidden">
                       <button
                         onClick={() => setOpen(isOpen ? null : f.slug)}
                         className="focus-ring flex w-full items-center justify-between gap-3 px-3 py-3 text-left text-sm font-medium hover:bg-[var(--mint-surface-2)]"

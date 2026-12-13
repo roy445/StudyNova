@@ -43,6 +43,7 @@ import { calculatePkScore, calculateRanks, matchPlayerCount, normalizePkText, pk
 import { publishPkEvent, sseResponse } from "../pk-realtime";
 import { scheduleBotJobsForMatch } from "../pk-bot-engine";
 import { queue } from "../queue";
+import { fetchAvatarDisplays } from "../avatar-display";
 import { recordQuestionAnswer, recordQuestionAppearance } from "../question-stats";
 
 const matchMode = z.enum(["1v1", "2v2", "3v3", "多人"]);
@@ -374,6 +375,12 @@ async function matchPayload(matchId: string, userId: string) {
     await db.update(pkMatchPlayers).set({ connectionState: "disconnected" }).where(and(eq(pkMatchPlayers.matchId, matchId), eq(pkMatchPlayers.role, "player"), eq(pkMatchPlayers.connectionState, "connected"), lte(pkMatchPlayers.lastHeartbeatAt, staleBefore)));
   }
   const players = await db.select({ player: pkMatchPlayers, displayName: users.displayName, novaId: users.novaId, avatarSeed: users.avatarSeed, botName: pkBotProfiles.displayName }).from(pkMatchPlayers).leftJoin(users, eq(users.userId, pkMatchPlayers.userId)).leftJoin(pkBotProfiles, eq(pkBotProfiles.id, pkMatchPlayers.botProfileId)).where(eq(pkMatchPlayers.matchId, matchId)).orderBy(asc(pkMatchPlayers.rank), desc(pkMatchPlayers.score));
+  // 對戰雙方頭像顯示（內建頭像選擇 + 裝備中的頭像框；Bot 用預設值）。
+  const humanIds = players
+    .filter((row) => row.player.role !== "bot")
+    .map((row) => row.player.userId)
+    .filter((id): id is string => id != null);
+  const avatarByUserId = await fetchAvatarDisplays(humanIds);
   const questionRows = await db.select().from(pkMatchQuestions).where(eq(pkMatchQuestions.matchId, matchId)).orderBy(asc(pkMatchQuestions.orderIndex));
   const room = (match.roomId
     ? (await db.select().from(pkRooms).where(eq(pkRooms.id, match.roomId)).limit(1))[0]
@@ -392,7 +399,10 @@ async function matchPayload(matchId: string, userId: string) {
     room: room ? { id: room.id, name: room.name, roomCode: room.roomCode, shareToken: room.shareToken, visibility: room.visibility, maxPlayers: room.maxPlayers, status: room.status, hostId: room.hostId } : null,
     me: { userId, score: player.score, combo: player.combo, maxCombo: player.maxCombo, correctCount: player.correctCount, answeredCount: ownAnsweredCount, rank: player.rank },
     reconnectToken,
-    players: players.map((row) => ({ ...row.player, userId: row.player.role === "bot" ? `bot:${row.player.botProfileId ?? row.player.id}` : row.player.userId, displayName: row.player.role === "bot" ? `${row.botName || "PK Bot"} 🤖` : row.displayName, novaId: row.player.role === "bot" ? `${row.botName || "PK-BOT"}-BOT` : row.novaId, avatarSeed: row.player.role === "bot" ? "nova" : row.avatarSeed, optionOrders: undefined })),
+    players: players.map((row) => {
+      const avatar = row.player.role === "bot" || row.player.userId == null ? null : avatarByUserId.get(row.player.userId);
+      return { ...row.player, userId: row.player.role === "bot" ? `bot:${row.player.botProfileId ?? row.player.id}` : row.player.userId, displayName: row.player.role === "bot" ? `${row.botName || "PK Bot"} 🤖` : row.displayName, novaId: row.player.role === "bot" ? `${row.botName || "PK-BOT"}-BOT` : row.novaId, avatarSeed: row.player.role === "bot" ? "nova" : row.avatarSeed, avatarChoice: avatar?.avatarChoice ?? "initial", equippedFrameCode: avatar?.equippedFrameCode ?? null, optionOrders: undefined };
+    }),
     questions: questionRows.map((question) => publicQuestion(question, userId, matchId)),
     answerReview,
   };

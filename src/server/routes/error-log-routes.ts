@@ -2,7 +2,7 @@ import { and, desc, eq, gte, ilike, lte, or } from "drizzle-orm";
 import { z } from "zod";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { db } from "@/db";
-import { errorDebugRuns, systemLogs } from "@/db/schema";
+import { errorDebugRuns, systemLogs, users, userSettings } from "@/db/schema";
 import { route, type RouteDef } from "../router";
 import { assertCjkGlyphCoverage, embedCjkFont } from "../cjk-font";
 import { wrapLine } from "../note-text";
@@ -29,6 +29,33 @@ function buildConditions(ctx: Parameters<NonNullable<RouteDef["handler"]>>[0]) {
   };
 }
 
+// 錯誤列表要顯示使用者（名字／NOVA ID／年級）：systemLogs 只有 userId，
+// 所以 LEFT JOIN users + userSettings。PDF 匯出共用同一份欄位。
+const errorLogSelect = {
+  id: systemLogs.id,
+  userId: systemLogs.userId,
+  userName: users.displayName,
+  userNovaId: users.novaId,
+  userGrade: userSettings.grade,
+  userSchoolLevel: userSettings.schoolLevel,
+  level: systemLogs.level,
+  scope: systemLogs.scope,
+  message: systemLogs.message,
+  meta: systemLogs.meta,
+  fingerprint: systemLogs.fingerprint,
+  occurrenceCount: systemLogs.occurrenceCount,
+  firstSeenAt: systemLogs.firstSeenAt,
+  lastSeenAt: systemLogs.lastSeenAt,
+  resolvedAt: systemLogs.resolvedAt,
+  createdAt: systemLogs.createdAt,
+};
+
+function errorLogQuery() {
+  return db.select(errorLogSelect).from(systemLogs)
+    .leftJoin(users, eq(users.userId, systemLogs.userId))
+    .leftJoin(userSettings, eq(userSettings.userId, systemLogs.userId));
+}
+
 export const routes: RouteDef[] = [
   route({
     method: "GET",
@@ -38,7 +65,7 @@ export const routes: RouteDef[] = [
       const page = Math.max(1, Number(ctx.query.get("page") ?? 1) || 1);
       const pageSize = Math.min(100, Math.max(10, Number(ctx.query.get("pageSize") ?? 50) || 50));
       const { conditions } = buildConditions(ctx);
-      const rows = await db.select().from(systemLogs).where(conditions.length ? and(...conditions) : undefined).orderBy(desc(systemLogs.createdAt)).limit(pageSize).offset((page - 1) * pageSize);
+      const rows = await errorLogQuery().where(conditions.length ? and(...conditions) : undefined).orderBy(desc(systemLogs.createdAt)).limit(pageSize).offset((page - 1) * pageSize);
       return { logs: rows, page, pageSize, total: rows.length };
     },
   }),
@@ -48,7 +75,7 @@ export const routes: RouteDef[] = [
     auth: "admin",
     handler: async (ctx) => {
       const { conditions, level, from, to } = buildConditions(ctx);
-      const rows = await db.select().from(systemLogs).where(conditions.length ? and(...conditions) : undefined).orderBy(desc(systemLogs.createdAt)).limit(5000);
+      const rows = await errorLogQuery().where(conditions.length ? and(...conditions) : undefined).orderBy(desc(systemLogs.createdAt)).limit(5000);
       const pdf = await PDFDocument.create();
       const font = await embedCjkFont(pdf);
       let page = pdf.addPage([595, 842]);
@@ -67,9 +94,13 @@ export const routes: RouteDef[] = [
       add(`Range: ${from || "all"} - ${to || "all"}; Level: ${level}; Rows: ${rows.length}`);
       y -= 8;
       for (const row of rows) {
+        const meta = (row.meta ?? {}) as Record<string, unknown>;
+        const grade = typeof row.userGrade === "number" ? (row.userSchoolLevel === "senior" ? `高${["一", "二", "三"][row.userGrade - 1] ?? row.userGrade}` : row.userSchoolLevel === "junior" ? `國${["一", "二", "三"][row.userGrade - 1] ?? row.userGrade}` : `${row.userGrade} 年級`) : "";
         add(`${new Date(row.createdAt).toISOString()} [${row.level}] ${row.scope}`, 9, rgb(0.1, 0.35, 0.5));
         add(row.message);
-        add(JSON.stringify(row.meta ?? {}));
+        add(`使用者：${row.userName ?? "系統／排程"}${row.userNovaId ? `（${row.userNovaId}${grade ? `・${grade}` : ""}）` : ""}・錯誤代碼：${String(meta.code ?? "未提供")}・追蹤編號：${String(meta.requestId ?? "未提供")}`);
+        add(`API：${String(meta.method ?? "—")} ${String(meta.route ?? "—")}・出現 ${row.occurrenceCount ?? 1} 次・指紋：${row.fingerprint || "無"}`);
+        add(JSON.stringify(meta));
         y -= 5;
       }
       const data = await pdf.save();

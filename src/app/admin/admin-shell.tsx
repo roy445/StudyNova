@@ -8,7 +8,7 @@ import { SymbolIcon, type SymbolName } from "@/components/Symbol";
 type AdminNavItem = { href: string; label: string; description?: string; icon: SymbolName };
 type AdminNavGroup = { label: string; description: string; items: AdminNavItem[] };
 
-type Props = { groups: AdminNavGroup[]; role: string; children: React.ReactNode };
+type Props = { groups: AdminNavGroup[]; pinned?: AdminNavItem[]; role: string; children: React.ReactNode };
 
 function isActive(pathname: string, href: string) {
   return href === "/admin" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -35,7 +35,7 @@ const ADMIN_DISPLAY_CSS = `
 .admin-contrast-high .admin-shell-section-label { color: #ffffff; }
 `;
 
-export default function AdminShell({ groups, role, children }: Props) {
+export default function AdminShell({ groups, pinned = [], role, children }: Props) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [compact, setCompact] = useState(false);
@@ -54,8 +54,9 @@ export default function AdminShell({ groups, role, children }: Props) {
     window.localStorage.setItem("studynova-admin-contrast", contrast ? "high" : "standard");
   }, [compact, contrast]);
 
-  const activeGroup = useMemo(() => groups.find((group) => group.items.some((item) => isActive(pathname, item.href))) ?? groups[0], [groups, pathname]);
-  const activeItem = activeGroup?.items.find((item) => isActive(pathname, item.href));
+  const activeGroup = useMemo(() => groups.find((group) => group.items.some((item) => isActive(pathname, item.href))), [groups, pathname]);
+  const pinnedActive = useMemo(() => pinned.find((item) => isActive(pathname, item.href)), [pinned, pathname]);
+  const activeItem = pinnedActive ?? activeGroup?.items.find((item) => isActive(pathname, item.href));
   const expandedGroups = expanded.length ? expanded : activeGroup ? [activeGroup.label] : [];
 
   const toggleGroup = (label: string) => setExpanded((current) => {
@@ -85,6 +86,21 @@ export default function AdminShell({ groups, role, children }: Props) {
 
           <nav aria-label="管理員功能分類" className="admin-nav-scroll min-h-0 flex-1 overflow-y-auto px-3 py-4">
             <p className="admin-shell-section-label mb-3 px-2 text-[10px] font-bold uppercase tracking-[.18em] text-white">Navigation</p>
+            {pinned.length > 0 && (
+              <div className="mb-3">
+                <p className="admin-shell-section-label mb-2 px-2 text-[10px] font-bold uppercase tracking-[.18em] text-white">常用</p>
+                <div className="space-y-1.5">
+                  {pinned.map((item) => {
+                    const active = isActive(pathname, item.href);
+                    return <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} className={`admin-nav-item group flex items-center gap-3 rounded-xl border-2 border-[#1e293b] bg-white px-3 py-2.5 shadow-[0_3px_0_#1e293b] transition ${active ? "bg-[#D9F2EE] font-semibold text-[#0B3D36]" : "text-[#1e293b] hover:bg-[#EAF7F5] hover:text-[#0B3D36]"}`}>
+                      <SymbolIcon name={item.icon} size={16} active={active} className={active ? "text-[#0B3D36]" : "text-slate-500 group-hover:text-[#0B7A6B]"} />
+                      <span className="min-w-0 flex-1"><span className="block truncate text-[12px] font-semibold">{item.label}</span>{item.description && <span className="admin-shell-muted mt-0.5 block truncate text-[10px] text-slate-500">{item.description}</span>}</span>
+                      {active && <span className="size-1.5 rounded-full bg-[#0E9F8A]" />}
+                    </Link>;
+                  })}
+                </div>
+              </div>
+            )}
             <div className="space-y-2">
               {groups.map((group) => {
                 const groupOpen = expandedGroups.includes(group.label);
@@ -124,7 +140,7 @@ export default function AdminShell({ groups, role, children }: Props) {
             <div className="mx-auto flex min-h-[72px] max-w-[1500px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-9">
               <div className="flex min-w-0 items-center gap-3">
                 <button onClick={() => setMobileOpen(true)} className="grid size-10 place-items-center rounded-xl border border-[#e2e8f0] bg-[#F4FAF9] text-lg text-[#1e293b] lg:hidden" aria-label="開啟管理導覽">☰</button>
-                <div className="min-w-0"><div className="flex items-center gap-2 text-[11px] text-slate-500"><span>管理後台</span><span>/</span><span className="truncate text-[#0B7A6B]">{activeGroup?.label}</span></div><h2 className="mt-1 truncate text-base font-bold text-[#1e293b] sm:text-lg">{activeItem?.label ?? "管理工作台"}</h2></div>
+                <div className="min-w-0"><div className="flex items-center gap-2 text-[11px] text-slate-500"><span>管理後台</span><span>/</span><span className="truncate text-[#0B7A6B]">{pinnedActive ? "常用" : (activeGroup?.label ?? groups[0]?.label)}</span></div><h2 className="mt-1 truncate text-base font-bold text-[#1e293b] sm:text-lg">{activeItem?.label ?? "管理工作台"}</h2></div>
               </div>
               <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                 <div className="hidden items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#F4FAF9] px-3 py-2 text-xs text-slate-500 sm:flex"><span className="size-1.5 rounded-full bg-[#0E9F8A]" />系統正常</div>

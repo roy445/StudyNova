@@ -7,59 +7,51 @@ const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
 
 const dashboard = read("src/app/(app)/dashboard/page.tsx");
 const landing = read("src/app/LandingPageClient.tsx");
+const marquee = read("src/components/AnnouncementMarquee.tsx");
 
-// Wei 2026-12-13: the big announcement banner was replaced by a one-line
-// format — each announcement is a single line, but still prominent.
-// Important announcements (pinned, or high/critical importance) get a red
-// row; normal ones get a teal row. This supersedes the same-day big-card
-// banner, which superseded the 2026-12-11 marquee. The AnnouncementMarquee
-// component file is left in place but the dashboard no longer uses it.
-describe("Dashboard announcements: one line each, important in red (Wei 2026-12-13)", () => {
-  it("dashboard renders announcements as a compact one-line list", () => {
+// Wei 2026-12-13 21:09: 「公告是要跑馬燈，重要的要整行變紅色」。
+// The dashboard announcement area is a MARQUEE (scrolling ticker), not
+// static one-line rows. This supersedes the same-day one-line-row decision
+// (which had superseded the 2026-12-11 marquee). The red treatment for
+// important announcements (pinned, or high/critical importance) now lives
+// inside the AnnouncementMarquee component: the whole item row turns red.
+describe("Dashboard announcements: marquee, important items red (Wei 2026-12-13 21:09)", () => {
+  it("dashboard renders announcements through the marquee component", () => {
     expect(dashboard).toContain('aria-label="最新公告"');
     expect(dashboard).toContain("topAnnouncements");
     expect(dashboard).toContain("slice(0, 4)");
-    // One line per announcement: title truncated, no body excerpt.
-    expect(dashboard).toContain("truncate");
-    expect(dashboard).not.toContain("line-clamp-2");
-    expect(dashboard).not.toContain("topAnnouncements[0].body");
-    expect(dashboard).not.toContain("topAnnouncements[0].title");
+    expect(dashboard).toContain("AnnouncementMarquee");
+    expect(dashboard).toContain("<AnnouncementMarquee announcements={topAnnouncements} />");
+    // No static one-line rows any more (the marquee owns the rows).
+    expect(dashboard).not.toContain("topAnnouncements.map((announcement)");
+    // (The page still has an unrelated "truncate" in the leaderboard card.)
   });
 
-  it("important announcements (pinned or high/critical) get a different colour from normal ones", () => {
+  it("important announcements (pinned or high/critical) turn the whole row red inside the marquee", () => {
     // The important rule matches the filter: pinned, high, or critical.
-    expect(dashboard).toContain('announcement.importance === "high"');
-    expect(dashboard).toContain('announcement.importance === "critical"');
-    expect(dashboard).toContain("announcement.pinned");
-    // Red row + red badge + red title for important; teal for normal.
-    expect(dashboard).toContain("bg-[#FDECEC]");
-    expect(dashboard).toContain("bg-[#DC2626]");
-    expect(dashboard).toContain("text-[#991B1B]");
-    expect(dashboard).toContain("bg-[#EAF7F4]");
-    expect(dashboard).toContain("bg-[#0E9F8A]");
-    expect(dashboard).toContain("重要");
+    expect(marquee).toContain("pinned");
+    expect(marquee).toContain('"high"');
+    expect(marquee).toContain('"critical"');
+    // Red row + red badge + red title for important; teal badge for normal
+    // (normal items have no teal row background in the marquee, only the badge).
+    expect(marquee).toContain("bg-[#FDECEC]");
+    expect(marquee).toContain("bg-[#DC2626]");
+    expect(marquee).toContain("text-[#991B1B]");
+    expect(marquee).toContain("bg-[#0E9F8A]");
+    expect(marquee).toContain("重要");
   });
 
-  it("each one-line announcement links to its detail page, and the list links to all announcements", () => {
-    expect(dashboard).toContain("topAnnouncements.map((announcement)");
-    expect(dashboard).toContain("查看詳情 →");
+  it("the marquee links each item to its detail page, and the dashboard footer links to all announcements", () => {
+    expect(marquee).toContain("href={`/announcements/${announcement.id}`}");
     expect(dashboard).toContain("查看全部公告 →");
     expect(dashboard).toContain('href="/announcements"');
-    expect(dashboard).toContain("href={`/announcements/${announcement.id}`}");
   });
 
-  it("dashboard no longer uses the marquee or the big card banner", () => {
-    expect(dashboard).not.toContain("AnnouncementMarquee");
-    expect(dashboard).not.toContain("marquee-shell");
-    expect(dashboard).not.toContain("marquee-track");
-    expect(dashboard).not.toContain("game-card overflow-hidden");
-  });
-
-  it("banner renders nothing when there are no top announcements", () => {
+  it("marquee renders nothing when there are no top announcements", () => {
     expect(dashboard).toContain("topAnnouncements.length > 0");
   });
 
-  it("landing page carousel and announcements list page are untouched", () => {
+  it("landing page carousel is untouched", () => {
     expect(landing).toContain("AnnouncementCarousel");
   });
 });

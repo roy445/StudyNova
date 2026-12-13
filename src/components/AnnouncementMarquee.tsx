@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-export type MarqueeAnnouncement = { id: string; title: string; body?: string };
+export type MarqueeAnnouncement = { id: string; title: string; body?: string; importance?: string; pinned?: boolean };
 
 /** 公告內文的第一段摘要（單行顯示用）：空白壓成一個空格，最多約 120 字。 */
 export function marqueeExcerpt(body: string | undefined): string {
@@ -52,29 +52,35 @@ export default function AnnouncementMarquee({ announcements }: { announcements: 
   const duration = Math.max(20, Math.min(90, Math.round(chars * 0.35)));
   const renderHalf = (hidden: boolean) => (
     <span ref={hidden ? undefined : halfRef} aria-hidden={hidden || undefined} className="flex shrink-0 items-center">
-      {half.map((announcement) => (
+      {half.map((announcement) => {
+        // Wei 2026-12-13: important announcements (pinned, or high/critical
+        // importance) turn the whole item red — same red as the old static
+        // rows (#FDECEC / #DC2626 / #991B1B), now inside the marquee.
+        const important = announcement.pinned || announcement.importance === "high" || announcement.importance === "critical";
+        return (
         <Link
           key={announcement.id}
           href={`/announcements/${announcement.id}`}
           tabIndex={hidden ? -1 : undefined}
-          className="mx-4 inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-semibold text-[#1e293b] hover:underline"
+          className={`mx-2 inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 py-1 text-sm font-semibold hover:underline ${important ? "bg-[#FDECEC] text-[#991B1B]" : "text-[#1e293b]"}`}
         >
-          <span className="shrink-0 rounded-full bg-[#E3F3FB] px-2 py-0.5 text-[11px] font-extrabold text-[#0b6fa4]">公告</span>
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white ${important ? "bg-[#DC2626]" : "bg-[#0E9F8A]"}`}>{important ? "重要" : "公告"}</span>
           <span className="whitespace-nowrap">{announcement.title}</span>
-          {marqueeExcerpt(announcement.body) ? <span className="max-w-[52vw] truncate whitespace-nowrap text-xs font-normal text-muted">{marqueeExcerpt(announcement.body)}</span> : null}
+          {marqueeExcerpt(announcement.body) ? <span className={`max-w-[52vw] truncate whitespace-nowrap text-xs font-normal ${important ? "text-[#DC2626]" : "text-muted"}`}>{marqueeExcerpt(announcement.body)}</span> : null}
         </Link>
-      ))}
+        );
+      })}
     </span>
   );
   if (!canLoop) {
     return (
-      <div ref={shellRef} className="overflow-hidden whitespace-nowrap border-t border-[#e2e8f0]" role="marquee" aria-label="最新公告">
+      <div ref={shellRef} className="overflow-hidden whitespace-nowrap" role="marquee" aria-label="最新公告">
         <div className="flex w-max items-center py-3">{renderHalf(false)}</div>
       </div>
     );
   }
   return (
-    <div ref={shellRef} className="marquee-shell overflow-hidden whitespace-nowrap border-t border-[#e2e8f0]" role="marquee" aria-label="最新公告">
+    <div ref={shellRef} className="marquee-shell overflow-hidden whitespace-nowrap" role="marquee" aria-label="最新公告">
       <div className="marquee-track flex w-max items-center py-3" style={{ animationDuration: `${duration}s` }}>
         {renderHalf(false)}
         {renderHalf(true)}

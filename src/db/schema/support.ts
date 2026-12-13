@@ -7,6 +7,7 @@ import {
   uuid,
   index,
   uniqueIndex,
+  jsonb,
 } from "drizzle-orm/pg-core";
 import { id, created, updated } from "./helpers";
 import { users } from "./auth";
@@ -26,6 +27,10 @@ export const issueReports = pgTable(
     errorCode: text("error_code").notNull().default(""),
     requestId: text("request_id").notNull().default(""),
     pageUrl: text("page_url").notNull().default(""),
+    // Wei 2026-12-13 21:43：回報表單依分類顯示不同欄位；補充資訊存在這裡
+    // (drizzle/0203)。0203 未執行前，後端把補充資訊寫進 description（見
+    // support-routes fallback），讀取端要容忍欄位不存在。
+    details: jsonb("details").$type<Record<string, string>>().notNull().default({}),
     userAgent: text("user_agent").notNull().default(""),
     appVersion: text("app_version").notNull().default(""),
     attachmentId: uuid("attachment_id").references(() => storageObjects.id, { onDelete: "set null" }),

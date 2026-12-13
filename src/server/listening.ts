@@ -52,6 +52,9 @@ export const listeningSets = pgTable(
     // Stored audioUrl / audioObjectId are server-side only — clients only
     // ever receive short-lived /api/audio/listening proxy URLs.
     segments: jsonb("segments").$type<StoredListeningSegment[] | null>(),
+    // GSAT listening (drizzle/0202): { example, audioDurationSec, audioFile,
+    // gradeScale } — the key's 等級說明, transcribed verbatim. {} for IELTS/TOEIC.
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
     createdAt: createdCol(),
     updatedAt: updatedCol(),
   },
@@ -70,6 +73,10 @@ export const listeningQuestions = pgTable(
     options: jsonb("options").$type<string[]>().notNull().default([]),
     answer: text("answer").notNull(),
     explanation: text("explanation").notNull().default(""),
+    // GSAT listening (drizzle/0202): { part, type, questionImage } — the
+    // paper's section, single | multiple (pick-2), and the public picture
+    // filename for picture questions. {} for IELTS/TOEIC.
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
   },
   (t) => [
     uniqueIndex("listening_questions_set_q_uq").on(t.setId, t.qIndex),
@@ -108,7 +115,7 @@ export const voaStories = pgTable("voa_stories", {
   createdAt: createdCol(),
 });
 
-export type ListeningZone = "ielts" | "toeic";
+export type ListeningZone = "ielts" | "toeic" | "gsat";
 
 export type ListeningQuestionInput = { qIndex: number; answer: string; explanation: string };
 export type ListeningScoreResult = {

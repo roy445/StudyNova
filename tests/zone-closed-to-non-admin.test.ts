@@ -169,10 +169,10 @@ describe("zone closure: dashboard hero + feature grid", () => {
     expect(levelMap).toContain('if (hub.questionCount <= 0) return "coming-soon";');
   });
 
-  it("DB announcements stay visible as a one-line list under the hero (no carousel)", () => {
+  it("DB announcements stay visible as a marquee under the hero (no carousel; Wei 2026-12-13 21:09)", () => {
     expect(dashboard).toContain("topAnnouncements");
     expect(dashboard).toContain('aria-label="最新公告"');
-    expect(dashboard).not.toContain("AnnouncementMarquee");
+    expect(dashboard).toContain("AnnouncementMarquee");
     expect(dashboard).not.toContain("setInterval");
   });
 });

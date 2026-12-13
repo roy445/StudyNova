@@ -115,13 +115,14 @@ describe("GET /exam-leaderboard handler (mocked db, real aggregation shape)", ()
     expect(response).toEqual({
       metric: "completedQuestions",
       entries: [
-        { rank: 1, displayName: "小華", avatarSeed: "nova", completedQuestions: 88, correctAnswers: 70, attempts: 2, isMe: false },
-        { rank: 2, displayName: "小明", avatarSeed: "nova", completedQuestions: 50, correctAnswers: 40, attempts: 1, isMe: true },
+        { rank: 1, displayName: "小華", avatarSeed: "nova", avatarChoice: "initial", equippedFrameCode: null, completedQuestions: 88, correctAnswers: 70, attempts: 2, isMe: false },
+        { rank: 2, displayName: "小明", avatarSeed: "nova", avatarChoice: "initial", equippedFrameCode: null, completedQuestions: 50, correctAnswers: 40, attempts: 1, isMe: true },
       ],
-      myRank: { rank: 2, displayName: "小明", avatarSeed: "nova", completedQuestions: 50, correctAnswers: 40, attempts: 1, isMe: true },
+      myRank: { rank: 2, displayName: "小明", avatarSeed: "nova", avatarChoice: "initial", equippedFrameCode: null, completedQuestions: 50, correctAnswers: 40, attempts: 1, isMe: true },
       totalUsers: 2,
     });
-    expect(dbSelect).toHaveBeenCalledTimes(1);
+    // One select for the aggregates, one for the avatar displays (frames/choices).
+    expect(dbSelect).toHaveBeenCalledTimes(2);
   });
 
   it("returns an empty list when no completed attempts exist", async () => {

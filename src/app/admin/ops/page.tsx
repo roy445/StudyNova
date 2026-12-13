@@ -2,7 +2,7 @@
 
 import { formatTaipeiDate, formatTaipeiDateTime, formatTaipeiDateTimeInput, parseTaipeiDateTimeInput } from "@/lib/date-time";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { upload } from "@vercel/blob/client";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "@/components/ui";
 import { SymbolIcon } from "@/components/Symbol";
@@ -76,10 +76,18 @@ type Provider = {
   outputRatePerMillion: number;
 };
 
-export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
+export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initialTab?: string; standalone?: boolean }) {
   const toast = useToast();
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const [tab, setTab] = useState(() => searchParams.get("tab") || initialTab);
+  // 獨立模式（從側邊欄直接點進來）：只顯示這一個分頁，不顯示上面三組分類卡片；
+  // 分頁內的跳轉改走專屬路由，側邊欄才不會亮錯。
+  const [tab, setTab] = useState(() => (standalone ? initialTab : searchParams.get("tab") || initialTab));
+  const goTab = (key: string) => {
+    if (!standalone) { setTab(key); return; }
+    const routes: Record<string, string> = { ai: "/admin/ai", coupon: "/admin/coupons", promo: "/admin/promo" };
+    router.push(routes[key] ?? `/admin/ops?tab=${key}`);
+  };
   const [bankFilters, setBankFilters] = useState({ q: "", subject: "", bankCategory: "", type: "", difficulty: "", level: "", origin: "", bankId: "" });
   const [bankPage, setBankPage] = useState(1);
   const changeBankFilters = (patch: Partial<typeof bankFilters>) => {
@@ -216,15 +224,19 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
   }
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-[#1cb0f6]/20 bg-[#E3F3FB] p-4">
-        <p className="text-sm font-semibold">管理中心</p>
-        <p className="mt-1 text-xs leading-5 text-muted">請先依照目的選擇分類，再調整該分類內的設定。涉及使用權限的項目，請到「功能與權限」逐項決定是否需要 Pro、每日額度，以及每次是否支付 Nova。</p>
-      </div>
-      <div className="grid gap-3 lg:grid-cols-3">
-        <div className="rounded-2xl border border-[var(--line)] bg-white p-2"><p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#1cb0f6]">系統與權限</p><Tabs tabs={[{ key: "ai", label: "AI 服務", icon: <SymbolIcon name="nova" size={15} /> }, { key: "features", label: "功能與權限", icon: <SymbolIcon name="settings" size={15} /> }, { key: "learning", label: "學習智慧", icon: <SymbolIcon name="study" size={15} /> }, { key: "essay", label: "作文服務", icon: <SymbolIcon name="pen" size={15} /> }]} active={tab} onChange={setTab} /></div>
-        <div className="rounded-2xl border border-[var(--line)] bg-white p-2"><p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8b5cf6]">內容與營運</p><Tabs tabs={[{ key: "ann", label: "公告", icon: <SymbolIcon name="report" size={15} /> }, { key: "act", label: "活動", icon: <SymbolIcon name="challenge" size={15} /> }, { key: "bank", label: "題庫匯入", icon: <SymbolIcon name="question" size={15} /> }]} active={tab} onChange={setTab} /></div>
-        <div className="rounded-2xl border border-[var(--line)] bg-white p-2"><p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#B45309]">商業化與獎勵</p><Tabs tabs={[{ key: "promo", label: "促銷總覽", icon: <SymbolIcon name="spark" size={15} /> }, { key: "shop", label: "商城管理", icon: <SymbolIcon name="shop" size={15} /> }, { key: "coupon", label: "優惠碼", icon: <SymbolIcon name="badge" size={15} /> }]} active={tab} onChange={setTab} /></div>
-      </div>
+      {!standalone && (
+        <>
+          <div className="rounded-2xl border border-[#1cb0f6]/20 bg-[#E3F3FB] p-4">
+            <p className="text-sm font-semibold">管理中心</p>
+            <p className="mt-1 text-xs leading-5 text-muted">請先依照目的選擇分類，再調整該分類內的設定。涉及使用權限的項目，請到「功能與權限」逐項決定是否需要 Pro、每日額度，以及每次是否支付 Nova。</p>
+          </div>
+          <div className="grid gap-3 lg:grid-cols-3">
+            <div className="rounded-2xl border border-[var(--line)] bg-white p-2"><p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#1cb0f6]">系統與權限</p><Tabs tabs={[{ key: "ai", label: "AI 服務", icon: <SymbolIcon name="nova" size={15} /> }, { key: "features", label: "功能與權限", icon: <SymbolIcon name="settings" size={15} /> }, { key: "learning", label: "學習智慧", icon: <SymbolIcon name="study" size={15} /> }, { key: "essay", label: "作文服務", icon: <SymbolIcon name="pen" size={15} /> }]} active={tab} onChange={setTab} /></div>
+            <div className="rounded-2xl border border-[var(--line)] bg-white p-2"><p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8b5cf6]">內容與營運</p><Tabs tabs={[{ key: "ann", label: "公告", icon: <SymbolIcon name="report" size={15} /> }, { key: "act", label: "活動", icon: <SymbolIcon name="challenge" size={15} /> }, { key: "bank", label: "題庫匯入", icon: <SymbolIcon name="question" size={15} /> }]} active={tab} onChange={setTab} /></div>
+            <div className="rounded-2xl border border-[var(--line)] bg-white p-2"><p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#B45309]">商業化與獎勵</p><Tabs tabs={[{ key: "promo", label: "促銷總覽", icon: <SymbolIcon name="spark" size={15} /> }, { key: "shop", label: "商城管理", icon: <SymbolIcon name="shop" size={15} /> }, { key: "coupon", label: "優惠碼", icon: <SymbolIcon name="badge" size={15} /> }]} active={tab} onChange={setTab} /></div>
+          </div>
+        </>
+      )}
 
       {tab === "promo" && (
         <Card title="◇ 促銷活動與優惠碼總覽" subtitle="在這裡快速掌握活動成效、優惠碼使用狀況，並直接跳到對應管理區。">
@@ -235,8 +247,8 @@ export function AdminOpsPage({ initialTab = "ai" }: { initialTab?: string }) {
             <Stat label="累計兌換次數" value={coupons.data?.coupons.reduce((sum, c) => sum + c.redeemedCount, 0) ?? 0} />
           </div>
           <div className="mt-4 grid gap-3 lg:grid-cols-2">
-            <div className="glass-soft p-4"><div className="flex items-center justify-between gap-2"><div><p className="font-semibold">最近促銷活動</p><p className="mt-1 text-xs text-muted">查看期間、獎勵與參與成效。</p></div><Button size="sm" variant="ghost" onClick={() => setTab("act")}>管理活動</Button></div><div className="mt-3 space-y-2">{acts.data?.activities.slice(0, 3).map((a) => <div key={a.id} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] px-3 py-2 text-xs"><span className="min-w-0 truncate">{a.cover} {a.title}</span><span className="shrink-0 text-muted">{a.participants} 人・{a.completed} 完成</span></div>)}</div></div>
-            <div className="glass-soft p-4"><div className="flex items-center justify-between gap-2"><div><p className="font-semibold">優惠碼使用狀況</p><p className="mt-1 text-xs text-muted">集中查看啟用狀態、使用上限與剩餘額度。</p></div><Button size="sm" variant="ghost" onClick={() => setTab("coupon")}>管理優惠碼</Button></div><div className="mt-3 space-y-2">{coupons.data?.coupons.slice(0, 3).map((c) => <div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] px-3 py-2 text-xs"><span className="font-mono">{c.code}</span><span className="text-muted">{c.redeemedCount}/{c.maxRedemptions}・{c.enabled ? "啟用" : "停用"}</span></div>)}</div></div>
+            <div className="glass-soft p-4"><div className="flex items-center justify-between gap-2"><div><p className="font-semibold">最近促銷活動</p><p className="mt-1 text-xs text-muted">查看期間、獎勵與參與成效。</p></div><Button size="sm" variant="ghost" onClick={() => goTab("act")}>管理活動</Button></div><div className="mt-3 space-y-2">{acts.data?.activities.slice(0, 3).map((a) => <div key={a.id} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] px-3 py-2 text-xs"><span className="min-w-0 truncate">{a.cover} {a.title}</span><span className="shrink-0 text-muted">{a.participants} 人・{a.completed} 完成</span></div>)}</div></div>
+            <div className="glass-soft p-4"><div className="flex items-center justify-between gap-2"><div><p className="font-semibold">優惠碼使用狀況</p><p className="mt-1 text-xs text-muted">集中查看啟用狀態、使用上限與剩餘額度。</p></div><Button size="sm" variant="ghost" onClick={() => goTab("coupon")}>管理優惠碼</Button></div><div className="mt-3 space-y-2">{coupons.data?.coupons.slice(0, 3).map((c) => <div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] px-3 py-2 text-xs"><span className="font-mono">{c.code}</span><span className="text-muted">{c.redeemedCount}/{c.maxRedemptions}・{c.enabled ? "啟用" : "停用"}</span></div>)}</div></div>
           </div>
           <div className="mt-4 rounded-xl border border-[#B45309]/25 bg-[#B45309]/5 p-3 text-xs leading-5 text-muted">建議流程：先建立活動與開始／結束時間，再建立優惠碼，最後到「公告」排程推播活動內容。活動開始時可自動通知使用者，優惠碼則由使用者在帳號選單兌換。</div>
         </Card>

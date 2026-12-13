@@ -70,10 +70,10 @@ describe("dashboard hero: IELTS / TOEIC zone entries (campus redesign)", () => {
     expect(levelMap).toContain("coming-soon");
   });
 
-  it("shows top announcements as a one-line list under the hero, not slides", () => {
+  it("shows top announcements as a marquee under the hero, not slides (Wei 2026-12-13 21:09)", () => {
     expect(source).toContain("topAnnouncements");
     expect(source).toContain('aria-label="最新公告"');
-    expect(source).not.toContain("AnnouncementMarquee");
+    expect(source).toContain("AnnouncementMarquee");
     expect(source).not.toContain("AnnouncementCarousel");
   });
 

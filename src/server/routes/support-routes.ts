@@ -8,6 +8,7 @@ import { CATALOG_LIST, lookupErrorCode } from "../errors";
 import { putObject, signObjectUrl } from "../storage";
 import { adminLog } from "../economy";
 import { notify } from "../notify";
+import { SUPPORT_CATEGORY_FIELDS, filterSupportDetails, formatSupportDetailsBlock } from "../../lib/support-form";
 
 const CATEGORIES = ["bug", "ai", "account", "weekly", "content", "tester", "membership", "suggestion", "other"] as const;
 
@@ -30,6 +31,24 @@ export const STATUS_LABEL: Record<string, string> = {
   rejected: "不受理",
   duplicate: "重複回報",
 };
+
+/** details 欄位是結構化物件（或其 JSON 字串）嗎？用來和舊版 description 別名區分。 */
+function isStructuredDetails(value: unknown): boolean {
+  if (value && typeof value === "object" && !Array.isArray(value)) return true;
+  if (typeof value !== "string") return false;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Boolean(parsed) && typeof parsed === "object" && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+}
+
+/** 0203 (issue_reports.details) 還沒執行時，Postgres 會報欄位不存在；沿用 grade-promotion 的容忍寫法。 */
+function isMissingDetailsColumn(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("details") && message.includes("does not exist");
+}
 
 function ticketNumber() {
   const d = new Date();
@@ -138,7 +157,10 @@ export const routes: RouteDef[] = [
         if (typeof subject === "string" && subject.trim()) payload.title = subject.trim();
       }
       if (typeof payload.description !== "string" || !payload.description.trim()) {
-        const legacyDescription = payload.reason ?? payload.message ?? payload.details;
+        // 注意：payload.details 現在是結構化補充欄位（物件或 JSON 字串），不是舊版
+        // description 別名；只有當它不是 JSON 物件時，才當作舊版描述文字。
+        const detailsAsText = typeof payload.details === "string" && !isStructuredDetails(payload.details) ? payload.details : undefined;
+        const legacyDescription = payload.reason ?? payload.message ?? detailsAsText;
         if (typeof legacyDescription === "string" && legacyDescription.trim()) payload.description = legacyDescription.trim();
       }
 
@@ -152,6 +174,8 @@ export const routes: RouteDef[] = [
           requestId: z.string().max(40).optional(),
           pageUrl: z.string().max(300).optional(),
           contactEmail: z.string().email("Email 格式不正確").max(180).optional().or(z.literal("")),
+          // 分類補充欄位：JSON 送出時是物件，FormData 送出時是 JSON 字串（見公開表單）。
+          details: z.union([z.record(z.string(), z.string()), z.string()]).optional(),
         })
         .safeParse(payload);
 
@@ -179,24 +203,51 @@ export const routes: RouteDef[] = [
         attachmentId = stored.id;
       }
 
-      const rows = await db
-        .insert(issueReports)
-        .values({
-          ticketNo: ticketNumber(),
-          userId: ctx.user?.userId ?? null,
-          contactEmail: body.contactEmail ?? "",
-          category: body.category,
-          severity: body.severity,
-          title: sanitizeText(body.title, 120),
-          description: sanitizeText(body.description, 4000),
-          errorCode: (body.errorCode ?? "").toUpperCase().slice(0, 40),
-          requestId: (body.requestId ?? "").slice(0, 40),
-          pageUrl: (body.pageUrl ?? "").slice(0, 300),
-          userAgent: (ctx.req.headers.get("user-agent") ?? "").slice(0, 300),
-          appVersion: process.env.APP_VERSION || "1.1.0",
-          attachmentId,
-        })
-        .returning();
+      // 分類補充欄位：只保留目前分類的鍵；必填欄位缺失時擋下（公開表單也會先擋，這裡是後端防線）。
+      let details: Record<string, string> = {};
+      const rawDetails = body.details;
+      if (typeof rawDetails === "string" && rawDetails.trim()) {
+        try {
+          const parsed: unknown = JSON.parse(rawDetails);
+          if (parsed && typeof parsed === "object") details = parsed as Record<string, string>;
+        } catch { details = {}; }
+      } else if (rawDetails && typeof rawDetails === "object") {
+        details = rawDetails as Record<string, string>;
+      }
+      details = filterSupportDetails(body.category, details);
+      for (const field of SUPPORT_CATEGORY_FIELDS[body.category] ?? []) {
+        if (field.required && !(details[field.key] ?? "").trim()) {
+          throw fail("REQ_VALIDATION", { message: `請填寫「${field.label}」` });
+        }
+      }
+      const description = sanitizeText(body.description, 4000);
+      const valuesBase = {
+        ticketNo: ticketNumber(),
+        userId: ctx.user?.userId ?? null,
+        contactEmail: body.contactEmail ?? "",
+        category: body.category,
+        severity: body.severity,
+        title: sanitizeText(body.title, 120),
+        description,
+        errorCode: (body.errorCode ?? "").toUpperCase().slice(0, 40),
+        requestId: (body.requestId ?? "").slice(0, 40),
+        pageUrl: (body.pageUrl ?? "").slice(0, 300),
+        userAgent: (ctx.req.headers.get("user-agent") ?? "").slice(0, 300),
+        appVersion: process.env.APP_VERSION || "1.1.0",
+        attachmentId,
+      };
+      let rows;
+      try {
+        rows = await db.insert(issueReports).values({ ...valuesBase, details }).returning();
+      } catch (error) {
+        // 0203 尚未執行：details 欄位不存在——把補充資訊寫進 description，不讓回報失敗。
+        if (!isMissingDetailsColumn(error)) throw error;
+        const block = formatSupportDetailsBlock(body.category, details);
+        rows = await db
+          .insert(issueReports)
+          .values({ ...valuesBase, description: block ? `${description}\n\n${block}`.slice(0, 4000) : description })
+          .returning();
+      }
 
       if (ctx.user) {
         await notify({
@@ -233,7 +284,25 @@ export const routes: RouteDef[] = [
     auth: "user",
     handler: async (ctx) => {
       const user = ctx.requireUser();
-      const rows = await db.select().from(issueReports).where(eq(issueReports.userId, user.userId)).orderBy(desc(issueReports.createdAt)).limit(50);
+      // 明確列欄位（不含 details）：0203 未執行前也不會壞。
+      const rows = await db
+        .select({
+          id: issueReports.id,
+          ticketNo: issueReports.ticketNo,
+          category: issueReports.category,
+          severity: issueReports.severity,
+          title: issueReports.title,
+          description: issueReports.description,
+          errorCode: issueReports.errorCode,
+          status: issueReports.status,
+          adminNote: issueReports.adminNote,
+          createdAt: issueReports.createdAt,
+          resolvedAt: issueReports.resolvedAt,
+        })
+        .from(issueReports)
+        .where(eq(issueReports.userId, user.userId))
+        .orderBy(desc(issueReports.createdAt))
+        .limit(50);
       return {
         issues: rows.map((r) => ({
           id: r.id,
@@ -284,35 +353,46 @@ export const routes: RouteDef[] = [
     handler: async (ctx) => {
       const admin = ctx.requireUser();
       const status = ctx.query.get("status");
-      const rows = await db
-        .select({
-          id: issueReports.id,
-          ticketNo: issueReports.ticketNo,
-          category: issueReports.category,
-          severity: issueReports.severity,
-          title: issueReports.title,
-          description: issueReports.description,
-          errorCode: issueReports.errorCode,
-          requestId: issueReports.requestId,
-          pageUrl: issueReports.pageUrl,
-          userAgent: issueReports.userAgent,
-          status: issueReports.status,
-          adminNote: issueReports.adminNote,
-          contactEmail: issueReports.contactEmail,
-          attachmentId: issueReports.attachmentId,
-          createdAt: issueReports.createdAt,
-          resolvedAt: issueReports.resolvedAt,
-          reporter: users.displayName,
-          reporterNovaId: users.novaId,
-        })
-        .from(issueReports)
-        .leftJoin(users, eq(users.userId, issueReports.userId))
-        .where(and(
-          status && status !== "all" ? eq(issueReports.status, status) : sql`true`,
-          ctx.query.get("category") && ctx.query.get("category") !== "all" ? eq(issueReports.category, ctx.query.get("category") as string) : sql`true`,
-        ))
-        .orderBy(desc(issueReports.createdAt))
-        .limit(200);
+      const categoryFilter = ctx.query.get("category");
+      const loadRows = (withDetails: boolean) =>
+        db
+          .select({
+            id: issueReports.id,
+            ticketNo: issueReports.ticketNo,
+            category: issueReports.category,
+            severity: issueReports.severity,
+            title: issueReports.title,
+            description: issueReports.description,
+            errorCode: issueReports.errorCode,
+            requestId: issueReports.requestId,
+            pageUrl: issueReports.pageUrl,
+            userAgent: issueReports.userAgent,
+            status: issueReports.status,
+            adminNote: issueReports.adminNote,
+            contactEmail: issueReports.contactEmail,
+            attachmentId: issueReports.attachmentId,
+            createdAt: issueReports.createdAt,
+            resolvedAt: issueReports.resolvedAt,
+            reporter: users.displayName,
+            reporterNovaId: users.novaId,
+            ...(withDetails ? { details: issueReports.details } : {}),
+          })
+          .from(issueReports)
+          .leftJoin(users, eq(users.userId, issueReports.userId))
+          .where(and(
+            status && status !== "all" ? eq(issueReports.status, status) : sql`true`,
+            categoryFilter && categoryFilter !== "all" ? eq(issueReports.category, categoryFilter as string) : sql`true`,
+          ))
+          .orderBy(desc(issueReports.createdAt))
+          .limit(200);
+      // 0203 未執行時 details 欄位不存在，退回不含 details 的查詢（補充資訊仍在 description 補充區塊裡）。
+      let rows;
+      try {
+        rows = await loadRows(true);
+      } catch (error) {
+        if (!isMissingDetailsColumn(error)) throw error;
+        rows = await loadRows(false);
+      }
 
       const counts = await db
         .select({ status: issueReports.status, c: sql<number>`count(*)::int` })
@@ -330,6 +410,7 @@ export const routes: RouteDef[] = [
       return {
         issues: rows.map((r) => ({
           ...r,
+          details: (r as { details?: Record<string, string> }).details ?? {},
           categoryLabel: CATEGORY_LABEL[r.category] ?? r.category,
           statusLabel: STATUS_LABEL[r.status] ?? r.status,
           attachmentUrl: r.attachmentId ? signObjectUrl(r.attachmentId, admin.userId) : null,

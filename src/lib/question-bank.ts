@@ -66,6 +66,15 @@ export function isWeisPaperHub(hub: { formalScope?: { subject?: string } | null 
   return (hub.formalScope?.subject ?? "").trim() === "英文";
 }
 
+/**
+ * 這個段考專區是不是學測歷屆（Wei 2026-12-13）：formalScope.kind === "gsat"。
+ * 學測不分年級（hub.grade = 0），所以不進年級分流的卡片，只在 /gsat 與
+ * 題庫首頁的學測入口出現。
+ */
+export function isGsatHub(hub: { formalScope?: { kind?: string } | null }): boolean {
+  return (hub.formalScope?.kind ?? "").trim() === "gsat";
+}
+
 export type PaperBankHubLike = {
   questionBankId?: string | null;
 };

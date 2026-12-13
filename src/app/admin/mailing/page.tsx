@@ -5,6 +5,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "@/components/ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, useApi } from "@/lib/api";
 import { formatTaipeiDate, formatTaipeiDateTime, parseTaipeiDateTimeInput } from "@/lib/date-time";
+import {
+  BULK_SEND_POLL_FRESH_WINDOW_MS,
+  BULK_SEND_POLL_INTERVAL_MS,
+  bulkSendOutcome,
+  bulkSendStatusLabel,
+  isBulkSendTerminal,
+  shouldPollBulkSend,
+} from "@/lib/mailing-send-status";
 
 /* ------------------------------------------------------------------ types */
 
@@ -273,9 +281,15 @@ export default function AdminMailingPage() {
   const [notifLink, setNotifLink] = useState("/dashboard");
   const [notifPush, setNotifPush] = useState(true);
   const [confirmSend, setConfirmSend] = useState(false);
-  const [sendResult, setSendResult] = useState<{ bulkSendId: string; total: number; capped?: boolean; message?: string } | null>(null);
+  const [sendResult, setSendResult] = useState<{ bulkSendId: string; total: number; capped?: boolean; message?: string; scheduledAt?: string; track?: boolean } | null>(null);
   const [bulkStatus, setBulkStatus] = useState<BulkSendStatus | null>(null);
   const [resumeBusy, setResumeBusy] = useState(false);
+  /* 自動追蹤寄送狀態：寄出後每 5 秒查一次，直到終態或次數用完；刷新後
+   * 從最近一筆任務恢復（見下方的追蹤／恢復 effect）。 */
+  const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollRounds = useRef(0);
+  const pollTargetId = useRef<string | null>(null);
+  const restoredLatestRef = useRef(false);
 
   // 選範本時把主旨／內文帶入編輯器（事件處理內同步，不用 effect）；連結預設為登入頁。
   const selectTemplate = (id: string) => {
@@ -317,6 +331,8 @@ export default function AdminMailingPage() {
         toast.push("success", "通知已排入佇列");
       } else {
         if (!selectedTemplate) throw new Error("請先選擇信件範本");
+        const scheduledAtMs = sendAt ? Date.parse(parseTaipeiDateTimeInput(sendAt) ?? "") : NaN;
+        const isScheduled = Number.isFinite(scheduledAtMs) && scheduledAtMs > Date.now();
         const result = await apiPost<{ bulkSendId: string; queued: boolean; total: number; capped: boolean; status: string; message: string }>(
           "/admin/mailing/send-email",
           {
@@ -327,8 +343,15 @@ export default function AdminMailingPage() {
             confirm: true,
           },
         );
-        setSendResult({ bulkSendId: result.bulkSendId, total: result.total, capped: result.capped, message: result.message });
-        toast.push("success", result.message || "已排入寄送佇列");
+        setSendResult({
+          bulkSendId: result.bulkSendId,
+          total: result.total,
+          capped: result.capped,
+          message: isScheduled ? `已排程，將於 ${sendAt.replace("T", " ")}（台北時間）寄出，共 ${result.total} 位收件人` : result.message,
+          ...(isScheduled ? { scheduledAt: sendAt } : {}),
+          track: true,
+        });
+        toast.push("success", isScheduled ? `已排程，將於 ${sendAt.replace("T", " ")} 寄出` : result.message || "已排入寄送佇列");
         if (sendChannel === "both") {
           await apiPost("/admin/mailing/send-notification", {
             title: notifTitle.trim() || emailSubject,
@@ -367,20 +390,104 @@ export default function AdminMailingPage() {
         confirm: true,
       });
       toast.push("success", result.message || `測試信已排入佇列（${singleUser.email}）`);
-      setSendResult({ bulkSendId: result.bulkSendId, total: result.total, message: result.message });
+      setSendResult({ bulkSendId: result.bulkSendId, total: result.total, message: result.message, track: true });
     } catch (error) {
       toast.push("error", errorMessage(error));
     }
   };
 
-  const fetchBulkStatus = async (id: string) => {
+  const fetchBulkStatus = useCallback(async (id: string): Promise<BulkSendStatus | null> => {
     try {
       const result = await apiGet<BulkSendStatus>(`/admin/mailing/bulk-sends/${id}`, { fresh: true });
       setBulkStatus(result);
+      return result;
     } catch (error) {
       toast.push("error", errorMessage(error));
+      return null;
     }
+  }, [toast]);
+
+  /** 從狀態面板跳到寄送紀錄（#send-logs）：帶任務編號查該任務的逐封紀錄。
+   *  重新整理後也能用，因為任務編號來自伺服器的任務狀態，不是頁面暫存。 */
+  const showLogsForBulk = (id: string) => {
+    setLogBulkId(id);
+    setLogQuery({ kind: "mailing_bulk", bulkId: id, recipient: "" });
+    document.getElementById("send-logs")?.scrollIntoView({ behavior: "smooth" });
   };
+
+  const reloadOverview = overview.reload;
+
+  /** 停掉自動追蹤（到終態、次數用完、換任務或離開頁面時）。 */
+  const stopBulkStatusPolling = useCallback(() => {
+    if (pollTimer.current) {
+      clearInterval(pollTimer.current);
+      pollTimer.current = null;
+    }
+    pollTargetId.current = null;
+  }, []);
+
+  /** 開始自動追蹤一個任務：每 5 秒查一次狀態，到終態就停下來報真實結果。
+   *  排程寄送（未到時間）不會無限輪詢：次數用完就停，畫面保留手動查詢。 */
+  const startBulkStatusPolling = useCallback((id: string, createdAtMs: number) => {
+    stopBulkStatusPolling();
+    pollTargetId.current = id;
+    pollRounds.current = 0;
+    pollTimer.current = setInterval(() => {
+      void (async () => {
+        const status = await fetchBulkStatus(id);
+        if (!status) {
+          stopBulkStatusPolling();
+          return;
+        }
+        pollRounds.current += 1;
+        if (isBulkSendTerminal(status.status)) {
+          stopBulkStatusPolling();
+          const outcome = bulkSendOutcome(status.status, status.sent, status.failed, status.cap, status.error);
+          if (outcome) toast.push(outcome.tone, outcome.text);
+          await reloadOverview();
+          return;
+        }
+        if (!shouldPollBulkSend(status.status, pollRounds.current, createdAtMs, Date.now())) {
+          stopBulkStatusPolling();
+          toast.push("success", "仍在寄送中，請稍後再按「查詢任務狀態」確認結果");
+        }
+      })();
+    }, BULK_SEND_POLL_INTERVAL_MS);
+  }, [fetchBulkStatus, reloadOverview, stopBulkStatusPolling, toast]);
+
+  /* 寄出後自動追蹤：排程寄送（有未來時間）不輪詢，畫面直接顯示排程時間；
+   * 立即寄送才輪詢，終態時用真實結果（已寄／失敗數）報給使用者。
+   * track === false 是刷新後恢復的終態／過期任務：面板照常顯示，但不再輪詢。 */
+  useEffect(() => {
+    if (!sendResult || sendResult.scheduledAt || sendResult.track === false) return;
+    if (pollTargetId.current === sendResult.bulkSendId && pollTimer.current) return;
+    void fetchBulkStatus(sendResult.bulkSendId);
+    startBulkStatusPolling(sendResult.bulkSendId, Date.now());
+    return () => {
+      stopBulkStatusPolling();
+    };
+  }, [sendResult, fetchBulkStatus, startBulkStatusPolling, stopBulkStatusPolling]);
+
+  /* 重新整理後恢復：從伺服器的最近寄送任務把狀態找回來（不是頁面暫存），
+   * 讓「查詢任務狀態」與「查看寄送紀錄」在刷新後還能用；進行中的任務繼續追蹤。 */
+  useEffect(() => {
+    if (restoredLatestRef.current) return;
+    const latest = overview.data?.recentBulkSends?.[0];
+    if (!latest) return;
+    restoredLatestRef.current = true;
+    if (sendResult || bulkStatus) return;
+    void (async () => {
+      const status = await fetchBulkStatus(latest.id);
+      if (!status) return;
+      /* 終態／過期的任務只顯示面板（track: false，不再輪詢也不重報結果）；
+       * 進行中且新鮮的任務才繼續追蹤。 */
+      const track =
+        !isBulkSendTerminal(status.status)
+        && Date.now() - new Date(status.createdAt).getTime() <= BULK_SEND_POLL_FRESH_WINDOW_MS;
+      setSendResult({ bulkSendId: latest.id, total: latest.total, track });
+      if (track) startBulkStatusPolling(status.id, new Date(status.createdAt).getTime());
+    })();
+  }, [overview.data, sendResult, bulkStatus, fetchBulkStatus, startBulkStatusPolling]);
 
   /** 續寄：partial_capped／failed 的任務從同一 bulkSendId 續寄剩餘收件人（已寄過的
    *  不重寄）。續寄時不帶變數：提醒信的寬限截止日以續寄當天重算（提醒日＋7 天）。 */
@@ -393,6 +500,7 @@ export default function AdminMailingPage() {
       );
       toast.push("success", result.queued ? "已重新排入佇列，續寄剩餘收件人" : "續寄已在佇列中，稍後再查詢狀態");
       await fetchBulkStatus(id);
+      startBulkStatusPolling(id, Date.now());
       await overview.reload();
     } catch (error) {
       toast.push("error", errorMessage(error));
@@ -581,6 +689,31 @@ export default function AdminMailingPage() {
   const [bulkLookupId, setBulkLookupId] = useState("");
 
   const hasLoudTemplate = (templatesQuery.data?.templates ?? []).some((t) => t.scenario === "inactivity_warning");
+
+  /** 任務狀態面板（寄送區與最近任務共用）：終態顯示真實結果，否則顯示中文狀態；
+   *  「查看寄送紀錄」帶任務編號跳到寄送紀錄，刷新後也還能用。 */
+  const renderBulkStatusPanel = () => {
+    if (!bulkStatus) return null;
+    const outcome = bulkSendOutcome(bulkStatus.status, bulkStatus.sent, bulkStatus.failed, bulkStatus.cap, bulkStatus.error);
+    return (
+      <div className="mt-3 rounded-xl border border-[#e2e8f0] p-3 text-xs leading-6">
+        {outcome && <p className={outcome.tone === "success" ? "font-bold text-[#0b6fa4]" : "font-bold text-rose-600"}>{outcome.text}</p>}
+        <p><b>任務狀態：</b>{bulkSendStatusLabel(bulkStatus.status)}・共 {bulkStatus.total} 人・已寄 {bulkStatus.sent}・失敗 {bulkStatus.failed}・跳過 {bulkStatus.skipped}（上限 {bulkStatus.cap}）</p>
+        {bulkStatus.error && <p className="text-rose-600">{bulkStatus.error}</p>}
+        {bulkStatus.completedAt && <p className="text-slate-500">完成：{formatTaipeiDateTime(bulkStatus.completedAt)}</p>}
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" variant="ghost" onClick={() => void fetchBulkStatus(bulkStatus.id)}>重新查詢狀態</Button>
+          <Button size="sm" variant="ghost" onClick={() => showLogsForBulk(bulkStatus.id)}>查看寄送紀錄</Button>
+        </div>
+        {(bulkStatus.status === "partial_capped" || bulkStatus.status === "failed") && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={() => void resumeBulkSend(bulkStatus.id)} loading={resumeBusy}>續寄剩餘收件人</Button>
+            <span className="text-slate-500">已寄過的不會重寄；提醒信續寄時寬限截止日以續寄當天重算。</span>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -945,23 +1078,11 @@ export default function AdminMailingPage() {
                 {sendResult.capped && <p className="font-bold text-amber-700">已達 Gmail 單輪上限 400 封，剩餘收件人請明天再從同一任務續寄。</p>}
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="ghost" onClick={() => void fetchBulkStatus(sendResult.bulkSendId)}>查詢任務狀態</Button>
-                  <Button size="sm" variant="ghost" onClick={() => { setLogBulkId(sendResult.bulkSendId); setLogQuery({ kind: "mailing_bulk", bulkId: sendResult.bulkSendId, recipient: "" }); document.getElementById("send-logs")?.scrollIntoView({ behavior: "smooth" }); }}>查看寄送紀錄</Button>
+                  <Button size="sm" variant="ghost" onClick={() => showLogsForBulk(sendResult.bulkSendId)}>查看寄送紀錄</Button>
                 </div>
               </div>
             )}
-            {bulkStatus && (
-              <div className="mt-3 rounded-xl border border-[#e2e8f0] p-3 text-xs leading-6">
-                <p><b>任務狀態：</b>{bulkStatus.status}・共 {bulkStatus.total} 人・已寄 {bulkStatus.sent}・失敗 {bulkStatus.failed}・跳過 {bulkStatus.skipped}（上限 {bulkStatus.cap}）</p>
-                {bulkStatus.error && <p className="text-rose-600">{bulkStatus.error}</p>}
-                {bulkStatus.completedAt && <p className="text-slate-500">完成：{formatTaipeiDateTime(bulkStatus.completedAt)}</p>}
-                {(bulkStatus.status === "partial_capped" || bulkStatus.status === "failed") && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Button size="sm" onClick={() => void resumeBulkSend(bulkStatus.id)} loading={resumeBusy}>續寄剩餘收件人</Button>
-                    <span className="text-slate-500">已寄過的不會重寄；提醒信續寄時寬限截止日以續寄當天重算。</span>
-                  </div>
-                )}
-              </div>
-            )}
+            {renderBulkStatusPanel()}
           </Card>
         </div>
 
@@ -1318,7 +1439,7 @@ export default function AdminMailingPage() {
             {(overview.data?.recentBulkSends ?? []).map((send) => (
               <li key={send.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F4FAF9] px-3 py-2">
                 <span className="min-w-0 break-all">
-                  <b>{SCENARIO_LABEL[send.scenario] ?? send.scenario}</b>・{send.channel}・{send.status}・共 {send.total} 人・已寄 {send.sent}・失敗 {send.failed}
+                  <b>{SCENARIO_LABEL[send.scenario] ?? send.scenario}</b>・{send.channel}・{bulkSendStatusLabel(send.status)}・共 {send.total} 人・已寄 {send.sent}・失敗 {send.failed}
                   <span className="block text-slate-400">{formatTaipeiDateTime(send.createdAt)}</span>
                 </span>
                 <Button size="sm" variant="ghost" onClick={() => void fetchBulkStatus(send.id)}>狀態</Button>
@@ -1326,19 +1447,7 @@ export default function AdminMailingPage() {
             ))}
             {!(overview.data?.recentBulkSends?.length) && <li className="text-slate-400">尚無大量寄送任務。</li>}
           </ul>
-          {bulkStatus && (
-            <div className="mt-3 rounded-xl border border-[#e2e8f0] p-3 text-xs leading-6">
-              <p><b>任務狀態：</b>{bulkStatus.status}・共 {bulkStatus.total} 人・已寄 {bulkStatus.sent}・失敗 {bulkStatus.failed}・跳過 {bulkStatus.skipped}（上限 {bulkStatus.cap}）</p>
-              {bulkStatus.error && <p className="text-rose-600">{bulkStatus.error}</p>}
-              {bulkStatus.completedAt && <p className="text-slate-500">完成：{formatTaipeiDateTime(bulkStatus.completedAt)}</p>}
-              {(bulkStatus.status === "partial_capped" || bulkStatus.status === "failed") && (
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <Button size="sm" onClick={() => void resumeBulkSend(bulkStatus.id)} loading={resumeBusy}>續寄剩餘收件人</Button>
-                  <span className="text-slate-500">已寄過的不會重寄；提醒信續寄時寬限截止日以續寄當天重算。</span>
-                </div>
-              )}
-            </div>
-          )}
+          {renderBulkStatusPanel()}
         </div>
       </section>
 

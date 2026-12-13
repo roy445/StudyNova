@@ -7,7 +7,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Selec
 import { BarChart } from "@/components/charts";
 import { apiGet, apiPatch, apiPost, apiPut, errorMessage, useApi } from "@/lib/api";
 import { SymbolIcon, type SymbolName } from "@/components/Symbol";
-import { NAV_GROUPS, filterAdminSections } from "./nav-sections";
+import { NAV_GROUPS, PINNED_NAV, filterAdminSections } from "./nav-sections";
 
 type AdminUser = {
   userId: string;
@@ -70,9 +70,11 @@ export default function AdminOverviewPage() {
   const [tab, setTab] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "online-pk" ? "online-pk" : "overview");
   const [q, setQ] = useState("");
   const [sectionQuery, setSectionQuery] = useState("");
-  const filteredSections = useMemo(() => filterAdminSections(NAV_GROUPS, sectionQuery), [sectionQuery]);
+  // 總覽頁的「找功能」也要找得到側邊欄釘住的四個常用功能。
+  const searchableSections = useMemo(() => [{ label: "常用", description: "最常用的四個功能", items: PINNED_NAV }, ...NAV_GROUPS], []);
+  const filteredSections = useMemo(() => filterAdminSections(searchableSections, sectionQuery), [searchableSections, sectionQuery]);
   const filteredSectionCount = filteredSections.reduce((sum, group) => sum + group.items.length, 0);
-  const totalSectionCount = NAV_GROUPS.reduce((sum, group) => sum + group.items.length, 0);
+  const totalSectionCount = searchableSections.reduce((sum, group) => sum + group.items.length, 0);
   const [userPage, setUserPage] = useState(1);
   const overview = useApi<{ users: number; pro: number; novaCirculating: number; aiCallsThisMonth: number; totalMinutes: number; weeks: number; newUsers: Array<{ day: string; c: number }> }>("/admin/overview");
   const databaseUsage = useApi<DatabaseUsage>("/admin/database-usage");

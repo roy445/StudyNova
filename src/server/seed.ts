@@ -22,7 +22,6 @@ import vocabulary from "@/data/vocabulary.json";
 
 const SEED_VERSION = 14;
 
-const ENGLISH_READER_ANNOUNCEMENT_TITLE = "📖 英文雜誌閱讀器正式開放";
 
 const LEVELS = [
   { level: 1, name: "初始助手", requiredXp: 0, upgradeCostNova: 0, ability: "基本問答與今日建議", aura: "#1cb0f6" },
@@ -231,64 +230,20 @@ export async function runSeed(force = false) {
       .onConflictDoUpdate({ target: legalDocuments.slug, set: { title: d.title, body: d.body, version: d.version, updatedAt: new Date() } });
   }
 
-  const existingEnglishReaderAnnouncement = await db.select({ id: announcements.id }).from(announcements).where(eq(announcements.title, ENGLISH_READER_ANNOUNCEMENT_TITLE)).limit(1);
-  if (existingEnglishReaderAnnouncement[0]) {
-    await db.update(announcements).set({ image: "/brand/english-reader-feature.png", targetFeature: "all", pinned: true, showHome: true }).where(eq(announcements.id, existingEnglishReaderAnnouncement[0].id));
-  } else {
-    await db.insert(announcements).values({
-      title: ENGLISH_READER_ANNOUNCEMENT_TITLE,
-      body: "StudyNova 全新英文雜誌閱讀器登場！上傳英文雜誌圖片、PDF 或文字內容，AI 會自動整理單字、繁體中文意思、詞性、音標、完整句子與中文翻譯；閱讀時還能逐句朗讀，並同步標示目前播放中的句子。立即開啟你的英文閱讀資料庫，讓每一篇文章都變成可複習的學習素材。",
-      link: "/english-reader",
-      targetFeature: "all",
-      category: "feature",
-      announcementType: "feature",
-      importance: "high",
-      tags: ["英文", "閱讀器", "AI", "Nova Pro"],
-      audience: "all",
-      audienceIds: [],
-      pinned: true,
-      marquee: true,
-      sortOrder: 1,
-      notify: true,
-      push: false,
-      email: false,
-      image: "/brand/english-reader-feature.png",
-      showHome: true,
-      showPwa: true,
-      ctaLabel: "開啟英文閱讀器",
-      ctaUrl: "/english-reader",
-      status: "published",
-      startsAt: new Date(),
-      endsAt: null,
-      createdBy: null,
-    });
-  }
-
-
-  const releaseAnnouncements = [
-    { title: "AI 教材工作區正式上線", image: "/brand/studynova-v1.2.0-ai-workspace-launch.png", body: `StudyNova v1.2.0 隆重推出 AI 教材工作區，現在可以把一份教材變成完整、可追蹤的學習流程。這是獨立專區，不會和學習中心其他工具混在同一個畫面。
-
-本次正式推出：
-・獨立 AI 教材工作區頁面：從首頁、底部導覽或學習中心都能直接進入，不再跳到其他功能共用的 tab 介面。
-・一次匯入、全程沿用：上傳 PDF、TXT、Markdown、圖片或貼上文字後，系統保存真實教材 ID，不會每使用一個功能就要求重新上傳。
-・內容理解與章節整理：先整理教材摘要、章節路徑、內容區塊與朗讀段落，再進入後續學習動作。
-・AI 手繪講義：以視覺方式濃縮重點，但保留文字內容與原始教材來源，不用圖片取代事實資料。
-・單字、隨堂測驗與複習：從同一份教材延伸學習，不必在不同入口重複選材。
-・Novi 教材問答：帶著目前教材進入 Novi，對話會綁定真實教材上下文。
-・教材朗讀：工作區內可直接朗讀目前教材，支援英文內容與瀏覽器語音功能。
-・進度與錯誤透明：學習包會顯示排隊、處理、完成、部分完成或失敗狀態；失敗會保留具體錯誤，不會假裝完成。
-・手機版獨立體驗：支援 375px 寬度、單欄操作、觸控卡片與底部導覽水平滑動。
-
-既有教材管理、OCR、測驗、錯題、單字、筆記、專注與英文閱讀功能仍然保留，AI 教材工作區是額外新增的獨立入口。所有功能仍沿用既有登入、權限、Nova 額度、AI fallback 與資料保存機制。`, link: "/learning-workspace", targetFeature: "learning_workspace", tags: ["v1.2.0", "AI教材工作區", "重大更新"], sortOrder: 0 },
-    { title: "StudyNova v1.2.0｜更完整的 AI 學習體驗", body: "本次更新帶來每日任務與每週任務、AI 作文批改額度、排隊進度與 Pro 優先處理，並修正 AI 分析、OCR、額度顯示與手機版操作問題。全站也同步推出聖誕限定視覺與 Novi 冬日造型。\n\n重點更新：\n・首頁公告與新功能通知\n・每日任務與每週任務\n・AI 作文批改額度與 Nova 點數使用\n・AI 任務排隊與預估等待時間\n・AI 失敗不扣額度、不扣 Nova\n・修正 AI 分析、OCR 與手機版顯示問題\n・聖誕限定 Novi、雪花與馴鹿驚喜事件", link: "/updates", targetFeature: "all", tags: ["v1.2.0", "重要更新", "聖誕限定"], sortOrder: 1 },
-    { title: "✨ v1.2.0・新版 Novi 星旅正式登場", body: "Novi 全站助手更新為固定、清楚且更容易使用的星旅體驗；首頁也會依你的真實學習紀錄提供下一步建議。", link: "/ai", targetFeature: "nova", tags: ["v1.2.0", "Novi", "個人化"], sortOrder: 2 },
-    { title: "⏳ AI 排隊透明化：等待不再猜", body: "AI 任務現在會顯示排隊狀態、前方人數與預估等待時間；Nova Pro 享有優先處理。任務失敗不扣額度，也不扣 Nova。", link: "/ai", targetFeature: "ai_queue", tags: ["AI", "排隊", "透明等待"], sortOrder: 3 },
-    { title: "✍️ 英文作文批改規則更新", body: "英文作文批改正式支援免費版每日 1 次、Nova Pro 每日 5 次；超過免費額度後可用 50 Nova 兌換一次，AI 失敗不會扣除任何資源。", link: "/essay", targetFeature: "essay_grading", tags: ["英文作文", "Nova", "學測"], sortOrder: 4 },
-    { title: "💎 Nova 取得管道與每日任務", body: "現在可以透過每日任務、每週任務與學習活動累積 Nova；每項任務都維持簡單，完成後可直接在首頁領取獎勵。", link: "/dashboard", targetFeature: "daily_tasks", tags: ["Nova", "每日任務", "每週任務"], sortOrder: 6 },
+  // Wei 2026-12-13 21:14：公告只留兩個——(a) live DB 已發布的「分享給好友可獲得獎勵」
+  // （2026-12-06，邀請者 100 Nova + Pro 3 天、被邀請者 30 Nova）、(b) 大改版／LOGO／
+  // 重新安裝公告。分享公告只存在 live DB，不由 seed 建立或覆寫；seed 只保留改版公告。
+  // 其餘七則舊 seed 公告（英文雜誌閱讀器、AI 教材工作區、v1.2.0 更新、新版 Novi 星旅、
+  // AI 排隊透明化、英文作文批改規則、💎 Nova 取得管道與每日任務）已從 seed 移除，
+  // 不再重新建立。注意：seed 只會 insert-if-not-exists，從 seed 移除不代表 live DB
+  // 的舊列會消失——Wei 需在後台「公告管理」刪除或停用舊公告
+  // （SQL 備援：~/workspace/proactivity/announcement-cleanup-2026-12-13.sql）。
+  const releaseAnnouncements: Array<{ title: string; body: string; link: string; targetFeature: string; tags: string[]; sortOrder: number; ctaLabel?: string }> = [
+    { title: "StudyNova 大改版！LOGO 也換新了", body: `StudyNova 大改版！整個網站重新設計，LOGO 也換成全新的 SN 標誌了。\n\n如果你之前已經把 StudyNova 加入手機主畫面，為了看到新的 LOGO，方便的話請重新安裝一次：先刪除主畫面的舊圖示，再用瀏覽器開啟 https://study-nova-psi.vercel.app ，重新加入主畫面即可。詳細步驟請點「重新安裝教學」。\n\n重新安裝後就能看到新 LOGO，帳號、成績與資料都不受影響。`, link: "/faq?open=reinstall-studynova", targetFeature: "all", tags: ["大改版", "LOGO", "重新安裝"], sortOrder: 0, ctaLabel: "重新安裝教學" },
   ];
   for (const item of releaseAnnouncements) {
     const exists = await db.select({ id: announcements.id }).from(announcements).where(eq(announcements.title, item.title)).limit(1);
-    if (!exists[0]) await db.insert(announcements).values({ ...item, category: "feature", announcementType: "release", importance: "high", audience: "all", audienceIds: [], pinned: true, marquee: true, notify: true, push: false, email: false, showHome: true, showPwa: true, ctaLabel: "查看詳情", ctaUrl: item.link, status: "published", startsAt: new Date(), endsAt: null, createdBy: null });
+    if (!exists[0]) await db.insert(announcements).values({ ...item, category: "feature", announcementType: "release", importance: "high", audience: "all", audienceIds: [], pinned: true, marquee: true, notify: true, push: false, email: false, showHome: true, showPwa: true, ctaLabel: item.ctaLabel ?? "查看詳情", ctaUrl: item.link, status: "published", startsAt: new Date(), endsAt: null, createdBy: null });
   }
 
   await db
@@ -311,7 +266,7 @@ export function ensureSeeded() {
 /* --------------------------------------------------------------- FAQ */
 
 const FAQ: Array<{ slug: string; category: string; question: string; answer: string; relatedCodes: string[]; sortOrder: number }> = [
-  { slug: "what-is-studynova", category: "開始使用", sortOrder: 1, relatedCodes: [], question: "StudyNova AI 是什麼？和一般 AI 聊天網站有什麼不同？", answer: "StudyNova AI 是一個完整的學習管理平台，不只是聊天。它把你的成績、教材、考卷、錯題、錄音、讀書計畫、好友與 AI 助理 Novi 整合在一起：AI 會讀取「你授權的真實資料」來給建議，所有分數、趨勢、Nova 點數都存在資料庫，不是假畫面。" },
+  { slug: "what-is-studynova", category: "開始使用", sortOrder: 1, relatedCodes: [], question: "StudyNova AI 是什麼？和一般 AI 聊天網站有什麼不同？", answer: "StudyNova 是專為高中生打造的英文題庫與刷題平台，也是一個完整的學習管理平台，不只是聊天。它把你的成績、教材、考卷、錯題、錄音、讀書計畫、好友與 AI 助理 Novi 整合在一起：AI 會讀取「你授權的真實資料」來給建議，所有分數、趨勢、Nova 點數都存在資料庫，不是假畫面。" },
   { slug: "nova-id", category: "帳號", sortOrder: 1, relatedCodes: ["SN-ACCT-1201"], question: "NOVA ID 是什麼？可以修改嗎？", answer: "NOVA ID 是系統在你註冊時自動產生的公開識別碼（格式 NV-XXXX-XXXX），全球唯一、由伺服器產生，無法自行修改或偽造。它不包含你的 Email 或真實姓名，所以可以安全地分享給同學加好友。" },
   { slug: "register-email", category: "帳號", sortOrder: 2, relatedCodes: ["SN-AUTH-1005"], question: "註冊需要驗證 Email 嗎？", answer: "不需要。註冊完成後立即可以登入使用。Email 只會用在「忘記密碼」時驗證你是帳號本人。" },
   { slug: "forgot-password", category: "帳號", sortOrder: 3, relatedCodes: ["SN-AUTH-1007", "SN-AUTH-1008"], question: "忘記密碼怎麼辦？", answer: "在登入頁點「忘記密碼」，輸入註冊 Email，系統會產生一次性重設連結：30 分鐘內有效、只能使用一次，使用後所有裝置的登入狀態都會被登出。若沒有收到，請確認 Email 是否正確或改用「回報問題」聯絡管理員。" },
@@ -319,21 +274,22 @@ const FAQ: Array<{ slug: string; category: string; question: string; answer: str
   { slug: "who-can-see-my-data", category: "隱私與安全", sortOrder: 1, relatedCodes: ["SN-PERM-3002"], question: "我的成績、教材和錄音別人看得到嗎？", answer: "看不到。所有學習資料預設為完全私人，以 userId 綁定並在伺服器端驗證擁有權。私人教材、OCR、錄音與 AI 對話不會出現在任何公開搜尋。只有在你主動建立分享卡或把內容改成公開／好友可見時，別人才看得到。" },
   { slug: "ai-read-my-data", category: "AI", sortOrder: 1, relatedCodes: [], question: "AI 會看到我的哪些資料？", answer: "只有你在對話上方勾選授權的類別（學習設定／成績／錯題／讀書計畫／待辦／指定教材）。沒有勾選就完全不會傳送。你也可以隨時在「Novi 記憶」中刪除 AI 記住的內容。" },
   { slug: "ai-write-data", category: "AI", sortOrder: 2, relatedCodes: ["SN-AI-6007", "SN-AI-6008"], question: "AI 會不會偷偷幫我改資料？", answer: "不會。當 Novi 想建立任務、筆記、測驗或修改今日計畫時，它只能「提出建議」，畫面會顯示完整預覽與 JSON，必須由你按下「確認執行」，伺服器再次驗證後才會以 Transaction 寫入資料庫。" },
-  { slug: "ai-unavailable", category: "AI", sortOrder: 3, relatedCodes: ["SN-AI-6001", "SN-AI-6002", "SN-AI-6003"], question: "為什麼 AI 功能顯示無法使用？", answer: "SN-AI-6001 代表管理員尚未設定任何 AI API Key。SN-AI-6002／6003 代表供應商暫時異常或額度用盡：系統會依 Gemini → OpenAI → OpenRouter 自動切換，若三家都失敗才會顯示。額度用盡時會冷卻到下個月，管理員可在後台 AI Health 查看與手動清除冷卻。" },
-  { slug: "quota", category: "額度與會員", sortOrder: 1, relatedCodes: ["SN-QUOTA-4001", "SN-QUOTA-4003", "SN-QUOTA-4004"], question: "免費版和 Nova Pro 的額度差在哪裡？", answer: "免費版每日：情境 AI 12 次、AI 練習 3 組、教材整理 3 次、錯題複習 5 次、圖片辨識 5 張，AI 讀書計畫／AI 朗讀／多圖辨識未開放。Nova Pro 每日：情境 AI 80 次、AI 練習 15 組、教材整理 15 次、AI 讀書計畫 5 次、錯題複習 30 次、AI 朗讀 20 次、圖片辨識 50 張、多圖辨識 10 次。所有數值皆可由管理員在後台調整，實際額度以「我的通行證」頁面為準。" },
+  { slug: "ai-unavailable", category: "AI", sortOrder: 3, relatedCodes: ["SN-AI-6001", "SN-AI-6002", "SN-AI-6003"], question: "為什麼 AI 功能顯示無法使用？", answer: "SN-AI-6001 代表管理員尚未設定任何 AI 服務。SN-AI-6002／6003 代表 AI 服務暫時異常或額度用盡：系統會自動切換到備援服務，若都失敗才會顯示。額度用盡時會冷卻到下個月，管理員可在後台 AI Health 查看與手動清除冷卻。" },
+  { slug: "quota", category: "額度與會員", sortOrder: 1, relatedCodes: ["SN-QUOTA-4001", "SN-QUOTA-4003", "SN-QUOTA-4004"], question: "免費版和 Nova Pro 的額度差在哪裡？", answer: "免費版每日：情境 AI 12 次、AI 練習出題 3 次、教材整理 3 次、AI 讀書計畫 1 次、錯題 AI 複習 6 次、AI 朗讀不限次數、AI 語音分析（錄音評分）2 次、圖片辨識 5 張、多圖辨識 2 次、AI 解題初次分析 3 次、英文作文批改 1 次。Nova Pro 每日：情境 AI 40 次、AI 練習出題 8 次、教材整理 8 次、AI 讀書計畫 3 次、錯題 AI 複習 15 次、AI 朗讀不限次數、AI 語音分析（錄音評分）6 次、圖片辨識 20 張、多圖辨識 6 次、AI 解題初次分析 15 次、英文作文批改 5 次。超過免費額度時，可用 Nova 兌換次數（英文作文批改 50 Nova／次）。所有數值皆可由管理員在後台調整，實際額度以「我的通行證」頁面為準。" },
   { slug: "get-nova-pro", category: "額度與會員", sortOrder: 2, relatedCodes: ["SN-QUOTA-4003"], question: "怎麼取得 Nova Pro？可以自己付費購買嗎？", answer: "不行也不需要。Nova Pro 不是付費商品，站上沒有任何信用卡或訂閱功能。只能由管理員授予、延長或回收，也可以透過管理員發放的優惠碼兌換天數。Nova Pro 期間學習獎勵的 Nova 會加倍。" },
-  { slug: "nova-vs-xp", category: "額度與會員", sortOrder: 3, relatedCodes: ["SN-NOVA-5001"], question: "Nova 和 XP 有什麼不同？", answer: "Nova 是可以花掉的虛擬點數，用來購買 Novi 外觀特效、兌換 Nova Pro 與參加特定週次小考。XP 已經不再發放，Novi 也不再分等級，所有人都一樣。兩者都由後端 Ledger 記錄，前端無法修改。" },
+  { slug: "nova-vs-xp", category: "額度與會員", sortOrder: 3, relatedCodes: ["SN-NOVA-5001"], question: "Nova 和 XP 有什麼不同？", answer: "Nova 是可以花掉的虛擬點數，目前主要用來兌換 Nova Pro 天數，以及在超過免費額度時兌換 AI 解題、英文作文批改等次數。XP 已經不再發放，Novi 也不再分等級，所有人都一樣。兩者都由後端 Ledger 記錄，前端無法修改。" },
   { slug: "nova-not-added", category: "額度與會員", sortOrder: 4, relatedCodes: ["SN-NOVA-5004"], question: "我完成任務了，為什麼沒有拿到 Nova？", answer: "任務要「達成目標數量」後按下領取按鈕才會發放，且每個任務每天只能領一次（重複請求會被冪等機制擋下，顯示 SN-NOVA-5004）。你可以在「我的 → Nova 紀錄」查看每一筆交易明細，如果對帳有疑問請附上時間回報問題。" },
-  { slug: "weekly-exam-open", category: "每週小考", sortOrder: 1, relatedCodes: ["SN-WEEK-8002", "SN-WEEK-8003", "SN-WEEK-8004"], question: "每週小考什麼時候開放？", answer: "預設是星期六、日開放，但管理員可以自由設定任何星期、時間，或手動開放／關閉、臨時開放、重新開放歷史週次。若顯示 SN-WEEK-8002 代表目前不在開放時間；8003 代表該週次限 Nova Pro；8004 代表你不在指定名單或班級中。" },
+  { slug: "weekly-exam-open", category: "每週小考", sortOrder: 1, relatedCodes: ["SN-WEEK-8002", "SN-WEEK-8003", "SN-WEEK-8004"], question: "每週小考什麼時候開放？", answer: "開放時間由管理員設定，可以設定任何星期、時間，或手動開放／關閉、臨時開放、重新開放歷史週次。若顯示 SN-WEEK-8002 代表目前不在開放時間；8003 代表該週次限 Nova Pro；8004 代表你不在指定名單或班級中。" },
   { slug: "weekly-exam-content", category: "每週小考", sortOrder: 2, relatedCodes: [], question: "本週的單字和考卷是怎麼來的？會不會有錯？", answer: "管理員上傳考卷與答案照片後，AI 會先做 OCR 與題答配對，產生「草稿」。草稿一定要管理員逐項檢查、修改並按下「確認並發布」，學生端才看得到。AI 不確定的項目會標記 ⚠️ 提醒人工確認。若你仍發現內容有誤，請用「回報問題 → 教材／題目內容錯誤」告訴我們。" },
   { slug: "weekly-retake", category: "每週小考", sortOrder: 3, relatedCodes: ["SN-WEEK-8005", "SN-WEEK-8006"], question: "小考可以重考嗎？", answer: "同一個週次每位學生只能正式作答一次（顯示 SN-WEEK-8005／8006 代表已完成）。但「快速背誦」「單字」「句子」可以無限次練習，歷史週次也永久保存，管理員也能重新開放舊週次讓大家複習。" },
   { slug: "ocr-tips", category: "功能操作", sortOrder: 1, relatedCodes: ["SN-AI-6006", "SN-FILE-7002"], question: "拍照辨識（OCR）不準確怎麼辦？", answer: "建議：1) 光線充足、避免反光與陰影；2) 讓文字填滿畫面並保持水平；3) 使用「裁切」只留下要辨識的區域；4) 用螢光筆框選重點區域，AI 會特別標註。辨識後的文字可以直接在畫面上手動修改再送去產生筆記或題目。" },
   { slug: "voice-scoring", category: "功能操作", sortOrder: 2, relatedCodes: ["SN-AI-6009"], question: "錄音分數是怎麼算的？", answer: "AI 會先把你的錄音轉成逐字稿，再與你提供的參考文本比對，輸出流暢度、正確度、完整度、語速四項（各 0-100）與總分，並列出漏讀／多讀的字詞和具體改善建議。沒有提供參考文本時，會依內容完整度與發音清晰度評分。" },
-  { slug: "offline-mobile", category: "功能操作", sortOrder: 3, relatedCodes: [], question: "手機可以用嗎？可以裝成 App 嗎？", answer: "可以。網站採 Mobile First 設計（375/390/430px 皆完整測試），底部有五個主要分頁，Novi 助理不會遮擋導覽列且可縮小收合。在手機瀏覽器選「加入主畫面」即可像 App 一樣使用，並支援推播通知。" },
+  { slug: "offline-mobile", category: "功能操作", sortOrder: 3, relatedCodes: [], question: "手機可以用嗎？可以裝成 App 嗎？", answer: "可以。網站採 Mobile First 設計（375/390/430px 皆完整測試），底部有五個主要分頁，Novi 助理不會遮擋導覽列且可縮小收合。在手機瀏覽器選「加入主畫面」即可像 App 一樣使用。推播通知需另外開啟，詳見「如何開啟學習提醒推播？」。" },
   { slug: "push", category: "功能操作", sortOrder: 4, relatedCodes: ["SN-ADMIN-9509"], question: "如何開啟學習提醒推播？", answer: "到「我的 → 安全與通知 → 開啟推播」，允許瀏覽器通知即可。若顯示 SN-ADMIN-9509 代表伺服器尚未設定 VAPID 金鑰，請通知管理員。iOS 需先把網站加入主畫面才能接收推播。" },
+  { slug: "reinstall-studynova", category: "功能操作", sortOrder: 5, relatedCodes: [], question: "換了新 LOGO，要怎麼重新安裝 StudyNova？", answer: "StudyNova 大改版、換了新 LOGO。如果你之前已經把網站加入手機主畫面，重新安裝一次就能看到新 LOGO，帳號與資料不受影響。\n\niPhone（Safari）：1) 長按主畫面上的 StudyNova 圖示，點「移除 App」刪掉舊圖示；2) 用 Safari 開啟 https://study-nova-psi.vercel.app ；3) 點下方的「分享」按鈕，選「加入主畫面」，再點「加入」。\n\nAndroid（Chrome）：1) 長按主畫面的 StudyNova 圖示，點「移除」刪掉舊圖示；2) 用 Chrome 開啟 https://study-nova-psi.vercel.app ；3) 點右上角選單，選「加到主畫面」或「安裝應用程式」，再按「安裝」。\n\n重新安裝後，主畫面就會顯示新的 SN 標誌 LOGO。" },
   { slug: "error-code", category: "疑難排解", sortOrder: 1, relatedCodes: ["SN-SYS-9901"], question: "畫面出現「錯誤代碼 SN-XXX-####」是什麼意思？", answer: "StudyNova 的每一個錯誤都有專屬代碼，方便快速定位問題。你可以在「常見問題 → 錯誤代碼查詢」輸入代碼看說明與解法，或直接點「回報問題」，系統會自動帶入代碼與追蹤編號（REQ-XXXXXXXXXX），管理員就能精準找到那次請求的紀錄。" },
   { slug: "rate-limit", category: "疑難排解", sortOrder: 2, relatedCodes: ["SN-RATE-9701"], question: "為什麼提示「操作太頻繁」（SN-RATE-9701）？", answer: "為了避免濫用與保護所有同學的使用體驗，登入、註冊、AI、OCR、上傳等端點都有速率限制。稍等 1-15 分鐘後即可恢復；若你認為是誤判，請回報問題並附上代碼。" },
-  { slug: "data-delete", category: "隱私與安全", sortOrder: 2, relatedCodes: ["SN-AUTH-1010"], question: "我可以刪除我的帳號和所有資料嗎？", answer: "可以。到「我的 → 個人資料」使用刪除帳號功能並輸入密碼確認，你的成績、教材、錄音、AI 對話、Nova 紀錄等都會由資料庫層級連動刪除（cascade），不可復原。擁有者帳號需先轉移權限才能刪除。" },
+  { slug: "data-delete", category: "隱私與安全", sortOrder: 2, relatedCodes: ["SN-AUTH-1010"], question: "我可以刪除我的帳號和所有資料嗎？", answer: "目前沒有自助刪除按鈕。請用「回報問題」聯絡管理員刪除帳號，管理員刪除後，你的成績、教材、錄音、AI 對話、Nova 紀錄等都會由資料庫層級連動刪除，不可復原。擁有者帳號需先轉移權限才能刪除。" },
   { slug: "report-issue", category: "疑難排解", sortOrder: 3, relatedCodes: [], question: "發現 Bug 或內容錯誤要怎麼回報？", answer: "點選頁尾或側邊的「回報問題」，填寫分類、嚴重程度、標題與重現步驟，可附上截圖。送出後會得到單號（SN-T-日期-XXXX），你能在「我的回報」追蹤狀態；管理員更新狀態時你會收到通知與推播。" },
 ];
 

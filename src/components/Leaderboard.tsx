@@ -8,6 +8,8 @@ export type LeaderboardEntry = {
   rank: number;
   displayName: string;
   avatarSeed: string;
+  avatarChoice: string;
+  equippedFrameCode: string | null;
   completedQuestions: number;
   correctAnswers: number;
   attempts: number;
@@ -43,7 +45,7 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
       >
         #{entry.rank}
       </span>
-      <UserAvatar avatarSeed={entry.avatarSeed} displayName={name} size={36} />
+      <UserAvatar avatarSeed={entry.avatarSeed} avatarChoice={entry.avatarChoice} frameCode={entry.equippedFrameCode} displayName={name} size={36} />
       <span className="min-w-0 flex-1 truncate font-semibold">
         {entry.isMe ? "你" : name}
         {entry.isMe && <span className="ml-2 rounded-full bg-[var(--mint-teal)] px-2 py-0.5 text-[11px] font-bold text-white">我的排名</span>}

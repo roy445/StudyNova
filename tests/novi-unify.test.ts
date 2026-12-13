@@ -10,10 +10,10 @@ const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
  * the round robot Novi is the ONE mascot/assistant everywhere.
  * Zone coaches Ivy/Victor keep their names, hints, and server prompts —
  * only their face changes to the robot Novi.
- * Live user-visible 星旅 copy is NOT in src anymore (the only remaining
- * one is the published announcement seeded in src/server/seed.ts, which
- * Wei fixes in the admin announcements UI; editing seed.ts would insert
- * a duplicate row).
+ * Live user-visible 星旅 copy is NOT in src anymore. (The seeded
+ * 「新版 Novi 星旅正式登場」 announcement was removed from seed.ts by
+ * Wei's 2026-12-13 21:14 announcement cleanup — only the share-rewards
+ * and redesign announcements are kept — so no 星旅 copy remains at all.)
  */
 describe("unify: zone coaches show the robot Novi, not coach photos", () => {
   const assistant = () => read("src/components/ZoneAssistant.tsx");

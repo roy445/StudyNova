@@ -41,3 +41,26 @@ export function verifyListeningAudioToken(setId: string, qIndex: number, viewerI
   if (!Number.isInteger(qIndex) || qIndex < 0) return false;
   return verifyObjectSignature(listeningAudioObjectId(setId, qIndex), viewerId, exp, sig);
 }
+
+/**
+ * GSAT listening set-level audio (Wei 2026-12-13): one full-test mp3 per
+ * example (not per-question segments), streamed through a signed proxy
+ * exactly like the Kokoro audio above. The Blob URL never reaches a
+ * client; the proxy URL is short-lived (30 min), bound to one viewer, and
+ * carries no filename. The player is custom (no native <audio controls>,
+ * no download button) — see src/app/(app)/gsat/listening/[id]/page.tsx.
+ */
+function gsatListeningAudioObjectId(setId: string): string {
+  return `gsat-listening-audio:${setId}`;
+}
+
+export function signGsatListeningAudioUrl(setId: string, viewerId: string, ttlSec = LISTENING_AUDIO_TTL_SEC): string {
+  const signed = signObjectUrl(gsatListeningAudioObjectId(setId), viewerId, ttlSec);
+  const query = new URL(signed, "http://localhost").search;
+  return `/api/audio/gsat-listening?set=${encodeURIComponent(setId)}${query ? `&${query.slice(1)}` : ""}`;
+}
+
+export function verifyGsatListeningAudioToken(setId: string, viewerId: string, exp: number, sig: string): boolean {
+  if (!setId || !viewerId || !sig) return false;
+  return verifyObjectSignature(gsatListeningAudioObjectId(setId), viewerId, exp, sig);
+}

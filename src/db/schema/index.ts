@@ -12,6 +12,7 @@ export * from "./learning-intelligence";
 export * from "./ai";
 export * from "./social";
 export * from "./economy";
+export * from "./avatar-shop";
 export * from "./novi";
 export * from "./membership";
 export * from "./gift-events";

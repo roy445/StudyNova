@@ -27,6 +27,10 @@ export type ShellUser = {
   role: string;
   isPro: boolean;
   isTester?: boolean;
+  /** 內建頭像選擇（"initial" = 名字首字）。 */
+  avatarChoice?: string;
+  /** 裝備中的頭像框代碼（未裝框時為 null）。 */
+  equippedFrameCode?: string | null;
 };
 type MyExamPkRoom = { id: string; activityId: string; roomCode: string; hostUserId: string; subject: string; scope: string; status: string; maxPlayers: number; durationMinutes: number; activityName: string; participantStatus: string; joinedAt: string };
 
@@ -52,7 +56,10 @@ function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null):
     { href: "/profile", label: "我的 Nova", icon: "profile" },
     // "trophy" 不在 SymbolIcon 集合裡，用現有的 "crown"（排行榜／冠軍）——見 tests/branding-logo-zones.test.ts。
     { href: "/leaderboard", label: "排行榜", icon: "crown" },
+    { href: "/shop", label: "商店", icon: "shop" },
     { href: "/question-bank", label: "題庫大雜燴", icon: "archive" },
+    // 學測歷屆（Wei 2026-12-13）：按年份不分年級，任何年級都能做。
+    { href: "/gsat", label: "學測歷屆", icon: "history" },
     ...(examPrepOpen ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrepCloseAt }] : []),
     { href: "/exam-vocabulary", label: "單字總匯三明治", icon: "tag" },
   ];
@@ -520,7 +527,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         </nav>
         <div className="rounded-2xl border-2 border-[#1e293b] bg-white p-3 text-xs shadow-[0_3px_0_#1e293b]">
           <div className="flex items-center gap-2">
-            <UserAvatar userId={user.userId} avatarSeed={user.avatarSeed} displayName={user.displayName} size={32} />
+            <UserAvatar userId={user.userId} avatarSeed={user.avatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={32} />
             <div className="min-w-0">
               <p className={`truncate font-medium ${user.isPro ? "pro-name" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</p>
               <p className="truncate text-muted">{user.novaId}</p>
@@ -566,7 +573,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 aria-haspopup="menu"
                 className={`focus-ring flex items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-[#F4FAF9] ${user.isPro ? "border-2 border-[#0E9F8A]" : "border-[var(--line)]"}`}
               >
-                <UserAvatar userId={user.userId} avatarSeed={user.avatarSeed} displayName={user.displayName} size={24} className={user.isTester ? "tester-avatar" : ""} />
+                <UserAvatar userId={user.userId} avatarSeed={user.avatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={24} className={user.isTester ? "tester-avatar" : ""} />
                 <span className={`hidden max-w-[90px] truncate sm:inline ${user.isPro ? "pro-name font-semibold" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</span>
                 <span className="text-[10px] text-muted" aria-hidden="true">⌄</span>
               </button>

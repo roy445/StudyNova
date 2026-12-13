@@ -35,7 +35,7 @@ function ProfileInner() {
     const fallback = t === "giftbox" ? "profile" : t;
     return ["profile", "nova", "pass"].includes(fallback) ? fallback : "profile";
   });
-  const me = useApi<{ user: { userId: string; novaId: string; displayName: string; avatarSeed: string; email: string; role: string; isPro: boolean; proExpiresAt: string | null }; settings: Record<string, unknown> | null; nova: number }>("/auth/me");
+  const me = useApi<{ user: { userId: string; novaId: string; displayName: string; avatarSeed: string; email: string; role: string; isPro: boolean; proExpiresAt: string | null; avatarChoice: string; equippedFrameCode: string | null }; settings: Record<string, unknown> | null; nova: number }>("/auth/me");
   const novi = useApi<Novi>("/novi");
   const nova = useApi<{ account: { balance: number; lifetimeEarned: number; lifetimeSpent: number }; ledger: Array<{ id: string; amount: number; reason: string; createdAt: string; balanceAfter: number }>; xp: Array<{ id: string; amount: number; reason: string; createdAt: string }> }>("/nova");
   const membership = useApi<{ membership: { tier: string; expiresAt: string | null } | null; isPro: boolean; quotas: Array<{ feature: string; label: string; used: number; limit: number; unlimited: boolean; proOnly: boolean }>; comparison: Array<{ feature: string; label: string; free: number; pro: number; proOnly: boolean }>; history: Array<{ id: string; action: string; days: number; reason: string; createdAt: string }> }>("/membership");
@@ -123,7 +123,7 @@ function ProfileInner() {
     <div className="space-y-4">
       <Card className="!p-0 overflow-hidden">
         <div className="flex flex-col items-center gap-3 bg-[#D9F2EE] p-5 sm:flex-row">
-          <UserAvatar userId={me.data?.user.userId} avatarSeed={me.data?.user.avatarSeed} displayName={me.data?.user.displayName} size={92} className="ring-2 ring-white/15" />
+          <UserAvatar userId={me.data?.user.userId} avatarSeed={me.data?.user.avatarSeed} displayName={me.data?.user.displayName} avatarChoice={me.data?.user.avatarChoice} frameCode={me.data?.user.equippedFrameCode} size={92} className="ring-2 ring-white/15" />
           <div className="min-w-0 flex-1 text-center sm:text-left">
             <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
               <h1 className={`text-lg font-bold ${me.data?.user.isPro ? "pro-name" : ""}`}>{me.data?.user.displayName}</h1>
@@ -190,7 +190,7 @@ function ProfileInner() {
           <Card title="◎ 個人資料">
             <div className="space-y-3">
               <div className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-white p-3">
-                <UserAvatar userId={me.data?.user.userId} avatarSeed={me.data?.user.avatarSeed} displayName={me.data?.user.displayName} size={56} className="ring-2 ring-white/15" />
+                <UserAvatar userId={me.data?.user.userId} avatarSeed={me.data?.user.avatarSeed} displayName={me.data?.user.displayName} avatarChoice={me.data?.user.avatarChoice} frameCode={me.data?.user.equippedFrameCode} size={56} className="ring-2 ring-white/15" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="ghost" loading={avatarBusy} onClick={() => avatarInput.current?.click()}>上傳／更換頭像</Button>

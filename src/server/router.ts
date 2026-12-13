@@ -145,6 +145,7 @@ async function loadRoutes(): Promise<Compiled[]> {
     import("./routes/exam-vocabulary-routes"),
     import("./routes/exam-vocab-generation-routes"),
     import("./routes/listening-routes"),
+    import("./routes/gsat-listening-routes"),
     import("./routes/zone-reading-routes"),
     import("./routes/zone-assistant-routes"),
     import("./routes/zone-pk-routes"),
@@ -156,6 +157,7 @@ async function loadRoutes(): Promise<Compiled[]> {
     import("./routes/learning-path-routes"),
     import("./routes/referral-routes"),
     import("./routes/leaderboard-routes"),
+    import("./routes/avatar-shop-routes"),
   ]);
   compiledRoutes = compile(mods.flatMap((m) => m.routes));
   return compiledRoutes;

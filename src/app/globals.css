@@ -597,6 +597,7 @@ html[data-motion="reduced"] *::after {
 .zone-theme-exam-prep { --zone-accent: #6d28d9; --zone-accent-ink: #5b21b6; --zone-accent-soft: #ede9fe; }
 .zone-theme-leaderboard { --zone-accent: #a16207; --zone-accent-ink: #854d0e; --zone-accent-soft: #fef9c3; }
 .zone-theme-dashboard { --zone-accent: #0e9f8a; --zone-accent-ink: #0b7a6b; --zone-accent-soft: #d9f2ee; }
+.zone-theme-gsat { --zone-accent: #4338ca; --zone-accent-ink: #3730a3; --zone-accent-soft: #e0e7ff; }
 
 .zone-header {
   display: flex;
@@ -1935,4 +1936,79 @@ button:not(:disabled):active { transform: translateY(2px); }
   .level-node, .level-node-done .game-node-done, .streak-flame { animation: none; }
   .game-card:hover, .game-card-lg:hover { transform: none; }
   .app-nav-link:active { transform: none; }
+}
+
+/* ------------------------------------------- avatar frames (2026-12-13)
+   頭像框：包在 UserAvatar 外面的圓形外框。外框用 padding 做出 3px 左右
+   的環，background 就是框的顏色／漸層；動態框用純 CSS 動畫（不靠 JS）。
+   class 命名：.avatar-frame-<code>，code 見 src/lib/avatar-frames.ts。
+   靜態框是單色環；動態框是流光／脈動／彩虹／冠軍金銀銅。 */
+.avatar-frame { display: inline-grid; place-items: center; border-radius: 9999px; }
+.avatar-frame > *:first-child { border-radius: 9999px; }
+.avatar-frame-badge { line-height: 1; }
+
+.avatar-frame-mint-ring { background: #0e9f8a; }
+.avatar-frame-gold-ring { background: #d4a017; }
+.avatar-frame-sakura-ring { background: #f472b6; }
+.avatar-frame-ocean-ring { background: #2563eb; }
+.avatar-frame-violet-ring { background: #7c3aed; }
+
+.avatar-frame-shimmer {
+  background: linear-gradient(120deg, #0e9f8a, #4aa8d8, #a78bfa, #0e9f8a);
+  background-size: 300% 300%;
+  animation: avatar-frame-shimmer 3s linear infinite;
+}
+@keyframes avatar-frame-shimmer {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.avatar-frame-glow-pulse {
+  background: #0e9f8a;
+  animation: avatar-frame-glow 1.8s ease-in-out infinite;
+}
+@keyframes avatar-frame-glow {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(14, 159, 138, 0.55), 0 0 10px rgba(14, 159, 138, 0.45); }
+  50% { box-shadow: 0 0 0 4px rgba(14, 159, 138, 0.8), 0 0 22px rgba(14, 159, 138, 0.65); }
+}
+
+.avatar-frame-rainbow-flow {
+  background: conic-gradient(#f43f5e, #f59e0b, #22c55e, #3b82f6, #a855f7, #f43f5e);
+  animation: avatar-frame-hue 4s linear infinite;
+}
+@keyframes avatar-frame-hue {
+  to { filter: hue-rotate(360deg); }
+}
+
+.avatar-frame-champion-gold {
+  background: linear-gradient(135deg, #fde68a, #d97706, #fbbf24, #b45309);
+  animation: avatar-frame-glow-gold 2s ease-in-out infinite;
+}
+@keyframes avatar-frame-glow-gold {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.55), 0 0 12px rgba(217, 119, 6, 0.5); }
+  50% { box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.85), 0 0 24px rgba(217, 119, 6, 0.7); }
+}
+.avatar-frame-champion-silver {
+  background: linear-gradient(135deg, #f3f4f6, #9ca3af, #e5e7eb, #6b7280);
+  animation: avatar-frame-glow-silver 2s ease-in-out infinite;
+}
+@keyframes avatar-frame-glow-silver {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.55), 0 0 12px rgba(107, 114, 128, 0.5); }
+  50% { box-shadow: 0 0 0 4px rgba(107, 114, 128, 0.85), 0 0 24px rgba(107, 114, 128, 0.7); }
+}
+.avatar-frame-champion-bronze {
+  background: linear-gradient(135deg, #fdba74, #b45309, #f59e0b, #92400e);
+  animation: avatar-frame-glow-bronze 2s ease-in-out infinite;
+}
+@keyframes avatar-frame-glow-bronze {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.55), 0 0 12px rgba(180, 83, 9, 0.5); }
+  50% { box-shadow: 0 0 0 4px rgba(180, 83, 9, 0.85), 0 0 24px rgba(180, 83, 9, 0.7); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-frame-shimmer, .avatar-frame-glow-pulse, .avatar-frame-rainbow-flow,
+  .avatar-frame-champion-gold, .avatar-frame-champion-silver, .avatar-frame-champion-bronze {
+    animation: none;
+  }
 }

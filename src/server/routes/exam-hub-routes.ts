@@ -13,12 +13,13 @@ import { extractPdfQuestionChunks, parseNumberedChoiceQuestionText, renderPdfIma
 import { runAiJson } from "../ai";
 import { recordQuestionAnswer, recordQuestionAppearance } from "../question-stats";
 import { normalizeKkPhonetic } from "../pronunciation";
-import { fillBlanksFromMetadata, scoreTimedQuestion, translationMaxPoints, translationReferenceAnswer } from "../exam-scoring";
+import { essayMaxPoints, essayRubric, fillBlanksFromMetadata, scoreTimedQuestion, translationMaxPoints, translationReferenceAnswer } from "../exam-scoring";
 import { judgeTranslation, type TranslationJudgment } from "../translation-judging";
 import { consumeFeature } from "../economy";
 import { AI_SOLUTION_FEATURE } from "../quota-policy";
 import { isWeisPaperHub, parseAvailableGradeParam } from "@/lib/question-bank";
 import { analysisExportResponse, loadHubUsageExport, parseAnalysisFormat } from "../analysis-export";
+import { hasDetailedExplanation, learningReportExportResponse, loadLearningReport, parseReportFormat, type StoredPerQuestion } from "../learning-report";
 
 function openWindow() {
   const now = new Date();
@@ -171,35 +172,80 @@ export const routes: RouteDef[] = [
     // so the result card can show 「此題送分」 with the decided answer.
     // The scorer already awarded their points above; this is display only.
     const freePoints: Array<{ questionNumber: number; letter: string; answer: string; points: number }> = [];
+    // Per-question results for the learning report (Wei 2026-12-13): stored
+    // in the usage log's metadata jsonb (no migration) and returned for the
+    // immediate 逐題檢討. Never invented — these are the student's own
+    // answers scored by the paper's rules. Translation/essay have no auto
+    // right/wrong, so their `correct` is null.
+    const perQuestion: StoredPerQuestion[] = [];
+    const essays: Array<{ questionId: string; studentAnswer: string; rubric: string; maxPoints: number }> = [];
     let questionNumber = 0;
     for (const { question } of rows) {
       questionNumber += 1;
       const result = scoreTimedQuestion(question, body.answers[question.id]);
-      if ((question.metadata as Record<string, unknown> | null)?.freePoint === true) {
+      const isFreePoint = (question.metadata as Record<string, unknown> | null)?.freePoint === true;
+      if (isFreePoint) {
         const answerText = (question.answer ?? [])[0] ?? "";
         const letterIndex = question.options.indexOf(answerText);
         freePoints.push({ questionNumber, letter: letterIndex >= 0 ? "ABCD"[letterIndex] : "", answer: answerText, points: question.points || 1 });
       }
       if (result.answered) answeredCount += 1;
+      const rawAnswer = body.answers[question.id];
       if (question.type === "translation") {
         const maxPoints = translationMaxPoints(question);
         translationTotal += maxPoints;
-        const studentAnswer = Array.isArray(body.answers[question.id]) ? (body.answers[question.id] as string[]).join(" ") : String(body.answers[question.id] ?? "");
+        const studentAnswer = Array.isArray(rawAnswer) ? (rawAnswer as string[]).join(" ") : String(rawAnswer ?? "");
         translations.push({ questionId: question.id, studentAnswer: studentAnswer.trim(), referenceAnswer: translationReferenceAnswer(question, question.explanation), maxPoints, status: "judging" });
+        perQuestion.push({ questionId: question.id, number: questionNumber, type: question.type, topic: question.topic ?? "", answered: result.answered, correct: null, earnedPoints: 0, points: maxPoints, studentAnswer: studentAnswer.trim(), correctAnswer: [translationReferenceAnswer(question, question.explanation)] });
         // No recordQuestionAnswer: a translation has no auto right/wrong,
         // and recording it as wrong would pollute the question's accuracy.
         continue;
       }
+      if (question.type === "essay") {
+        const studentAnswer = Array.isArray(rawAnswer) ? (rawAnswer as string[]).join(" ") : String(rawAnswer ?? "");
+        essays.push({ questionId: question.id, studentAnswer: studentAnswer.trim(), rubric: essayRubric(question), maxPoints: essayMaxPoints(question) });
+        perQuestion.push({ questionId: question.id, number: questionNumber, type: question.type, topic: question.topic ?? "", answered: result.answered, correct: null, earnedPoints: 0, points: question.points || 0, studentAnswer: studentAnswer.trim(), correctAnswer: question.answer ?? [] });
+        // Essays are never auto-scored and never recorded as right/wrong.
+        continue;
+      }
+      const blanks = question.type === "fill" ? fillBlanksFromMetadata(question.metadata) : null;
+      perQuestion.push({
+        questionId: question.id,
+        number: questionNumber,
+        type: question.type,
+        topic: question.topic ?? "",
+        answered: result.answered,
+        correct: result.fullyCorrect,
+        earnedPoints: result.earnedPoints,
+        points: question.points || 0,
+        studentAnswer: rawAnswer ?? "",
+        correctAnswer: question.answer ?? [],
+        ...(blanks ? { blankAnswers: blanks.map((blank) => blank.answers) } : {}),
+        ...(isFreePoint ? { isFreePoint: true } : {}),
+      });
       score += result.earnedPoints;
       await recordQuestionAnswer(question.id, result.fullyCorrect, 0);
     }
-    const total = rows.filter(({ question }) => question.type !== "translation").reduce((sum, { question }) => sum + (question.points || 1), 0);
+    const total = rows.filter(({ question }) => question.type !== "translation" && question.type !== "essay").reduce((sum, { question }) => sum + (question.points || 1), 0);
     const completedAt = new Date();
     const session = (await db.select().from(examHubUsageLogs).where(and(eq(examHubUsageLogs.sessionId, body.sessionId), eq(examHubUsageLogs.hubId, hub.id), eq(examHubUsageLogs.userId, user.userId))).limit(1))[0];
-    const metadata = { mode: "timed_questions", answered: answeredCount, translations: translations.map((item) => ({ questionId: item.questionId, studentAnswer: item.studentAnswer })) };
+    const metadata = { mode: "timed_questions", answered: answeredCount, translations: translations.map((item) => ({ questionId: item.questionId, studentAnswer: item.studentAnswer })), perQuestion, essays };
     if (session) await db.update(examHubUsageLogs).set({ action: "completed", completedAt, durationSeconds: body.durationSeconds, score, total, metadata }).where(eq(examHubUsageLogs.id, session.id));
     else await db.insert(examHubUsageLogs).values({ hubId: hub.id, userId: user.userId, action: "completed", sessionId: body.sessionId, startedAt: new Date(completedAt.getTime() - body.durationSeconds * 1000), completedAt, durationSeconds: body.durationSeconds, score, total, metadata });
-    return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt, translations, translationTotal, freePoints };
+    // Per-question review for the result card (逐題檢討）: the stored
+    // explanation is the only source — the 23 semester papers + 5 GSAT
+    // papers store only a minimal answer fact there, so the client shows
+    // that fact as 「正確答案」 and 「尚無詳細解析」 when there is no
+    // detailed text. Gated on allowScoreAnalysis like the score itself.
+    const questionById = new Map(rows.map(({ question }) => [question.id, question]));
+    const perQuestionReview = hub.allowScoreAnalysis
+      ? perQuestion.map((row) => {
+          const question = questionById.get(row.questionId);
+          const explanation = question?.explanation ?? "";
+          return { ...row, stem: question?.stem ?? "", explanation, hasDetailedExplanation: hasDetailedExplanation(explanation) };
+        })
+      : null;
+    return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt, translations, translationTotal, essays, freePoints, perQuestion: perQuestionReview };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-judge", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
@@ -293,6 +339,44 @@ export const routes: RouteDef[] = [
     if (!hub.allowScoreAnalysis) throw fail("QUOTA_FEATURE_DISABLED", { message: "本段考專區目前未開放成績分析。" });
     const data = await loadHubUsageExport({ hubId: hub.id, userId: user.userId });
     return analysisExportResponse(data, format, user.userId);
+  }}),
+  route({ method: "GET", path: "/exam-hubs/:id/my-attempts", auth: "user", handler: async (ctx) => {
+    // The student's own completed sessions on this paper, so the learning
+    // report stays reachable after leaving the result page.
+    const user = ctx.requireUser();
+    const hub = (await matchingUserHubs(user.userId, { grade: null })).hubs.find((item) => item.id === ctx.params.id);
+    if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的段考專區");
+    const rows = await db
+      .select({ sessionId: examHubUsageLogs.sessionId, startedAt: examHubUsageLogs.startedAt, completedAt: examHubUsageLogs.completedAt, durationSeconds: examHubUsageLogs.durationSeconds, score: examHubUsageLogs.score, total: examHubUsageLogs.total })
+      .from(examHubUsageLogs)
+      .where(and(eq(examHubUsageLogs.hubId, hub.id), eq(examHubUsageLogs.userId, user.userId), eq(examHubUsageLogs.action, "completed")))
+      .orderBy(desc(examHubUsageLogs.completedAt))
+      .limit(50);
+    return { attempts: rows };
+  }}),
+  route({ method: "GET", path: "/exam-hubs/:id/my-attempt/:sessionId/report", auth: "user", handler: async (ctx) => {
+    const user = ctx.requireUser();
+    const hub = (await matchingUserHubs(user.userId, { grade: null })).hubs.find((item) => item.id === ctx.params.id);
+    if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的段考專區");
+    const { report } = await loadLearningReport({ hubId: hub.id, sessionId: ctx.params.sessionId, userId: user.userId });
+    return { report };
+  }}),
+  route({ method: "GET", path: "/exam-hubs/:id/my-attempt/:sessionId/report/export", auth: "user", handler: async (ctx) => {
+    const user = ctx.requireUser();
+    const format = parseReportFormat(ctx.query.get("format"));
+    const hub = (await matchingUserHubs(user.userId, { grade: null })).hubs.find((item) => item.id === ctx.params.id);
+    if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的段考專區");
+    const { report } = await loadLearningReport({ hubId: hub.id, sessionId: ctx.params.sessionId, userId: user.userId });
+    return learningReportExportResponse(report, format, ctx.query.get("card"));
+  }}),
+  route({ method: "GET", path: "/admin/exam-hubs/:id/attempts/:sessionId/report", auth: "admin", handler: async (ctx) => {
+    const { report } = await loadLearningReport({ hubId: ctx.params.id, sessionId: ctx.params.sessionId, userId: ctx.requireUser().userId, admin: true });
+    return { report };
+  }}),
+  route({ method: "GET", path: "/admin/exam-hubs/:id/attempts/:sessionId/report/export", auth: "admin", handler: async (ctx) => {
+    const format = parseReportFormat(ctx.query.get("format"));
+    const { report } = await loadLearningReport({ hubId: ctx.params.id, sessionId: ctx.params.sessionId, userId: ctx.requireUser().userId, admin: true });
+    return learningReportExportResponse(report, format, ctx.query.get("card"));
   }}),
   route({ method: "GET", path: "/admin/exam-hubs", auth: "admin", handler: async () => ({ hubs: await db.select().from(examHubs).orderBy(desc(examHubs.createdAt)) }) }),
   route({ method: "GET", path: "/admin/exam-hubs/:id/questions", auth: "admin", handler: async (ctx) => {

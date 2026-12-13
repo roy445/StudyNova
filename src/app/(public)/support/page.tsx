@@ -7,6 +7,7 @@ import { Badge, Button, Card, EmptyState, Field, Input, Select, Skeleton, Tabs, 
 import { NoviAvatar } from "@/components/brand";
 import { apiGet, apiSend, errorMessage, useApi } from "@/lib/api";
 import { formatReportPrefill, resolveReportPageUrl } from "@/lib/report";
+import { SUPPORT_CATEGORY_FIELDS, SUPPORT_DESCRIPTION_HINTS, SUPPORT_TECH_CATEGORIES, filterSupportDetails } from "@/lib/support-form";
 
 type Issue = {
   id: string;
@@ -74,6 +75,8 @@ function SupportInner() {
     errorCode: params.get("code") ?? "",
     requestId: "",
     contactEmail: "",
+    // 分類補充欄位（依分類顯示不同欄位，見 SUPPORT_CATEGORY_FIELDS）；切換分類時保留。
+    details: {} as Record<string, string>,
   });
   const [file, setFile] = useState<File | null>(null);
   const [pending, setPending] = useState(false);
@@ -94,6 +97,15 @@ function SupportInner() {
     };
   }, [form.errorCode]);
 
+  // 帳號類回報：登入後自動帶入 NOVA ID 與註冊 Email（可再改）。
+  // 用 derived value 顯示預設值，不在 effect 裡 setState；使用者一旦輸入
+  // （包含清空）就以 form.details 為準，不會被預設值覆寫。
+  const accountDetailDefaults: Record<string, string> =
+    form.category === "account" && me.data?.user
+      ? { novaId: me.data.user.novaId ?? "", regEmail: me.data.user.email ?? "" }
+      : {};
+  const effectiveDetails = { ...accountDetailDefaults, ...form.details };
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const title = form.title.trim();
@@ -101,6 +113,14 @@ function SupportInner() {
     if (title.length < 4 || description.length < 10) {
       toast.push("error", "請填寫至少 4 個字的標題，以及至少 10 個字的問題描述");
       return;
+    }
+    // 這個分類的必填補充欄位（例如功能異常的重現步驟、每週小考的週次）。
+    const details = filterSupportDetails(form.category, effectiveDetails);
+    for (const field of SUPPORT_CATEGORY_FIELDS[form.category] ?? []) {
+      if (field.required && !(details[field.key] ?? "").trim()) {
+        toast.push("error", `請填寫「${field.label}」`);
+        return;
+      }
     }
     setPending(true);
     try {
@@ -111,12 +131,14 @@ function SupportInner() {
         ...form,
         title,
         description,
+        details,
         pageUrl: reportFrom && typeof window !== "undefined" ? `${window.location.origin}${reportFrom}` : typeof window !== "undefined" ? window.location.href : "",
       };
       let body: FormData | typeof fields;
       if (file) {
         const fd = new FormData();
-        Object.entries(fields).forEach(([k, v]) => fd.append(k, v));
+        // FormData 只能傳字串：details 用 JSON 字串傳，後端會解析（見 support-routes）。
+        Object.entries(fields).forEach(([k, v]) => fd.append(k, k === "details" ? JSON.stringify(v) : String(v)));
         fd.append("attachment", file);
         body = fd;
       } else {
@@ -125,7 +147,7 @@ function SupportInner() {
       const res = await apiSend<{ ticketNo: string }>("/support/issues", "POST", body);
       setCreated(res);
       toast.push("success", `已送出，單號 ${res.ticketNo}`);
-      setForm({ category: "bug", severity: "normal", title: "", description: "", errorCode: "", requestId: "", contactEmail: "" });
+      setForm({ category: "bug", severity: "normal", title: "", description: "", errorCode: "", requestId: "", contactEmail: "", details: {} });
       setFile(null);
     } catch (err) {
       toast.push("error", errorMessage(err));
@@ -219,6 +241,32 @@ function SupportInner() {
               </Field>
             </div>
 
+            {/* Wei 2026-12-13 21:43：依問題分類顯示不同的欄位。切換分類時共用欄位
+                （標題／描述／嚴重程度）保留，補充欄位的值也保留在 state 裡，切回來還在。 */}
+            {(SUPPORT_CATEGORY_FIELDS[form.category] ?? []).length > 0 && (
+              <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--mint-surface-2)] p-3">
+                <p className="text-xs font-bold text-muted">這個分類需要補充的資訊</p>
+                {(SUPPORT_CATEGORY_FIELDS[form.category] ?? []).map((field) => (
+                  <Field key={field.key} label={field.label} required={field.required} hint={field.hint}>
+                    {field.type === "textarea" ? (
+                      <Textarea value={effectiveDetails[field.key] ?? ""} onChange={(e) => setForm({ ...form, details: { ...form.details, [field.key]: e.target.value } })} placeholder={field.placeholder} maxLength={field.maxLength} required={field.required} className="!min-h-[90px]" />
+                    ) : field.type === "select" ? (
+                      <Select value={effectiveDetails[field.key] ?? ""} onChange={(e) => setForm({ ...form, details: { ...form.details, [field.key]: e.target.value } })} required={field.required}>
+                        <option value="">請選擇</option>
+                        {field.options?.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <Input value={effectiveDetails[field.key] ?? ""} onChange={(e) => setForm({ ...form, details: { ...form.details, [field.key]: e.target.value } })} placeholder={field.placeholder} maxLength={field.maxLength} required={field.required} />
+                    )}
+                  </Field>
+                ))}
+              </div>
+            )}
+
             <Field label="標題" required hint="用一句話描述問題，例如「上傳 PDF 教材後一直顯示處理中」">
               <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} required minLength={4} />
             </Field>
@@ -230,18 +278,20 @@ function SupportInner() {
               </div>
             )}
 
-            <Field label="詳細描述與重現步驟" required hint="請說明：1) 你做了什麼 2) 預期結果 3) 實際結果 4) 使用的裝置／瀏覽器">
+            <Field label="詳細描述與重現步驟" required hint={SUPPORT_DESCRIPTION_HINTS[form.category] ?? SUPPORT_DESCRIPTION_HINTS.other}>
               <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="!min-h-[150px]" required minLength={10} maxLength={4000} />
             </Field>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="錯誤代碼（選填）" hint="畫面上顯示的 SN-XXX-#### 代碼">
-                <Input value={form.errorCode} onChange={(e) => setForm({ ...form, errorCode: e.target.value.toUpperCase() })} placeholder="SN-AI-6001" className="font-mono" />
-              </Field>
-              <Field label="追蹤編號（選填）" hint="錯誤訊息中的 REQ-XXXXXXXXXX">
-                <Input value={form.requestId} onChange={(e) => setForm({ ...form, requestId: e.target.value.toUpperCase() })} placeholder="REQ-XXXXXXXXXX" className="font-mono" />
-              </Field>
-            </div>
+            {(SUPPORT_TECH_CATEGORIES.has(form.category) || form.errorCode.trim().length > 0) && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="錯誤代碼（選填）" hint="畫面上顯示的 SN-XXX-#### 代碼">
+                  <Input value={form.errorCode} onChange={(e) => setForm({ ...form, errorCode: e.target.value.toUpperCase() })} placeholder="SN-AI-6001" className="font-mono" />
+                </Field>
+                <Field label="追蹤編號（選填）" hint="錯誤訊息中的 REQ-XXXXXXXXXX">
+                  <Input value={form.requestId} onChange={(e) => setForm({ ...form, requestId: e.target.value.toUpperCase() })} placeholder="REQ-XXXXXXXXXX" className="font-mono" />
+                </Field>
+              </div>
+            )}
 
             {codeInfo && (
               <div className="rounded-xl border border-[var(--mint-teal)]/40 bg-[var(--mint-teal)]/10 px-3 py-2 text-xs">

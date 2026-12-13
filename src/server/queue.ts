@@ -42,6 +42,7 @@ import { processExamVocabularyImport } from "./exam-vocabulary-import";
 import { runMonthlyActiveAccountPromotion } from "./routes/ai-governance-routes";
 import { processEnglishReaderDocument, markEnglishReaderFailed, formatReaderFailureReason, shouldFailReaderImmediately } from "./english-reader-worker";
 import { runGradePromotion } from "./grade-promotion";
+import { runWeeklyLeaderboardSettlement } from "./weekly-leaderboard-settlement";
 import { runMailingBulkSend } from "./mailing";
 import { isTransientDbError } from "./db-errors";
 
@@ -75,6 +76,7 @@ export type JobName =
   | "active_pro_monthly"
   | "english_reader_analyze"
   | "grade_promotion"
+  | "weekly_leaderboard_settlement"
   | "mailing_bulk_send";
 
 
@@ -138,6 +140,11 @@ const handlers: Record<JobName, (payload: JobPayload) => Promise<string>> = {
 
   async grade_promotion() {
     const result = await runGradePromotion();
+    return result.detail;
+  },
+
+  async weekly_leaderboard_settlement() {
+    const result = await runWeeklyLeaderboardSettlement();
     return result.detail;
   },
 
@@ -693,6 +700,7 @@ export const CRON_TASKS: Array<{ task: CronTask; label: string; schedule: string
   { task: "study_reminder", label: "每日讀書提醒", schedule: "每日 20:00" },
   { task: "exam_date_reminder", label: "段考前一天／當日提醒", schedule: "每日 08:00" },
   { task: "grade_promotion", label: "年級升學（每年 9/1，全體升一級）", schedule: "每年 9 月 1 日 03:00" },
+  { task: "weekly_leaderboard_settlement", label: "每週排行榜結算（前 3 名專屬頭像框）", schedule: "每週一 00:05" },
 ];
 
 export async function runCronTask(task: CronTask, taskUid: string) {

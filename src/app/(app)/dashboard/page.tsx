@@ -10,6 +10,7 @@ import { useShellData, type DashboardSummary, type ExamPrepSummary } from "@/lib
 import ShareInviteButton from "@/components/ShareInviteButton";
 import { isCivicsOnlyActivity } from "@/lib/question-bank";
 import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
+import AnnouncementMarquee from "@/components/AnnouncementMarquee";
 
 // Hide-features batch (2026-12-10, Wei): the dashboard shows ONLY 刷題區.
 // Every other feature section was removed from this page (not
@@ -102,19 +103,11 @@ export default function DashboardPage() {
       {topAnnouncements.length > 0 && (
         <section aria-label="最新公告" className="anim-in" style={{ animationDelay: "80ms" }}>
           <div className="overflow-hidden rounded-2xl border border-[#e2e8f0] shadow-[0_2px_0_#e2e8f0]">
-            {topAnnouncements.map((announcement) => {
-              // Wei 2026-12-13: one line only, but prominent. Important
-              // announcements (pinned, or high/critical importance) get a
-              // red row; normal ones get a teal row.
-              const important = announcement.pinned || announcement.importance === "high" || announcement.importance === "critical";
-              return (
-                <Link key={announcement.id} href={`/announcements/${announcement.id}`} className={`flex min-w-0 items-center gap-2 border-b border-[#e2e8f0] px-3 py-2.5 last:border-b-0 ${important ? "bg-[#FDECEC]" : "bg-[#EAF7F4]"}`}>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white ${important ? "bg-[#DC2626]" : "bg-[#0E9F8A]"}`}>{important ? "重要" : "公告"}</span>
-                  <span className={`min-w-0 flex-1 truncate text-sm font-bold ${important ? "text-[#991B1B]" : "text-[#1e293b]"}`}>{announcement.title}</span>
-                  <span className={`shrink-0 text-xs font-bold ${important ? "text-[#DC2626]" : "text-[#0B7A6B]"}`}>查看詳情 →</span>
-                </Link>
-              );
-            })}
+            {/* Wei 2026-12-13 21:09：公告是跑馬燈（滾動），重要的整項變紅色。
+                The marquee reuses the existing AnnouncementMarquee component;
+                important items (pinned, or high/critical importance) get the
+                red treatment (#FDECEC / #DC2626 / #991B1B) inside it. */}
+            <AnnouncementMarquee announcements={topAnnouncements} />
             <div className="bg-[#F8FAFC] px-3 py-2">
               <Link href="/announcements" className="text-xs font-bold text-[#0b6fa4] hover:underline">查看全部公告 →</Link>
             </div>

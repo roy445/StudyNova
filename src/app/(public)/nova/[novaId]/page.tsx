@@ -12,6 +12,8 @@ type PublicNovi = {
     novaId: string;
     displayName: string;
     avatarSeed: string;
+    avatarChoice: string;
+    equippedFrameCode: string | null;
     bio: string | null;
     skin: string;
     core: string;
@@ -50,7 +52,7 @@ export default function PublicNoviPage() {
           <Card className="overflow-hidden !p-0">
             <div className="relative flex flex-col items-center gap-4 bg-[var(--mint-sky-soft)] p-6 text-center sm:flex-row sm:text-left">
               <div className="flex items-end gap-3">
-                <UserAvatar userId={data.userId} avatarSeed={data.avatarSeed} displayName={data.displayName} size={72} className="ring-2 ring-[var(--mint-line)]" />
+                <UserAvatar userId={data.userId} avatarSeed={data.avatarSeed} displayName={data.displayName} avatarChoice={data.avatarChoice} frameCode={data.equippedFrameCode} size={72} className="ring-2 ring-[var(--mint-line)]" />
                 <div className="rounded-3xl border border-[var(--mint-line)] bg-[var(--mint-surface-2)] px-4 pt-2 shadow-[0_2px_0_var(--mint-line)]">
                   <NoviAvatar size={112} float={data.float} state="happy" />
                 </div>

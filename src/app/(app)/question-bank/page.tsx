@@ -20,6 +20,7 @@ import {
   hubSemesterValue,
   isBuiltFromWeisPaper,
   isCivicsOnlyActivity,
+  isGsatHub,
   isWeisPaperHub,
   paperBankIds,
   parseGradeParam,
@@ -162,6 +163,22 @@ function QuestionBankInner() {
                 </Link>
               ))}
             </div>
+            {/* 學測歷屆（Wei 2026-12-13）：按年份不分年級，任何年級都能做；
+                只在有學測專區時出現，數量是真的 hub 數。 */}
+            {hubs.some((hub) => isGsatHub(hub)) && (
+              <Link
+                href="/gsat"
+                className="group block rounded-[28px] border-2 border-[#4338ca] bg-[#eef2ff] p-5 shadow-[0_4px_0_#4338ca] transition hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-[#4338ca]/50"
+              >
+                <span className="flex items-center justify-between gap-3">
+                  <span>
+                    <span className="block text-xl font-black text-[#3730a3]">學測歷屆</span>
+                    <span className="mt-1 block text-xs text-muted">歷屆學測英文・不分年級・共 {hubs.filter((hub) => isGsatHub(hub)).length} 份試卷</span>
+                  </span>
+                  <span className="shrink-0 text-lg text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#4338ca]" aria-hidden="true">→</span>
+                </span>
+              </Link>
+            )}
             <p className="text-xs leading-5 text-muted">段考專區與段考衝刺只顯示該年級的內容。</p>
           </>
         )}

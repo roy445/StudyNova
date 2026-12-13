@@ -87,7 +87,7 @@ export function Wordmark({ size = 26, variant = "default" }: { size?: number; va
  *  mark 盡量用現有品牌資產：題庫／首頁用 StudyNova mark，AI 區用
  *  Novi 頭像，其他區用導覽列同款 SymbolIcon 做純色 chip，不產生
  *  新的假品牌圖。 */
-export type ZoneId = "ai" | "question-bank" | "exam-hub" | "exam-vocabulary" | "exam-prep" | "leaderboard" | "dashboard";
+export type ZoneId = "ai" | "question-bank" | "exam-hub" | "exam-vocabulary" | "exam-prep" | "leaderboard" | "dashboard" | "gsat";
 
 function ZoneDefaultMark({ zone }: { zone: ZoneId }) {
   switch (zone) {
@@ -104,6 +104,8 @@ function ZoneDefaultMark({ zone }: { zone: ZoneId }) {
       return <span className="zone-mark-icon"><SymbolIcon name="weekly" size={22} /></span>;
     case "leaderboard":
       return <span className="zone-mark-icon"><SymbolIcon name="crown" size={22} /></span>;
+    case "gsat":
+      return <span className="zone-mark-icon"><SymbolIcon name="history" size={22} /></span>;
   }
 }
 

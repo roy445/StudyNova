@@ -10,15 +10,49 @@ type Log = {
   userId: string | null;
   userName: string | null;
   userNovaId: string | null;
+  userGrade: number | null;
+  userSchoolLevel: string | null;
   level: string;
   scope: string;
   message: string;
   meta: Record<string, unknown>;
+  fingerprint?: string;
   occurrenceCount?: number;
   firstSeenAt?: string;
   lastSeenAt?: string;
+  resolvedAt?: string | null;
   createdAt: string;
 };
+
+// 年級顯示：跟後台其他地方同一套寫法（高一／高二／高三；國中則是國一／國二／國三）。
+function gradeLabel(schoolLevel: string | null, grade: number | null): string {
+  if (grade == null) return "—";
+  const numeral = ["一", "二", "三"][grade - 1] ?? String(grade);
+  if (schoolLevel === "senior") return `高${numeral}`;
+  if (schoolLevel === "junior") return `國${numeral}`;
+  return `${grade} 年級`;
+}
+
+// 完整錯誤文字：給 Wei 複製貼給修復者，或自己存檔。沒有的欄位寫「無」，不編造。
+function buildFullErrorText(log: Log): string {
+  const meta = log.meta ?? {};
+  const stack = typeof meta.stack === "string" ? meta.stack : typeof meta.stackTrace === "string" ? meta.stackTrace : "";
+  const lines = [
+    `【錯誤】${log.scope}（${log.level}）`,
+    `訊息：${log.message}`,
+    `錯誤代碼：${String(meta.code ?? "未提供")}`,
+    `追蹤編號：${String(meta.requestId ?? "未提供")}`,
+    `API：${String(meta.method ?? "—")} ${String(meta.route ?? "—")}`,
+    `使用者：${log.userName ?? "系統／排程"}${log.userNovaId ? `（${log.userNovaId}・${gradeLabel(log.userSchoolLevel, log.userGrade)}）` : ""}`,
+    `出現次數：${log.occurrenceCount ?? 1} 次`,
+    `首次發生：${formatTaipeiDateTime(log.firstSeenAt ?? log.createdAt)}`,
+    `最後發生：${formatTaipeiDateTime(log.lastSeenAt ?? log.createdAt)}`,
+    `指紋：${log.fingerprint || "無"}`,
+  ];
+  if (stack) lines.push(`Stack trace：\n${stack}`);
+  lines.push(`meta：${JSON.stringify(meta, null, 2)}`);
+  return lines.join("\n");
+}
 
 type DebugResult = {
   sourceLogId: string;
@@ -68,6 +102,7 @@ export default function ErrorLogsPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [debuggingId, setDebuggingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [validatingId, setValidatingId] = useState<string | null>(null);
   const [debugResults, setDebugResults] = useState<Record<string, DebugResult>>({});
   const [debugHistory, setDebugHistory] = useState<Record<string, DebugRun[]>>({});
@@ -92,6 +127,17 @@ export default function ErrorLogsPage() {
       setDebugResults((current) => ({ ...current, [log.id]: { ...fallbackDebug(log), summary: error instanceof Error ? error.message : "自動除錯失敗" } }));
     } finally {
       setDebuggingId(null);
+    }
+  }
+
+  async function copyFullError(log: Log) {
+    try {
+      await navigator.clipboard.writeText(buildFullErrorText(log));
+      setCopiedId(log.id);
+      window.setTimeout(() => setCopiedId((current) => (current === log.id ? null : current)), 2000);
+    } catch {
+      setCopiedId(`fail:${log.id}`);
+      window.setTimeout(() => setCopiedId((current) => (current === `fail:${log.id}` ? null : current)), 2000);
     }
   }
 
@@ -124,10 +170,13 @@ export default function ErrorLogsPage() {
             const history = debugHistory[log.id] ?? [];
             return <details key={log.id} className="glass-soft rounded-xl p-3 text-xs">
               <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-2"><Badge tone={log.level === "error" ? "rose" : "gold"}>{log.level}</Badge><b>{log.scope}</b><span className="max-w-[520px] truncate">{log.message}</span>{(log.occurrenceCount ?? 1) > 1 && <Badge tone="gold">聚合 {log.occurrenceCount} 次</Badge>}</span><time className="text-muted">{formatTaipeiDateTime(log.lastSeenAt ?? log.createdAt)}</time></summary>
-              <div className="mt-3 grid gap-1 text-muted sm:grid-cols-2"><span>使用者：<b>{log.userName ?? "系統／排程"}</b></span><span>Nova ID：<code>{log.userNovaId ?? "—"}</code></span><span>User ID：<code>{log.userId ?? "—"}</code></span><span>錯誤代碼：<code>{String(log.meta.code ?? "未提供")}</code></span><span>追蹤編號：<code>{String(log.meta.requestId ?? "未提供")}</code></span><span>首次發生：<time>{formatTaipeiDateTime(log.firstSeenAt ?? log.createdAt)}</time></span></div>
+              <div className="mt-3 rounded-lg border border-[#e2e8f0] bg-white p-3 leading-5"><p className="text-[11px] font-bold text-slate-500">完整訊息</p><p className="mt-1 break-words whitespace-pre-wrap font-medium text-[#1e293b]">{log.message}</p></div>
+              <div className="mt-3 grid gap-1 text-muted sm:grid-cols-2"><span>使用者：<b>{log.userName ?? "系統／排程"}</b></span><span>Nova ID：<code>{log.userNovaId ?? "—"}</code></span><span>年級：<b>{log.userId ? gradeLabel(log.userSchoolLevel, log.userGrade) : "—"}</b></span><span>User ID：<code className="break-all">{log.userId ?? "—"}</code></span><span>錯誤代碼：<code>{String(log.meta.code ?? "未提供")}</code></span><span>追蹤編號：<code className="break-all">{String(log.meta.requestId ?? "未提供")}</code></span><span>API：<code className="break-all">{String(log.meta.method ?? "—")} {String(log.meta.route ?? "—")}</code></span><span>出現次數：<b>{log.occurrenceCount ?? 1} 次</b></span><span>首次發生：<time>{formatTaipeiDateTime(log.firstSeenAt ?? log.createdAt)}</time></span><span>最後發生：<time>{formatTaipeiDateTime(log.lastSeenAt ?? log.createdAt)}</time></span><span>記錄建立：<time>{formatTaipeiDateTime(log.createdAt)}</time></span><span className="sm:col-span-2">指紋：<code className="break-all">{log.fingerprint || "無"}</code></span></div>
+              {(() => { const stack = typeof log.meta.stack === "string" ? log.meta.stack : typeof log.meta.stackTrace === "string" ? log.meta.stackTrace : ""; return stack ? <div className="mt-3"><p className="text-[11px] font-bold text-slate-500">Stack trace</p><pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#F4FAF9] p-3 text-[11px] leading-5">{stack}</pre></div> : <p className="mt-3 text-[11px] text-muted">Stack trace：無（這筆錯誤發生時沒有留下堆疊資訊）</p>; })()}
               <p className="mt-3 rounded-lg border border-[#B45309]/25 bg-[#B45309]/5 p-3 leading-5 text-[#92400e]"><b>簡易排除方法：</b>{String(log.meta.hint ?? "請保留錯誤代碼與追蹤編號，必要時執行自動除錯。")}</p>
-              <pre className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap rounded-lg bg-[#F4FAF9] p-3 text-[11px]">{JSON.stringify(log.meta, null, 2)}</pre>
-              <div className="mt-3 flex flex-wrap items-center gap-2"><Button size="sm" loading={debuggingId === log.id} onClick={() => void runAutoDebug(log)}>需要自動除錯</Button><Button size="sm" variant="ghost" loading={validatingId === log.id} onClick={() => void validateFix(log)}>驗證修復</Button><span className="text-[11px] text-muted">診斷與驗證結果都會保留</span></div>
+              <p className="mt-3 text-[11px] font-bold text-slate-500">meta（完整 JSON）</p>
+              <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#F4FAF9] p-3 text-[11px]">{JSON.stringify(log.meta, null, 2)}</pre>
+              <div className="mt-3 flex flex-wrap items-center gap-2"><Button size="sm" variant="ghost" onClick={() => void copyFullError(log)}>{copiedId === log.id ? "已複製" : copiedId === `fail:${log.id}` ? "複製失敗，請手動選取" : "複製完整錯誤"}</Button><Button size="sm" loading={debuggingId === log.id} onClick={() => void runAutoDebug(log)}>需要自動除錯</Button><Button size="sm" variant="ghost" loading={validatingId === log.id} onClick={() => void validateFix(log)}>驗證修復</Button><span className="text-[11px] text-muted">診斷與驗證結果都會保留</span></div>
               {debug && <div className="mt-3 space-y-2 rounded-xl border border-teal-300/35 bg-teal-300/5 p-3"><div className="flex flex-wrap items-center gap-2"><Badge tone="cyan">自動除錯結果</Badge><Badge tone={debug.severity === "高" || debug.severity === "阻斷" ? "rose" : "gold"}>{debug.severity}</Badge><span className="font-mono text-[11px]">{debug.errorCode}・{debug.requestId}</span></div><p><b>摘要：</b>{debug.summary}</p><p><b>可能原因：</b>{debug.probableCause}</p><div><b>建議排除：</b><ul className="mt-1 list-disc space-y-1 pl-5 text-muted">{debug.userSteps.map((step) => <li key={step}>{step}</li>)}</ul></div><div><b>管理員檢查：</b><ul className="mt-1 list-disc space-y-1 pl-5 text-muted">{debug.adminChecks.map((step) => <li key={step}>{step}</li>)}</ul></div><div><div className="flex items-center justify-between gap-2"><b>直接交給修復 AI：</b><Button size="sm" variant="ghost" onClick={() => navigator.clipboard.writeText(debug.repairPrompt)}>複製指令</Button></div><pre className="mt-1 whitespace-pre-wrap rounded-lg bg-[#F4FAF9] p-2 leading-5 text-[#0b6fa4]">{debug.repairPrompt}</pre></div></div>}
               {history.length > 0 && <div className="mt-3 border-t border-[#e2e8f0] pt-3"><b>除錯歷史（{history.length} 次）</b><div className="mt-2 space-y-1">{history.map((run) => <div key={run.id} className="flex flex-wrap justify-between gap-2 text-[11px] text-muted"><span>{run.runType === "diagnose" ? "AI 診斷" : "修復驗證"}・{run.status}</span><time>{formatTaipeiDateTime(run.createdAt)}</time></div>)}</div></div>}
             </details>;

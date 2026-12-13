@@ -82,6 +82,15 @@ export function scoreTimedQuestion(
     return { earnedPoints: 0, fullyCorrect: false, answered: Boolean(text.trim()) };
   }
 
+  // Essay (作文, GSAT 2026-12-13): never auto-scored — there is no model
+  // answer, only the scoring guide's rubric (shown with the result for
+  // self-review). Points are 0 and the question is excluded from the auto
+  // total by the timed-attempt handler, like translations.
+  if (question.type === "essay") {
+    const text = Array.isArray(response) ? response.join(" ") : (response ?? "");
+    return { earnedPoints: 0, fullyCorrect: false, answered: Boolean(text.trim()) };
+  }
+
   if (question.type === "multiple") {
     const got = (Array.isArray(response) ? response : response ? [response] : [])
       .map(norm)
@@ -130,6 +139,24 @@ export function translationMaxPoints(question: TimedQuestionInput): number {
   const raw = question.metadata?.maxPoints;
   const value = typeof raw === "number" ? raw : Number(raw);
   return Number.isFinite(value) && value > 0 ? value : 4;
+}
+
+/** The scale the paper gives an essay. GSAT English essays are 20 points. */
+export function essayMaxPoints(question: TimedQuestionInput): number {
+  const raw = question.metadata?.maxPoints;
+  const value = typeof raw === "number" ? raw : Number(raw);
+  return Number.isFinite(value) && value > 0 ? value : 20;
+}
+
+/**
+ * The essay's scoring rubric, quoted from the paper's scoring guide.
+ * Canonical store is metadata.rubric; empty when the guide gives none.
+ * Never invented — the result shows this text for self-review only.
+ */
+export function essayRubric(question: TimedQuestionInput): string {
+  const ref = question.metadata?.rubric;
+  if (typeof ref === "string" && ref.trim()) return ref.trim();
+  return "";
 }
 
 /**

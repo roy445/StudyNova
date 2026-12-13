@@ -1,6 +1,7 @@
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { examHubUsageLogs, users } from "@/db/schema";
+import { fetchAvatarDisplays, type AvatarDisplay } from "../avatar-display";
 import { route, type RouteDef } from "../router";
 
 /**
@@ -32,6 +33,10 @@ export type LeaderboardEntry = {
   rank: number;
   displayName: string;
   avatarSeed: string;
+  /** 內建頭像選擇（"initial" = 名字首字；無設定時為 "initial"）。 */
+  avatarChoice: string;
+  /** 裝備中的頭像框代碼（未裝框時為 null）。 */
+  equippedFrameCode: string | null;
   completedQuestions: number;
   correctAnswers: number;
   attempts: number;
@@ -50,33 +55,48 @@ function firstCompletedTime(value: Date | string | null | undefined): number {
   return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
 }
 
+export type { AvatarDisplay } from "../avatar-display";
+
 /**
  * 純函式排名：依已完成題數 desc、答對題數 desc、首次完成時間 asc
  * 排序後依序給名次（1..N），回傳前 20 名與目前使用者的名次。
  * 沒有任何完成紀錄的使用者不會出現在輸入裡，也就不會上榜。
+ * avatarByUserId 提供每人的頭像選擇與裝備框（沒有時用預設值）。
  */
-export function rankLeaderboardRows(rows: LeaderboardAggregate[], currentUserId: string): LeaderboardResult {
+export function rankLeaderboardRows(
+  rows: LeaderboardAggregate[],
+  currentUserId: string,
+  avatarByUserId: Map<string, AvatarDisplay> = new Map(),
+): LeaderboardResult {
   const sorted = [...rows].sort(
     (a, b) =>
       b.completedQuestions - a.completedQuestions ||
       b.correctAnswers - a.correctAnswers ||
       firstCompletedTime(a.firstCompletedAt) - firstCompletedTime(b.firstCompletedAt),
   );
-  const ranked: LeaderboardEntry[] = sorted.map((row, index) => ({
-    rank: index + 1,
-    displayName: row.displayName,
-    avatarSeed: row.avatarSeed,
-    completedQuestions: row.completedQuestions,
-    correctAnswers: row.correctAnswers,
-    attempts: row.attempts,
-    isMe: row.userId === currentUserId,
-  }));
+  const ranked: LeaderboardEntry[] = sorted.map((row, index) => {
+    const avatar = avatarByUserId.get(row.userId);
+    return {
+      rank: index + 1,
+      displayName: row.displayName,
+      avatarSeed: row.avatarSeed,
+      avatarChoice: avatar?.avatarChoice ?? "initial",
+      equippedFrameCode: avatar?.equippedFrameCode ?? null,
+      completedQuestions: row.completedQuestions,
+      correctAnswers: row.correctAnswers,
+      attempts: row.attempts,
+      isMe: row.userId === currentUserId,
+    };
+  });
   return {
     entries: ranked.slice(0, LEADERBOARD_TOP_N),
     myRank: ranked.find((row) => row.isMe) ?? null,
     totalUsers: ranked.length,
   };
 }
+
+/** 讀取一批使用者的頭像設定（共用模組，見 ../avatar-display）。 */
+export { fetchAvatarDisplays } from "../avatar-display";
 
 async function fetchLeaderboardAggregates(): Promise<LeaderboardAggregate[]> {
   return db
@@ -113,7 +133,8 @@ export const routes: RouteDef[] = [
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const rows = await fetchLeaderboardAggregates();
-      const { entries, myRank, totalUsers } = rankLeaderboardRows(rows, user.userId);
+      const avatarByUserId = await fetchAvatarDisplays(rows.map((r) => r.userId));
+      const { entries, myRank, totalUsers } = rankLeaderboardRows(rows, user.userId, avatarByUserId);
       return { metric: "completedQuestions", entries, myRank, totalUsers };
     },
   }),
