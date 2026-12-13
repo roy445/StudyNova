@@ -144,6 +144,53 @@ describe("canvas note images", () => {
     const png = renderMindMapImageCanvas("體能標準", ["前棒式 60 秒", "側棒式 45 秒", "伏地挺身 25 下"]);
     expect(png.length).toBeGreaterThan(10_000);
   });
+
+  async function pixelColors(png: Buffer): Promise<Map<string, number>> {
+    const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const colors = new Map<string, number>();
+    for (let i = 0; i < data.length; i += info.channels) {
+      const key = `${data[i]},${data[i + 1]},${data[i + 2]}`;
+      colors.set(key, (colors.get(key) ?? 0) + 1);
+    }
+    return colors;
+  }
+
+  it("note image uses the site palette, not the old warm paper style (Wei 2026-12-13)", async () => {
+    const png = renderNoteImageCanvas("英文文章重點筆記", [
+      "specific（形容詞）具體的、明確的",
+      "Front Plank（前棒式）：60 秒",
+    ]);
+    const colors = await pixelColors(png);
+    expect(colors.has("255,255,255")).toBe(true); // 白底
+    expect(colors.has("30,41,59")).toBe(true); // 墨色文字 #1e293b
+    expect(colors.has("14,159,138")).toBe(true); // 薄荷綠徽章 #0e9f8a
+    expect(colors.has("226,232,240")).toBe(true); // 橫線 #e2e8f0
+    // 標準螢光黃 #fff3a6 以 0.72 透明度畫在白底上 → (255,246,191) 附近
+    const hasYellowBand = [...colors.keys()].some((c) => {
+      const [r, g, b] = c.split(",").map(Number);
+      return r === 255 && g >= 244 && g <= 248 && b >= 189 && b <= 193;
+    });
+    expect(hasYellowBand).toBe(true);
+    // 舊暖紙底 #fffef7 (255,254,247) 不再是大面積底色；螢光帶圓角抗鋸齒可能殘留極少量
+    expect(colors.get("255,254,247") ?? 0).toBeLessThan(1000);
+    expect(colors.has("38,59,102")).toBe(false); // 不再是舊深藍字 #263b66
+    expect(colors.has("255,214,231")).toBe(false); // 不再是舊粉紅徽章 #ffd6e7
+    expect(colors.has("184,213,230")).toBe(false); // 不再是舊藍橫線 #b8d5e6
+  });
+
+  it("mind map uses the site palette, not the old brown style (Wei 2026-12-13)", async () => {
+    const png = renderMindMapImageCanvas("體能標準", ["前棒式 60 秒", "側棒式 45 秒", "伏地挺身 25 下"]);
+    const colors = await pixelColors(png);
+    expect(colors.has("255,255,255")).toBe(true); // 白底
+    expect(colors.has("30,41,59")).toBe(true); // 墨色文字 #1e293b
+    expect(colors.has("255,243,166")).toBe(true); // 中央標準螢光黃 #fff3a6
+    expect(colors.has("11,122,107")).toBe(true); // 節點深綠邊框 #0b7a6b
+    expect(colors.has("227,243,251")).toBe(true); // 節點天空藍淡 #e3f3fb
+    expect(colors.has("255,253,245")).toBe(false); // 不再是舊暖紙底 #fffdf5
+    expect(colors.has("139,111,71")).toBe(false); // 不再是舊棕色 #8b6f47
+    expect(colors.has("255,231,154")).toBe(false); // 不再是舊中央黃 #ffe79a
+    expect(colors.has("217,243,255")).toBe(false); // 不再是舊節點藍 #d9f3ff
+  });
 });
 
 describe("wrapLine word and punctuation rules", () => {

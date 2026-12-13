@@ -8,6 +8,7 @@ import { ApiRequestError, apiDelete, apiGet, apiPatch, apiPost, errorMessage, us
 import { ChatRichText } from "@/components/ChatRichText";
 import { MAX_AI_SOLUTION_FILES, uploadAiSolutionFiles } from "@/lib/ai-solution-upload";
 import { NoviSticker } from "@/components/NoviStickers";
+import { ArtifactImageCard, ArtifactPreviewText, getArtifactView } from "@/components/ArtifactResult";
 
 type Conversation = { id: string; title: string; mode: string; archived: boolean; allowContext: string[]; contextMaterialId: string | null; updatedAt: string; contextIds?: string[]; attachments?: Array<{ id: string; originalName: string; status: string; uploadBatch: number }> };
 type Message = { id: string; conversationId?: string; role: string; content: string; attachment?: { name: string; previewUrl: string }; importance?: "normal" | "important" | "critical" | string; action: { type: string; preview?: string; payload?: Record<string, unknown> } | null; actionStatus: string; createdAt: string };
@@ -306,7 +307,33 @@ export default function AiPage() {
     }
   }
 
-async function executeAction(messageId: string, actionOverride?: Message["action"]) {
+/** 點圖片直接分享或下載：系統分享表優先（可帶檔案），不支援時改為下載。 */
+  async function shareArtifactImage(imageUrl: string, filename: string) {
+    try {
+      const response = await fetch(imageUrl, { credentials: "same-origin" });
+      if (!response.ok) throw new Error("圖片載入失敗，請重新整理後再試。");
+      const blob = await response.blob();
+      const file = new File([blob], filename, { type: blob.type || "image/png" });
+      if (typeof navigator !== "undefined" && "canShare" in navigator && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "StudyNova 單字圖片卡" });
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.push("success", "圖片已下載");
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      toast.push("error", errorMessage(error));
+    }
+  }
+
+  async function executeAction(messageId: string, actionOverride?: Message["action"]) {
     const action = actionOverride ?? messages.find((item) => item.id === messageId)?.action;
     if (!action) return;
     const stageLabel = ACTION_STAGE_LABEL[action.type] ?? "正在執行";
@@ -499,7 +526,17 @@ async function executeAction(messageId: string, actionOverride?: Message["action
                             <Button size="sm" className="mt-1.5" onClick={() => void executeAction(m.id, m.action)}>重新執行</Button>
                           </div>
                         ) : m.actionStatus === "applied" ? (
-                          <div className="flex flex-wrap items-center gap-2"><Badge tone="green">已完成</Badge>{m.action.type === "create_artifact" && <><p className="basis-full text-xs text-muted">{String(m.action.payload?.preview ?? "已完成產物整理")}</p>{m.action.payload?.downloadable ? <a className="text-xs text-[#0b6fa4] underline" href={String(m.action.payload?.openUrl ?? "#")} target="_blank" rel="noreferrer" download>開啟／下載</a> : <a className="text-xs text-[#0B7A6B] underline" href={String(m.action.payload?.studyCenterUrl ?? "/study?tab=visual-notes")}>前往學習中心預覽</a>}{Array.isArray(m.action.payload?.stickers) && m.action.payload.stickers.length > 0 && <p className="basis-full text-xs text-muted">已加入貼圖：{m.action.payload.stickers.map((kind) => STICKER_LABEL[String(kind)] ?? String(kind)).join("、")}</p>}{m.action.payload?.watermarked === true && <p className="basis-full text-xs text-muted">免費預覽版含有 StudyNova 浮水印。</p>}</>}</div>
+                          <div className="flex flex-wrap items-center gap-2"><Badge tone="green">已完成</Badge>{m.action.type === "create_artifact" && (() => {
+                            const view = getArtifactView(m.action.payload);
+                            const imageUrl = view.isImage && view.downloadable ? view.openUrl : null;
+                            return (<>
+                              {imageUrl ? (<div className="basis-full"><ArtifactImageCard imageUrl={imageUrl} filename={view.filename} title={view.cardTitle} onShare={(url, name) => void shareArtifactImage(url, name)} /></div>) : null}
+                              <ArtifactPreviewText text={String(m.action.payload?.preview ?? "已完成產物整理")} />
+                              {imageUrl ? null : view.downloadable && view.openUrl ? (<a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer" download>開啟／下載</a>) : (<a className="text-xs text-[#0B7A6B] underline" href={view.studyCenterUrl}>前往學習中心預覽</a>)}
+                              {Array.isArray(m.action.payload?.stickers) && m.action.payload.stickers.length > 0 && <p className="basis-full text-xs text-muted">已加入貼圖：{m.action.payload.stickers.map((kind) => STICKER_LABEL[String(kind)] ?? String(kind)).join("、")}</p>}
+                              {m.action.payload?.watermarked === true && <p className="basis-full text-xs text-muted">免費預覽版含有 StudyNova 浮水印。</p>}
+                            </>);
+                          })()}</div>
                         ) : m.actionStatus === "rejected" ? (
                           <div className="flex flex-wrap items-center gap-2"><Badge tone="muted">已拒絕</Badge></div>
                         ) : (

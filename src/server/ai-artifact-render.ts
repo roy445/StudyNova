@@ -387,7 +387,8 @@ function wrapCanvasText(ctx: { measureText: (text: string) => { width: number } 
   return wrapMeasuredText((value) => ctx.measureText(value).width, text, maxWidth);
 }
 
-const NOTE_COLORS = ["#fff3a6", "#c8f7e2", "#ffd6e7", "#cfe4ff"];
+const NOTE_COLORS = ["#fff3a6", "#d9f2ee", "#e3f3fb", "#fef3c7"]; // 網站配色：標準螢光黃 + 薄荷綠淡 + 天空藍淡 + 琥珀淡
+const MINDMAP_NODE_COLORS = ["#e3f3fb", "#d9f2ee", "#fef3c7", "#ffe4e0", "#eaf7f5", "#fff3a6"]; // 心智圖節點：網站淡色循環
 
 /**
  * 手寫風格筆記圖（canvas 版）。
@@ -425,10 +426,10 @@ export function renderNoteImageCanvas(title: string, items: string[]): Buffer {
 
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fffef7";
+  ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, height);
   for (const lineY of textLineYs) {
-    ctx.strokeStyle = "#b8d5e6";
+    ctx.strokeStyle = "#e2e8f0";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(80, lineY + 24);
@@ -437,7 +438,7 @@ export function renderNoteImageCanvas(title: string, items: string[]): Buffer {
   }
 
   ctx.font = titleFont;
-  ctx.fillStyle = "#263b66";
+  ctx.fillStyle = "#1e293b";
   titleLines.forEach((line, index) => ctx.fillText(line, 80, 80 + index * 52));
 
   ctx.font = bodyFont;
@@ -453,22 +454,22 @@ export function renderNoteImageCanvas(title: string, items: string[]): Buffer {
       ctx.roundRect(88, y - 34, Math.min(1010, textWidth + 30), 36, 10);
       ctx.fill();
       ctx.globalAlpha = 1;
-      ctx.fillStyle = "#263b66";
+      ctx.fillStyle = "#1e293b";
       ctx.fillText(text, 100, y);
       y += 62;
     });
     y += 24;
   });
 
-  ctx.fillStyle = "#ffd6e7";
-  ctx.strokeStyle = "#c46b91";
+  ctx.fillStyle = "#0e9f8a";
+  ctx.strokeStyle = "#1e293b";
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.roundRect(870, 42, 240, 58, 28);
   ctx.fill();
   ctx.stroke();
   ctx.font = '24px "StudyNova CJK"';
-  ctx.fillStyle = "#7b3456";
+  ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
   ctx.fillText("StudyNova", 990, 78);
   ctx.textAlign = "left";
@@ -482,11 +483,11 @@ export function renderMindMapImageCanvas(title: string, items: string[]): Buffer
   const cleanItems = items.map((item) => stripEmoji(collapseSplitDigits(item))).filter(Boolean).slice(0, 6);
   const canvas = createCanvas(1400, 900);
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fffdf5";
+  ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, 1400, 900);
 
   const coords: Array<[number, number]> = [[120, 150], [90, 450], [120, 760], [1280, 150], [1310, 450], [1280, 760]];
-  ctx.strokeStyle = "#8b6f47";
+  ctx.strokeStyle = "#0b7a6b";
   ctx.lineWidth = 5;
   ctx.globalAlpha = 0.75;
   for (const [x, y] of coords.slice(0, cleanItems.length)) {
@@ -497,14 +498,14 @@ export function renderMindMapImageCanvas(title: string, items: string[]): Buffer
   }
   ctx.globalAlpha = 1;
 
-  ctx.fillStyle = "#ffe79a";
-  ctx.strokeStyle = "#8b6f47";
+  ctx.fillStyle = "#fff3a6";
+  ctx.strokeStyle = "#1e293b";
   ctx.beginPath();
   ctx.ellipse(700, 450, 190, 70, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.font = '34px "StudyNova CJK"';
-  ctx.fillStyle = "#25324a";
+  ctx.fillStyle = "#1e293b";
   ctx.textAlign = "center";
   ctx.fillText(cleanTitle, 700, 462);
   ctx.textAlign = "left";
@@ -514,14 +515,14 @@ export function renderMindMapImageCanvas(title: string, items: string[]): Buffer
     const [x, y] = coords[index];
     const lines = wrapCanvasText(ctx, item, 180);
     const boxHeight = 34 + lines.length * 26;
-    ctx.fillStyle = "#d9f3ff";
-    ctx.strokeStyle = "#6487a0";
+    ctx.fillStyle = MINDMAP_NODE_COLORS[index % MINDMAP_NODE_COLORS.length];
+    ctx.strokeStyle = "#0b7a6b";
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.roundRect(x - 100, y - boxHeight / 2, 200, boxHeight, 18);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = "#25324a";
+    ctx.fillStyle = "#1e293b";
     ctx.textAlign = "center";
     lines.forEach((line, lineIndex) => ctx.fillText(line, x, y - ((lines.length - 1) * 13) + lineIndex * 26 + 7));
     ctx.textAlign = "left";
