@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 const read = (p: string) => readFileSync(p, "utf8");
 
 /** Wei 2026-12-11 21:33: the top-left sidebar LOGO is still ugly — after
- *  background removal the dark-teal "Study" and teal hexagon are nearly
+ *  background removal the dark-teal "Study" and teal mark are nearly
  *  invisible on the teal sidebar. The white rounded card (b2365c7) was only
  *  a stopgap and recreates the white box Wei disliked. Fix: a dedicated
- *  sidebar variant (white hexagon + white "Study" + coral "Nova",
- *  transparent bg) at /brand/studynova-logo-sidebar.webp, no card. */
+ *  sidebar variant at /brand/studynova-logo-sn-sidebar.png (Wei 2026-12-13
+ *  17:58 選定的 SN 字標組合的反白版：白色方塊＋青綠 SN＋白色 StudyNova，
+ *  透明底），no card. The default (light-background) variant is
+ *  /brand/studynova-logo-sn-horizontal.png. */
 describe("sidebar LOGO: teal-background variant, no white card", () => {
   it("the desktop sidebar uses the sidebar variant, with no white card", () => {
     const source = read("src/components/AppShell.tsx");
@@ -22,33 +24,36 @@ describe("sidebar LOGO: teal-background variant, no white card", () => {
 
   it("Wordmark maps the sidebar variant to the sidebar file, default to the normal file", () => {
     const brand = read("src/components/brand.tsx");
-    expect(brand).toContain('variant === "sidebar" ? "/brand/studynova-logo-sidebar.webp" : "/brand/studynova-logo-horizontal.webp"');
+    expect(brand).toContain('variant === "sidebar" ? "/brand/studynova-logo-sn-sidebar.png" : "/brand/studynova-logo-sn-horizontal.png"');
     expect(brand).toContain('variant?: "default" | "sidebar"');
   });
 
   it("Wordmark still scales to its container instead of a fixed vw cap", () => {
-    // At size 42 the sidebar render wants ~240px wide in a 232px content
-    // column, so max-w-full is the cap that keeps it inside; the old
-    // min(78vw,360px) cap would not constrain it at desktop widths.
+    // At size 42 the sidebar render wants ~279px wide (3.487:1 at the 80px
+    // max-h-20 cap) in a 232px content column, so max-w-full is the cap
+    // that keeps it inside; the old min(78vw,360px) cap would not
+    // constrain it at desktop widths.
     const brand = read("src/components/brand.tsx");
     expect(brand).toContain("max-w-full");
     expect(brand).not.toContain("max-w-[min(78vw,360px)]");
   });
 
   it("the white-text logo file is not referenced anywhere (backup only)", () => {
+    // 只查「/brand/…」路徑形式的引用（真正的圖片 src），不查單純在註解裡
+    // 提到檔名的文字（brand.tsx 的註解會說明它是備份、不要接）。
     const walk = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`],
       );
     const hits = walk("src")
       .filter((f) => /\.(ts|tsx)$/.test(f))
-      .filter((f) => read(f).includes("studynova-logo-horizontal-white"));
+      .filter((f) => read(f).includes('"/brand/studynova-logo-horizontal-white'));
     expect(hits).toEqual([]);
     expect(read("src/components/AppShell.tsx")).not.toContain(
-      "studynova-logo-horizontal-white",
+      '"/brand/studynova-logo-horizontal-white',
     );
     expect(read("src/components/brand.tsx")).not.toContain(
-      "studynova-logo-horizontal-white",
+      '"/brand/studynova-logo-horizontal-white',
     );
   });
 

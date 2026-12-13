@@ -31,12 +31,34 @@ describe("PWA install icon (Wei 2026-12-11): new logo + new brand colors", () =>
     for (const icon of manifest.icons) expect(icon.type).toBe("image/png");
   });
 
-  it("layout points the Apple touch icon at the white-background file (transparent would render black on iOS)", () => {
+  it("manifest name/description use the new positioning (no more 超強 AI 讀書神器）", () => {
+    const manifest = JSON.parse(read("public/manifest.webmanifest")) as {
+      name: string;
+      short_name: string;
+      description: string;
+    };
+    expect(manifest.name).toBe("StudyNova 高中英文題庫");
+    expect(manifest.short_name).toBe("StudyNova");
+    expect(manifest.description).toBe("專為高中生打造的英文題庫與刷題練習");
+    expect(manifest.name).not.toContain("神器");
+    expect(manifest.description).not.toContain("國中");
+  });
+
+  it("layout points the Apple touch icon at the opaque teal file (transparent would render black on iOS)", () => {
     const layout = read("src/app/layout.tsx");
     expect(layout).toContain('"/apple-touch-icon.png"');
     expect(layout).toContain('"180x180"');
     expect(layout).toContain('"/icon-192.png"');
     expect(layout).toContain('"/icon-512.png"');
+    expect(layout).toContain('"/favicon.ico"');
     expect(layout).toContain('manifest: "/manifest.webmanifest"');
+  });
+
+  it("layout declares the OG share image and the twitter large-image card", () => {
+    const layout = read("src/app/layout.tsx");
+    expect(layout).toContain('"/brand/studynova-og.png"');
+    expect(layout).toContain("width: 1200");
+    expect(layout).toContain("height: 630");
+    expect(layout).toContain('"summary_large_image"');
   });
 });

@@ -1,8 +1,8 @@
 {
   "id": "/dashboard",
-  "name": "StudyNova AI｜超強 AI 讀書神器",
+  "name": "StudyNova 高中英文題庫",
   "short_name": "StudyNova",
-  "description": "專為台灣國中、高中生打造的 AI 學習平台，整合教材、練習、錯題分析與 Novi AI 助理。",
+  "description": "專為高中生打造的英文題庫與刷題練習",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
