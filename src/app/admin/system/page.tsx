@@ -59,7 +59,7 @@ export default function AdminSystemPage() {
   const [tab, setTab] = useState("tests");
   const health = useApi<{ services: Array<{ name: string; status: string; detail: string }>; checkedAt: string }>("/admin/system/health");
   const cjk = useApi<{ healthy: boolean; valid: boolean; family: string; bytes: number; glyphs: number; missingGlyphs: string[]; pdf: { embedded: boolean; bytes: number; error?: string }; image: { rendered: boolean; glyphRasterVerified: boolean; distinctGlyphRasterChannels: number; bytes: number; error?: string }; svg: { embedded: boolean; bytes: number; error?: string } }>("/admin/system/cjk-font-health");
-  const cron = useApi<{ tasks: Array<{ task: string; label: string; schedule: string }>; jobs: Array<{ id: string; name: string; status: string; lastError: string; createdAt: string }>; adapter: string; health: { status: string; detail: string; pending: number }; secretConfigured: boolean }>("/admin/cron");
+  const cron = useApi<{ tasks: Array<{ task: string; label: string; schedule: string }>; jobs: Array<{ id: string; name: string; status: string; lastError: string; createdAt: string }>; adapter: string; health: { status: string; detail: string; pending: number }; secretConfigured: boolean; gradeRollover: { schoolYear: number; promoted: number; graduated: number; lastRunAt: string | null } | null }>("/admin/cron");
   const settings = useApi<{ settings: Array<{ key: string; value: Record<string, unknown> }> }>("/admin/settings");
   const gradeWindow = (settings.data?.settings.find((s) => s.key === "grade_input_window")?.value ?? {}) as { enabled?: boolean; startsAt?: string; endsAt?: string };
   const examDateWindow = (settings.data?.settings.find((s) => s.key === "exam_date_input_window")?.value ?? {}) as { enabled?: boolean; startsAt?: string; endsAt?: string };
@@ -378,6 +378,13 @@ export default function AdminSystemPage() {
               </div>
             ))}
           </div>
+          {cron.data?.gradeRollover ? (
+            <p className="mt-3 rounded-xl bg-[#F4FAF9] p-2 text-[11px] text-muted">
+              年級升學：{cron.data.gradeRollover.schoolYear} 學年度已升級 {cron.data.gradeRollover.promoted} 位、畢業 {cron.data.gradeRollover.graduated} 位{cron.data.gradeRollover.lastRunAt ? `（最後執行 ${cron.data.gradeRollover.lastRunAt.slice(0, 10)}）` : ""}
+            </p>
+          ) : (
+            <p className="mt-3 rounded-xl bg-[#F4FAF9] p-2 text-[11px] text-muted">年級升學：尚未執行過（每年 9 月 1 日自動升一級）。</p>
+          )}
           <div className="mt-3 space-y-1 text-xs">
             <p className="text-muted">最近工作</p>
             {cron.data?.jobs.map((j) => (

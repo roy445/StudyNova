@@ -227,6 +227,24 @@ export const jobQueue = pgTable(
   (t) => [uniqueIndex("job_unique_uq").on(t.uniqueKey), index("job_status_idx").on(t.status, t.runAt)],
 );
 
+/* 年級升學紀錄：每年 9/1 全體升一級，一人一學年度一列；(school_year, user_id)
+   唯一，保證重跑、晚跑都不會重複升學。toGrade 為 null 表示已畢業（高三
+   升學時年級不變）。 */
+export const gradePromotions = pgTable(
+  "grade_promotions",
+  {
+    id: id(),
+    schoolYear: integer("school_year").notNull(),
+    userId: uuid("user_id").notNull().references(() => users.userId, { onDelete: "cascade" }),
+    fromGrade: integer("from_grade").notNull(),
+    toGrade: integer("to_grade"),
+    status: text("status").notNull(), // promoted | graduated
+    promotedAt: timestamp("promoted_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("grade_promotions_year_user_uq").on(t.schoolYear, t.userId), index("grade_promotions_year_idx").on(t.schoolYear)],
+);
+
 export const aiBackgroundJobs = pgTable(
   "ai_background_jobs",
   {

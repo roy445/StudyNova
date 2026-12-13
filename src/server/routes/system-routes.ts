@@ -6,6 +6,7 @@ import { route, type Ctx, type RouteDef } from "../router";
 import { badRequest, fail, hashPassword, verifyPassword, generateNovaId, safeErrorMessage, toCsv, todayStr } from "../core";
 import { listNotifications, markRead, unreadCount, pushConfigured, sendPush, notify, resolveAudience } from "../notify";
 import { CRON_TASKS, queue, runCronTask, isWeekOpen, type CronTask } from "../queue";
+import { getGradeRolloverSummary } from "../grade-promotion";
 import { storageHealth, activeDriver, putObject, readObject, deleteObject } from "../storage";
 import { aiConfigured, providerConfigs, providerMetrics, runAi } from "../ai";
 import { grantNova, allFeatureStates, ensureDailyTasks } from "../economy";
@@ -175,7 +176,7 @@ export const routes: RouteDef[] = [
     handler: async () => {
       const jobs = await db.select().from(jobQueue).orderBy(desc(jobQueue.createdAt)).limit(30);
       const q = queue();
-      return { tasks: CRON_TASKS, jobs, adapter: q.name, health: await q.health(), secretConfigured: Boolean(process.env.CRON_SECRET) };
+      return { tasks: CRON_TASKS, jobs, adapter: q.name, health: await q.health(), secretConfigured: Boolean(process.env.CRON_SECRET), gradeRollover: await getGradeRolloverSummary() };
     },
   }),
 
