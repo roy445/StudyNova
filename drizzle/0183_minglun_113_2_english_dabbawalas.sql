@@ -135,7 +135,7 @@
 -- Dedicated question bank for the hub (inserted BEFORE the hub:
 -- exam_hubs.question_bank_id is a real FK to question_banks(id))
 INSERT INTO question_banks (id, name, description, subject, grade, education_level, scope, bank_kind, scope_metadata, visibility, status, created_by)
-SELECT $r$d5a1cc44-ccca-46b9-af50-42ae2392ac0c$r$::uuid, $r$高二 英文 練習題2 專屬題庫$r$, $r$明倫高中 113 學年度第 2 學期二年級第二次期中考英文科試題卷：管理員匯入的原卷題目$r$, $r$英文$r$, $r$2$r$, $r$senior$r$, $r$exam:d5a1cc44-ccca-46b9-af50-42ae2392ac0c$r$, $r$exam$r$, $r${"examHubId": "d5a1cc44-ccca-46b9-af50-42ae2392ac0c"}$r$::jsonb, $r$private$r$, $r$published$r$, (SELECT id FROM users WHERE role = 'owner' ORDER BY created_at ASC LIMIT 1)
+SELECT $r$5a4f3a2e-7551-4696-8fd6-486d28b6c140$r$::uuid, $r$高二 英文 練習題2 專屬題庫$r$, $r$明倫高中 113 學年度第 2 學期二年級第二次期中考英文科試題卷：管理員匯入的原卷題目$r$, $r$英文$r$, $r$2$r$, $r$senior$r$, $r$exam:d5a1cc44-ccca-46b9-af50-42ae2392ac0c$r$, $r$exam$r$, $r${"examHubId": "d5a1cc44-ccca-46b9-af50-42ae2392ac0c"}$r$::jsonb, $r$private$r$, $r$published$r$, (SELECT id FROM users WHERE role = 'owner' ORDER BY created_at ASC LIMIT 1)
 WHERE NOT EXISTS (SELECT 1 FROM question_banks WHERE scope = $r$exam:d5a1cc44-ccca-46b9-af50-42ae2392ac0c$r$);
 
 -- Exam hub (published, any school, grade 2, second midterm)
