@@ -5,6 +5,7 @@ import { route, type RouteDef } from "../router";
 import { badRequest, fail, notFound } from "../core";
 import { grantNova, novaBalance, reserveAvatarChange } from "../economy";
 import { ALL_FRAMES, BUILTIN_AVATARS, getAvatarFrame, getBuiltinAvatar, isPurchasableFrame, isValidAvatarChoice } from "@/lib/avatar-frames";
+import { isMissingRelationError } from "../db-diagnostics";
 
 /**
  * 頭像商店（使用者自己的頭像 + 頭像框）。
@@ -46,13 +47,7 @@ export type ShopState = {
 };
 
 function isMissingTableError(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  if ((err as { code?: unknown }).code === "42P01") return true;
-  const message = err instanceof Error ? err.message : String(err);
-  return (
-    (message.includes("user_avatar_frames") || message.includes("user_avatar_settings")) &&
-    message.includes("does not exist")
-  );
+  return isMissingRelationError(err, ["user_avatar_frames", "user_avatar_settings"]);
 }
 
 const MIGRATION_MESSAGE = "頭像框功能尚未啟用：請先在 Neon 執行 drizzle/0191_avatar_frames_shop.sql";

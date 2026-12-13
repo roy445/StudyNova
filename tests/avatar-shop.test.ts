@@ -449,7 +449,8 @@ describe("wiring (source assertions)", () => {
     const avatarDisplaySrc = read("src/server/avatar-display.ts");
     // Shared helper exists and tolerates the pre-migration (missing table) case.
     expect(avatarDisplaySrc).toContain("fetchAvatarDisplay");
-    expect(avatarDisplaySrc).toContain("42P01");
+    expect(avatarDisplaySrc).toContain("isMissingRelationError");
+    expect(avatarDisplaySrc).toContain("user_avatar_settings");
     // /auth/me (nav + profile + PK self) and the public profile return the frame.
     expect(authRoutesSrc).toContain("avatarChoice: avatar.avatarChoice");
     expect(authRoutesSrc).toContain("equippedFrameCode: avatar.equippedFrameCode");

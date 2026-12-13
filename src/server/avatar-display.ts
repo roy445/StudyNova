@@ -1,6 +1,7 @@
 import { inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { userAvatarSettings } from "@/db/schema";
+import { isMissingRelationError } from "./db-diagnostics";
 
 /**
  * 讀取使用者的頭像顯示設定（內建頭像選擇 + 裝備中的頭像框），
@@ -20,8 +21,7 @@ export type AvatarDisplay = {
 export const DEFAULT_AVATAR_DISPLAY: AvatarDisplay = { avatarChoice: "initial", equippedFrameCode: null };
 
 function isMissingTableError(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  return (err as { code?: unknown }).code === "42P01";
+  return isMissingRelationError(err, ["user_avatar_settings"]);
 }
 
 /** 讀取一批使用者的頭像設定。0191 遷移還沒跑時回傳空 map（不當機）。 */

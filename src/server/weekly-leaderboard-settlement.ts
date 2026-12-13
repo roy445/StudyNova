@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { examHubUsageLogs, notifications, userAvatarFrames, users, weeklyLeaderboardSettlements } from "@/db/schema";
 import { localNow } from "./core";
 import { EXCLUSIVE_FRAMES } from "@/lib/avatar-frames";
+import { isMissingRelationError } from "./db-diagnostics";
 
 /* ------------------------------------------- 每週排行榜結算（每週一） */
 /* 每週一 00:05（台北時間）結算上一個完整週（週一 00:00 至週日 23:59，
@@ -204,13 +205,7 @@ export const dbWeeklySettlementStore: WeeklySettlementStore = {
 };
 
 function isMissingTableError(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  if ((err as { code?: unknown }).code === "42P01") return true;
-  const message = err instanceof Error ? err.message : String(err);
-  return (
-    (message.includes("user_avatar_frames") || message.includes("weekly_leaderboard_settlements")) &&
-    message.includes("does not exist")
-  );
+  return isMissingRelationError(err, ["user_avatar_frames", "weekly_leaderboard_settlements"]);
 }
 
 export type WeeklySettlementResult =

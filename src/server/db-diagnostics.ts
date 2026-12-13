@@ -43,12 +43,12 @@ export function extractDatabaseDiagnostics(error: unknown): DatabaseDiagnostics 
       }
       const message = typeof record.message === "string" ? record.message : "";
       if (!diagnostics.column) {
-        const column = /column "([a-zA-Z0-9_]{1,128})" does not exist/i.exec(message)?.[1];
+        const column = /column (?:"?[a-zA-Z0-9_]{1,128}"?\.)?"?([a-zA-Z0-9_]{1,128})"?(?: of relation "[a-zA-Z0-9_]{1,128}")? does not exist/i.exec(message)?.[1];
         if (column) diagnostics.column = column;
       }
       if (!diagnostics.table) {
-        const relation = /relation "([a-zA-Z0-9_]{1,128})" does not exist/i.exec(message)?.[1];
-        if (relation) diagnostics.table = relation;
+        const relation = /(?:relation|of relation) "([a-zA-Z0-9_]{1,128})"/i.exec(message)?.[1];
+        if (relation && /does not exist/i.test(message)) diagnostics.table = relation;
       }
       const nested = [record.cause, record.originalError, record.original, record.driverError, record.details];
       pending.push(...nested.filter(isRecord));
@@ -58,6 +58,60 @@ export function extractDatabaseDiagnostics(error: unknown): DatabaseDiagnostics 
     pending.push(record.cause, record.originalError, record.original, record.driverError, record.details);
   }
   return diagnosticsFound;
+}
+
+function collectDatabaseErrorMessages(error: unknown): string[] {
+  const messages: string[] = [];
+  const visited = new Set<unknown>();
+  const pending: unknown[] = [error];
+  while (pending.length && visited.size < 20) {
+    const current = pending.shift();
+    if (typeof current === "string") {
+      if (current.trim()) messages.push(current.trim());
+      continue;
+    }
+    if (!isRecord(current) || visited.has(current)) continue;
+    visited.add(current);
+    if (typeof current.message === "string" && current.message.trim()) messages.push(current.message.trim());
+    pending.push(current.cause, current.originalError, current.original, current.driverError, current.details);
+  }
+  return messages;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * True only for PostgreSQL undefined-table errors (42P01) naming one of the
+ * intended relations. Drizzle wraps the driver error, so code/message may be
+ * on err.cause rather than the outer "Failed query" error.
+ */
+export function isMissingRelationError(error: unknown, relations: readonly string[]): boolean {
+  const diagnostics = extractDatabaseDiagnostics(error);
+  if (diagnostics?.code) {
+    return diagnostics.code === "42P01" && Boolean(diagnostics.table && relations.includes(diagnostics.table));
+  }
+  const message = collectDatabaseErrorMessages(error).join(" | ");
+  return relations.some((relation) => new RegExp(`relation "?${escapeRegExp(relation)}"? does not exist`, "i").test(message));
+}
+
+/**
+ * True only for PostgreSQL undefined-column errors (42703) naming the intended
+ * column (and relation, when supplied), including Drizzle-wrapped causes.
+ */
+export function isMissingColumnError(error: unknown, column: string, relation?: string): boolean {
+  const diagnostics = extractDatabaseDiagnostics(error);
+  if (diagnostics?.code) {
+    return (
+      diagnostics.code === "42703" &&
+      diagnostics.column === column &&
+      (!relation || !diagnostics.table || diagnostics.table === relation)
+    );
+  }
+  const message = collectDatabaseErrorMessages(error).join(" | ");
+  const qualified = relation ? `(?:${escapeRegExp(relation)}\.)?` : "(?:[a-zA-Z0-9_]+\.)?";
+  return new RegExp(`column ${qualified}"?${escapeRegExp(column)}"? (?:of relation "[a-zA-Z0-9_]+" )?does not exist`, "i").test(message);
 }
 
 export function databaseTarget() {

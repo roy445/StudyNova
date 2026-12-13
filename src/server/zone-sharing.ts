@@ -2,6 +2,7 @@ import { boolean, pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
+import { isMissingRelationError } from "./db-diagnostics";
 
 /**
  * Zone progress sharing consent (Phase 1).
@@ -30,8 +31,7 @@ export const zoneSharing = pgTable("zone_sharing", {
 export type ZoneSharingState = { shareProgress: boolean; unconfigured: boolean };
 
 function isMissingTable(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.includes("zone_sharing") && (message.includes("does not exist") || message.includes("42P01"));
+  return isMissingRelationError(error, ["zone_sharing"]);
 }
 
 export async function getZoneSharing(userId: string): Promise<ZoneSharingState> {

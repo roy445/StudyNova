@@ -2,6 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { gradePromotions, users, userSettings } from "@/db/schema";
 import { localNow } from "./core";
+import { isMissingRelationError } from "./db-diagnostics";
 
 /* ------------------------------------------------- 年級升學（每年 9/1） */
 /* 台灣學年度 9 月 1 日開始：每年 9/1 起，全體使用者升一級（1→2、2→3）。
@@ -131,10 +132,7 @@ export const dbGradePromotionStore: GradePromotionStore = {
 };
 
 function isMissingTableError(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  if ((err as { code?: unknown }).code === "42P01") return true;
-  const message = err instanceof Error ? err.message : String(err);
-  return message.includes("grade_promotions") && message.includes("does not exist");
+  return isMissingRelationError(err, ["grade_promotions"]);
 }
 
 export type GradePromotionResult =

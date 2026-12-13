@@ -9,6 +9,7 @@ import { putObject, signObjectUrl } from "../storage";
 import { adminLog } from "../economy";
 import { notify } from "../notify";
 import { SUPPORT_CATEGORY_FIELDS, filterSupportDetails, formatSupportDetailsBlock } from "../../lib/support-form";
+import { isMissingColumnError } from "../db-diagnostics";
 
 const CATEGORIES = ["bug", "ai", "account", "weekly", "content", "tester", "membership", "suggestion", "other"] as const;
 
@@ -46,8 +47,7 @@ function isStructuredDetails(value: unknown): boolean {
 
 /** 0203 (issue_reports.details) 還沒執行時，Postgres 會報欄位不存在；沿用 grade-promotion 的容忍寫法。 */
 function isMissingDetailsColumn(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.includes("details") && message.includes("does not exist");
+  return isMissingColumnError(error, "details", "issue_reports");
 }
 
 function ticketNumber() {
