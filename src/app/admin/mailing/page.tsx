@@ -82,13 +82,13 @@ const SCENARIO_LABEL: Record<string, string> = {
 
 const GRADE_LABEL: Record<number, string> = { 1: "國一", 2: "國二", 3: "國三", 4: "高一", 5: "高二", 6: "高三" };
 
-/** 預設的大聲版不活躍提醒範本（規格 §12.5）。後端首次開頁會寫入相同內容；這裡只在表為空時提供一鍵建立。 */
+/** 預設的大聲版不活躍提醒範本（正式版，與後端 DEFAULT_TEMPLATES 的 inactivity_warning 相同內容）。後端首次開頁會寫入相同內容；這裡只在表為空時提供一鍵建立。 */
 const LOUD_TEMPLATE = {
   name: "不活躍提醒（大聲版）",
   scenario: "inactivity_warning",
   subject: "⚠️ 你的 StudyNova 帳號將被刪除 — 請在 {{deadlineDate}} 前登入",
-  body: "{{name}}，你已經 {{daysInactive}} 天沒有登入 StudyNova（上次活動：{{lastActiveDate}}）。\n\n請在 {{deadlineDate}} 前重新登入，保住你的帳號。\n\n如果你在 {{deadlineDate}} 前沒有回來登入，你的帳號與全部學習資料可能會被永久刪除，且無法復原。是否刪除由 StudyNova 管理員決定。\n\n立即登入，保住我的帳號：{{loginLink}}\n\n登入後帳號即恢復正常；如有問題請聯絡客服。此信由 StudyNova 系統發送，請勿直接回覆。",
-  variables: ["name", "daysInactive", "lastActiveDate", "deadlineDate", "loginLink"],
+  body: `<div style="background:#e5484d;color:#fff;text-align:center;padding:20px 16px;border-radius:12px;font-size:26px;font-weight:800">⚠️ 帳號即將刪除</div><p style="font-size:26px;font-weight:800;line-height:1.4;margin:24px 0 8px">請在 {{deadlineDate}} 前重新登入</p><p style="color:#334155;line-height:1.8">{{name}}，您好：</p><p style="color:#334155;line-height:1.8">感謝您使用 StudyNova。我們注意到您的帳號已經 {{daysInactive}} 天沒有登入（上次活動：{{lastActiveDate}}）。您的帳號內保存了您的學習紀錄、作答進度與 Nova 點數，為了避免這些資料遺失，我們特此來信提醒您。</p><p style="line-height:1.8"><strong>如果您在 {{deadlineDate}} 前沒有回來登入，您的帳號與全部學習資料可能會被永久刪除，且無法復原。是否刪除由 StudyNova 管理員決定。</strong></p><p style="color:#334155;line-height:1.8">只要在期限前登入一次，您的帳號就會恢復正常，所有的學習紀錄都會完整保留。登入只需要不到一分鐘，請點擊下方按鈕：</p><div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">立即登入，保住我的帳號</a></div><p style="color:#64748b;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{loginLink}}</p><p style="color:#334155;line-height:1.8">如果您已經不再需要這個帳號，可以忽略這封信。若您有任何疑問，或認為這封信有誤，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們，我們會盡快協助您。</p><p style="color:#334155;line-height:1.8">敬祝 學業進步</p>`,
+  variables: ["name", "daysInactive", "lastActiveDate", "deadlineDate", "loginLink", "supportLink"],
 };
 
 /** 台北時間 YYYY-MM-DD（提醒日＋7 天 = 預設寬限截止日）。 */

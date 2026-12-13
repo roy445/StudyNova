@@ -9,7 +9,7 @@ import {
   userSettings,
 } from "@/db/schema";
 import { addDaysStr, badRequest, notFound, todayStr } from "./core";
-import { sendAccountEmail, smtpConfigured } from "./email";
+import { appBaseUrl, brandedEmailShell, sendAccountEmail, smtpConfigured } from "./email";
 import { notify, notifyAdmins, pushConfigured, resolveAudience, type NotifyInput } from "./notify";
 
 /* ------------------------------------------------ 寄件專區（手動制） */
@@ -23,10 +23,9 @@ export const INACTIVE_REMINDER_DAYS = 30;
 export const INACTIVE_REMINDER_GRACE_DAYS = 7;
 
 const DAY_MS = 86_400_000;
-const DEFAULT_APP_URL = "https://study-nova-psi.vercel.app";
 
 export function defaultLoginLink(): string {
-  return `${process.env.NEXT_PUBLIC_APP_URL ?? DEFAULT_APP_URL}/login`;
+  return `${appBaseUrl()}/login`;
 }
 
 function escapeHtml(value: string) {
@@ -106,9 +105,9 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-/** 品牌信頭（沿用 accountEmailTemplate 的版式：深藍信頭＋米白卡片＋頁尾）。 */
+/** 品牌信頭（全站共用的正式品牌版式：LOGO＋Novi 頭像＋團隊署名＋聯絡方式，見 email.ts 的 brandedEmailShell）。 */
 export function mailingHtmlShell(input: { bodyHtml: string }): string {
-  return `<!doctype html><html><body style="margin:0;background:#f4ebdd;font-family:Arial,'Noto Sans TC',sans-serif;color:#102940"><div style="max-width:620px;margin:32px auto;padding:12px"><div style="background:#fffdf9;border:1px solid #e4d8c7;border-radius:24px;overflow:hidden"><div style="padding:28px 32px;background:#102940;color:white"><div style="font-size:24px;font-weight:800">Study<span style="color:#2cb9b0">Nova</span></div><div style="margin-top:8px;color:#b8dfe0;font-size:13px">讓學習更聰明，讓進步看得見</div></div><div style="padding:32px">${input.bodyHtml}</div><div style="padding:18px 32px;border-top:1px solid #eee5d8;color:#7b8794;font-size:12px">此信由 StudyNova 系統發送，請勿直接回覆。</div></div></div></body></html>`;
+  return brandedEmailShell({ bodyHtml: input.bodyHtml });
 }
 
 export interface TemplateValuesInput {
@@ -121,7 +120,10 @@ export interface TemplateValuesInput {
 }
 
 /** 範本變數：{{name}} {{novaId}} {{email}} {{daysInactive}} {{lastActiveDate}}
- *  {{deadlineDate}} {{loginLink}} {{reason}}。lastActiveDate／deadlineDate
+ *  {{deadlineDate}} {{loginLink}} {{reason}} {{supportLink}} {{questionBankLink}}
+ *  加上各情境變數（{{paperTitle}} {{examName}} {{examDate}} {{proDays}}
+ *  {{expiryDate}} {{novaAmount}} {{festivalName}} {{maintenanceDate}}
+ *  {{maintenanceWindow}}，由管理員在寄送時填寫）。lastActiveDate／deadlineDate
  *  皆為台北時間 YYYY-MM-DD；deadlineDate 預設＝提醒日＋7 天。 */
 export function buildTemplateValues(
   user: TemplateValuesInput,
@@ -138,38 +140,225 @@ export function buildTemplateValues(
     deadlineDate: overrides.deadlineDate ?? addDaysStr(todayStr(now), INACTIVE_REMINDER_GRACE_DAYS),
     loginLink: overrides.loginLink ?? defaultLoginLink(),
     reason: overrides.reason ?? "",
+    supportLink: overrides.supportLink ?? `${appBaseUrl()}/support`,
+    questionBankLink: overrides.questionBankLink ?? `${appBaseUrl()}/question-bank`,
     ...overrides,
   };
 }
 
-/* -------------------------------------------------- 預設範本（大聲版） */
+/* -------------------------------------------------- 預設範本（正式版） */
 
 /* 文案紅線：不得寫「系統將在 7 天後自動刪除你的帳號」或任何暗示自動刪除
    的字句；只能寫「可能被刪除，由管理員決定」。「7 天」只代表 Wei 給的
-   寬限期，不是系統自動執行的倒數。 */
+   寬限期，不是系統自動執行的倒數。所有範本一律用正式語氣（您），內容要
+   完整（稱呼、說明、行動、結尾），不是一句話帶過。 */
+
+const BODY_P = "color:#334155;line-height:1.8";
+const BODY_MUTED = "color:#64748b;font-size:13px;line-height:1.7";
+const BODY_BTN = "display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700";
+
 export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject: string; body: string; variables: string[] }> = [
   {
     name: "不活躍提醒（大聲版）",
     scenario: "inactivity_warning",
     subject: "⚠️ 你的 StudyNova 帳號將被刪除 — 請在 {{deadlineDate}} 前登入",
     body: [
-      `<div style="background:#dc2626;color:#fff;text-align:center;padding:20px 16px;border-radius:12px;font-size:26px;font-weight:800">⚠️ 帳號即將刪除</div>`,
+      `<div style="background:#e5484d;color:#fff;text-align:center;padding:20px 16px;border-radius:12px;font-size:26px;font-weight:800">⚠️ 帳號即將刪除</div>`,
       `<p style="font-size:26px;font-weight:800;line-height:1.4;margin:24px 0 8px">請在 {{deadlineDate}} 前重新登入</p>`,
-      `<p style="color:#526173;line-height:1.8">{{name}}，你已經 {{daysInactive}} 天沒有登入 StudyNova（上次活動：{{lastActiveDate}}）。</p>`,
-      `<p style="line-height:1.8"><strong>如果你在 {{deadlineDate}} 前沒有回來登入，你的帳號與全部學習資料可能會被永久刪除，且無法復原。是否刪除由 StudyNova 管理員決定。</strong></p>`,
-      `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="display:inline-block;padding:14px 24px;background:#19aaa7;color:white;text-decoration:none;border-radius:12px;font-weight:700">立即登入，保住我的帳號</a></div>`,
-      `<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{loginLink}}</p>`,
-      `<p style="color:#526173;line-height:1.8">登入後帳號即恢復正常；如有問題請聯絡客服。</p>`,
+      `<p style="${BODY_P}">{{name}}，您好：</p>`,
+      `<p style="${BODY_P}">感謝您使用 StudyNova。我們注意到您的帳號已經 {{daysInactive}} 天沒有登入（上次活動：{{lastActiveDate}}）。您的帳號內保存了您的學習紀錄、作答進度與 Nova 點數，為了避免這些資料遺失，我們特此來信提醒您。</p>`,
+      `<p style="line-height:1.8"><strong>如果您在 {{deadlineDate}} 前沒有回來登入，您的帳號與全部學習資料可能會被永久刪除，且無法復原。是否刪除由 StudyNova 管理員決定。</strong></p>`,
+      `<p style="${BODY_P}">只要在期限前登入一次，您的帳號就會恢復正常，所有的學習紀錄都會完整保留。登入只需要不到一分鐘，請點擊下方按鈕：</p>`,
+      `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">立即登入，保住我的帳號</a></div>`,
+      `<p style="${BODY_MUTED}">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{loginLink}}</p>`,
+      `<p style="${BODY_P}">如果您已經不再需要這個帳號，可以忽略這封信。若您有任何疑問，或認為這封信有誤，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們，我們會盡快協助您。</p>`,
+      `<p style="${BODY_P}">敬祝 學業進步</p>`,
     ].join(""),
-    variables: ["name", "daysInactive", "lastActiveDate", "deadlineDate", "loginLink"],
+    variables: ["name", "daysInactive", "lastActiveDate", "deadlineDate", "loginLink", "supportLink"],
+  },
+  {
+    name: "新用戶歡迎信",
+    scenario: "welcome",
+    subject: "歡迎加入 StudyNova — 您的學習之旅從這裡開始",
+    body: [
+      `<p style="${BODY_P}">{{name}}，您好：</p>`,
+      `<p style="${BODY_P}">歡迎加入 StudyNova！感謝您註冊成為我們的會員。StudyNova 是一個專為高中生打造的英文學習平台，提供真實的段考考卷題庫、AI 學習助手 Novi，以及單字與閱讀學習工具，協助您用更聰明的方式準備英文考試。</p>`,
+      `<p style="${BODY_P}">您的帳號已經建立完成。接下來，您可以這樣開始：</p>`,
+      `<p style="${BODY_P}">一、登入帳號，前往題庫挑選一份考卷，開始第一次練習。<br>二、作答完成後查看成績與解析，了解自己的強項與弱點。<br>三、遇到不會的題目，隨時詢問 Novi，它會一步一步帶您理解。</p>`,
+      `<p style="${BODY_P}">學習沒有捷徑，但有方法。每天花一點時間練習，進步就會慢慢累積。StudyNova 會陪您走過每一次段考。</p>`,
+      `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">立即開始學習</a></div>`,
+      `<p style="${BODY_MUTED}">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{loginLink}}</p>`,
+      `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
+      `<p style="${BODY_P}">敬祝 學業進步</p>`,
+    ].join(""),
+    variables: ["name", "loginLink", "supportLink"],
+  },
+  {
+    name: "新考卷上架通知",
+    scenario: "new_paper",
+    subject: "新考卷上架：{{paperTitle}} — 現在就來練習",
+    body: [
+      `<p style="${BODY_P}">{{name}}，您好：</p>`,
+      `<p style="${BODY_P}">StudyNova 題庫新增了一份考卷：{{paperTitle}}（{{paperInfo}}）。這份考卷已經可以在題庫中找到，歡迎您前往練習。</p>`,
+      `<p style="${BODY_P}">建議您在正式考試前，先用這份考卷完整練習一次，並確實檢討錯題。作答完成後，系統會提供成績與解析，協助您找到需要加強的地方；遇到不懂的題目，也可以詢問 Novi。</p>`,
+      `<div style="text-align:center;margin:28px 0"><a href="{{questionBankLink}}" style="${BODY_BTN}">前往題庫開始練習</a></div>`,
+      `<p style="${BODY_MUTED}">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{questionBankLink}}</p>`,
+      `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
+      `<p style="${BODY_P}">敬祝 學業進步</p>`,
+    ].join(""),
+    variables: ["name", "paperTitle", "paperInfo", "questionBankLink", "supportLink"],
+  },
+  {
+    name: "段考提醒",
+    scenario: "exam_reminder",
+    subject: "段考將近：{{examName}}（{{examDate}}）— 現在開始複習",
+    body: [
+      `<p style="${BODY_P}">{{name}}，您好：</p>`,
+      `<p style="${BODY_P}">提醒您，{{examName}}將在 {{examDate}} 舉行。距離考試的時間已經不多，建議您從現在開始安排複習，把握每一天。</p>`,
+      `<p style="${BODY_P}">複習時，建議您優先完成以下三件事：第一，到題庫挑選相關考卷，完整練習一次；第二，確實檢討每一題錯題，弄清楚自己錯在哪裡；第三，把不熟的單字與文法再看過一遍，遇到不懂的地方就問 Novi。</p>`,
+      `<p style="${BODY_P}">考試的準備不在於一次讀很多，而在於每天穩定地累積。現在開始，一天一點，考試當天您會感謝現在的自己。</p>`,
+      `<div style="text-align:center;margin:28px 0"><a href="{{questionBankLink}}" style="${BODY_BTN}">前往題庫複習</a></div>`,
+      `<p style="${BODY_MUTED}">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{questionBankLink}}</p>`,
+      `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
+      `<p style="${BODY_P}">敬祝 考試順利</p>`,
+    ].join(""),
+    variables: ["name", "examName", "examDate", "questionBankLink", "supportLink"],
+  },
+  {
+    name: "Nova Pro 通知",
+    scenario: "pro_notice",
+    subject: "您的 Nova Pro 資格 — {{proDays}} 天",
+    body: [
+      `<p style="${BODY_P}">{{name}}，您好：</p>`,
+      `<p style="${BODY_P}">恭喜您！您的 StudyNova 帳號已擁有 Nova Pro 資格，有效天數為 {{proDays}} 天，到期日為 {{expiryDate}}。</p>`,
+      `<p style="${BODY_P}">Nova Pro 會員享有更多 AI 使用額度、AI 任務優先處理、無浮水印的學習檔案，以及 Pro 專屬的學習功能，讓您的準備更有效率。</p>`,
+      `<p style="${BODY_P}">您可以立即登入，開始使用 Pro 會員的各項功能。資格到期前，我們會再來信提醒您；若您希望延續 Pro 資格，請留意後續的通知。</p>`,
+      `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">登入使用 Pro</a></div>`,
+      `<p style="${BODY_MUTED}">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{loginLink}}</p>`,
+      `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
+      `<p style="${BODY_P}">敬祝 學業進步</p>`,
+    ].join(""),
+    variables: ["name", "proDays", "expiryDate", "loginLink", "supportLink"],
+  },
+  {
+    name: "學習提醒",
+    scenario: "study_reminder",
+    subject: "已經 {{daysInactive}} 天沒練習了 — 回來刷一題吧",
+    body: [
+      `<p style="${BODY_P}">{{name}}，您好：</p>`,
+      `<p style="${BODY_P}">好久不見！距離您上次在 StudyNova 練習，已經過了 {{daysInactive}} 天。學習就像運動一樣，停下來一陣子沒關係，最重要的是重新開始。</p>`,
+      `<p style="${BODY_P}">不需要一次讀很多，今天只要做一件事就好：挑一份考卷，寫幾題；或是打開單字，複習十個單字。每天一點點，進步就會慢慢回來。</p>`,
+      `<p style="${BODY_P}">如果您在學習上遇到困難，Novi 隨時都在，歡迎您回來問它問題。</p>`,
+      `<div style="text-align:center;margin:28px 0"><a href="{{questionBankLink}}" style="${BODY_BTN}">回來練習</a></div>`,
+      `<p style="${BODY_MUTED}">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{questionBankLink}}</p>`,
+      `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
+      `<p style="${BODY_P}">敬祝 學業進步</p>`,
+    ].join(""),
+    variables: ["name", "daysInactive", "questionBankLink", "supportLink"],
+  },
+  {
+    name: "系統維護通知",
+    scenario: "maintenance",
+    subject: "StudyNova 系統維護通知 — {{maintenanceDate}} {{maintenanceWindow}}",
+    body: [
+      `<p style="${BODY_P}">{{name}}，您好：</p>`,
+      `<p style="${BODY_P}">感謝您使用 StudyNova。為了提供更穩定、更順暢的學習體驗，我們將於 {{maintenanceDate}} {{maintenanceWindow}}（台北時間）進行系統維護。</p>`,
+      `<p style="${BODY_P}">維護期間，StudyNova 網站可能暫時無法使用，或部分功能會受到影響。您的帳號資料與學習紀錄不會受到影響，維護完成後即可正常登入使用。</p>`,
+      `<p style="${BODY_P}">維護完成後，您不需要做任何設定，直接登入即可繼續學習。造成您的不便，我們深感抱歉，也感謝您的體諒與支持。</p>`,
+      `<p style="${BODY_P}">如果您在維護完成後遇到任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
+      `<p style="${BODY_P}">敬祝 學業進步</p>`,
+    ].join(""),
+    variables: ["name", "maintenanceDate", "maintenanceWindow", "supportLink"],
+  },
+  {
+    name: "節慶問候",
+    scenario: "festival",
+    subject: "{{festivalName}}快樂 — StudyNova 祝您佳節愉快",
+    body: [
+      `<p style="${BODY_P}">{{name}}，您好：</p>`,
+      `<p style="${BODY_P}">{{festivalName}}到了，StudyNova 團隊先祝您佳節愉快，闔家平安。感謝您一直以來對 StudyNova 的支持，您的每一次練習，都是往目標前進的一步。</p>`,
+      `<p style="${BODY_P}">佳節期間，也別忘了給自己一點時間休息與充電。如果想保持學習的節奏，每天花幾分鐘複習幾個單字、寫幾題，就很足夠了。</p>`,
+      `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">回 StudyNova 看看</a></div>`,
+      `<p style="${BODY_MUTED}">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{loginLink}}</p>`,
+      `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
+      `<p style="${BODY_P}">敬祝 佳節愉快，學業進步</p>`,
+    ].join(""),
+    variables: ["name", "festivalName", "loginLink", "supportLink"],
+  },
+  {
+    name: "Nova 點數獎勵通知",
+    scenario: "nova_reward",
+    subject: "您獲得了 {{novaAmount}} 點 Nova — 謝謝您的參與",
+    body: [
+      `<p style="${BODY_P}">{{name}}，您好：</p>`,
+      `<p style="${BODY_P}">恭喜您！您獲得了 {{novaAmount}} 點 Nova（原因：{{reason}}）。感謝您的參與，您的努力值得這份獎勵。</p>`,
+      `<p style="${BODY_P}">Nova 點數可用於 StudyNova 的各項 AI 學習功能。您可以登入帳號，到個人頁面查看目前的 Nova 餘額。</p>`,
+      `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">登入查看 Nova</a></div>`,
+      `<p style="${BODY_MUTED}">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{loginLink}}</p>`,
+      `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
+      `<p style="${BODY_P}">敬祝 學業進步</p>`,
+    ].join(""),
+    variables: ["name", "novaAmount", "reason", "loginLink", "supportLink"],
+  },
+  {
+    name: "邀請好友",
+    scenario: "invite_friends",
+    subject: "邀請好友加入 StudyNova，一起進步",
+    body: [
+      `<p style="${BODY_P}">{{name}}，您好：</p>`,
+      `<p style="${BODY_P}">學習的路上，有夥伴一起走會走得更遠。邀請您的好友加入 StudyNova，和您一起練習、一起進步。</p>`,
+      `<p style="${BODY_P}">登入後，前往邀請頁面取得您的專屬邀請連結，分享給好友即可。好友完成註冊後，您與好友都能獲得獎勵。</p>`,
+      `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">登入取得邀請連結</a></div>`,
+      `<p style="${BODY_MUTED}">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{loginLink}}</p>`,
+      `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
+      `<p style="${BODY_P}">敬祝 學業進步</p>`,
+    ].join(""),
+    variables: ["name", "loginLink", "supportLink"],
   },
 ];
 
-/** 管理員首次開寄件專區時，若範本表為空才寫入預設範本（避免 migration 與文案耦合）。 */
+/* 舊版大聲提醒（2026-12-13 之前的預設文案）：只用來判斷資料庫裡的範本
+   是否還是未經修改的舊版；是的話就升級成正式版，管理員改過的絕不覆寫。
+   舊版有兩種寫法：後端 DEFAULT_TEMPLATES 的 HTML 版，以及寄件專區頁面
+   「建立大聲版提醒範本」按鈕寫入的純文字版。 */
+export const OLD_INACTIVITY_WARNING_SUBJECT = "⚠️ 你的 StudyNova 帳號將被刪除 — 請在 {{deadlineDate}} 前登入";
+export const OLD_INACTIVITY_WARNING_BODY_HTML = [
+  `<div style="background:#dc2626;color:#fff;text-align:center;padding:20px 16px;border-radius:12px;font-size:26px;font-weight:800">⚠️ 帳號即將刪除</div>`,
+  `<p style="font-size:26px;font-weight:800;line-height:1.4;margin:24px 0 8px">請在 {{deadlineDate}} 前重新登入</p>`,
+  `<p style="color:#526173;line-height:1.8">{{name}}，你已經 {{daysInactive}} 天沒有登入 StudyNova（上次活動：{{lastActiveDate}}）。</p>`,
+  `<p style="line-height:1.8"><strong>如果你在 {{deadlineDate}} 前沒有回來登入，你的帳號與全部學習資料可能會被永久刪除，且無法復原。是否刪除由 StudyNova 管理員決定。</strong></p>`,
+  `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="display:inline-block;padding:14px 24px;background:#19aaa7;color:white;text-decoration:none;border-radius:12px;font-weight:700">立即登入，保住我的帳號</a></div>`,
+  `<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{loginLink}}</p>`,
+  `<p style="color:#526173;line-height:1.8">登入後帳號即恢復正常；如有問題請聯絡客服。</p>`,
+].join("");
+export const OLD_INACTIVITY_WARNING_BODY_TEXT =
+  "{{name}}，你已經 {{daysInactive}} 天沒有登入 StudyNova（上次活動：{{lastActiveDate}}）。\n\n請在 {{deadlineDate}} 前重新登入，保住你的帳號。\n\n如果你在 {{deadlineDate}} 前沒有回來登入，你的帳號與全部學習資料可能會被永久刪除，且無法復原。是否刪除由 StudyNova 管理員決定。\n\n立即登入，保住我的帳號：{{loginLink}}\n\n登入後帳號即恢復正常；如有問題請聯絡客服。此信由 StudyNova 系統發送，請勿直接回覆。";
+
+/** 既有範本是否還是舊版大聲提醒（未經管理員修改）→ 可以安全升級成正式版。 */
+export function inactivityTemplateNeedsUpgrade(existing: { subject: string; body: string }): boolean {
+  return (
+    existing.subject === OLD_INACTIVITY_WARNING_SUBJECT &&
+    (existing.body === OLD_INACTIVITY_WARNING_BODY_HTML || existing.body === OLD_INACTIVITY_WARNING_BODY_TEXT)
+  );
+}
+
+/** 管理員首次開寄件專區時補齊預設範本（避免 migration 與文案耦合）：
+ *  缺少的情境就新增；已存在的不動；只有「不活躍提醒」且仍是舊版短文案時，
+ *  才升級成正式版（管理員改過的絕不覆寫）。冪等，可重複執行。 */
 export async function ensureDefaultTemplates(): Promise<void> {
-  const existing = await db.select({ id: mailingTemplates.id }).from(mailingTemplates).limit(1);
-  if (existing[0]) return;
-  await db.insert(mailingTemplates).values(DEFAULT_TEMPLATES.map((t) => ({ ...t, createdBy: null, updatedBy: null })));
+  for (const t of DEFAULT_TEMPLATES) {
+    const existing = (await db.select().from(mailingTemplates).where(eq(mailingTemplates.scenario, t.scenario)).limit(1))[0];
+    if (!existing) {
+      await db.insert(mailingTemplates).values({ ...t, createdBy: null, updatedBy: null });
+      continue;
+    }
+    if (t.scenario === "inactivity_warning" && inactivityTemplateNeedsUpgrade(existing)) {
+      await db
+        .update(mailingTemplates)
+        .set({ subject: t.subject, body: t.body, variables: t.variables, updatedAt: new Date() })
+        .where(eq(mailingTemplates.id, existing.id));
+    }
+  }
 }
 
 /* -------------------------------------------------- 手動提醒紀錄（§12.7） */
@@ -415,6 +604,18 @@ export async function generateTemplatePreview(
         deadlineDate: addDaysStr(todayStr(now), INACTIVE_REMINDER_GRACE_DAYS),
         loginLink: defaultLoginLink(),
         reason: "（範例原因）",
+        supportLink: `${appBaseUrl()}/support`,
+        questionBankLink: `${appBaseUrl()}/question-bank`,
+        paperTitle: "高一英文 第一次段考",
+        paperInfo: "高一・上學期・第一次段考・80 題",
+        examName: "第一次段考",
+        examDate: addDaysStr(todayStr(now), 14),
+        proDays: "30",
+        expiryDate: addDaysStr(todayStr(now), 30),
+        novaAmount: "100",
+        festivalName: "農曆新年",
+        maintenanceDate: addDaysStr(todayStr(now), 3),
+        maintenanceWindow: "凌晨 2:00–4:00（台北時間）",
         ...(input.variables ?? {}),
       };
   const subject = renderTemplate(template.subject, values);

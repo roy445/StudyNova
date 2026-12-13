@@ -10,19 +10,57 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char] ?? char));
 }
 
+/* ------------------------------------------------------ 品牌信件版式 */
+
+/* 站外絕對網址：信件裡的圖片一定要用絕對網址，收件端才抓得到。 */
+export const DEFAULT_APP_URL = "https://study-nova-psi.vercel.app";
+
+export function appBaseUrl(): string {
+  return (process.env.NEXT_PUBLIC_APP_URL ?? DEFAULT_APP_URL).replace(/\/$/, "");
+}
+
+/** 站上公開圖片的絕對網址（信件用）。 */
+export function brandAssetUrl(path: string): string {
+  return `${appBaseUrl()}${path}`;
+}
+
+/* 品牌識別：LOGO＝方形標誌（PNG，各家信箱都支援）；IP＝Novi 頭像
+   （/brand/novi-stellar-avatar.png，全站 Novi 頭像同一張）。 */
+export const STUDY_NOVA_LOGO_URL = "/brand/studynova-logo-square.png";
+export const STUDY_NOVA_NOVI_AVATAR_URL = "/brand/novi-stellar-avatar.png";
+export const STUDY_NOVA_CONTACT_EMAIL = "r03259468@gmail.com";
+
+/**
+ * 全站共用的正式品牌信件版式（目前網站配色：白底、墨色字、青色主色）：
+ * 信頭＝LOGO＋StudyNova 字標＋Novi 頭像，信尾＝團隊署名＋聯絡方式。
+ * 圖片旁邊一定保留文字字標，圖片被信箱擋住時品牌名稱仍然看得到。
+ * 寄件專區（mailingHtmlShell）與帳號／公告信件都走這一個版式。
+ */
+export function brandedEmailShell(input: { bodyHtml: string }): string {
+  const logoUrl = brandAssetUrl(STUDY_NOVA_LOGO_URL);
+  const noviUrl = brandAssetUrl(STUDY_NOVA_NOVI_AVATAR_URL);
+  const siteUrl = appBaseUrl();
+  return `<!doctype html><html><body style="margin:0;background:#f4faf9;font-family:Arial,'Noto Sans TC',sans-serif;color:#1e293b"><div style="max-width:620px;margin:32px auto;padding:12px"><div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:24px;overflow:hidden"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#ffffff;border-bottom:3px solid #0e9f8a"><tr><td style="padding:20px 8px 20px 32px;vertical-align:middle"><img src="${logoUrl}" alt="StudyNova" width="48" height="48" style="display:block;border:0" /></td><td style="padding:20px 0;vertical-align:middle"><div style="font-size:24px;font-weight:800;color:#1e293b">Study<span style="color:#0e9f8a">Nova</span></div><div style="margin-top:4px;color:#64748b;font-size:13px">讓學習更聰明，讓進步看得見</div></td><td style="padding:20px 32px 20px 8px;vertical-align:middle;text-align:right"><img src="${noviUrl}" alt="Novi" width="56" height="56" style="display:block;border:0;border-radius:50%" /></td></tr></table><div style="padding:32px">${input.bodyHtml}</div><div style="padding:20px 32px;border-top:1px solid #e2e8f0"><p style="margin:0 0 4px;color:#1e293b;font-size:14px;font-weight:700">StudyNova 團隊 敬上</p><p style="margin:0;color:#64748b;font-size:12px;line-height:1.7">讓學習更聰明，讓進步看得見</p></div><div style="padding:16px 32px 20px;color:#64748b;font-size:12px;line-height:1.7">此信由 StudyNova 系統發送，請勿直接回覆。<br>聯絡我們：<a href="mailto:${STUDY_NOVA_CONTACT_EMAIL}" style="color:#0e9f8a">${STUDY_NOVA_CONTACT_EMAIL}</a>・<a href="${siteUrl}" style="color:#0e9f8a">study-nova-psi.vercel.app</a></div></div></div></body></html>`;
+}
+
 export function accountEmailTemplate(input: { kind: AccountEmailKind; displayName: string; link: string; expiresText?: string; note?: string }) {
   const title = input.kind === "reactivate" ? "你的 StudyNova 帳號已重新啟動" : input.kind === "password_reset" ? "StudyNova 密碼重設通知" : input.kind === "inactivity_warning" ? "StudyNova 帳號即將永久刪除" : "你獲得了 StudyNova Pro 資格";
   const intro = input.kind === "reactivate" ? "恭喜你！你的 StudyNova 帳號已完成重新啟動，現在可以重新登入並繼續學習。" : input.kind === "password_reset" ? "我們收到密碼重設要求，請點擊下方按鈕設定新密碼。" : input.kind === "inactivity_warning" ? "我們注意到你的帳號已經很久沒有登入或使用 StudyNova。如果你在 7 天內沒有重新登入，帳號與相關資料將會永久刪除，且無法復原。" : "恭喜你！你已獲得 StudyNova Nova Pro 資格，點擊下方按鈕即可啟用。";
   const note = input.note ? `<p style="color:#526173;line-height:1.8">${escapeHtml(input.note)}</p>` : "";
   const expires = input.expiresText ? `<p style="color:#7b8794;font-size:13px">請注意：此連結將在 ${escapeHtml(input.expiresText)} 後失效，逾期後必須重新申請。</p>` : "";
   const buttonText = input.kind === "reactivate" ? "重新啟動帳號" : input.kind === "password_reset" ? "設定新密碼" : input.kind === "inactivity_warning" ? "立即重新登入" : "啟用 Pro 資格";
-  const html = `<!doctype html><html><body style="margin:0;background:#f4ebdd;font-family:Arial,'Noto Sans TC',sans-serif;color:#102940"><div style="max-width:620px;margin:32px auto;padding:12px"><div style="background:#fffdf9;border:1px solid #e4d8c7;border-radius:24px;overflow:hidden"><div style="padding:28px 32px;background:#102940;color:white"><div style="font-size:24px;font-weight:800">Study<span style="color:#2cb9b0">Nova</span></div><div style="margin-top:8px;color:#b8dfe0;font-size:13px">讓學習更聰明，讓進步看得見</div></div><div style="padding:32px"><p style="font-size:18px;font-weight:700">${escapeHtml(input.displayName)}，您好：</p><p style="color:#526173;line-height:1.8">${intro}</p>${note}<div style="text-align:center;margin:28px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:14px 24px;background:#19aaa7;color:white;text-decoration:none;border-radius:12px;font-weight:700">${buttonText}</a></div>${expires}<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(input.link)}</p></div><div style="padding:18px 32px;border-top:1px solid #eee5d8;color:#7b8794;font-size:12px">此信由 StudyNova 系統發送，請勿直接回覆。</div></div></div></body></html>`;
+  const html = brandedEmailShell({
+    bodyHtml: `<p style="font-size:18px;font-weight:700">${escapeHtml(input.displayName)}，您好：</p><p style="color:#526173;line-height:1.8">${intro}</p>${note}<div style="text-align:center;margin:28px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">${buttonText}</a></div>${expires}<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(input.link)}</p>`,
+  });
   return { subject: `${title}｜StudyNova`, html, text: `${input.displayName}，您好：\n\n${intro}\n\n連結：${input.link}\n${input.expiresText ? `請注意：此連結將在 ${input.expiresText} 後失效，逾期後必須重新申請。` : ""}` };
 }
 
 export function systemAnnouncementEmailTemplate(input: { displayName: string; title: string; body: string; link: string; category?: string; tags?: string[] }) {
-  const tags = input.tags?.length ? `<div style="margin:18px 0">${input.tags.map((tag) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:5px 10px;border-radius:999px;background:#e4f5f2;color:#127d78;font-size:12px">#${escapeHtml(tag)}</span>`).join("")}</div>` : "";
-  const html = `<!doctype html><html><body style="margin:0;background:#f4ebdd;font-family:Arial,'Noto Sans TC',sans-serif;color:#102940"><div style="max-width:620px;margin:32px auto;padding:12px"><div style="background:#fffdf9;border:1px solid #e4d8c7;border-radius:24px;overflow:hidden"><div style="padding:28px 32px;background:#102940;color:white"><div style="font-size:24px;font-weight:800">Study<span style="color:#2cb9b0">Nova</span></div><div style="margin-top:8px;color:#b8dfe0;font-size:13px">${escapeHtml(input.category ?? "系統公告")}</div></div><div style="padding:32px"><p style="font-size:14px;color:#526173">${escapeHtml(input.displayName)}，您好：</p><h1 style="font-size:26px;line-height:1.35;color:#102940">${escapeHtml(input.title)}</h1>${tags}<p style="color:#526173;line-height:2;white-space:pre-line">${escapeHtml(input.body)}</p><div style="text-align:center;margin:30px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:14px 26px;background:#19aaa7;color:white;text-decoration:none;border-radius:12px;font-weight:700">立即查看公告</a></div><p style="color:#7b8794;font-size:13px">如果按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(input.link)}</p></div><div style="padding:18px 32px;border-top:1px solid #eee5d8;color:#7b8794;font-size:12px">此信由 StudyNova 系統發送，請勿直接回覆。</div></div></div></body></html>`;
+  const tags = input.tags?.length ? `<div style="margin:18px 0">${input.tags.map((tag) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:5px 10px;border-radius:999px;background:#d9f2ee;color:#0b7a6b;font-size:12px">#${escapeHtml(tag)}</span>`).join("")}</div>` : "";
+  const categoryLabel = `<p style="margin:0 0 8px;color:#0b7a6b;font-size:13px;font-weight:700">${escapeHtml(input.category ?? "系統公告")}</p>`;
+  const html = brandedEmailShell({
+    bodyHtml: `<p style="font-size:14px;color:#526173">${escapeHtml(input.displayName)}，您好：</p>${categoryLabel}<h1 style="font-size:26px;line-height:1.35;color:#1e293b;margin:0 0 8px">${escapeHtml(input.title)}</h1>${tags}<p style="color:#526173;line-height:2;white-space:pre-line">${escapeHtml(input.body)}</p><div style="text-align:center;margin:30px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:14px 26px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">立即查看公告</a></div><p style="color:#7b8794;font-size:13px">如果按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(input.link)}</p>`,
+  });
   return { subject: `📢 ${input.title}｜StudyNova`, html, text: `${input.displayName}，您好：\n\n${input.title}\n\n${input.body}\n\n立即查看：${input.link}\n\nStudyNova 敬上` };
 }
 
@@ -46,7 +84,9 @@ export const PRO_RENEWAL_LETTER_SUBJECT = "StudyNova Nova Pro 續約完成";
  * verbatim — what the admin previews is exactly what the member receives.
  */
 export function proRenewalLetterEmailTemplate(input: { displayName: string; letter: string }) {
-  const html = `<!doctype html><html><body style="margin:0;background:#f4ebdd;font-family:Arial,'Noto Sans TC',sans-serif;color:#102940"><div style="max-width:620px;margin:32px auto;padding:12px"><div style="background:#fffdf9;border:1px solid #e4d8c7;border-radius:24px;overflow:hidden"><div style="padding:28px 32px;background:#102940;color:white"><div style="font-size:24px;font-weight:800">Study<span style="color:#2cb9b0">Nova</span></div><div style="margin-top:8px;color:#b8dfe0;font-size:13px">讓學習更聰明，讓進步看得見</div></div><div style="padding:32px"><p style="color:#526173;line-height:2;white-space:pre-line">${escapeHtml(input.letter)}</p></div><div style="padding:18px 32px;border-top:1px solid #eee5d8;color:#7b8794;font-size:12px">此信由 StudyNova 系統發送，請勿直接回覆。</div></div></div></body></html>`;
+  const html = brandedEmailShell({
+    bodyHtml: `<p style="color:#526173;line-height:2;white-space:pre-line">${escapeHtml(input.letter)}</p>`,
+  });
   return { subject: PRO_RENEWAL_LETTER_SUBJECT, html, text: input.letter };
 }
 

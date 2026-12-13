@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { emailMessageLogs, jobQueue, users } from "@/db/schema";
+import { emailMessageLogs, jobQueue, mailingTemplates, users } from "@/db/schema";
 import { INACTIVE_REMINDER_DISABLED_MESSAGE, runCronTask } from "@/server/queue";
 import {
   DEFAULT_TEMPLATES,
   MAILING_EMAILS_PER_RUN_CAP,
+  OLD_INACTIVITY_WARNING_BODY_HTML,
+  OLD_INACTIVITY_WARNING_BODY_TEXT,
+  OLD_INACTIVITY_WARNING_SUBJECT,
   buildTemplateValues,
+  ensureDefaultTemplates,
   flagForUser,
   htmlToText,
+  inactivityTemplateNeedsUpgrade,
   mailingHtmlShell,
   renderTemplate,
   resolveMailingRecipients,
@@ -134,7 +141,7 @@ describe("inactivity_warning default template", () => {
     expect(subject.rendered).toContain("2026-12-20");
     expect(body.rendered).toContain("帳號即將刪除");
     expect(body.rendered).toContain("請在 2026-12-20 前重新登入");
-    expect(body.rendered).toContain("陳小明，你已經 42 天沒有登入");
+    expect(body.rendered).toContain("您的帳號已經 42 天沒有登入");
     expect(body.rendered).toContain("上次活動：2026-11-01");
     expect(body.rendered).toContain("可能會被永久刪除");
     expect(body.rendered).toContain("是否刪除由 StudyNova 管理員決定");
@@ -152,6 +159,128 @@ describe("inactivity_warning default template", () => {
     expect(html).toContain("此信由 StudyNova 系統發送，請勿直接回覆。");
     expect(htmlToText("<p>第一行</p><p>第二行</p>")).toContain("第一行");
     expect(htmlToText("<p>第一行</p><p>第二行</p>")).toContain("第二行");
+  });
+});
+
+/* -------------------------------------------------- 品牌版式與範本庫 */
+
+describe("branded email shell", () => {
+  it("has the StudyNova logo, the Novi IP, the current palette and a formal footer", () => {
+    const html = mailingHtmlShell({ bodyHtml: "<p>嗨</p>" });
+    // LOGO（方形標誌，絕對網址）與 IP（Novi 頭像，絕對網址）
+    expect(html).toContain("https://study-nova-psi.vercel.app/brand/studynova-logo-square.png");
+    expect(html).toContain("https://study-nova-psi.vercel.app/brand/novi-stellar-avatar.png");
+    expect(html).toContain('alt="StudyNova"');
+    expect(html).toContain('alt="Novi"');
+    // 文字字標（圖片被信箱擋住時仍看得到品牌）
+    expect(html).toContain("Study<span");
+    // 目前網站配色（白底、墨色字、青色主色），不是舊的深藍＋米色
+    expect(html).toContain("#0e9f8a");
+    expect(html).toContain("#1e293b");
+    expect(html).not.toContain("#102940");
+    expect(html).not.toContain("#f4ebdd");
+    // 正式信尾：團隊署名＋聯絡方式＋請勿回覆
+    expect(html).toContain("StudyNova 團隊 敬上");
+    expect(html).toContain("r03259468@gmail.com");
+    expect(html).toContain("此信由 StudyNova 系統發送，請勿直接回覆。");
+  });
+});
+
+describe("DEFAULT_TEMPLATES (formal library)", () => {
+  const demoValues: Record<string, string> = {
+    name: "陳小明",
+    novaId: "NV-ABCD-1234",
+    email: "a@example.com",
+    daysInactive: "42",
+    lastActiveDate: "2026-11-01",
+    deadlineDate: "2026-12-20",
+    loginLink: "https://study-nova-psi.vercel.app/login",
+    reason: "邀請獎勵",
+    supportLink: "https://study-nova-psi.vercel.app/support",
+    questionBankLink: "https://study-nova-psi.vercel.app/question-bank",
+    paperTitle: "高一英文 第一次段考",
+    paperInfo: "高一・上學期・第一次段考・80 題",
+    examName: "第一次段考",
+    examDate: "2026-12-27",
+    proDays: "30",
+    expiryDate: "2027-01-12",
+    novaAmount: "100",
+    festivalName: "農曆新年",
+    maintenanceDate: "2026-12-16",
+    maintenanceWindow: "凌晨 2:00–4:00（台北時間）",
+  };
+
+  it("has 10 templates with unique scenarios", () => {
+    expect(DEFAULT_TEMPLATES).toHaveLength(10);
+    const scenarios = DEFAULT_TEMPLATES.map((t) => t.scenario);
+    expect(new Set(scenarios).size).toBe(10);
+    for (const scenario of ["inactivity_warning", "welcome", "new_paper", "exam_reminder", "pro_notice", "study_reminder", "maintenance", "festival", "nova_reward", "invite_friends"]) {
+      expect(scenarios).toContain(scenario);
+    }
+  });
+
+  it("every template is formal, substantial and renders with no missing variables", () => {
+    for (const template of DEFAULT_TEMPLATES) {
+      expect(template.name.trim()).not.toBe("");
+      expect(template.subject.trim()).not.toBe("");
+      expect(template.body.length).toBeGreaterThan(400);
+      expect(template.body).toContain("{{name}}，您好：");
+      expect(template.body).toContain("敬祝");
+      const subject = renderTemplate(template.subject, demoValues);
+      const body = renderTemplate(template.body, demoValues);
+      expect(subject.missingVariables).toEqual([]);
+      expect(body.missingVariables).toEqual([]);
+      expect(body.rendered).not.toContain("{{");
+      // 宣告的變數都要在主旨或內文裡真的用到
+      for (const v of template.variables) {
+        expect(template.subject.includes(`{{${v}}}`) || template.body.includes(`{{${v}}}`)).toBe(true);
+      }
+    }
+  });
+
+  it("no template implies automatic deletion", () => {
+    for (const template of DEFAULT_TEMPLATES) {
+      expect(template.body).not.toContain("自動刪除");
+    }
+  });
+});
+
+describe("inactivityTemplateNeedsUpgrade", () => {
+  it("upgrades only the untouched old loud template (HTML or plain-text)", () => {
+    expect(inactivityTemplateNeedsUpgrade({ subject: OLD_INACTIVITY_WARNING_SUBJECT, body: OLD_INACTIVITY_WARNING_BODY_HTML })).toBe(true);
+    expect(inactivityTemplateNeedsUpgrade({ subject: OLD_INACTIVITY_WARNING_SUBJECT, body: OLD_INACTIVITY_WARNING_BODY_TEXT })).toBe(true);
+    // 管理員改過內文就不覆寫
+    expect(inactivityTemplateNeedsUpgrade({ subject: OLD_INACTIVITY_WARNING_SUBJECT, body: `${OLD_INACTIVITY_WARNING_BODY_HTML}<p>自訂</p>` })).toBe(false);
+    expect(inactivityTemplateNeedsUpgrade({ subject: "自訂主旨", body: OLD_INACTIVITY_WARNING_BODY_HTML })).toBe(false);
+    // 新版正式文案不需要再升級
+    const current = DEFAULT_TEMPLATES.find((t) => t.scenario === "inactivity_warning")!;
+    expect(inactivityTemplateNeedsUpgrade({ subject: current.subject, body: current.body })).toBe(false);
+  });
+});
+
+describe("rendered sample email", () => {
+  it("renders the full inactivity email with logo, IP, warning and formal body", () => {
+    const template = DEFAULT_TEMPLATES.find((t) => t.scenario === "inactivity_warning")!;
+    const user = { displayName: "陳小明", novaId: "NV-ABCD-1234", email: "a@example.com", lastLoginAt: new Date("2026-11-01T08:00:00Z"), lastSeenAt: null, createdAt: new Date("2026-09-01T00:00:00Z") };
+    const values = buildTemplateValues(user, {}, NOW);
+    const subject = renderTemplate(template.subject, values).rendered;
+    const body = renderTemplate(template.body, values).rendered;
+    const html = mailingHtmlShell({ bodyHtml: body });
+    expect(subject).toContain("2026-12-20");
+    expect(html).toContain("studynova-logo-square.png");
+    expect(html).toContain("novi-stellar-avatar.png");
+    expect(html).toContain("帳號即將刪除");
+    expect(html).toContain("請在 2026-12-20 前重新登入");
+    expect(html).toContain("您的帳號已經 42 天沒有登入");
+    expect(html).toContain("敬祝 學業進步");
+    expect(html).toContain("StudyNova 團隊 敬上");
+    expect(html.length).toBeGreaterThan(2000);
+    // 證據檔：WRITE_MAILING_SAMPLE=路徑 時把完整 HTML 寫出
+    const out = process.env.WRITE_MAILING_SAMPLE;
+    if (out) {
+      mkdirSync(dirname(out), { recursive: true });
+      writeFileSync(out, `<!-- subject: ${subject} -->\n${html}`);
+    }
   });
 });
 
@@ -585,6 +714,38 @@ describeScratch("resolveMailingRecipients (scratch Postgres)", () => {
     } finally {
       await db.delete(users).where(eq(users.userId, pastDue.userId));
       await db.delete(jobQueue).where(eq(jobQueue.uniqueKey, `inactive_reminder:verify-${stamp}`));
+    }
+  });
+
+  it("ensureDefaultTemplates: inserts the 10 defaults, never duplicates, upgrades only the untouched old inactivity template", async () => {
+    const scenarios = DEFAULT_TEMPLATES.map((t) => t.scenario);
+    // 從乾淨狀態開始（只清預設情境的範本，不動管理員自訂的）。
+    await db.delete(mailingTemplates).where(inArray(mailingTemplates.scenario, scenarios));
+    try {
+      await ensureDefaultTemplates();
+      let rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, scenarios));
+      expect(rows).toHaveLength(10);
+      // 再跑一次也不重複
+      await ensureDefaultTemplates();
+      rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, scenarios));
+      expect(rows).toHaveLength(10);
+      // 舊版大聲提醒（HTML 版）會被升級成正式版
+      const current = DEFAULT_TEMPLATES.find((t) => t.scenario === "inactivity_warning")!;
+      await db.delete(mailingTemplates).where(eq(mailingTemplates.scenario, "inactivity_warning"));
+      await db.insert(mailingTemplates).values({ name: "不活躍提醒（大聲版）", scenario: "inactivity_warning", subject: OLD_INACTIVITY_WARNING_SUBJECT, body: OLD_INACTIVITY_WARNING_BODY_HTML, variables: ["name"] });
+      await ensureDefaultTemplates();
+      const upgraded = (await db.select().from(mailingTemplates).where(eq(mailingTemplates.scenario, "inactivity_warning")))[0];
+      expect(upgraded.body).toBe(current.body);
+      expect(upgraded.subject).toBe(current.subject);
+      // 管理員改過的範本絕不覆寫
+      await db.update(mailingTemplates).set({ body: "<p>管理員自訂內文</p>" }).where(eq(mailingTemplates.scenario, "inactivity_warning"));
+      await ensureDefaultTemplates();
+      const kept = (await db.select().from(mailingTemplates).where(eq(mailingTemplates.scenario, "inactivity_warning")))[0];
+      expect(kept.body).toBe("<p>管理員自訂內文</p>");
+      rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, scenarios));
+      expect(rows).toHaveLength(10);
+    } finally {
+      await db.delete(mailingTemplates).where(inArray(mailingTemplates.scenario, scenarios));
     }
   });
 });
