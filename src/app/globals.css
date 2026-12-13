@@ -577,6 +577,77 @@ html[data-motion="reduced"] *::after {
 
 /* ----------------------------------------------------- app layout */
 
+/* ------------------------------------------------- nav logo sizing */
+/* 新 SVG mark 是正方形 tile：手機頂欄用 44px 顯示（LogoMark size 62
+   的 attr 保留作高解析來源，顯示尺寸由這裡控制，頂欄不會被撐高）。 */
+.nav-mobile-logo img {
+  width: 44px;
+  height: 44px;
+}
+
+/* ------------------------------------------- per-zone themes (2026-12-13)
+   可見學生專區各有一個主題色：一個 accent＋ink＋soft 三元組，專區標頭
+   （.zone-header，見 components/brand.tsx ZoneHeader）用 accent 條＋
+   soft 漸層底。刻意克制：只有標頭上色，內容卡片不跟著變色，不做彩虹。
+   隱藏專區（IELTS / TOEIC / 公民等）不在此列。 */
+.zone-theme-ai { --zone-accent: #4aa8d8; --zone-accent-ink: #0b6fa4; --zone-accent-soft: #e3f3fb; }
+.zone-theme-question-bank { --zone-accent: #2563eb; --zone-accent-ink: #1d4ed8; --zone-accent-soft: #dbeafe; }
+.zone-theme-exam-hub { --zone-accent: #e85a4a; --zone-accent-ink: #c2410c; --zone-accent-soft: #ffe4e0; }
+.zone-theme-exam-vocabulary { --zone-accent: #b45309; --zone-accent-ink: #92400e; --zone-accent-soft: #fef3c7; }
+.zone-theme-exam-prep { --zone-accent: #6d28d9; --zone-accent-ink: #5b21b6; --zone-accent-soft: #ede9fe; }
+.zone-theme-leaderboard { --zone-accent: #a16207; --zone-accent-ink: #854d0e; --zone-accent-soft: #fef9c3; }
+.zone-theme-dashboard { --zone-accent: #0e9f8a; --zone-accent-ink: #0b7a6b; --zone-accent-soft: #d9f2ee; }
+
+.zone-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--zone-accent, #0e9f8a);
+  border-radius: 20px;
+  background: linear-gradient(135deg, var(--zone-accent-soft, #eaf7f5), #ffffff 62%);
+  padding: 14px 16px;
+}
+.zone-mark {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.zone-mark-icon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--zone-accent-soft, #eaf7f5);
+  color: var(--zone-accent-ink, #0b7a6b);
+}
+.zone-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--zone-accent-ink, #0b7a6b);
+}
+.zone-title {
+  margin-top: 2px;
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 800;
+  color: #1e293b;
+}
+.zone-subtitle {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--muted);
+}
+@media (max-width: 420px) {
+  .zone-title { font-size: 21px; }
+  .zone-header { padding: 12px 14px; }
+}
+
 .app-main {
   padding-bottom: calc(88px + env(safe-area-inset-bottom));
 }

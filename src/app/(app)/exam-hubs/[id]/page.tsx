@@ -25,6 +25,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiGet, apiPost, useApi } from "@/lib/api";
 import { Badge, Button, Card, Confirm, ErrorState, Input, Modal, Select, Skeleton, Textarea, useToast } from "@/components/ui";
+import { ZoneHeader } from "@/components/brand";
 import { FILL_BLANK_MARKER, type FillBlankClient } from "@/lib/question-types";
 
 type Question = { id: string; type: string; stem: string; options: string[]; points: number; estimatedSeconds: number; images?: Array<{ src: string; alt: string }>; pickCount?: number; blanks?: FillBlankClient[]; wordBank?: string[] };
@@ -451,13 +452,10 @@ export default function ExamHubDetailPage() {
   if (!api.data) return null;
 
   return (
-    <div className="space-y-4">
-      <header>
-        <p className="text-xs uppercase tracking-[0.2em] text-[var(--mint-teal-dark)]">今天想來點刷刷題</p>
-        <h1 className="mt-1 text-2xl font-bold">{api.data.hub.name}</h1>
-        <p className="text-sm text-muted">{api.data.hub.examNumber}・目標 {api.data.hub.targetScore} 分{timedQuestions.length > 0 ? `・限時段考共 ${timedQuestions.length} 題` : ""}</p>
-        {api.data.hub.announcement && <p className="mt-2 rounded-xl bg-[var(--mint-teal-soft)] p-3 text-sm">{api.data.hub.announcement}</p>}
-      </header>
+    <div className="zone-theme-exam-hub space-y-4">
+      <ZoneHeader zone="exam-hub" kicker="今天想來點刷刷題" title={api.data.hub.name} subtitle={`${api.data.hub.examNumber}・目標 ${api.data.hub.targetScore} 分${timedQuestions.length > 0 ? `・限時段考共 ${timedQuestions.length} 題` : ""}`}>
+        {api.data.hub.announcement && <p className="mt-2 rounded-xl bg-[var(--zone-accent-soft)] p-3 text-sm">{api.data.hub.announcement}</p>}
+      </ZoneHeader>
 
       {api.data.hub.allowTimedExam && (
         <Card className="!border-[3px] !border-[#1e293b] bg-[#fef3c7]">

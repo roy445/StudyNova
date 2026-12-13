@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Badge, Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
+import { ZoneHeader } from "@/components/brand";
 import { useApi } from "@/lib/api";
 import { formatTaipeiDateTime } from "@/lib/date-time";
 import { gradeLabel, type LevelHub } from "@/lib/level-map";
@@ -136,12 +137,8 @@ function QuestionBankInner() {
       hubs.filter((hub) => hubGradeMatchesOrUngraded(hub, g)).length +
       activities.filter((activity) => activityGradeMatchesOrUngraded(activity, g)).length;
     return (
-      <div className="space-y-6">
-        <header>
-          <p className="text-xs uppercase tracking-[0.2em] text-[var(--mint-teal-dark)]">StudyNova / Question Bank</p>
-          <h1 className="mt-1 text-2xl font-bold">題庫大雜燴</h1>
-          <p className="mt-1 text-sm text-muted">段考專區再按一段、二段、三段分開列；段考衝刺在下面。</p>
-        </header>
+      <div className="zone-theme-question-bank space-y-6">
+        <ZoneHeader zone="question-bank" kicker="StudyNova / Question Bank" title="題庫大雜燴" subtitle="段考專區再按一段、二段、三段分開列；段考衝刺在下面。" />
 
         {loading && <Card><Skeleton lines={6} /></Card>}
         {error && <ErrorState message={error} onRetry={reloadAll} />}
@@ -183,12 +180,8 @@ function QuestionBankInner() {
       gradeHubs.filter((hub) => hubSemesterValue(hub) === null).length +
       gradeActivities.filter((activity) => activitySemesterValue(activity) === null).length;
     return (
-      <div className="space-y-6">
-        <header>
-          <p className="text-xs uppercase tracking-[0.2em] text-[var(--mint-teal-dark)]">StudyNova / Question Bank</p>
-          <h1 className="mt-1 text-2xl font-bold">{gradeLabel(grade)}英文題庫</h1>
-          <p className="mt-1 text-sm text-muted">再選學期：上學期、下學期。</p>
-        </header>
+      <div className="zone-theme-question-bank space-y-6">
+        <ZoneHeader zone="question-bank" kicker="StudyNova / Question Bank" title={`${gradeLabel(grade)}英文題庫`} subtitle="再選學期：上學期、下學期。" />
 
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/question-bank" className="focus-ring rounded-full border-2 border-[#1e293b] bg-white px-4 py-2 text-sm font-bold text-[#1e293b]">← 選擇年級</Link>
@@ -243,17 +236,14 @@ function QuestionBankInner() {
   const gradeSemesterTitle = `${gradeLabel(grade)}${semesterLabel(semester)}`;
 
   return (
-    <div className="space-y-6">
-      <header>
-        <p className="text-xs uppercase tracking-[0.2em] text-[var(--mint-teal-dark)]">StudyNova / Question Bank</p>
-        <h1 className="mt-1 text-2xl font-bold">{gradeSemesterTitle}英文題庫</h1>
-        <p className="mt-1 text-sm text-muted">先選年級、再選學期、再挑題目：段考專區、段考衝刺。</p>
+    <div className="zone-theme-question-bank space-y-6">
+      <ZoneHeader zone="question-bank" kicker="StudyNova / Question Bank" title={`${gradeSemesterTitle}英文題庫`} subtitle="先選年級、再選學期、再挑題目：段考專區、段考衝刺。">
         {!loading && !error && (
           <p className="mt-2 text-xs font-semibold text-muted">
             共 {semesterHubs.length} 個段考專區・{semesterActivities.length} 個段考衝刺活動
           </p>
         )}
-      </header>
+      </ZoneHeader>
 
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/question-bank" className="focus-ring rounded-full border-2 border-[#1e293b] bg-white px-4 py-2 text-sm font-bold text-[#1e293b]">← 選擇年級</Link>

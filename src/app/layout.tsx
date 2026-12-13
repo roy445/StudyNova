@@ -4,14 +4,15 @@ import Providers from "./providers";
 
 export const metadata: Metadata = {
   title: {
-    default: "StudyNova AI｜超強 AI 讀書神器",
-    template: "%s｜StudyNova AI",
+    default: "StudyNova 高中英文題庫",
+    template: "%s｜StudyNova 高中英文題庫",
   },
-  description: "讓學習更聰明，讓進步看得見。StudyNova AI 是專為台灣國中、高中生打造的 AI 學習平台：成績分析、教材 OCR、AI 出題、錯題本、每週小考、錄音評分與 Novi AI 助理。",
-  applicationName: "StudyNova AI",
+  description: "專為高中生打造的英文題庫與刷題練習",
+  applicationName: "StudyNova",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
+      { url: "/favicon.ico", type: "image/x-icon", sizes: "32x32" },
       { url: "/icon-192.png", type: "image/png", sizes: "192x192" },
       { url: "/icon-512.png", type: "image/png", sizes: "512x512" },
     ],
@@ -19,9 +20,16 @@ export const metadata: Metadata = {
   },
   appleWebApp: { capable: true, title: "StudyNova", statusBarStyle: "black-translucent" },
   openGraph: {
-    title: "StudyNova AI｜超強 AI 讀書神器",
-    description: "讓學習更聰明，讓進步看得見。",
+    title: "StudyNova 高中英文題庫",
+    description: "專為高中生打造的英文題庫與刷題練習",
     type: "website",
+    images: [{ url: "/brand/studynova-og.png", width: 1200, height: 630, alt: "StudyNova 高中英文題庫" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "StudyNova 高中英文題庫",
+    description: "專為高中生打造的英文題庫與刷題練習",
+    images: ["/brand/studynova-og.png"],
   },
   robots: { index: true, follow: true },
 };

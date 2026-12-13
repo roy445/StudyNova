@@ -5,65 +5,43 @@ import { resolve } from "node:path";
 const root = process.cwd();
 const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
 
-const marquee = read("src/components/AnnouncementMarquee.tsx");
 const dashboard = read("src/app/(app)/dashboard/page.tsx");
-const css = read("src/app/globals.css");
 const landing = read("src/app/LandingPageClient.tsx");
 
-describe("Dashboard announcements: one-line marquee, not one-by-one expansion (Wei 2026-12-11)", () => {
-  it("dashboard renders the marquee with the same top announcements", () => {
-    expect(dashboard).toContain("<AnnouncementMarquee announcements={topAnnouncements} />");
-    expect(dashboard).toContain("AnnouncementMarquee");
-    // The old expanding list is gone.
-    expect(dashboard).not.toContain("divide-y divide-[#e2e8f0]");
-    expect(dashboard).not.toContain("hover:bg-[#F4FAF9]");
+// Wei 2026-12-13: the marquee was not obvious enough, so announcements are
+// now a prominent banner under the hero (not a scrolling marquee). This
+// supersedes the 2026-12-11 marquee decision. The AnnouncementMarquee
+// component file is left in place but the dashboard no longer uses it.
+describe("Dashboard announcements: prominent banner, not a marquee (Wei 2026-12-13)", () => {
+  it("dashboard renders a prominent announcement banner with the top announcements", () => {
+    expect(dashboard).toContain('aria-label="最新公告"');
+    expect(dashboard).toContain("topAnnouncements");
+    expect(dashboard).toContain("slice(0, 4)");
   });
 
-  it("marquee is a single line that scrolls and pauses on hover/focus", () => {
-    expect(marquee).toContain("marquee-shell");
-    expect(marquee).toContain("marquee-track");
-    expect(marquee).toContain("overflow-hidden");
-    expect(marquee).toContain("whitespace-nowrap");
-    expect(marquee).toContain("w-max");
-    expect(marquee).toContain('role="marquee"');
-    expect(marquee).toContain("animationDuration");
+  it("dashboard no longer uses the marquee", () => {
+    expect(dashboard).not.toContain("AnnouncementMarquee");
+    expect(dashboard).not.toContain("marquee-shell");
+    expect(dashboard).not.toContain("marquee-track");
   });
 
-  it("marquee loops seamlessly with a hidden duplicate half (no double reading)", () => {
-    expect(marquee).toContain("aria-hidden={hidden || undefined}");
-    expect(marquee).toContain("tabIndex={hidden ? -1 : undefined}");
+  it("banner shows the first announcement with title, detail link and pinned chip", () => {
+    expect(dashboard).toContain("topAnnouncements[0].title");
+    expect(dashboard).toContain("查看詳情 →");
+    expect(dashboard).toContain("置頂");
+    expect(dashboard).toContain("查看全部公告 →");
+    expect(dashboard).toContain('href="/announcements"');
   });
 
-  it("marquee CSS reuses the existing nova-marquee loop with pause + reduced-motion", () => {
-    expect(css).toContain("@keyframes nova-marquee");
-    expect(css).toContain("transform: translateX(-50%)");
-    expect(css).toContain(".marquee-shell:hover .marquee-track");
-    expect(css).toContain("animation-play-state: paused");
-    // Global reduced-motion kill-switch covers the marquee too.
-    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+  it("banner shows further announcements as compact rows", () => {
+    expect(dashboard).toContain("topAnnouncements.slice(1)");
+  });
+
+  it("banner renders nothing when there are no top announcements", () => {
+    expect(dashboard).toContain("topAnnouncements.length > 0");
   });
 
   it("landing page carousel and announcements list page are untouched", () => {
     expect(landing).toContain("AnnouncementCarousel");
-    expect(marquee).not.toContain("AnnouncementCarousel");
-  });
-
-  it("each announcement appears once per half-track, with its real detail text (Wei 2026-12-11 22:00)", () => {
-    expect(marquee).not.toContain("copiesPerHalf");
-    expect(marquee).toContain("body?: string");
-    expect(marquee).toContain("marqueeExcerpt");
-    // One copy per half: the half is the list itself, no repetition fill.
-    expect(marquee).toContain("const half = announcements;");
-    expect(marquee).toContain("key={announcement.id}");
-  });
-
-  it("falls back to a static single line when the track is narrower than the viewport", () => {
-    expect(marquee).toContain("canLoop");
-    expect(marquee).toContain("if (!canLoop)");
-    expect(marquee).toContain('addEventListener("resize"');
-  });
-
-  it("dashboard shows up to 4 top announcements in the marquee", () => {
-    expect(dashboard).toContain("slice(0, 4)");
   });
 });

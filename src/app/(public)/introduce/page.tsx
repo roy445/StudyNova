@@ -30,7 +30,7 @@ export default function IntroducePage() {
             <div>
               <p className="mb-4 text-xs font-black tracking-[.28em] text-[var(--mint-teal-dark)]">STUDYNOVA · LEARN WITH CLARITY</p>
               <h1 className="max-w-3xl text-4xl font-black leading-[1.12] tracking-tight sm:text-6xl">讓學習更聰明，<span className="neon-text">讓進步看得見。</span></h1>
-              <p className="mt-6 max-w-2xl text-sm leading-8 text-[var(--mint-ink-2)] sm:text-base">StudyNova 是為國中、高中生打造的 AI 學習平台。把英文單字、閱讀、作文、錯題與學習分析放在同一個地方，讓你每天都知道自己正在變強。</p>
+              <p className="mt-6 max-w-2xl text-sm leading-8 text-[var(--mint-ink-2)] sm:text-base">StudyNova 是專為高中生打造的英文題庫與刷題練習。把英文單字、閱讀與段考題目放在同一個地方，讓你每天都知道自己正在變強。</p>
               <div className="mt-8 flex flex-wrap gap-3"><Link href="/register" className="rounded-full bg-[var(--mint-teal)] px-5 py-3 text-sm font-black text-white shadow-[0_2px_0_var(--mint-line)] transition hover:-translate-y-0.5">免費開始學習 →</Link><Link href="/faq" className="rounded-full border border-[var(--mint-line-strong)] bg-white px-5 py-3 text-sm font-bold text-[var(--mint-ink)] transition hover:border-[var(--mint-teal)]/50">了解更多</Link></div>
               <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--mint-muted)]"><span>✓ 手機優先設計</span><span>✓ 學習資料屬於你</span><span>✓ Novi 隨時陪伴</span></div>
             </div>

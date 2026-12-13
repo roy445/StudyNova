@@ -179,8 +179,11 @@ describe("level map: backend contract", () => {
     expect(src).toContain('mode="progress"');
     expect(src).toContain("streak={data.streak}");
     expect(src).toContain("needsProfile={examHubs.data?.needsProfile}");
-    // The map is grade-scoped: the heading says so, plainly.
-    expect(src).toContain("只顯示你這個年級的試卷");
+    // The map is grade-scoped (LevelMap mode="progress"); the heading
+    // says so. Wei 2026-12-13 deleted the "只顯示你這個年級的試卷"
+    // sentence from the homepage — it must stay gone.
+    expect(src).toContain("學習進度地圖");
+    expect(src).not.toContain("只顯示你這個年級的試卷");
     // No new entry-critical fetch: hubs reuse the dashboard's existing
     // /exam-hubs/available call. Achievement badges were removed
     // (2026-12-12, Wei) — the dashboard must not render them at all.

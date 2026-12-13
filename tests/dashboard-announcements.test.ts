@@ -38,8 +38,8 @@ describe("dashboard feed: all live announcements, no showHome filter", () => {
   });
 });
 
-describe("dashboard page: the hero carries a single-line announcement marquee (Wei 2026-12-11)", () => {
-  it("renders a single static hero with 開始模考 and the marquee, no carousel", () => {
+describe("dashboard page: the hero carries a prominent announcement banner (Wei 2026-12-13)", () => {
+  it("renders a single static hero with 開始模考 and the banner, no carousel", () => {
     const source = readFileSync("src/app/(app)/dashboard/page.tsx", "utf8");
     // The compact carousel is gone from the dashboard, and so is the
     // rotating big hero (campus redesign: one clear action, no auto-rotate).
@@ -50,14 +50,18 @@ describe("dashboard page: the hero carries a single-line announcement marquee (W
     expect(source).not.toContain("setInterval");
     expect(source).not.toContain('aria-label="上一則公告"');
     expect(source).not.toContain('aria-label="下一則公告"');
-    // The static hero is the single action; important announcements scroll
-    // as ONE marquee line under it (Wei 2026-12-11) instead of expanding
-    // one by one — the links live in the marquee component, not here.
+    // The static hero is the single action; important announcements show
+    // as a prominent banner under it (Wei 2026-12-13 — the marquee was
+    // not obvious enough) instead of expanding one by one — the links
+    // live in the banner, right here on the dashboard.
     expect(source).toContain('aria-label="今日主行動"');
     expect(source).toContain("開始模考");
     expect(source).toContain("topAnnouncements");
-    expect(source).toContain("<AnnouncementMarquee announcements={topAnnouncements} />");
-    expect(source).not.toContain('href={`/announcements/${announcement.id}`}');
+    expect(source).toContain('aria-label="最新公告"');
+    expect(source).toContain("查看詳情 →");
+    expect(source).toContain("查看全部公告 →");
+    expect(source).toContain('href={`/announcements/${announcement.id}`}');
+    expect(source).not.toContain("AnnouncementMarquee");
     // Hide-features batch (2026-12-10): the date helpers left with the
     // hidden analytics/countdown sections; the dashboard no longer
     // formats dates itself.
@@ -69,11 +73,6 @@ describe("dashboard page: the hero carries a single-line announcement marquee (W
     // with the rest of the non-刷題/單字 sections.
     expect(source).not.toContain('title="▤ 每週小考"');
     expect(source).not.toContain('title="▤ 公告與每週小考"');
-    // The marquee component itself carries the links + label.
-    const marquee = readFileSync("src/components/AnnouncementMarquee.tsx", "utf8");
-    expect(marquee).toContain('href={`/announcements/${announcement.id}`}');
-    expect(marquee).toContain('aria-label="最新公告"');
-    expect(marquee).toContain("marquee-shell");
   });
 
   it("the AnnouncementCarousel component is untouched (still used on the landing page)", () => {

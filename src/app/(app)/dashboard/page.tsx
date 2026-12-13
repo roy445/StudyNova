@@ -8,7 +8,6 @@ import { NoviLoading } from "@/components/NoviLoading";
 import { useApi } from "@/lib/api";
 import { useShellData, type DashboardSummary, type ExamPrepSummary } from "@/lib/shell-data";
 import { LevelMap } from "@/components/LevelMap";
-import AnnouncementMarquee from "@/components/AnnouncementMarquee";
 import ShareInviteButton from "@/components/ShareInviteButton";
 import { type LevelHub } from "@/lib/level-map";
 import { isCivicsOnlyActivity } from "@/lib/question-bank";
@@ -69,13 +68,14 @@ export default function DashboardPage() {
     return <NoviLoading />;
   }
   if (dashboard.error || !data) return <ErrorState message={dashboard.error ?? "載入失敗"} onRetry={dashboard.reload} />;
+  // 高重要度／置頂公告才上首頁（與舊跑馬燈同一批資料、同一規則）。
+  const topAnnouncements = data.announcements.filter((announcement) => announcement.importance === "high" || announcement.importance === "critical" || announcement.pinned).slice(0, 4);
 
   return (
     <div className="space-y-4">
       {(() => {
         // 正在開放的段考衝刺活動才具名；公民活動不具名（公民已隱藏）。
         const openPrep = examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open" && !isCivicsOnlyActivity(activity));
-        const topAnnouncements = data.announcements.filter((announcement) => announcement.importance === "high" || announcement.importance === "critical" || announcement.pinned).slice(0, 4);
         return (
           <section aria-label="今日主行動" className="game-novi-banner anim-in overflow-visible">
             
@@ -96,14 +96,45 @@ export default function DashboardPage() {
                 <ShareInviteButton />
               </div>
             </div>
-            <AnnouncementMarquee announcements={topAnnouncements} />
           </section>
         );
       })()}
+      {topAnnouncements.length > 0 && (
+        <section aria-label="最新公告" className="anim-in" style={{ animationDelay: "80ms" }}>
+          <div className="game-card overflow-hidden">
+            <Link href={`/announcements/${topAnnouncements[0].id}`} className="block min-w-0 p-4 sm:p-5">
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 shrink-0 rounded-full bg-[#E3F3FB] px-2.5 py-1 text-[11px] font-extrabold text-[#0b6fa4]">公告</span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="break-words text-base font-black leading-6 text-[#1e293b] sm:text-lg">
+                    {topAnnouncements[0].title}
+                    {topAnnouncements[0].pinned && <span className="ml-2 rounded-full bg-[#FEF3C7] px-2 py-0.5 align-middle text-[11px] font-extrabold text-[#92400e]">置頂</span>}
+                  </h2>
+                  {topAnnouncements[0].body ? <p className="mt-1 line-clamp-2 break-words text-sm leading-6 text-muted">{topAnnouncements[0].body}</p> : null}
+                  <p className="mt-2 text-xs font-bold text-[#0b6fa4]">查看詳情 →</p>
+                </div>
+              </div>
+            </Link>
+            {topAnnouncements.length > 1 && (
+              <div className="border-t border-[#e2e8f0]">
+                {topAnnouncements.slice(1).map((announcement) => (
+                  <Link key={announcement.id} href={`/announcements/${announcement.id}`} className="flex min-w-0 items-center gap-2 border-t border-[#e2e8f0] px-4 py-3 first:border-t-0 sm:px-5">
+                    <span className="shrink-0 rounded-full bg-[#E3F3FB] px-2 py-0.5 text-[11px] font-extrabold text-[#0b6fa4]">公告</span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#1e293b]">{announcement.title}</span>
+                    <span className="shrink-0 text-xs font-bold text-[#0b6fa4]">→</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+            <div className="border-t border-[#e2e8f0] bg-[#F8FAFC] px-4 py-2.5 sm:px-5">
+              <Link href="/announcements" className="text-xs font-bold text-[#0b6fa4] hover:underline">查看全部公告 →</Link>
+            </div>
+          </div>
+        </section>
+      )}
       <section aria-label="學習進度地圖" className="anim-in space-y-3" style={{ animationDelay: "140ms" }}>
         <div className="flex items-end justify-between gap-3">
           <h2 className="text-lg font-black text-[#1E293B]">學習進度地圖</h2>
-          <span className="text-xs text-muted">只顯示你這個年級的試卷</span>
         </div>
         {examHubs.loading && !examHubs.data ? (
           <div className="game-card p-4" role="status" aria-label="關卡載入中"><span className="block h-4 w-56 max-w-full animate-pulse rounded-full bg-[#D9F2EE]" /></div>
@@ -114,6 +145,15 @@ export default function DashboardPage() {
       <div className="anim-in" style={{ animationDelay: "220ms" }}>
         <ExamVocabularyReviewSection />
       </div>
+      <Link href="/leaderboard" className="anim-in block" style={{ animationDelay: "260ms" }}>
+        <div className="game-card flex items-center justify-between gap-3 p-4 sm:p-5">
+          <div className="min-w-0">
+            <h2 className="text-base font-black text-[#1E293B]">排行榜</h2>
+            <p className="mt-1 truncate text-sm text-muted">和同學一起刷題，看看大家的表現。</p>
+          </div>
+          <span className="shrink-0 text-sm font-black text-[var(--mint-teal-dark)]">查看 →</span>
+        </div>
+      </Link>
 
     </div>
   );

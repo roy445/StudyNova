@@ -50,6 +50,8 @@ function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null):
     { href: "/dashboard", label: "首頁", icon: "home" },
     { href: "/ai", label: "Novi AI", icon: "nova" },
     { href: "/profile", label: "我的 Nova", icon: "profile" },
+    // "trophy" 不在 SymbolIcon 集合裡，用現有的 "crown"（排行榜／冠軍）——見 tests/branding-logo-zones.test.ts。
+    { href: "/leaderboard", label: "排行榜", icon: "crown" },
     { href: "/question-bank", label: "題庫大雜燴", icon: "archive" },
     ...(examPrepOpen ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrepCloseAt }] : []),
     { href: "/exam-vocabulary", label: "單字總匯三明治", icon: "tag" },
@@ -585,7 +587,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         {/* Header */}
         <header className="print:hidden sticky top-0 z-40 border-b-2 border-[#1e293b] bg-white">
           <div className="mx-auto flex max-w-6xl items-center gap-1.5 px-2 py-2.5 min-[480px]:gap-2 min-[480px]:px-3 sm:px-5">
-            <Link href="/dashboard" className="focus-ring flex min-w-0 items-center gap-2 lg:hidden" aria-label="回首頁">
+            <Link href="/dashboard" className="focus-ring nav-mobile-logo flex min-w-0 items-center gap-2 lg:hidden" aria-label="回首頁">
               <LogoMark size={62} />
             </Link>
             <div className="flex-1" />

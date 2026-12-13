@@ -1,6 +1,8 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Image from "next/image";
+import { SymbolIcon } from "./Symbol";
 
 export type NoviState = "idle" | "thinking" | "happy" | "cheer" | "analyze" | "speak" | "success" | "error" | "remind" | "levelup";
 
@@ -34,37 +36,88 @@ const STATE_LABEL: Record<NoviState, string> = {
 /** 思考／分析／說話時，狀態點會脈衝。 */
 const PULSING_STATES: NoviState[] = ["thinking", "analyze", "speak"];
 
-/** StudyNova square logo supplied by the product owner. The source art is intentionally kept intact. */
+/** StudyNova square mark——Wei 2026-12-13 17:58 選定的 SN 字母 mark
+ *  （v6 選項 4「SN 字標組合」的上半部：青綠圓角方塊＋白色 SN）。
+ *  透明底，白色 SN 字母是不透明的（去背時用 flood-fill 保留被青綠
+ *  包住的白色字母，不要用單純亮度去背，否則字母會變透明）。
+ *  渲染機制：不做 rounded-full 圓形裁切＋方框陰影（那會在白底頂欄上
+ *  框出一個白色圓盤）；只用跟著透明形狀走的 drop-shadow，讓 mark
+ *  直接融進背景。 */
 export function LogoMark({ size = 60, glow = true }: { size?: number; glow?: boolean }) {
   return (
     <Image
-      src="/brand/studynova-logo-square.png"
+      src="/brand/studynova-logo-sn-mark.png"
       width={size}
       height={size}
       alt=""
       aria-hidden="true"
       sizes={`${size}px`}
-      className={glow ? "rounded-full shadow-[0_2px_0_#e2e8f0]" : "rounded-full"}
+      className="bg-transparent"
+      style={glow ? { filter: "drop-shadow(0 2px 3px rgba(30,41,59,0.18))" } : undefined}
     />
   );
 }
 
-/** The horizontal wordmark. `variant="sidebar"` is the dedicated teal-background
- *  version (white hexagon + white "Study" + coral "Nova", transparent bg) for
- *  the green desktop sidebar — the normal dark-teal wordmark is unreadable
- *  there (Wei 2026-12-11 21:33). Every other call site (white/light
- *  backgrounds) uses the default variant. The white-text variant file stays
- *  an unwired backup — do not wire it (see tests/sidebar-logo.test.ts). */
+/** The horizontal wordmark——Wei 2026-12-13 17:58 選定的 SN 字標組合
+ *  （v6 選項 4），重排成橫式：左邊 SN mark＋右邊 StudyNova 字，
+ *  透明底。`variant="sidebar"` 是專給青綠桌面側欄的反白版
+ *  （白色方塊＋青綠 SN＋白色 StudyNova），因為正常版的深藍 Study
+ *  和青綠方塊在青綠側欄上幾乎看不見（Wei 2026-12-11 21:33）。
+ *  其他 call site（白／淺色背景）都用 default。白色橫式舊檔
+ *  studynova-logo-horizontal-white.webp 仍是不接線的備份，不要接
+ *  （見 tests/sidebar-logo.test.ts）。
+ *  比例：新圖檔實為 2092x600（3.487:1），width/height 屬性必須是
+ *  3.487:1；舊的 3:1 是上一版圖檔的比例。`size` 是縮放係數
+ *  （沿用舊 call site 的語意），width=size*7.4，height=width/3.487。 */
 export function Wordmark({ size = 26, variant = "default" }: { size?: number; variant?: "default" | "sidebar" }) {
   return (
     <Image
-      src={variant === "sidebar" ? "/brand/studynova-logo-sidebar.webp" : "/brand/studynova-logo-horizontal.webp"}
+      src={variant === "sidebar" ? "/brand/studynova-logo-sn-sidebar.png" : "/brand/studynova-logo-sn-horizontal.png"}
       alt="StudyNova"
       width={Math.round(size * 7.4)}
-      height={Math.round(size * 4.95)}
+      height={Math.round(size * 7.4 / 3.487)}
       sizes="(max-width: 640px) 72vw, 360px"
-      className="h-auto max-h-20 w-auto max-w-full object-contain object-left"
+      className="h-auto max-h-20 w-auto max-w-full bg-transparent object-contain object-left"
     />
+  );
+}
+
+/** 可見學生專區的標頭（mark＋專區名）：每個專區有自己的主題色
+ *  （見 globals.css 的 .zone-theme-*，--zone-accent 系列變數）。
+ *  mark 盡量用現有品牌資產：題庫／首頁用 StudyNova mark，AI 區用
+ *  Novi 頭像，其他區用導覽列同款 SymbolIcon 做純色 chip，不產生
+ *  新的假品牌圖。 */
+export type ZoneId = "ai" | "question-bank" | "exam-hub" | "exam-vocabulary" | "exam-prep" | "leaderboard" | "dashboard";
+
+function ZoneDefaultMark({ zone }: { zone: ZoneId }) {
+  switch (zone) {
+    case "ai":
+      return <NoviAvatar size={44} />;
+    case "question-bank":
+    case "dashboard":
+      return <LogoMark size={40} />;
+    case "exam-hub":
+      return <span className="zone-mark-icon"><SymbolIcon name="school" size={22} /></span>;
+    case "exam-vocabulary":
+      return <span className="zone-mark-icon"><SymbolIcon name="tag" size={22} /></span>;
+    case "exam-prep":
+      return <span className="zone-mark-icon"><SymbolIcon name="weekly" size={22} /></span>;
+    case "leaderboard":
+      return <span className="zone-mark-icon"><SymbolIcon name="crown" size={22} /></span>;
+  }
+}
+
+export function ZoneHeader({ zone, title, subtitle, kicker, mark, children }: { zone: ZoneId; title: string; subtitle?: string; kicker?: string; mark?: ReactNode; children?: ReactNode }) {
+  return (
+    <header className={`zone-header zone-theme-${zone}`}>
+      <div className="zone-mark" aria-hidden="true">{mark ?? <ZoneDefaultMark zone={zone} />}</div>
+      <div className="min-w-0">
+        {kicker ? <p className="zone-kicker">{kicker}</p> : null}
+        <h1 className="zone-title">{title}</h1>
+        {subtitle ? <p className="zone-subtitle">{subtitle}</p> : null}
+        {children}
+      </div>
+    </header>
   );
 }
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { NoviAvatar, type NoviState } from "@/components/brand";
+import { NoviAvatar, ZoneHeader, type NoviState } from "@/components/brand";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, useToast } from "@/components/ui";
 import { ApiRequestError, apiDelete, apiGet, apiPatch, apiPost, errorMessage, useApi } from "@/lib/api";
 import { ChatRichText } from "@/components/ChatRichText";
@@ -363,7 +363,9 @@ export default function AiPage() {
   }
 
   return (
-    <div className="grid w-full min-w-0 max-w-full gap-4 overflow-x-clip lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
+    <div className="zone-theme-ai space-y-4">
+      <ZoneHeader zone="ai" kicker="StudyNova / Novi AI" title="Novi AI" subtitle="直接提問即可，不用選模式；涉及成績、錯題、計畫或寫入資料時，請先確認授權與動作預覽。" />
+      <div className="grid w-full min-w-0 max-w-full gap-4 overflow-x-clip lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
       <Card
         title="對話"
         action={
@@ -717,6 +719,7 @@ export default function AiPage() {
           儲存
         </Button>
       </Modal>
+      </div>
     </div>
   );
 }

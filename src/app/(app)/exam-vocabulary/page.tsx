@@ -5,7 +5,7 @@ import { apiPost, useApi } from "@/lib/api";
 import { buildClozeQuestion, buildClozeQuestions, CLOZE_BLANK, examDurationSec, formatExamCountdown, mistakeItemIds, remainingSeconds, scoreExam, sortVocabItemsByDue, type ClozeQuestion, type VocabReviewProgress } from "@/lib/vocab-review";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ExamVocabularyFlashcard } from "@/components/ExamVocabularyFlashcard";
-import { NoviAvatar } from "@/components/brand";
+import { NoviAvatar, ZoneHeader } from "@/components/brand";
 import { flashcardFaces, resolveReviewSetId } from "@/lib/exam-vocabulary-review";
 
 type Catalog = { enabled: boolean; totalItems: number; sets: Array<{ id: string; title: string; description: string; examLabel: string; itemCount: number; unitCount: number }> };
@@ -146,8 +146,9 @@ function ExamVocabularyPageContent() {
   if (catalog.loading) return <Skeleton lines={8} />;
   if (catalog.error) return <ErrorState message={catalog.error} onRetry={catalog.reload} />;
   if (!catalog.data?.enabled) return <EmptyState icon="▣" title="單字總匯三明治尚在準備中" hint="管理員開放後，這裡會顯示單元與段考全範圍。" />;
-  return <div className="mx-auto min-w-0 max-w-6xl space-y-5 overflow-hidden pb-8">
-    <Card className="overflow-hidden border border-[var(--mint-line)] border-t-[6px] border-t-[var(--mint-teal)] bg-white" title="單字總匯三明治" subtitle="一個一個專注記憶，或切換總覽快速掃讀；每個單字都可朗讀並詢問 AI。">
+  return <div className="zone-theme-exam-vocabulary mx-auto min-w-0 max-w-6xl space-y-5 overflow-hidden pb-8">
+    <ZoneHeader zone="exam-vocabulary" kicker="StudyNova / Vocabulary" title="單字總匯三明治" subtitle="一個一個專注記憶，或切換總覽快速掃讀；每個單字都可朗讀並詢問 AI。" />
+    <Card className="overflow-hidden border border-[var(--mint-line)] border-t-[6px] border-t-[var(--zone-accent)] bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap items-center gap-2"><Badge tone="cyan">共 {catalog.data.totalItems} 字</Badge><span className="text-xs text-muted">高級單字學習空間</span></div><div className="flex items-center gap-1 rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-1" aria-label="顯示方式"><button title="一個一個學習" aria-label="一個一個學習" onClick={() => setView("flashcard")} className={`rounded-lg px-3 py-2 text-xs ${view === "flashcard" ? "bg-[var(--mint-teal-soft)] text-[var(--mint-teal-dark)]" : "text-muted"}`}>▣</button><button title="總覽全部單字" aria-label="總覽全部單字" onClick={() => setView("overview")} className={`rounded-lg px-3 py-2 text-xs ${view === "overview" ? "bg-[#d9f2ee] text-[#0b7a6b]" : "text-muted"}`}>▤</button></div></div>
       <div className="mt-4 grid gap-2 sm:grid-cols-2">{catalog.data.sets.map((set) => <button key={set.id} onClick={() => selectSet(set.id)} className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${selectedSet === set.id ? "border-[var(--mint-teal)] bg-[var(--mint-teal-soft)]" : "border-[var(--mint-line)] bg-white hover:border-[var(--mint-teal)]"}`}><div className="flex items-center justify-between gap-2"><p className="truncate font-bold">{set.title}</p><span className="text-[var(--mint-teal-dark)]">→</span></div><p className="mt-1 text-xs text-muted">{set.examLabel}・{set.unitCount} 單元・{set.itemCount} 字</p></button>)}</div>
     </Card>
