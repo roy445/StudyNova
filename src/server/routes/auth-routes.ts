@@ -20,6 +20,7 @@ import {
 } from "../core";
 import { clearLoginFailures, createSession, destroySession, getAccountLockout, getSession, isAdminRole, recordLoginFailure, SESSION_COOKIE } from "../auth";
 import { ensureDailyTasks, ensureUserEconomy, allFeatureStates, novaBalance, reserveAvatarChange } from "../economy";
+import { syncOnboardingMemory } from "../novi-memory";
 import { notify, resolveAudience } from "../notify";
 import { sendPasswordResetEmail } from "../email";
 import { checkDisplayName } from "../name-moderation";
@@ -462,6 +463,15 @@ export const routes: RouteDef[] = [
         .where(eq(userSettings.userId, user.userId))
         .returning();
       await db.update(users).set({ onboarded: true, updatedAt: new Date() }).where(eq(users.userId, user.userId));
+      // 註冊問卷答案同步寫進 Novi 長期記憶（Wei 2026-12-13：問的問題要記住，
+      // 不然就白問了）。記憶寫入失敗不能拖垮設定存檔，只記 log。
+      if (updated[0]) {
+        try {
+          await syncOnboardingMemory(user.userId, updated[0]);
+        } catch (error) {
+          console.error("[account/settings] onboarding memory sync failed", { userId: user.userId, error: error instanceof Error ? error.message : "unknown" });
+        }
+      }
       return { settings: updated[0] };
     },
   }),

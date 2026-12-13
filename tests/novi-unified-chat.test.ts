@@ -85,8 +85,14 @@ describe("Novi data scope + consent (Wei 2026-12-11 22:07)", () => {
     expect(aiPage).toContain("contextMaterialId: request.materialId");
   });
 
-  it("server buildContext only reads the enabled scopes", () => {
-    for (const key of ["settings", "grades", "wrong", "plan", "tasks", "materials"]) {
+  it("server buildContext only reads the enabled scopes (onboarding profile is always on, Wei 2026-12-13)", () => {
+    // The onboarding profile (name/grade/English level/learning style) is
+    // always loaded: the user consented at onboarding for Novi to use it
+    // for AI suggestions, so it is no longer behind the "settings" toggle.
+    expect(aiRoutes).not.toContain('allow.includes("settings")');
+    expect(aiRoutes).toContain("formatProfileBlock");
+    // The heavier scopes still need the per-conversation toggle.
+    for (const key of ["grades", "wrong", "plan", "tasks", "materials"]) {
       expect(aiRoutes).toContain(`allow.includes("${key}")`);
     }
   });

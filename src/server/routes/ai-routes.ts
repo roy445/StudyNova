@@ -15,7 +15,6 @@ import {
   notes,
   quizzes,
   gradeRecords,
-  userSettings,
   aiArtifacts,
   storageObjects,
   aiUsageLogs,
@@ -33,11 +32,12 @@ import { deleteObject, headBlobWithRetry, putObject, verifyBlobFileType } from "
 import { analysisScopes, fileContexts, solutionSessions } from "@/db/schema";
 import { analyzeSolution, createFileContext } from "../unified-ai-engine";
 import { AppError } from "../errors";
-import { moderateUserContent } from "../content-moderation";
+import { classifyUserContent, moderateUserContentLocal, recordModerationViolation } from "../content-moderation";
 import { readObject } from "../storage";
 import { AI_SOLUTION_UPLOAD_FEATURE } from "../quota-policy";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
 import { parseStickerKinds } from "../novi-sticker-catalog";
+import { formatProfileBlock, loadNoviMemory, loadUserSettings, NOVI_MEMORY_KEYS } from "../novi-memory";
 import { artifactBodyRules, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, isLongFormChatRequest, isTranslationArtifactRequest, pageContextPart, PAGE_CONTEXT_OFF_HINT, PAGE_CONTEXT_RULE } from "../ai-chat-rules";
 const MODES = {
   teacher: "學習教練模式：像一位有耐心的台灣國高中學習教練，先確認學生理解程度，再一步步教學。",
@@ -110,42 +110,85 @@ export function normalizeChatReply(data: Record<string, unknown>, rawText: strin
   if (!cleaned || cleaned.startsWith("{") || cleaned.startsWith("[")) return "";
   return cleaned;
 }
-async function buildContext(userId: string, allow: string[], materialId: string | null) {
-  const parts: string[] = [];
-  if (allow.includes("settings")) {
-    const s = (await db.select().from(userSettings).where(eq(userSettings.userId, userId)).limit(1))[0];
-    if (s) parts.push(`【學習設定】稱呼：${s.preferredName || "未設定"}；${s.schoolLevel === "junior" ? "國中" : "高中"}${s.grade}年級；每日目標 ${s.dailyGoalMinutes} 分鐘；英文程度 ${s.englishLevel}；偏好科目：${s.favoriteSubjects.join("、") || "未設定"}；學習方式：${s.learningStyle || "未設定"}；解釋偏好：${s.explanationPreference}`);
-  }
+/**
+ * 組 Novi 對話用的使用者 context。
+ *
+ * 速度（Wei 2026-12-13：AI 回覆太慢）：舊版把 7 組查詢一個一個 await，
+ * 在遠端 Neon 上每組都是一次來回，回覆前白白等掉幾百毫秒。現在各組
+ * 查詢互相獨立，全部用 Promise.all 平行跑，只等最慢的那一組。
+ *
+ * 記憶（Wei 2026-12-13：Novi 記憶沒在運作、註冊問的問題要記住）：
+ * 入門問卷的個人檔案（稱呼、年級、英文程度、學習方式、解釋偏好、
+ * 每日目標）每一次對話都帶，不再被 "settings" 授權開關擋住——使用者
+ * 在入門問卷時就被告知這些設定會直接影響 AI 建議，所以是入門時就
+ * 同意給 Novi 用的。成績、錯題、教材、計畫、待辦、本頁內容仍維持
+ * 逐對話授權。長期記憶（ai_memory）與最近聊過的主題也每次都帶，
+ * Novi 才能跨對話記得使用者。
+ */
+export async function buildContext(userId: string, allow: string[], materialId: string | null, excludeConversationId?: string | null) {
+  const profilePromise = loadUserSettings(userId).then((settings) => formatProfileBlock(settings));
+  const memoryPromise = loadNoviMemory(userId);
+  const topicsPromise = (async () => {
+    const rows = await db
+      .select({ title: aiConversations.title })
+      .from(aiConversations)
+      .where(and(eq(aiConversations.userId, userId), eq(aiConversations.archived, false), excludeConversationId ? ne(aiConversations.id, excludeConversationId) : sql`true`))
+      .orderBy(desc(aiConversations.updatedAt))
+      .limit(3);
+    const titles = rows.map((r) => (r.title || "").trim()).filter((t) => t && t !== "新的對話");
+    return titles.length ? `【最近聊過】${titles.join("；")}` : null;
+  })();
+
+  const gated: Array<Promise<string | null>> = [];
   if (allow.includes("grades")) {
-    const stats = await subjectStats(userId);
-    if (stats.length) parts.push(`【成績趨勢】${stats.map((s) => `${s.subject}: ${s.series.map((x) => Math.round(x.percentage)).join("→")}（平均 ${s.average}）`).join("；")}`);
-    const recent = await db.select().from(gradeRecords).where(eq(gradeRecords.userId, userId)).orderBy(desc(gradeRecords.examDate)).limit(5);
-    if (recent.length) parts.push(`【最近成績】${recent.map((r) => `${r.examDate} ${r.subject} ${r.examName} ${r.score}/${r.fullScore}`).join("；")}`);
+    gated.push((async () => {
+      const [stats, recent] = await Promise.all([
+        subjectStats(userId),
+        db.select().from(gradeRecords).where(eq(gradeRecords.userId, userId)).orderBy(desc(gradeRecords.examDate)).limit(5),
+      ]);
+      const blocks: string[] = [];
+      if (stats.length) blocks.push(`【成績趨勢】${stats.map((s) => `${s.subject}: ${s.series.map((x) => Math.round(x.percentage)).join("→")}（平均 ${s.average}）`).join("；")}`);
+      if (recent.length) blocks.push(`【最近成績】${recent.map((r) => `${r.examDate} ${r.subject} ${r.examName} ${r.score}/${r.fullScore}`).join("；")}`);
+      return blocks.length ? blocks.join("\n\n") : null;
+    })());
   }
   if (allow.includes("wrong")) {
-    const rows = await db
-      .select({ stem: questions.stem, subject: wrongQuestions.subject, answer: questions.answer, count: wrongQuestions.wrongCount })
-      .from(wrongQuestions)
-      .innerJoin(questions, eq(questions.id, wrongQuestions.questionId))
-      .where(and(eq(wrongQuestions.userId, userId), isNull(wrongQuestions.resolvedAt)))
-      .orderBy(desc(wrongQuestions.wrongCount))
-      .limit(8);
-    if (rows.length) parts.push(`【錯題】${rows.map((r) => `[${r.subject}] ${r.stem.slice(0, 60)}（錯 ${r.count} 次，正解 ${r.answer.join("/")}）`).join("；")}`);
+    gated.push((async () => {
+      const rows = await db
+        .select({ stem: questions.stem, subject: wrongQuestions.subject, answer: questions.answer, count: wrongQuestions.wrongCount })
+        .from(wrongQuestions)
+        .innerJoin(questions, eq(questions.id, wrongQuestions.questionId))
+        .where(and(eq(wrongQuestions.userId, userId), isNull(wrongQuestions.resolvedAt)))
+        .orderBy(desc(wrongQuestions.wrongCount))
+        .limit(8);
+      return rows.length ? `【錯題】${rows.map((r) => `[${r.subject}] ${r.stem.slice(0, 60)}（錯 ${r.count} 次，正解 ${r.answer.join("/")}）`).join("；")}` : null;
+    })());
   }
   if (allow.includes("plan")) {
-    const p = (await db.select().from(studyPlans).where(and(eq(studyPlans.userId, userId), eq(studyPlans.planDate, todayStr()))).limit(1))[0];
-    if (p) parts.push(`【今日計畫】共 ${p.totalMinutes} 分鐘：${p.blocks.map((b) => `${b.subject} ${b.minutes} 分（${b.focus}）${b.done ? "已完成" : ""}`).join("；")}`);
+    gated.push((async () => {
+      const p = (await db.select().from(studyPlans).where(and(eq(studyPlans.userId, userId), eq(studyPlans.planDate, todayStr()))).limit(1))[0];
+      return p ? `【今日計畫】共 ${p.totalMinutes} 分鐘：${p.blocks.map((b) => `${b.subject} ${b.minutes} 分（${b.focus}）${b.done ? "已完成" : ""}`).join("；")}` : null;
+    })());
   }
   if (allow.includes("tasks")) {
-    const rows = await db.select().from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.done, false))).limit(10);
-    if (rows.length) parts.push(`【待辦】${rows.map((t) => t.title).join("；")}`);
+    gated.push((async () => {
+      const rows = await db.select().from(tasks).where(and(eq(tasks.userId, userId), eq(tasks.done, false))).limit(10);
+      return rows.length ? `【待辦】${rows.map((t) => t.title).join("；")}` : null;
+    })());
   }
   if (allow.includes("materials") && materialId) {
-    const m = (await db.select().from(studyMaterials).where(eq(studyMaterials.id, materialId)).limit(1))[0];
-    if (m && m.userId === userId) parts.push(`【教材：${m.title}】\n${m.content.slice(0, 8000)}`);
+    gated.push((async () => {
+      const m = (await db.select().from(studyMaterials).where(eq(studyMaterials.id, materialId)).limit(1))[0];
+      return m && m.userId === userId ? `【教材：${m.title}】\n${m.content.slice(0, 8000)}` : null;
+    })());
   }
-  const mem = await db.select().from(aiMemory).where(and(eq(aiMemory.userId, userId), ne(aiMemory.sourceType, "ai_conversation"), eq(aiMemory.consentStatus, "active"), isNull(aiMemory.deletedAt), sql`(${aiMemory.expiresAt} is null or ${aiMemory.expiresAt} > now())`)).orderBy(desc(aiMemory.confidence), desc(aiMemory.updatedAt)).limit(20);
-  if (mem.length) parts.push(`【長期記憶】${mem.map((m) => `${m.key}: ${m.value}`).join("；")}`);
+
+  const [profile, memory, topics, ...gatedBlocks] = await Promise.all([profilePromise, memoryPromise, topicsPromise, ...gated]);
+  const parts: string[] = [];
+  if (profile) parts.push(profile);
+  for (const block of gatedBlocks) if (block) parts.push(block);
+  if (memory.length) parts.push(`【長期記憶】${memory.map((m) => `${m.key}: ${m.value}`).join("；")}`);
+  if (topics) parts.push(topics);
   return parts.join("\n\n");
 }
 /** 收集產物要對照的原文：最近 3 則學生訊息＋對話附件的辨識文字（用來檢查單字是不是真的出現在文章裡）。 */
@@ -391,32 +434,48 @@ export const routes: RouteDef[] = [
       if (!conv) throw notFound("找不到對話");
       if (conv.userId !== user.userId) throw forbidden();
       if (!aiConfigured()) throw fail("AI_NOT_CONFIGURED");
-      await moderateUserContent({ userId: user.userId, content: body.content, channel: "ai_chat", sourceId: conv.id, ip: ctx.ip, userAgent: ctx.req.headers.get("user-agent") ?? "" });
+      // 速度：安全檢查分兩段。明確違規先由本機檢查擋下（同步、立即）；
+      // AI 分類器改成跟回覆生成平行跑，不再卡在回覆前面——以前每則訊息
+      // 都要先等一次完整模型呼叫（content_moderation）才開始回覆。
+      // 分類器若判定違規，下面會刪掉剛寫入的學生訊息、不存 AI 訊息、
+      // 照樣記警告；唯一差別是違規訊息也會耗一次 AI 額度（consumeFeature
+      // 已跑），這是換取每則正常訊息少等一次模型來回的代價。
+      const moderationParams = { userId: user.userId, content: body.content, channel: "ai_chat" as const, sourceId: conv.id, ip: ctx.ip, userAgent: ctx.req.headers.get("user-agent") ?? "" };
+      const localMatch = moderateUserContentLocal(moderationParams);
+      if (localMatch) await recordModerationViolation(moderationParams, localMatch, "local-multilingual-high-confidence");
+      const classifierPromise = classifyUserContent(moderationParams);
       await consumeFeature(user.userId, body.featureKey);
-      await db.insert(aiMessages).values({ conversationId: conv.id, role: "user", content: body.content });
+      const [insertedUser] = await db.insert(aiMessages).values({ conversationId: conv.id, role: "user", content: body.content }).returning({ id: aiMessages.id });
+      // 回覆前要準備的四組工作互相獨立，平行跑（以前是一個一個 await）。
+      const [historyRows, context, policy, attachmentBundle] = await Promise.all([
         // 先取最新 12 筆，再恢復成時間順序；長聊天室不應把整段歷史反覆送給模型。
-        const historyRows = await db.select({ role: aiMessages.role, content: aiMessages.content }).from(aiMessages).where(eq(aiMessages.conversationId, conv.id)).orderBy(desc(aiMessages.createdAt)).limit(12);
-        const history = latestConversationMessages(historyRows, 12);
-      const context = await buildContext(user.userId, conv.allowContext, conv.contextMaterialId);
+        db.select({ role: aiMessages.role, content: aiMessages.content }).from(aiMessages).where(eq(aiMessages.conversationId, conv.id)).orderBy(desc(aiMessages.createdAt)).limit(12),
+        buildContext(user.userId, conv.allowContext, conv.contextMaterialId, conv.id),
+        getAiPolicy("ai_chat"),
+        (async () => {
+          const requestedContextIds = [...new Set([...(body.contextIds ?? []), ...(body.contextId ? [body.contextId] : [])])];
+          if (requestedContextIds.length) await db.insert(aiConversationFileContexts).values(requestedContextIds.map((fileContextId) => ({ conversationId: conv.id, fileContextId }))).onConflictDoNothing();
+          const linked = await db.select({
+            id: fileContexts.id,
+            objectId: fileContexts.objectId,
+            originalName: fileContexts.originalName,
+            detected: fileContexts.detected,
+            status: fileContexts.status,
+            uploadBatch: fileContexts.uploadBatch,
+          }).from(aiConversationFileContexts).innerJoin(fileContexts, eq(fileContexts.id, aiConversationFileContexts.fileContextId)).where(and(eq(aiConversationFileContexts.conversationId, conv.id), eq(fileContexts.userId, user.userId))).orderBy(asc(aiConversationFileContexts.createdAt)).limit(8);
+          const attachments = linked;
+          const attachmentText = attachments.flatMap((attachment) => Array.isArray(attachment.detected) ? attachment.detected.map((item) => `[${attachment.originalName} · ${item.kind ?? "內容"}] ${item.text ?? ""}`) : []).join("\n").slice(0, 12000);
+          // Most conversations have one relevant image; sending every historical
+          // attachment on every turn multiplies input tokens and request size.
+          const imageAttachments = attachments.filter((attachment) => attachment.objectId).slice(-4);
+          const attachmentParts = (await Promise.all(imageAttachments.map(async (attachment) => attachment.objectId ? readObject(attachment.objectId) : null))).filter((object): object is NonNullable<typeof object> => Boolean(object?.mimeType.startsWith("image/"))).map((object) => ({ kind: "image" as const, mimeType: object.mimeType, base64: object.data.toString("base64") }));
+          return { attachmentText, attachmentParts };
+        })(),
+      ]);
+      const history = latestConversationMessages(historyRows, 12);
+      const { attachmentText, attachmentParts } = attachmentBundle;
       // 本頁內容：只有對話授權了 "page" 才用；只用在這一次回覆，不存進對話紀錄、不寫進記憶。
       const pagePart = pageContextPart(conv.allowContext, body.pageContext);
-      const policy = await getAiPolicy("ai_chat");
-      const requestedContextIds = [...new Set([...(body.contextIds ?? []), ...(body.contextId ? [body.contextId] : [])])];
-      if (requestedContextIds.length) await db.insert(aiConversationFileContexts).values(requestedContextIds.map((fileContextId) => ({ conversationId: conv.id, fileContextId }))).onConflictDoNothing();
-      const linked = await db.select({
-        id: fileContexts.id,
-        objectId: fileContexts.objectId,
-        originalName: fileContexts.originalName,
-        detected: fileContexts.detected,
-        status: fileContexts.status,
-        uploadBatch: fileContexts.uploadBatch,
-      }).from(aiConversationFileContexts).innerJoin(fileContexts, eq(fileContexts.id, aiConversationFileContexts.fileContextId)).where(and(eq(aiConversationFileContexts.conversationId, conv.id), eq(fileContexts.userId, user.userId))).orderBy(asc(aiConversationFileContexts.createdAt)).limit(8);
-      const attachments = linked;
-      const attachmentText = attachments.flatMap((attachment) => Array.isArray(attachment.detected) ? attachment.detected.map((item) => `[${attachment.originalName} · ${item.kind ?? "內容"}] ${item.text ?? ""}`) : []).join("\n").slice(0, 12000);
-      // Most conversations have one relevant image; sending every historical
-      // attachment on every turn multiplies input tokens and request size.
-      const imageAttachments = attachments.filter((attachment) => attachment.objectId).slice(-4);
-      const attachmentParts = (await Promise.all(imageAttachments.map(async (attachment) => attachment.objectId ? readObject(attachment.objectId) : null))).filter((object): object is NonNullable<typeof object> => Boolean(object?.mimeType.startsWith("image/"))).map((object) => ({ kind: "image" as const, mimeType: object.mimeType, base64: object.data.toString("base64") }));
       const { data, meta } = await runAiJson<{ reply?: string; importance?: string; action?: { type?: string; payload?: Record<string, unknown>; preview?: string } | null; memory?: Array<{ key: string; value: string }> }>(
         {
           feature: "ai_chat",
@@ -426,7 +485,7 @@ export const routes: RouteDef[] = [
             policyInstructions(policy, { examMode: conv.mode === "exam" || conv.mode === "hint" }) + "\n" +
             "你不能自行修改使用者資料。當學生的要求明確時，直接在 action 欄位提出要做的事。寫入或修改個人資料的 action（建立任務、筆記、教材、測驗、單字資料夾、修改計畫、儲存記憶），系統會先把預覽列出來，等學生點「執行」確認後才真正寫入；回覆要寫「好，我先列出來給你確認。」並說明會做什麼。只有生成檔案（create_artifact）會立即執行，回覆寫「好，我現在就做。」（可以加上要做的事，例如：好，我現在就做，把這篇文章翻成 PDF。）。當要求不清楚時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好）；可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才直接生成。\n" +
             '回傳 JSON：{"reply":"回覆內容（markdown）","importance":"normal|important|critical","action":{"type":"create_task|create_note|create_material|create_quiz|create_vocabulary_folder|update_plan|create_artifact|save_memory","payload":{...},"preview":"一句話說明將要做什麼"}|null}\n' +
-            "記憶規則：本次對話內容只能透過對話紀錄暫存，不能自行寫入全站記憶。若某個使用者明確表達、且未來其他對話也確實需要的學習偏好，才提出 save_memory action，系統會直接儲存；key 只能是 preferred_name、learning_style、explanation_preference、reminder_preference，payload 為 {key,value}。不得保存身分證、地址、聯絡方式、健康、財務或其他不必要私人資訊。\n" +
+            "記憶規則：本次對話內容只能透過對話紀錄暫存，不能自行寫入全站記憶。若使用者明確表達、且未來其他對話也確實需要的長期資料（稱呼、年級、學校、英文程度、學習目標、弱點科目、考試目標、學習習慣、偏好、每日目標），才提出 save_memory action，系統會先列出預覽、等學生點「執行」確認後才儲存；key 只能是 " + NOVI_MEMORY_KEYS.join("、") + "，payload 為 {key,value}。不得保存身分證、地址、聯絡方式、健康、財務或其他不必要私人資訊。\n" +
             "importance 規則：normal 是一般說明；important 是考試重點、常見錯誤或需要特別注意的內容；critical 是安全、截止時間、明確答案或不可忽略的關鍵提醒。回答中可用 markdown 條列整理內容。\n" +
             CHAT_TRANSLATION_RULE + "\n" +
             CHAT_HIGHLIGHT_RULE + "\n" +
@@ -447,6 +506,14 @@ export const routes: RouteDef[] = [
         },
         {},
       );
+      // AI 分類器的結果在回覆生成後才等：它跟回覆是平行跑的，省掉一次
+      // 完整模型來回。違規就刪掉剛寫入的學生訊息、不存 AI 訊息、照樣
+      // 記警告並丟錯，使用者看到的錯誤跟以前完全一樣。
+      const classified = await classifierPromise;
+      if (classified.match) {
+        if (insertedUser?.id) await db.delete(aiMessages).where(eq(aiMessages.id, insertedUser.id));
+        await recordModerationViolation(moderationParams, classified.match, classified.detector);
+      }
       const rawProviderText = meta.text.trim();
       let reply = normalizeChatReply(data as Record<string, unknown>, rawProviderText);
       if (!reply) {
@@ -521,7 +588,7 @@ export const routes: RouteDef[] = [
       const payload = action.payload ?? {};
       let result: Record<string, unknown> = {};
       if (action.type === "save_memory") {
-        const parsed = z.object({ key: z.enum(["preferred_name", "learning_style", "explanation_preference", "reminder_preference"]), value: z.string().trim().min(1).max(400) }).parse(payload);
+        const parsed = z.object({ key: z.enum(NOVI_MEMORY_KEYS), value: z.string().trim().min(1).max(400) }).parse(payload);
         const rows = await db.insert(aiMemory).values({ userId: user.userId, key: parsed.key, value: parsed.value, scope: "profile", sourceType: "user", sourceId: conv.id, confidence: 90, consentStatus: "active", lastUsedAt: new Date() }).onConflictDoUpdate({ target: [aiMemory.userId, aiMemory.key], set: { value: parsed.value, scope: "profile", sourceType: "user", sourceId: conv.id, confidence: 90, consentStatus: "active", deletedAt: null, lastUsedAt: new Date(), updatedAt: new Date() } }).returning({ id: aiMemory.id, key: aiMemory.key, value: aiMemory.value });
         result = { memory: rows[0], preview: "已加入全站 Novi 記憶；之後的對話可使用這項偏好。" };
       } else if (action.type === "create_task") {

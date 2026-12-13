@@ -569,10 +569,14 @@ async function logUsage(entry: {
 /* --------------------------------------------------------- public API */
 
 export async function runAi(req: AiRequest): Promise<AiResult> {
-  const normalizedReq = await normalizeAiRequest(req);
-  const control = await getAiProviderControl();
+  // 速度：三組設定讀取互相獨立，平行跑（以前是一個一個 await）。
+  // isImageTask 只看 parts 的 kind，normalize 不會改變 kind，所以直接用原始 req 算。
+  const [normalizedReq, control, nvidiaModel] = await Promise.all([
+    normalizeAiRequest(req),
+    getAiProviderControl(),
+    process.env.NVIDIA_API_KEY ? nvidiaModelForFeature(req.feature, isImageTask(req)) : Promise.resolve(null),
+  ]);
   const forcedProvider = req.providerOverride ?? control.forceProvider;
-  const nvidiaModel = process.env.NVIDIA_API_KEY ? await nvidiaModelForFeature(req.feature, isImageTask(normalizedReq)) : null;
   // OCR must not inherit GEMINI_FAST_MODEL: production logs showed that the
   // general 3.6 model was quota-limited and intermittently overloaded. Use a
   // dedicated OCR override when provided, otherwise use the lightweight
