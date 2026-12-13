@@ -173,16 +173,19 @@ describe("level map: backend contract", () => {
     expect(src).toContain("...hub, questionCount");
     expect(read("src/lib/level-map.ts")).toContain("grade?: number");
   });
-  it("dashboard renders the map in progress mode from the same fetch, with the real streak + profile prompt", () => {
+  it("dashboard no longer renders the map at all (Wei 2026-12-13: it took up too much space)", () => {
     const src = read("src/app/(app)/dashboard/page.tsx");
-    expect(src).toContain("<LevelMap");
-    expect(src).toContain('mode="progress"');
-    expect(src).toContain("streak={data.streak}");
-    expect(src).toContain("needsProfile={examHubs.data?.needsProfile}");
-    // The map is grade-scoped (LevelMap mode="progress"); the heading
-    // says so. Wei 2026-12-13 deleted the "只顯示你這個年級的試卷"
+    // The learning progress map is gone from the homepage entirely: no
+    // LevelMap component, no heading, no /exam-hubs/available fetch for it.
+    // The map itself still exists for the question bank (LevelMap.tsx and
+    // src/lib/level-map.ts are untouched); only the dashboard lost it.
+    expect(src).not.toContain("<LevelMap");
+    expect(src).not.toContain("LevelMap");
+    expect(src).not.toContain("學習進度地圖");
+    expect(src).not.toContain("/exam-hubs/available");
+    expect(src).not.toContain("streak={data.streak}");
+    // Wei 2026-12-13 deleted the "只顯示你這個年級的試卷"
     // sentence from the homepage — it must stay gone.
-    expect(src).toContain("學習進度地圖");
     expect(src).not.toContain("只顯示你這個年級的試卷");
     // No new entry-critical fetch: hubs reuse the dashboard's existing
     // /exam-hubs/available call. Achievement badges were removed

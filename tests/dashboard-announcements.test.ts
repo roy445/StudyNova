@@ -38,8 +38,8 @@ describe("dashboard feed: all live announcements, no showHome filter", () => {
   });
 });
 
-describe("dashboard page: the hero carries a prominent announcement banner (Wei 2026-12-13)", () => {
-  it("renders a single static hero with 開始模考 and the banner, no carousel", () => {
+describe("dashboard page: the hero carries a one-line announcement list (Wei 2026-12-13)", () => {
+  it("renders a single static hero with 開始模考 and the one-line list, no carousel", () => {
     const source = readFileSync("src/app/(app)/dashboard/page.tsx", "utf8");
     // The compact carousel is gone from the dashboard, and so is the
     // rotating big hero (campus redesign: one clear action, no auto-rotate).
@@ -51,9 +51,9 @@ describe("dashboard page: the hero carries a prominent announcement banner (Wei 
     expect(source).not.toContain('aria-label="上一則公告"');
     expect(source).not.toContain('aria-label="下一則公告"');
     // The static hero is the single action; important announcements show
-    // as a prominent banner under it (Wei 2026-12-13 — the marquee was
-    // not obvious enough) instead of expanding one by one — the links
-    // live in the banner, right here on the dashboard.
+    // as a one-line list under it (Wei 2026-12-13 — one line only, but
+    // prominent; important ones in red) instead of expanding one by one
+    // — the links live in the list, right here on the dashboard.
     expect(source).toContain('aria-label="今日主行動"');
     expect(source).toContain("開始模考");
     expect(source).toContain("topAnnouncements");

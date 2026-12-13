@@ -41,7 +41,12 @@ describe("rename: 段考衝刺專區 -> 今天想來點刷刷題 (display only)"
 
   it("routes are unchanged", () => {
     expect(read("src/components/AppShell.tsx")).toContain('"/exam-prep"');
-    expect(read("src/app/(app)/dashboard/page.tsx")).toContain("/exam-hubs/");
+    // The /exam-hubs route still exists and is still used by the question
+    // bank (Wei 2026-12-13 removed the progress map from the dashboard, so
+    // the dashboard no longer fetches /exam-hubs/available itself — the
+    // route is unchanged, only the dashboard stopped calling it).
+    expect(read("src/app/(app)/question-bank/page.tsx")).toContain("/exam-hubs/available");
+    expect(read("src/app/(app)/question-bank/page.tsx")).toContain("`/exam-hubs/${hub.id}`");
   });
 });
 

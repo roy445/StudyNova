@@ -32,11 +32,16 @@ describe("remove achievement badges + dashboard chips + exam disclosure (2026-12
     expect(src).not.toContain("◆ {data.nova}");
   });
 
-  it("dashboard hero CTAs and map survive (no over-deletion)", () => {
+  it("dashboard hero CTAs survive, map is gone (Wei 2026-12-13: map removed, no over-deletion of the component)", () => {
     const src = read("src/app/(app)/dashboard/page.tsx");
     expect(src).toContain("開始刷題");
     expect(src).toContain("背單字");
-    expect(src).toContain("<LevelMap");
+    // The learning progress map was removed from the dashboard (it took
+    // up too much space); the map component itself still exists for the
+    // question bank, so this is not an over-deletion.
+    expect(src).not.toContain("<LevelMap");
+    expect(src).not.toContain("學習進度地圖");
+    expect(existsSync(resolve(root, "src/components/LevelMap.tsx"))).toBe(true);
   });
 
   it("exam hub no longer shows the recording disclosure", () => {

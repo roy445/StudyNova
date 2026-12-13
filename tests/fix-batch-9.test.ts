@@ -152,7 +152,9 @@ describe("dashboard declutter (item 1)", () => {
     expect(dashboard).not.toContain('aria-label="今日推薦練習"');
     expect(dashboard).not.toContain("grid-cols-3");
     expect(dashboard).not.toContain("lg:grid-cols-2");
-    expect(dashboard).toContain("LevelMap");
+    // Wei 2026-12-13 removed the progress map from the dashboard entirely,
+    // so the dashboard no longer renders LevelMap at all.
+    expect(dashboard).not.toContain("LevelMap");
     // Pivot 2026-12-12 (Wei: 全心全力做英文): the recommendation line is
     // gone and the dashboard never looks up the civics hub.
     expect(dashboard).not.toContain("今天不如來刷點");
@@ -168,10 +170,13 @@ describe("dashboard declutter (item 1)", () => {
     expect(dashboard).toContain("NoviLoading");
   });
 
-  it("the per-page guidance banner is gone; the usage-guide modal keeps the text", () => {
+  it("the per-page guidance banner and the usage-guide modal are both gone (Wei 2026-12-13)", () => {
     const shell = read("src/components/AppShell.tsx");
     expect(shell).not.toContain("FEATURE_GUIDANCE[featureKey].title}：");
-    expect(shell).toContain("FEATURE_GUIDANCE[featureKey]?.title");
+    expect(shell).not.toContain("FEATURE_GUIDANCE");
+    expect(shell).not.toContain("FEATURE_STEPS");
+    expect(shell).not.toContain("usageGuideOpen");
+    expect(shell).not.toContain("sn-feature-guide-seen");
   });
 });
 

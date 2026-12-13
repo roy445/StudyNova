@@ -28,14 +28,17 @@ describe("restore 單字總匯: visible again on student surfaces", () => {
     expect(dashboard).toContain("開始刷題 →");
   });
 
-  it("the dashboard shows the 單字總匯三明治 section below the level map", () => {
+  it("the dashboard shows the 單字總匯三明治 section below the announcements (map removed 2026-12-13)", () => {
     const dashboard = read("src/app/(app)/dashboard/page.tsx");
     expect(dashboard).toContain("ExamVocabularyReviewSection");
     expect(dashboard).toContain('import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section"');
-    const mapAt = dashboard.indexOf("<LevelMap");
+    // The level map is gone from the dashboard (Wei 2026-12-13), so the
+    // vocab section now follows the announcement list instead.
+    expect(dashboard).not.toContain("<LevelMap");
+    const annAt = dashboard.indexOf('aria-label="最新公告"');
     const sectionAt = dashboard.indexOf("<ExamVocabularyReviewSection />");
-    expect(mapAt).toBeGreaterThan(-1);
-    expect(sectionAt).toBeGreaterThan(mapAt);
+    expect(annAt).toBeGreaterThan(-1);
+    expect(sectionAt).toBeGreaterThan(annAt);
   });
 
   it("the features page lists 單字區 next to 刷題區", () => {
