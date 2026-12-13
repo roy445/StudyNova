@@ -18,6 +18,7 @@ import { judgeTranslation, type TranslationJudgment } from "../translation-judgi
 import { consumeFeature } from "../economy";
 import { AI_SOLUTION_FEATURE } from "../quota-policy";
 import { isWeisPaperHub } from "@/lib/question-bank";
+import { analysisExportResponse, loadHubUsageExport, parseAnalysisFormat } from "../analysis-export";
 
 function openWindow() {
   const now = new Date();
@@ -253,6 +254,28 @@ export const routes: RouteDef[] = [
     const rows = await db.select({ id: examHubUsageLogs.id, userId: examHubUsageLogs.userId, displayName: users.displayName, novaId: users.novaId, action: examHubUsageLogs.action, sessionId: examHubUsageLogs.sessionId, startedAt: examHubUsageLogs.startedAt, completedAt: examHubUsageLogs.completedAt, durationSeconds: examHubUsageLogs.durationSeconds, score: examHubUsageLogs.score, total: examHubUsageLogs.total }).from(examHubUsageLogs).innerJoin(users, eq(examHubUsageLogs.userId, users.userId)).where(eq(examHubUsageLogs.hubId, ctx.params.id)).orderBy(desc(examHubUsageLogs.startedAt)).limit(500);
     const completed = rows.filter((row) => row.action === "completed");
     return { summary: { totalSessions: rows.length, completedSessions: completed.length, uniqueUsers: new Set(rows.map((row) => row.userId)).size, averageDurationSeconds: completed.length ? Math.round(completed.reduce((sum, row) => sum + row.durationSeconds, 0) / completed.length) : 0, averageScore: completed.length ? Math.round(completed.reduce((sum, row) => sum + (row.total ? (row.score ?? 0) / row.total * 100 : 0), 0) / completed.length) : 0 }, rows };
+  }}),
+  route({ method: "GET", path: "/admin/exam-hubs/:id/usage/export", auth: "admin", handler: async (ctx) => {
+    // 題庫作答分析匯出 (Wei 2026-12-13): same rows the usage analysis
+    // shows, in CSV / XLSX / PDF / JSON / DOCX / TXT / Markdown. No Nova
+    // charge — this is the paper's own analysis, not the general export.
+    const admin = ctx.requireUser();
+    const format = parseAnalysisFormat(ctx.query.get("format"));
+    const data = await loadHubUsageExport({ hubId: ctx.params.id });
+    return analysisExportResponse(data, format, admin.userId);
+  }}),
+  route({ method: "GET", path: "/exam-hubs/:id/my-usage/export", auth: "user", handler: async (ctx) => {
+    // A student exports only their own attempts on this paper: the loader
+    // filters by their own userId, so another student's rows can never
+    // appear. Gated on allowScoreAnalysis like the result card — a paper
+    // that hides score analysis must not leak scores through export.
+    const user = ctx.requireUser();
+    const format = parseAnalysisFormat(ctx.query.get("format"));
+    const hub = (await matchingUserHubs(user.userId)).hubs.find((item) => item.id === ctx.params.id);
+    if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的段考專區");
+    if (!hub.allowScoreAnalysis) throw fail("QUOTA_FEATURE_DISABLED", { message: "本段考專區目前未開放成績分析。" });
+    const data = await loadHubUsageExport({ hubId: hub.id, userId: user.userId });
+    return analysisExportResponse(data, format, user.userId);
   }}),
   route({ method: "GET", path: "/admin/exam-hubs", auth: "admin", handler: async () => ({ hubs: await db.select().from(examHubs).orderBy(desc(examHubs.createdAt)) }) }),
   route({ method: "GET", path: "/admin/exam-hubs/:id/questions", auth: "admin", handler: async (ctx) => {

@@ -24,7 +24,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiGet, apiPost, useApi } from "@/lib/api";
-import { Badge, Button, Card, Confirm, ErrorState, Input, Modal, Skeleton, Textarea, useToast } from "@/components/ui";
+import { Badge, Button, Card, Confirm, ErrorState, Input, Modal, Select, Skeleton, Textarea, useToast } from "@/components/ui";
 import { FILL_BLANK_MARKER, type FillBlankClient } from "@/lib/question-types";
 
 type Question = { id: string; type: string; stem: string; options: string[]; points: number; estimatedSeconds: number; images?: Array<{ src: string; alt: string }>; pickCount?: number; blanks?: FillBlankClient[]; wordBank?: string[] };
@@ -267,6 +267,7 @@ export default function ExamHubDetailPage() {
   const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
   const [remaining, setRemaining] = useState(0);
   const [timedResult, setTimedResult] = useState<TimedResult | null>(null);
+  const [exportFormat, setExportFormat] = useState("csv");
   const [translationResults, setTranslationResults] = useState<TranslationResult[] | null>(null);
   const [judgingTranslations, setJudgingTranslations] = useState(false);
   const [lastSessionId, setLastSessionId] = useState<string | null>(null);
@@ -580,6 +581,20 @@ export default function ExamHubDetailPage() {
           {(translationResults ?? []).some((item) => item.status === "unjudged") && (
             <p className="mt-2 text-sm text-muted">有翻譯題未評分，總分不含翻譯題；請對照下方參考答案。</p>
           )}
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
+            <span className="text-xs font-semibold">匯出我的作答分析</span>
+            <Select className="w-auto min-w-36" value={exportFormat} onChange={(e) => setExportFormat(e.target.value)}>
+              <option value="csv">CSV</option>
+              <option value="xlsx">XLSX（Excel）</option>
+              <option value="pdf">PDF</option>
+              <option value="json">JSON</option>
+              <option value="docx">DOCX（Word）</option>
+              <option value="txt">TXT</option>
+              <option value="md">Markdown</option>
+            </Select>
+            <Button size="sm" variant="outline" onClick={() => window.location.assign(`/api/v1/exam-hubs/${params.id}/my-usage/export?format=${exportFormat}`)}>下載檔案</Button>
+            <span className="text-[11px] text-muted">只含你自己在這份試卷的作答紀錄（使用者 ID、姓名、年級、作答日期與時間）。</span>
+          </div>
         </Card>
       )}
 
