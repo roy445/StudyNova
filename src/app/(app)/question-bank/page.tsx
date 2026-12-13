@@ -13,7 +13,9 @@ import {
   activityMatchesSemester,
   activitySemesterValue,
   hubGradeMatchesOrUngraded,
+  hubMatchesSection,
   hubMatchesSemester,
+  hubSectionValue,
   hubSemesterValue,
   isBuiltFromWeisPaper,
   isCivicsOnlyActivity,
@@ -21,6 +23,8 @@ import {
   paperBankIds,
   parseGradeParam,
   parseSemesterParam,
+  SECTION_CHOICES,
+  sectionLabel,
   semesterLabel,
   visibleActivitySubjects,
   type GradeChoice,
@@ -42,6 +46,9 @@ import {
  * - 學期：段考衝刺看 activity.semester（自由文字，正規化成上／下學期）；
  *   段考專區看 formalScope.semester（1＝上學期，2＝下學期；九份英文試卷的 SQL 寫入）。
  *   還沒有學期資料的段考專區進「不分學期」區。
+ * - 段：段考專區再按 hub.examNumber 分一段／二段／三段（見 src/lib/question-bank.ts
+ *   hubSectionValue：期末考＝三段，名字有「第幾次」就按那個次數）；認不得的進
+ *   「未分類」區另列，絕不丟掉。段考衝刺不分段（活動沒有段欄位）。
  * 年級／學期選擇用 ?grade=1&semester=1，可分享、可加書籤；不存設定，每次進來重新選。
  */
 
@@ -130,7 +137,7 @@ function QuestionBankInner() {
         <header>
           <p className="text-xs uppercase tracking-[0.2em] text-[var(--mint-teal-dark)]">StudyNova / Question Bank</p>
           <h1 className="mt-1 text-2xl font-bold">題庫大雜燴</h1>
-          <p className="mt-1 text-sm text-muted">先選年級、再選學期、再挑題目：段考專區、段考衝刺。</p>
+          <p className="mt-1 text-sm text-muted">段考專區再按一段、二段、三段分開列；段考衝刺在下面。</p>
         </header>
 
         {loading && <Card><Skeleton lines={6} /></Card>}
@@ -227,6 +234,7 @@ function QuestionBankInner() {
   const semesterHubs = gradeHubs.filter((hub) => hubMatchesSemester(hub, semester));
   const semesterActivities = gradeActivities.filter((activity) => activityMatchesSemester(activity, semester));
   const ungradedHubs = gradeHubs.filter((hub) => hubSemesterValue(hub) === null);
+  const unsectionedHubs = semesterHubs.filter((hub) => hubSectionValue(hub) === null);
   const ungradedActivities = gradeActivities.filter((activity) => activitySemesterValue(activity) === null);
   const hasAnything = semesterHubs.length + semesterActivities.length + ungradedHubs.length + ungradedActivities.length > 0;
   const gradeSemesterTitle = `${gradeLabel(grade)}${semesterLabel(semester)}`;
@@ -281,7 +289,29 @@ function QuestionBankInner() {
           <section aria-label="段考專區" className="space-y-3">
             <h2 className="text-lg font-black text-[#1e293b]">段考專區</h2>
             {!semesterHubs.length && <EmptyState icon="⌁" title="這個學期目前沒有開放的段考專區" hint="管理員開放符合這個年級與學期的段考專區後，這裡會自動顯示。" />}
-            {semesterHubs.map((hub) => <HubCard key={hub.id} hub={hub} />)}
+            {semesterHubs.length > 0 && (
+              <>
+                {SECTION_CHOICES.map((section) => {
+                  const sectionHubs = semesterHubs.filter((hub) => hubMatchesSection(hub, section));
+                  return (
+                    <div key={section} className="space-y-3">
+                      <h3 className="text-base font-black text-[#1e293b]">{sectionLabel(section)}</h3>
+                      {!sectionHubs.length && (
+                        <EmptyState icon="⌁" title={`${sectionLabel(section)}目前還沒有題目`} hint="管理員開放這個段的試卷後，這裡會自動顯示。" />
+                      )}
+                      {sectionHubs.map((hub) => <HubCard key={hub.id} hub={hub} />)}
+                    </div>
+                  );
+                })}
+                {unsectionedHubs.length > 0 && (
+                  <div className="space-y-3">
+                    <h3 className="text-base font-black text-[#1e293b]">未分類</h3>
+                    <p className="text-xs leading-5 text-muted">這些試卷沒有標示是第幾段，先列在這裡，不會被藏起來。</p>
+                    {unsectionedHubs.map((hub) => <HubCard key={hub.id} hub={hub} />)}
+                  </div>
+                )}
+              </>
+            )}
           </section>
 
           <section aria-label="段考衝刺" className="space-y-3">

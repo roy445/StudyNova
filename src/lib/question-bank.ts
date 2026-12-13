@@ -192,3 +192,50 @@ export function activityGradeMatchesOrUngraded(activity: GradeActivityLike, grad
   }
   return true;
 }
+
+/* -------------------------------------------- 段（Wei 2026-12-12） */
+
+/**
+ * 段考專區再按「段」細分：一段／二段／三段（Wei 2026-12-12：題庫要細分一段二段三段）。
+ *
+ * 段怎麼來的——只認 hub.examNumber（DB exam_hubs.exam_number 欄位，題庫頁抓到的
+ * hub 本來就帶著它；/exam-hubs/available 整列回傳，不用改後端、不用改 SQL、
+ * 不用重跑 Neon）：
+ * - 名字裡有「第一次」→ 一段，「第二次」→ 二段，「第三次」→ 三段
+ *   （例如「第三次期中考」「第三次段考」都算三段）。
+ * - 「期末考」→ 三段：期末考就是該學期的第三次段考（0170 匯入註解：答案卷頁
+ *   寫「第03次期末考」，第三次考試就是期末考；九份試卷裡 8 份的 examNumber
+ *   都是「期末考」，1 份（0166）是「第三次期中考」——九份全是三段）。
+ * - 其他寫法（空白、認不得的考試名）→ null：不亂猜，進「未分類」區另列，
+ *   絕不默默丟掉或放錯段。
+ * 一段／二段目前還沒有試卷（九份全是三段），空段老實顯示「題目準備中」；
+ * Wei 之後送一段／二段的試卷，匯入時 examNumber 照實寫，進來就自動歸位。
+ */
+
+export type SectionChoice = 1 | 2 | 3;
+
+export const SECTION_CHOICES: readonly SectionChoice[] = [1, 2, 3];
+
+/** 1 → 一段，2 → 二段，3 → 三段。 */
+export function sectionLabel(section: SectionChoice): string {
+  return section === 1 ? "一段" : section === 2 ? "二段" : "三段";
+}
+
+export type SectionHubLike = {
+  examNumber?: string | null;
+};
+
+/** 段考專區的段：見上方說明；認不得的回 null（未分類）。 */
+export function hubSectionValue(hub: SectionHubLike): SectionChoice | null {
+  const name = String(hub.examNumber ?? "").trim();
+  if (!name) return null;
+  if (name.includes("第一次")) return 1;
+  if (name.includes("第二次")) return 2;
+  if (name.includes("第三次")) return 3;
+  if (name === "期末考") return 3;
+  return null;
+}
+
+export function hubMatchesSection(hub: SectionHubLike, section: SectionChoice): boolean {
+  return hubSectionValue(hub) === section;
+}

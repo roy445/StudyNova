@@ -204,8 +204,13 @@ describe("question bank cards: no scope clutter (Wei 2026-12-12)", () => {
     // The count survives as one small label; the title and the exam link stay.
     expect(src).toContain("共 {hub.questionCount} 題");
     expect(src).toContain("開始限時段考 →");
-    // Entries themselves are untouched: same list, same links, same titles.
-    expect(src).toContain("semesterHubs.map((hub) => <HubCard");
+    // Entries themselves are untouched: same list, same links, same titles —
+    // now grouped into 一段／二段／三段 subsections (Wei 2026-12-12), with an
+    // 未分類 subsection only when a hub has no recognizable section.
+    expect(src).toContain("SECTION_CHOICES.map((section)");
+    expect(src).toContain("sectionHubs.map((hub) => <HubCard");
+    expect(src).toContain("unsectionedHubs.map((hub) => <HubCard");
     expect(src).toContain("ungradedHubs.map((hub) => <HubCard");
+    expect(src).toContain("sectionLabel(section)");
   });
 });
