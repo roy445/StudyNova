@@ -156,9 +156,10 @@ describe("register page during maintenance", () => {
 
   it("registration still works during maintenance — the form is not blocked or redirected", () => {
     const html = renderRegister(MAINTENANCE_ON);
-    expect(html).toContain("建立我的 NOVA ID");
+    expect(html).toContain("寄送驗證碼");
     expect(html).toContain("顯示名稱");
-    expect(registerClientSrc).toContain('apiPost<{ novaId: string; displayName: string; tester?: boolean }>("/auth/register"');
+    expect(registerClientSrc).toContain('apiPost<PendingVerification>("/auth/register"');
+    expect(registerClientSrc).toContain('"/auth/register/verify"');
     expect(registerPageSrc).not.toContain("redirect(");
   });
 });

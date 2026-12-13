@@ -19,6 +19,7 @@ export const users = pgTable(
     userId: id(),
     novaId: text("nova_id").notNull(),
     email: text("email").notNull(),
+    emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     passwordHash: text("password_hash").notNull(),
     displayName: text("display_name").notNull(),
     nameModerationStatus: text("name_moderation_status").notNull().default("clear"), // clear | warned | blocked
@@ -51,6 +52,46 @@ export const users = pgTable(
     uniqueIndex("users_nova_id_uq").on(t.novaId),
     uniqueIndex("users_email_uq").on(t.email),
     index("users_role_idx").on(t.role),
+  ],
+);
+
+/**
+ * Registration is pending until the 6-digit email code is entered.
+ * No real user/session/rewards exist before verification succeeds.
+ * Only a salted hash of the code is stored; never the plaintext code.
+ */
+export const pendingEmailRegistrations = pgTable(
+  "pending_email_registrations",
+  {
+    id: id(),
+    email: text("email").notNull(),
+    canonicalEmail: text("canonical_email").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    displayName: text("display_name").notNull(),
+    termsVersion: text("terms_version").notNull(),
+    testerSignup: boolean("tester_signup").notNull().default(false),
+    referralCode: text("referral_code"),
+    codeSalt: text("code_salt").notNull(),
+    codeHash: text("code_hash").notNull(),
+    codeExpiresAt: timestamp("code_expires_at", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    sendCount: integer("send_count").notNull().default(0),
+    sendWindowStartedAt: timestamp("send_window_started_at", { withTimezone: true }),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+    lastSendStatus: text("last_send_status").notNull().default("pending"),
+    lastSendErrorCode: text("last_send_error_code"),
+    reminderCount: integer("reminder_count").notNull().default(0),
+    lastRemindedAt: timestamp("last_reminded_at", { withTimezone: true }),
+    ip: text("ip").notNull().default(""),
+    userAgent: text("user_agent").notNull().default(""),
+    pendingExpiresAt: timestamp("pending_expires_at", { withTimezone: true }).notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    uniqueIndex("pending_email_registrations_email_uq").on(t.email),
+    uniqueIndex("pending_email_registrations_canonical_uq").on(t.canonicalEmail),
+    index("pending_email_registrations_expires_idx").on(t.pendingExpiresAt),
   ],
 );
 

@@ -86,6 +86,7 @@ import { checkDisplayName } from "../name-moderation";
 import { getRegistrationControl } from "../registration";
 import { assertNoDefaultTemplate, ensureDefaultTemplates, generateTemplatePreview, getMailingOverview, isDefaultTemplateConflict, listInactiveUsers, listMailingTemplates, recordManualReminder, resolveMailingRecipients, startMailingBulkSend } from "../mailing";
 import { getPkConfig, normalizePkConfig } from "../pk-config";
+import { deletePendingRegistration, listPendingRegistrationsForAdmin, sendPendingRegistrationReminders } from "../email-verification";
 import { finishPkMatch } from "./pk-routes";
 import { publishPkEvent } from "../pk-realtime";
 import { renderCjkHealthPng } from "../image-rendering/renderer";
@@ -2118,6 +2119,74 @@ export const routes: RouteDef[] = [
       const page = Math.max(1, Number(ctx.query.get("page") ?? 1) || 1);
       const pageSize = Math.min(50, Math.max(10, Number(ctx.query.get("pageSize") ?? 25) || 25));
       return listInactiveUsers({ flag, q, page, pageSize });
+    },
+  }),
+
+  route({
+    method: "GET",
+    path: "/admin/mailing/pending-registrations",
+    auth: "admin",
+    handler: async (ctx) => {
+      const statusInput = ctx.query.get("status") ?? "all";
+      const status = ["all", "waiting", "expired", "locked"].includes(statusInput)
+        ? (statusInput as "all" | "waiting" | "expired" | "locked")
+        : "all";
+      return listPendingRegistrationsForAdmin({ q: ctx.query.get("q") ?? "", status });
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/admin/mailing/pending-registrations/remind",
+    auth: "admin",
+    handler: async (ctx) => {
+      const admin = ctx.requireUser();
+      const body = await ctx.json(
+        z.object({
+          ids: z.array(z.string().uuid()).min(1).max(50),
+          subject: z.string().trim().min(1).max(160),
+          body: z.string().trim().min(1).max(8000),
+          overrideCooldown: z.boolean().default(false),
+          confirm: z.literal(true),
+        }),
+      );
+      if (!smtpConfigured()) throw badRequest("尚未設定 Gmail SMTP：SMTP_USER 與 SMTP_PASSWORD，無法寄提醒信");
+      const result = await sendPendingRegistrationReminders({
+        ids: body.ids,
+        subject: body.subject,
+        body: body.body,
+        overrideCooldown: body.overrideCooldown,
+        actorId: admin.userId,
+      });
+      await adminLog({
+        actorId: admin.userId,
+        action: "mailing.pending_registration.remind",
+        targetType: "pending_email_registration",
+        targetId: body.ids[0],
+        after: { ids: body.ids, sent: result.sent, failed: result.failed, skipped: result.skipped, overrideCooldown: body.overrideCooldown },
+        ip: ctx.ip,
+      });
+      return result;
+    },
+  }),
+
+  route({
+    method: "DELETE",
+    path: "/admin/mailing/pending-registrations/:id",
+    auth: "admin",
+    handler: async (ctx) => {
+      const admin = ctx.requireUser();
+      const deleted = await deletePendingRegistration(ctx.params.id);
+      if (!deleted) throw notFound("找不到這筆未完成註冊");
+      await adminLog({
+        actorId: admin.userId,
+        action: "mailing.pending_registration.delete",
+        targetType: "pending_email_registration",
+        targetId: deleted.id,
+        before: { email: deleted.email },
+        ip: ctx.ip,
+      });
+      return { deleted: true, id: deleted.id, email: deleted.email };
     },
   }),
 

@@ -65,6 +65,17 @@ export const ERROR_CATALOG = {
   AUTH_REGISTRATION_NAME_INVALID: def("SN-AUTH-1016", 400, "AUTH", "顯示名稱不符合規範", "請移除不雅文字、聯絡方式或過長內容後再試。"),
   AUTH_REGISTRATION_CREATE_FAILED: def("SN-AUTH-1017", 500, "AUTH", "建立帳號失敗", "請稍後再試；若重試仍失敗，請提供錯誤代碼與追蹤編號。"),
   AUTH_LOGIN_LOCKED: def("SN-AUTH-1018", 429, "AUTH", "登入失敗次數過多，帳號已暫時鎖定", "請稍後再試；若忘記密碼，請使用「忘記密碼」重設。"),
+  AUTH_EMAIL_INVALID: def("SN-AUTH-1019", 400, "AUTH", "Email 格式不正確", "請確認 Email 沒有空格、連續的點或缺少網域後綴。"),
+  AUTH_EMAIL_DOMAIN_TYPO: def("SN-AUTH-1020", 400, "AUTH", "Email 網域可能打錯了", "請確認建議的網域；如果你確定原地址能收到信，也可以選擇使用原地址繼續。"),
+  AUTH_EMAIL_DISPOSABLE: def("SN-AUTH-1021", 400, "AUTH", "不接受一次性／臨時 Email", "請改用你長期使用、能正常收信的 Email 註冊。"),
+  AUTH_EMAIL_UNDELIVERABLE: def("SN-AUTH-1022", 400, "AUTH", "這個 Email 網域看起來無法收信", "請確認網域拼字，或改用其他能正常收信的 Email。"),
+  AUTH_EMAIL_VERIFICATION_REQUIRED: def("SN-AUTH-1023", 403, "AUTH", "請先完成 Email 驗證", "請回到註冊頁輸入寄到你信箱的 6 位數驗證碼；沒看到信也請檢查垃圾郵件／促銷內容。"),
+  AUTH_EMAIL_CODE_INVALID: def("SN-AUTH-1024", 400, "AUTH", "驗證碼不正確", "請確認是最新一封驗證信裡的 6 位數驗證碼。"),
+  AUTH_EMAIL_CODE_EXPIRED: def("SN-AUTH-1025", 400, "AUTH", "驗證碼已過期", "驗證碼 10 分鐘內有效，請重新寄送一組新的驗證碼。"),
+  AUTH_EMAIL_CODE_ATTEMPTS: def("SN-AUTH-1026", 429, "AUTH", "驗證碼錯誤次數太多", "這組驗證碼已失效，請重新寄送一組新的驗證碼。"),
+  AUTH_EMAIL_RESEND_COOLDOWN: def("SN-AUTH-1027", 429, "AUTH", "驗證信寄送太頻繁", "請稍等一下再重新寄送，也請先檢查垃圾郵件／促銷內容。"),
+  AUTH_EMAIL_SEND_FAILED: def("SN-AUTH-1028", 503, "AUTH", "驗證信寄送失敗", "系統目前無法寄出驗證信，請稍後再試；帳號尚未建立。"),
+  AUTH_EMAIL_PENDING_EXPIRED: def("SN-AUTH-1029", 400, "AUTH", "註冊驗證已過期", "請重新填寫註冊資料，系統會再寄一組新的驗證碼。"),
 
   /* ---------------------------------------------------------- ACCT 12xx */
   ACCT_NOT_FOUND: def("SN-ACCT-1201", 404, "ACCT", "找不到這個 NOVA ID", "請確認 NOVA ID 是否輸入正確（格式：NV-XXXX-XXXX）。"),

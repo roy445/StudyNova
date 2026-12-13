@@ -2,7 +2,7 @@ import nodemailer from "nodemailer";
 import { db } from "@/db";
 import { emailMessageLogs } from "@/db/schema";
 
-export type AccountEmailKind = "reactivate" | "password_reset" | "pro_reward" | "inactivity_warning";
+export type AccountEmailKind = "reactivate" | "password_reset" | "pro_reward" | "inactivity_warning" | "email_verification" | "pending_registration_reminder";
 
 type EmailMessage = { subject: string; html: string; text: string };
 
@@ -123,20 +123,22 @@ async function recordEmailLog(values: typeof emailMessageLogs.$inferInsert) {
   }
 }
 
-export async function sendAccountEmail(to: string, email: EmailMessage, metadata: { actorId?: string | null; kind?: string; displayName?: string; metadata?: Record<string, unknown> } = {}) {
+export async function sendAccountEmail(to: string, email: EmailMessage, metadata: { actorId?: string | null; kind?: string; displayName?: string; metadata?: Record<string, unknown>; redactBody?: boolean } = {}) {
+  const loggedTextBody = metadata.redactBody ? "[信件內容已遮蔽：包含一次性驗證碼]" : email.text;
+  const loggedHtmlBody = metadata.redactBody ? "[信件內容已遮蔽：包含一次性驗證碼]" : email.html;
   const config = smtpConfig();
   if (!config) {
-    await recordEmailLog({ actorId: metadata.actorId ?? null, recipient: to, displayName: metadata.displayName ?? "", kind: metadata.kind ?? "account", subject: email.subject, textBody: email.text, htmlBody: email.html, status: "not_configured", error: "SMTP_NOT_CONFIGURED", metadata: metadata.metadata ?? {} });
+    await recordEmailLog({ actorId: metadata.actorId ?? null, recipient: to, displayName: metadata.displayName ?? "", kind: metadata.kind ?? "account", subject: email.subject, textBody: loggedTextBody, htmlBody: loggedHtmlBody, status: "not_configured", error: "SMTP_NOT_CONFIGURED", metadata: metadata.metadata ?? {} });
     return { sent: false, configured: false, reason: "尚未設定 Gmail SMTP：SMTP_USER 與 SMTP_PASSWORD", code: "SMTP_NOT_CONFIGURED" };
   }
   try {
     const transporter = nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure, auth: config.auth });
     const result = await transporter.sendMail({ from: config.from, to, subject: email.subject, html: email.html, text: email.text });
-    await recordEmailLog({ actorId: metadata.actorId ?? null, recipient: to, displayName: metadata.displayName ?? "", kind: metadata.kind ?? "account", subject: email.subject, textBody: email.text, htmlBody: email.html, status: "sent", providerMessageId: result.messageId, metadata: metadata.metadata ?? {}, sentAt: new Date() });
+    await recordEmailLog({ actorId: metadata.actorId ?? null, recipient: to, displayName: metadata.displayName ?? "", kind: metadata.kind ?? "account", subject: email.subject, textBody: loggedTextBody, htmlBody: loggedHtmlBody, status: "sent", providerMessageId: result.messageId, metadata: metadata.metadata ?? {}, sentAt: new Date() });
     return { sent: true, configured: true, id: result.messageId };
   } catch (error) {
     const failure = smtpFailureReason(error);
-    await recordEmailLog({ actorId: metadata.actorId ?? null, recipient: to, displayName: metadata.displayName ?? "", kind: metadata.kind ?? "account", subject: email.subject, textBody: email.text, htmlBody: email.html, status: "failed", error: failure.reason, metadata: { ...(metadata.metadata ?? {}), code: failure.code } });
+    await recordEmailLog({ actorId: metadata.actorId ?? null, recipient: to, displayName: metadata.displayName ?? "", kind: metadata.kind ?? "account", subject: email.subject, textBody: loggedTextBody, htmlBody: loggedHtmlBody, status: "failed", error: failure.reason, metadata: { ...(metadata.metadata ?? {}), code: failure.code } });
     console.error("[email] Gmail SMTP send failed", { code: failure.code, host: config.host, port: config.port, secure: config.secure, userConfigured: Boolean(config.auth.user), fromConfigured: Boolean(config.from) });
     return { sent: false, configured: true, code: failure.code, reason: failure.reason };
   }
@@ -144,4 +146,100 @@ export async function sendAccountEmail(to: string, email: EmailMessage, metadata
 
 export async function sendPasswordResetEmail(input: { to: string; displayName: string; link: string; expiresText: string }) {
   return sendAccountEmail(input.to, accountEmailTemplate({ kind: "password_reset", displayName: input.displayName, link: input.link, expiresText: input.expiresText }));
+}
+
+
+export function emailVerificationTemplate(input: { displayName: string; code: string; expiresMinutes: number }) {
+  const subject = "StudyNova 註冊驗證碼";
+  const html = brandedEmailShell({
+    bodyHtml: `<p style="font-size:18px;font-weight:700">${escapeHtml(input.displayName)}，您好：</p>
+<p style="color:#526173;line-height:1.8">感謝您註冊 StudyNova。請回到註冊頁面，輸入下方 6 位數驗證碼完成 Email 驗證。驗證完成後，帳號才會正式建立。</p>
+<div style="text-align:center;margin:28px 0;padding:20px;border:2px solid #0e9f8a;border-radius:16px;background:#f4faf9">
+  <div style="font-size:13px;color:#64748b;margin-bottom:8px">您的驗證碼</div>
+  <div style="font-size:40px;line-height:1.1;font-weight:900;letter-spacing:10px;color:#0b6fa4">${escapeHtml(input.code)}</div>
+  <div style="font-size:13px;color:#64748b;margin-top:10px">${input.expiresMinutes} 分鐘內有效，請勿提供給任何人</div>
+</div>
+<p style="color:#526173;line-height:1.8">如果收件匣沒有看到這封信，請檢查<strong>垃圾郵件</strong>或<strong>促銷內容</strong>資料夾。若您沒有註冊 StudyNova，請忽略這封信，不要把驗證碼提供給任何人。</p>`,
+  });
+  const text = `${input.displayName}，您好：\n\n感謝您註冊 StudyNova。請回到註冊頁面，輸入下方 6 位數驗證碼完成 Email 驗證。驗證完成後，帳號才會正式建立。\n\n驗證碼：${input.code}\n${input.expiresMinutes} 分鐘內有效，請勿提供給任何人。\n\n如果收件匣沒有看到這封信，請檢查垃圾郵件或促銷內容資料夾。若您沒有註冊 StudyNova，請忽略這封信，不要把驗證碼提供給任何人。\n\nStudyNova 團隊 敬上\n聯絡我們：${STUDY_NOVA_CONTACT_EMAIL}`;
+  return { subject: `${subject}｜StudyNova`, html, text };
+}
+
+export async function sendEmailVerificationEmail(input: { to: string; displayName: string; code: string; expiresMinutes: number }) {
+  return sendAccountEmail(
+    input.to,
+    emailVerificationTemplate(input),
+    {
+      kind: "email_verification",
+      displayName: input.displayName,
+      metadata: { codeRedacted: true },
+      redactBody: true,
+    },
+  );
+}
+
+export const DEFAULT_PENDING_REGISTRATION_REMINDER_SUBJECT = "你的 StudyNova 註冊好像還差最後一步";
+export const DEFAULT_PENDING_REGISTRATION_REMINDER_BODY = `{{name}}，您好：
+
+我們發現你好像註冊到一半而已欸，是不是遇到什麼困難？你的 StudyNova 帳號還沒有完成 Email 驗證，所以目前還不算註冊成功，帳號也尚未正式建立。
+
+請先檢查收件匣，也別忘了看看垃圾郵件或促銷內容資料夾，裡面應該有一封 StudyNova 寄出的 6 位數驗證碼信。找到後，回到註冊頁面輸入驗證碼就能完成註冊；如果驗證碼已經過期，也可以在註冊頁重新寄送一組新的。
+
+繼續註冊：{{registerLink}}
+
+如果還是卡住，或一直收不到驗證信，歡迎透過客服／回報問題頁面聯絡我們，我們會協助你處理：
+{{supportLink}}
+
+也可以直接寄信到 {{contactEmail}}。
+
+如果你沒有註冊 StudyNova，請忽略這封信即可。
+
+祝學習順利！`;
+
+export function pendingRegistrationReminderTemplate(input: {
+  displayName: string;
+  subject?: string;
+  body?: string;
+}) {
+  const registerLink = `${appBaseUrl()}/register`;
+  const supportLink = `${appBaseUrl()}/support`;
+  const subject = (input.subject?.trim() || DEFAULT_PENDING_REGISTRATION_REMINDER_SUBJECT).slice(0, 160);
+  const rawBody = (input.body?.trim() || DEFAULT_PENDING_REGISTRATION_REMINDER_BODY)
+    .replaceAll("{{name}}", input.displayName)
+    .replaceAll("{{registerLink}}", registerLink)
+    .replaceAll("{{supportLink}}", supportLink)
+    .replaceAll("{{contactEmail}}", STUDY_NOVA_CONTACT_EMAIL)
+    .slice(0, 8000);
+  const paragraphs = rawBody
+    .split(/\n{2,}/)
+    .map((paragraph) => `<p style="color:#526173;line-height:1.9;white-space:pre-line">${escapeHtml(paragraph)}</p>`)
+    .join("");
+  const html = brandedEmailShell({
+    bodyHtml: `${paragraphs}
+<div style="text-align:center;margin:28px 0">
+  <a href="${escapeHtml(registerLink)}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700;margin:0 4px 8px">回到註冊頁繼續</a>
+  <a href="${escapeHtml(supportLink)}" style="display:inline-block;padding:14px 24px;background:#ffffff;color:#0b7a6b;text-decoration:none;border:2px solid #0e9f8a;border-radius:12px;font-weight:700;margin:0 4px 8px">聯絡客服／回報問題</a>
+</div>`,
+  });
+  return { subject: `${subject}｜StudyNova`, html, text: `${rawBody}\n\nStudyNova 團隊 敬上\n聯絡我們：${STUDY_NOVA_CONTACT_EMAIL}` };
+}
+
+export async function sendPendingRegistrationReminderEmail(input: {
+  to: string;
+  displayName: string;
+  subject?: string;
+  body?: string;
+  actorId?: string | null;
+  pendingRegistrationId: string;
+}) {
+  return sendAccountEmail(
+    input.to,
+    pendingRegistrationReminderTemplate(input),
+    {
+      actorId: input.actorId ?? null,
+      kind: "pending_registration_reminder",
+      displayName: input.displayName,
+      metadata: { pendingRegistrationId: input.pendingRegistrationId },
+    },
+  );
 }

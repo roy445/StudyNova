@@ -13,6 +13,7 @@ import {
   isBulkSendTerminal,
   shouldPollBulkSend,
 } from "@/lib/mailing-send-status";
+import { PendingRegistrationsPanel } from "./PendingRegistrationsPanel";
 
 /* ------------------------------------------------------------------ types */
 
@@ -757,6 +758,8 @@ export default function AdminMailingPage() {
           </div>
         )}
       </header>
+
+      <PendingRegistrationsPanel smtpConfigured={overview.data?.smtpConfigured ?? false} />
 
       {overview.data && overview.data.counts.deletionCandidates > 0 && (
         <section aria-label="刪除候選人警告" className="rounded-3xl border-2 border-[#e5484d] bg-[#e5484d] p-5 text-white shadow-[0_4px_0_#1e293b] sm:p-6">

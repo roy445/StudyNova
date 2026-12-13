@@ -1,9 +1,9 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, sql } from "drizzle-orm";
 import QRCode from "qrcode";
 import { db } from "@/db";
-import { users, deletedAccounts, userSettings, passwordResetTokens, sessions, memberships, novaAccounts, assistantProfiles, assistantInventory, assistantItems, accountAppeals, legalDocuments, legalConsents } from "@/db/schema";
+import { users, deletedAccounts, userSettings, passwordResetTokens, pendingEmailRegistrations, sessions, memberships, novaAccounts, assistantProfiles, assistantInventory, assistantItems, accountAppeals, legalDocuments, legalConsents } from "@/db/schema";
 import { route, type RouteDef } from "../router";
 import {
   fail,
@@ -27,6 +27,7 @@ import { sendPasswordResetEmail } from "../email";
 import { checkDisplayName } from "../name-moderation";
 import { getRegistrationControl } from "../registration";
 import { handleReferralRegistration, maybeQualifyReferral } from "../referrals";
+import { resendPendingRegistration, startPendingRegistration, verifyPendingRegistrationCode } from "../email-verification";
 import { deleteObject, objectOwner, putObject, readObject } from "@/server/storage";
 
 const emailSchema = z.string().email("Email 格式不正確").max(180);
@@ -76,6 +77,7 @@ export const routes: RouteDef[] = [
           termsAccepted: z.literal(true),
           testerSignup: z.boolean().default(false),
           referralCode: z.string().trim().max(32).optional(),
+          confirmTypoDomain: z.boolean().default(false),
         }),
       );
       const registration = await getRegistrationControl();
@@ -89,23 +91,82 @@ export const routes: RouteDef[] = [
       if (!terms || terms.version !== body.termsVersion) throw fail("AUTH_TERMS_UPDATE_REQUIRED", { message: "註冊條款已更新，請重新閱讀最新版本。" });
       const registrationName = checkDisplayName(body.displayName);
       if (!registrationName.ok) throw badRequest("這個名稱不符合 StudyNova 名稱規範，請改用不含髒話、不雅文字或聯絡方式的名稱。", { reason: registrationName.reason });
-      const email = body.email.toLowerCase().trim();
-      const existing = await db.select({ id: users.userId }).from(users).where(eq(users.email, email)).limit(1);
-      if (existing[0]) throw fail("AUTH_EMAIL_TAKEN");
-      const deletedEmail = await db.select({ id: deletedAccounts.id }).from(deletedAccounts).where(eq(deletedAccounts.identifier, email)).limit(1);
-      if (deletedEmail[0]) throw fail("AUTH_ACCOUNT_DELETED", { message: "此 Email 對應的帳號已遭到刪除，無法重新註冊。" });
+      return startPendingRegistration({
+        email: body.email,
+        password: body.password,
+        passwordHash: hashPassword(body.password),
+        displayName: body.displayName.trim(),
+        termsVersion: terms.version,
+        testerSignup: body.testerSignup,
+        referralCode: body.referralCode,
+        confirmTypoDomain: body.confirmTypoDomain,
+        ip: ctx.ip,
+        userAgent: ctx.req.headers.get("user-agent") ?? "",
+      });
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/auth/register/verify",
+    auth: "none",
+    rate: { limit: 20, windowSec: 600, key: "register-verify" },
+    handler: async (ctx) => {
+      const body = await ctx.json(
+        z.object({
+          email: emailSchema,
+          code: z.string().trim().regex(/^\d{6}$/, "請輸入 6 位數驗證碼"),
+        }),
+      );
+      const pending = await verifyPendingRegistrationCode(body.email, body.code);
+      const terms = (await db.select({ version: legalDocuments.version }).from(legalDocuments).where(eq(legalDocuments.slug, "registration_terms")).limit(1))[0];
+      if (!terms || terms.version !== pending.termsVersion) {
+        throw fail("AUTH_TERMS_UPDATE_REQUIRED", { message: "註冊條款已更新，請重新閱讀最新版本後再註冊。" });
+      }
+      const registrationName = checkDisplayName(pending.displayName);
+      if (!registrationName.ok) throw badRequest("這個名稱不符合 StudyNova 名稱規範，請重新註冊並改用其他名稱。", { reason: registrationName.reason });
 
       const novaId = await createUniqueNovaId();
-      const inserted = await db.transaction(async (tx) => {
-        const createdUsers = await tx.insert(users).values({ novaId, email, passwordHash: hashPassword(body.password), displayName: body.displayName.trim(), role: body.testerSignup ? "tester" : "student" }).returning({ userId: users.userId, novaId: users.novaId, displayName: users.displayName, role: users.role });
-        if (!createdUsers[0]) throw fail("SYS_INTERNAL");
-        await tx.insert(legalConsents).values({ userId: createdUsers[0].userId, documentSlug: "registration_terms", documentVersion: terms.version, consentType: "registration", ip: ctx.ip, userAgent: ctx.req.headers.get("user-agent") ?? "" });
-        return createdUsers;
+      const now = new Date();
+      const user = await db.transaction(async (tx) => {
+        const [claimed] = await tx
+          .delete(pendingEmailRegistrations)
+          .where(
+            and(
+              eq(pendingEmailRegistrations.id, pending.id),
+              eq(pendingEmailRegistrations.codeHash, pending.codeHash),
+              lt(pendingEmailRegistrations.attempts, 5),
+              gt(pendingEmailRegistrations.codeExpiresAt, now),
+            ),
+          )
+          .returning();
+        if (!claimed) {
+          throw fail("AUTH_EMAIL_PENDING_EXPIRED", { message: "這組驗證碼已失效或註冊已完成，請重新登入或重新註冊。" });
+        }
+        const [created] = await tx
+          .insert(users)
+          .values({
+            novaId,
+            email: claimed.email,
+            emailVerifiedAt: now,
+            passwordHash: claimed.passwordHash,
+            displayName: claimed.displayName,
+            role: claimed.testerSignup ? "tester" : "student",
+          })
+          .returning({ userId: users.userId, novaId: users.novaId, displayName: users.displayName, role: users.role });
+        if (!created) throw fail("SYS_INTERNAL");
+        await tx.insert(legalConsents).values({
+          userId: created.userId,
+          documentSlug: "registration_terms",
+          documentVersion: claimed.termsVersion,
+          consentType: "registration",
+          ip: claimed.ip || ctx.ip,
+          userAgent: claimed.userAgent || (ctx.req.headers.get("user-agent") ?? ""),
+        });
+        await tx.insert(userSettings).values({ userId: created.userId }).onConflictDoNothing();
+        return { ...created, tester: claimed.testerSignup, referralCode: claimed.referralCode };
       });
 
-      const user = inserted[0];
-      await db.insert(userSettings).values({ userId: user.userId }).onConflictDoNothing();
-      const tester = body.testerSignup ? true : false;
       await ensureUserEconomy(user.userId);
       await ensureDailyTasks(user.userId);
       await notify({
@@ -121,20 +182,38 @@ export const routes: RouteDef[] = [
         userId: adminId,
         kind: "account",
         title: "👤 新會員註冊",
-        body: `${user.displayName}（${user.novaId}）剛完成註冊，請查看會員資料。`,
+        body: `${user.displayName}（${user.novaId}）剛完成 Email 驗證並註冊，請查看會員資料。`,
         link: `/admin/users/${user.userId}`,
         dedupeKey: `admin-new-user:${user.userId}:${adminId}`,
       })));
       const failedAdminNotifications = adminNotifications.filter((result) => result.status === "rejected");
       if (failedAdminNotifications.length) console.error("[registration] admin notification failed", { userId: user.userId, failed: failedAdminNotifications.length });
       await createSession(user.userId, { ip: ctx.ip, userAgent: ctx.req.headers.get("user-agent") ?? "" });
-      if (body.referralCode) {
-        // Referral rewards must never fail registration; log and move on.
-        await handleReferralRegistration({ inviteeId: user.userId, inviteeDisplayName: user.displayName, code: body.referralCode }).catch((err) =>
+      if (user.referralCode) {
+        await handleReferralRegistration({ inviteeId: user.userId, inviteeDisplayName: user.displayName, code: user.referralCode }).catch((err) =>
           console.error("[registration] referral failed", { userId: user.userId, err }),
         );
       }
-      return { userId: user.userId, novaId: user.novaId, displayName: user.displayName, role: user.role, tester, onboarded: false };
+      return {
+        userId: user.userId,
+        novaId: user.novaId,
+        displayName: user.displayName,
+        role: user.role,
+        tester: user.tester,
+        onboarded: false,
+        emailVerified: true,
+      };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/auth/register/resend",
+    auth: "none",
+    rate: { limit: 10, windowSec: 600, key: "register-resend" },
+    handler: async (ctx) => {
+      const body = await ctx.json(z.object({ email: emailSchema }));
+      return resendPendingRegistration(body.email);
     },
   }),
 
@@ -168,6 +247,15 @@ export const routes: RouteDef[] = [
       // Generic error – never disclose whether the account exists.
       const generic = fail("AUTH_INVALID_CREDENTIALS");
       if (!user) {
+        if (isEmail) {
+          const pending = (await db.select().from(pendingEmailRegistrations).where(eq(pendingEmailRegistrations.email, identifier.toLowerCase())).limit(1))[0];
+          if (pending && pending.pendingExpiresAt > new Date() && verifyPassword(body.password, pending.passwordHash)) {
+            throw fail("AUTH_EMAIL_VERIFICATION_REQUIRED", {
+              message: "你的註冊還差 Email 驗證，帳號尚未正式建立。請回到註冊頁輸入 6 位數驗證碼；沒看到信也請檢查垃圾郵件／促銷內容。",
+              details: { email: pending.email },
+            });
+          }
+        }
         hashPassword("timing-equalizer");
         throw generic;
       }
