@@ -64,7 +64,6 @@ export function LogoMark({ size = 60, glow = true }: { size?: number; glow?: boo
  *  （白色方塊＋青綠 SN＋白色 StudyNova），因為正常版的深藍 Study
  *  和青綠方塊在青綠側欄上幾乎看不見（Wei 2026-12-11 21:33）。
  *  其他 call site（白／淺色背景）都用 default。白色橫式舊檔
- *  studynova-logo-horizontal-white.webp 仍是不接線的備份，不要接
  *  （見 tests/sidebar-logo.test.ts）。
  *  比例：新圖檔實為 2092x600（3.487:1），width/height 屬性必須是
  *  3.487:1；舊的 3:1 是上一版圖檔的比例。`size` 是縮放係數

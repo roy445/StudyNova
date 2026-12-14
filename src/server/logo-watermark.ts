@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, platformSettings } from "@/db/schema";
 
-const LOGO_PATH = join(process.cwd(), "public", "brand", "studynova-logo-square-192.png");
+const LOGO_PATH = join(process.cwd(), "public", "brand", "studynova-logo-sn-mark.png");
 export type WatermarkScope = "ai-images" | "pdf-exports" | "docx-exports" | "xlsx-exports";
 type WatermarkConfig = { enabled?: boolean; freeMembers?: boolean; proMembers?: boolean; scope?: WatermarkScope[] };
 const DEFAULT_SCOPE: WatermarkScope[] = ["ai-images", "pdf-exports", "docx-exports", "xlsx-exports"];

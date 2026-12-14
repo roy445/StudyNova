@@ -91,7 +91,7 @@ export const textbookEditions = pgTable("textbook_editions", {
   version: text("version").notNull().default(""),
   volume: text("volume").notNull().default(""),
   coverObjectId: uuid("cover_object_id").references(() => storageObjects.id, { onDelete: "set null" }),
-  coverUrl: text("cover_url").notNull().default("/brand/studynova-logo-square.png"),
+  coverUrl: text("cover_url").notNull().default("/brand/studynova-logo-sn-mark.png"),
   description: text("description").notNull().default(""),
   isbn: text("isbn").notNull().default(""),
   metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),

@@ -167,7 +167,7 @@ export const routes: RouteDef[] = [
     }
   } }),
   route({ method: "POST", path: "/admin/textbooks", auth: "admin", handler: async (ctx) => {
-    const body = await ctx.json(z.object({ ...stageScope.shape, subjectId: idSchema, publisher: z.string().min(1).max(120), version: z.string().max(120).default(""), volume: z.string().max(80).default(""), coverUrl: z.string().url().or(z.literal("/brand/studynova-logo-square.png")).default("/brand/studynova-logo-square.png"), description: z.string().max(2000).default(""), isbn: z.string().max(80).default(""), sortOrder: z.number().int().default(0) }));
+    const body = await ctx.json(z.object({ ...stageScope.shape, subjectId: idSchema, publisher: z.string().min(1).max(120), version: z.string().max(120).default(""), volume: z.string().max(80).default(""), coverUrl: z.string().url().or(z.literal("/brand/studynova-logo-sn-mark.png")).default("/brand/studynova-logo-sn-mark.png"), description: z.string().max(2000).default(""), isbn: z.string().max(80).default(""), sortOrder: z.number().int().default(0) }));
     try {
       const row = (await db.insert(textbookEditions).values(body).returning())[0];
       if (!row) throw new Error("textbook_editions insert returned no row");

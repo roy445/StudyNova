@@ -26,7 +26,7 @@ export function brandAssetUrl(path: string): string {
 
 /* 品牌識別：LOGO＝方形標誌（PNG，各家信箱都支援）；IP＝Novi 頭像
    （/brand/novi-stellar-avatar.png，全站 Novi 頭像同一張）。 */
-export const STUDY_NOVA_LOGO_URL = "/brand/studynova-logo-square.png";
+export const STUDY_NOVA_LOGO_URL = "/brand/studynova-logo-sn-mark.png";
 export const STUDY_NOVA_NOVI_AVATAR_URL = "/brand/novi-stellar-avatar.png";
 export const STUDY_NOVA_CONTACT_EMAIL = "r03259468@gmail.com";
 

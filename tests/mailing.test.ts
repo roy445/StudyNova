@@ -234,7 +234,7 @@ describe("branded email shell", () => {
   it("has the StudyNova logo, the Novi IP, the current palette and a formal footer", () => {
     const html = mailingHtmlShell({ bodyHtml: "<p>嗨</p>" });
     // LOGO（方形標誌，絕對網址）與 IP（Novi 頭像，絕對網址）
-    expect(html).toContain("https://study-nova-psi.vercel.app/brand/studynova-logo-square.png");
+    expect(html).toContain("https://study-nova-psi.vercel.app/brand/studynova-logo-sn-mark.png");
     expect(html).toContain("https://study-nova-psi.vercel.app/brand/novi-stellar-avatar.png");
     expect(html).toContain('alt="StudyNova"');
     expect(html).toContain('alt="Novi"');
@@ -333,7 +333,7 @@ describe("rendered sample email", () => {
     const body = renderTemplate(template.body, values).rendered;
     const html = mailingHtmlShell({ bodyHtml: body });
     expect(subject).toContain("2026-12-20");
-    expect(html).toContain("studynova-logo-square.png");
+    expect(html).toContain("studynova-logo-sn-mark.png");
     expect(html).toContain("novi-stellar-avatar.png");
     expect(html).toContain("帳號即將刪除");
     expect(html).toContain("請在 2026-12-20 前重新登入");
@@ -950,7 +950,7 @@ describeScratch("resolveMailingRecipients (scratch Postgres)", () => {
       expect(preview.missingVariables).toEqual([]);
       expect(preview.body).toContain(`請在 ${deadline} 前重新登入`);
       expect(preview.body).not.toContain("{{");
-      expect(preview.html).toContain("studynova-logo-square.png");
+      expect(preview.html).toContain("studynova-logo-sn-mark.png");
       expect(preview.html).toContain("novi-stellar-avatar.png");
       expect(preview.html).toContain("帳號即將刪除");
       expect(preview.html).toContain("StudyNova 團隊 敬上");

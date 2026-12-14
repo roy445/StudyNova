@@ -74,7 +74,7 @@ export type { ArtifactKind, FoundVocabItem, NoteLine, WordbankItem } from "./not
 export { NOVI_STICKER_CATALOG, isNoviStickerKind, parseStickerKinds } from "./novi-sticker-catalog";
 export type { NoviStickerKind } from "./novi-sticker-catalog";
 
-const LOGO_PATH = join(process.cwd(), "public", "brand", "studynova-logo-square-192.png");
+const LOGO_PATH = join(process.cwd(), "public", "brand", "studynova-logo-sn-mark.png");
 const STICKER_PNG_PATH = join(process.cwd(), "public", "brand", "novi-stellar-avatar.png");
 
 let cachedLogoBytes: Buffer | null | undefined;
