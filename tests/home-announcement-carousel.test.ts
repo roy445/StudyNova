@@ -87,8 +87,8 @@ describe("carousel wiring", () => {
     // .landing-carousel-dot CSS class — the dot buttons (with per-slide
     // aria-labels and aria-current on the active one) are still there.
     expect(source).toContain("aria-label={`第 ${i + 1} 則公告：${item.title}`}");
-    expect(source).toContain('w-6 bg-[#0E9F8A]');
-    expect(source).toContain('w-2 bg-[#cbd5e1]');
+    expect(source).toContain('w-7 bg-[#ff5d8f]');
+    expect(source).toContain('w-2.5 bg-[#b8d8cf]');
     // One announcement is a static card: no controls, no rotation.
     expect(source).toContain("showControls = total > 1");
     expect(source).toContain("if (!active) return null");

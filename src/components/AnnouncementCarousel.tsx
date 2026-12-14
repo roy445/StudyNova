@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { announcementExcerpt, formatAnnouncementDateOnly, isImportantAnnouncement } from "@/lib/announcement-display";
+import { NoviAvatar } from "@/components/brand";
 import {
   CAROUSEL_ROTATE_MS,
   clampCarouselIndex,
@@ -118,20 +119,28 @@ export default function AnnouncementCarousel({ items, directLinks = true }: { it
         <Link
           key={active.id}
           href={directLinks ? `/announcements/${active.id}` : `/login?next=${encodeURIComponent(`/announcements/${active.id}`)}`}
-          className="announcement-slide focus-ring block rounded-[24px] border-2 border-[#1e293b] bg-white p-4 shadow-[0_4px_0_#1e293b] transition hover:-translate-y-0.5"
+          className="announcement-slide focus-ring relative block overflow-hidden rounded-[26px] bg-gradient-to-br from-[#b8f1dd] via-[#e6fff5] to-[#fff3b0] p-4 shadow-[0_10px_28px_rgba(7,59,51,.16)] transition hover:-translate-y-0.5 sm:p-5"
           role="group"
           aria-roledescription="slide"
           aria-label={`第 ${safeIndex + 1} 則公告，共 ${total} 則`}
         >
-          <div className="flex flex-wrap items-center gap-2">
-            {active.pinned && <span className="rounded-full bg-[#D9F2EE] px-2 py-0.5 text-[11px] font-bold text-[#0B3D36]">置頂</span>}
-            {safeIndex === 0 && <span className="rounded-full bg-[#FFE4E0] px-2 py-0.5 text-[11px] font-bold text-[#7A2E25]">最新</span>}
-            {isImportantAnnouncement(active) && <span className="rounded-full bg-[#DC2626] px-2 py-0.5 text-[11px] font-bold text-white">重要</span>}
-            <span className="text-[11px] text-[#64748B]">{formatAnnouncementDateOnly(active.startsAt)}</span>
+          <span className="pointer-events-none absolute -right-4 -top-6 size-24 rounded-full bg-white/40" aria-hidden="true" />
+          <div className="relative flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                {active.pinned && <span className="rounded-full bg-[#ff5d8f] px-2.5 py-0.5 text-[11px] font-black text-white shadow">📌 置頂</span>}
+                {safeIndex === 0 && <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-black text-[#0B7A6B] shadow">最新</span>}
+                {isImportantAnnouncement(active) && <span className="rounded-full bg-[#DC2626] px-2.5 py-0.5 text-[11px] font-black text-white shadow">重要</span>}
+                <span className="text-[11px] font-bold text-[#47635c]">{formatAnnouncementDateOnly(active.startsAt)}</span>
+              </div>
+              <p className="mt-2 text-xs font-black tracking-wide text-[#0B7A6B]">Novi 報報</p>
+              <h3 className="mt-0.5 break-words text-xl font-black leading-snug text-[#12332c] [overflow-wrap:anywhere]">{active.title}</h3>
+            </div>
+            <span className="shrink-0 rotate-3" aria-hidden="true"><NoviAvatar size={72} state="happy" /></span>
           </div>
-          <h3 className="mt-2 break-words text-base font-bold text-[#1e293b] [overflow-wrap:anywhere]">{active.title}</h3>
-          <p className="mt-1 line-clamp-2 break-words text-sm leading-6 text-[#64748B]">{announcementExcerpt(active.body)}</p>
-          <p className="mt-2 text-xs font-bold text-[#0B7A6B]">查看完整詳情 →</p>
+          {announcementExcerpt(active.body) && (
+            <p className="relative mt-3 line-clamp-2 -rotate-1 break-words rounded-2xl bg-white px-4 py-2.5 text-sm font-bold leading-6 text-[#334155] shadow-[0_6px_16px_rgba(7,59,51,.14)]">{announcementExcerpt(active.body)} <span className="text-[#0B7A6B]">點我看看 →</span></p>
+          )}
         </Link>
       </div>
       {showControls && (
@@ -150,7 +159,7 @@ export default function AnnouncementCarousel({ items, directLinks = true }: { it
                 key={item.id}
                 type="button"
                 onClick={() => setIndex(i)}
-                className={`h-2 rounded-full transition ${i === safeIndex ? "w-6 bg-[#0E9F8A]" : "w-2 bg-[#cbd5e1] hover:bg-[#7CC7E8]"}`}
+                className={`h-2.5 rounded-full transition ${i === safeIndex ? "w-7 bg-[#ff5d8f]" : "w-2.5 bg-[#b8d8cf] hover:bg-[#0E9F8A]"}`}
                 aria-label={`第 ${i + 1} 則公告：${item.title}`}
                 aria-current={i === safeIndex ? true : undefined}
               />

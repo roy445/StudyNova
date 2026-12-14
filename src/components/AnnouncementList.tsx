@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Badge, Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
-import { Wordmark } from "@/components/brand";
+import { NoviAvatar, Wordmark } from "@/components/brand";
 import { useApi } from "@/lib/api";
 import {
   announcementCategoryLabel,
@@ -38,13 +38,14 @@ export default function AnnouncementList({ guest = false }: { guest?: boolean })
   const announcements = result.data?.announcements ?? [];
   return (
     <main className="mx-auto w-full max-w-4xl space-y-4 pb-28 pt-2 sm:py-6 sm:pb-10">
-      <header className="glass-soft flex flex-col items-start gap-3 overflow-hidden p-4 sm:flex-row sm:items-center sm:gap-4">
+      <header className="relative flex flex-col items-start gap-3 overflow-hidden rounded-[28px] bg-gradient-to-br from-[#b8f1dd] via-[#e6fff5] to-[#fff3b0] p-5 shadow-[0_10px_28px_rgba(7,59,51,.14)] sm:flex-row sm:items-center sm:gap-4">
         <div className="max-w-[220px] shrink-0 sm:max-w-[240px]"><Wordmark size={28} /></div>
         <div className="min-w-0">
-          <p className="text-xs font-bold tracking-[.2em] text-[#0b6fa4]">ANNOUNCEMENTS</p>
-          <h1 className="mt-1 text-2xl font-black sm:text-3xl">公告</h1>
+          <p className="inline-block rounded-full bg-[#ff5d8f] px-3 py-1 text-xs font-black text-white shadow">Novi 報報</p>
+          <h1 className="mt-2 text-3xl font-black text-[#12332c] sm:text-4xl">公告</h1>
           <p className="mt-2 text-sm text-muted">{guest ? "這裡是公開公告；登入後可以看到全部公告。" : "新功能、使用體驗改善與節慶活動，都會在這裡告訴你。"}</p>
         </div>
+        <span className="ml-auto shrink-0 rotate-3" aria-hidden="true"><NoviAvatar size={84} state="happy" /></span>
       </header>
 
       <div className="space-y-3">
@@ -55,17 +56,17 @@ export default function AnnouncementList({ guest = false }: { guest?: boolean })
           return (
             <Link key={item.id} href={`/announcements/${item.id}`} className="focus-ring block rounded-[24px]">
               <Card
-                className={`transition hover:-translate-y-0.5 hover:border-teal-200/50 ${important ? "!border-[#fca5a5] !bg-[#fff7f7]" : ""}`}
+                className={`!rounded-[26px] !border-0 shadow-[0_10px_24px_rgba(7,59,51,.12)] transition hover:-translate-y-1 hover:rotate-0 ${important ? "!bg-[#fff7f9] ring-2 ring-[#ff5d8f]/50" : ""}`}
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={important ? "rose" : "teal"}>{announcementImportanceLabel(item)}</Badge>
                   <Badge tone="cyan">{announcementCategoryLabel(item.category)}</Badge>
-                  {item.pinned && <Badge tone="gold">置頂</Badge>}
+                  {item.pinned && <span className="rounded-full bg-[#ff5d8f] px-2.5 py-0.5 text-[11px] font-black text-white shadow">📌 置頂</span>}
                   {dateLabel && <span className="ml-auto text-xs text-muted">{dateLabel}</span>}
                 </div>
-                <h2 className="mt-2 break-words text-lg font-bold leading-snug text-[#1e293b] [overflow-wrap:anywhere]">{item.title}</h2>
-                {excerpt && <p className="mt-1 line-clamp-2 break-words text-sm leading-6 text-muted">{excerpt}</p>}
-                <p className="mt-3 text-xs font-bold text-[#0b6fa4]">查看完整詳情 →</p>
+                <h2 className="mt-3 break-words text-xl font-black leading-snug text-[#12332c] [overflow-wrap:anywhere]">{item.title}</h2>
+                {excerpt && <p className="mt-3 line-clamp-2 break-words rounded-2xl bg-[#e6fff5] px-4 py-3 text-sm font-semibold leading-6 text-[#334155]">{excerpt}</p>}
+                <p className="mt-3 text-sm font-black text-[#0B7A6B]">點我看看 →</p>
               </Card>
             </Link>
           );

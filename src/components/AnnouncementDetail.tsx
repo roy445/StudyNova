@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Badge, Card, ErrorState, Skeleton, useToast } from "@/components/ui";
-import { Wordmark } from "@/components/brand";
+import { NoviAvatar, Wordmark } from "@/components/brand";
 import { useApi } from "@/lib/api";
 import {
   announcementCategoryLabel,
@@ -33,10 +33,11 @@ export type AnnouncementDetailItem = {
   endsAt?: string | null;
 };
 
-function BodyParagraph({ text }: { text: string }) {
+const BUBBLE_TONES = ["bg-[#e6fff5]", "bg-[#fff7d6]", "bg-[#ffeef5]", "bg-[#e8f4ff]"];
+function BodyParagraph({ text, index = 0 }: { text: string; index?: number }) {
   const toast = useToast();
   return (
-    <p className="whitespace-pre-wrap break-words text-[15px] leading-8 text-slate-700 [overflow-wrap:anywhere]">
+    <p className={`whitespace-pre-wrap break-words rounded-[20px] px-4 py-3.5 text-[15px] font-medium leading-8 text-slate-700 shadow-[0_4px_14px_rgba(7,59,51,.07)] [overflow-wrap:anywhere] sm:px-5 ${BUBBLE_TONES[index % BUBBLE_TONES.length]}`}>
       {linkifyAnnouncementBody(text).map((segment, index) =>
         segment.kind === "url" ? (
           <span key={index} className="inline-flex max-w-full flex-wrap items-center gap-1 align-baseline">
@@ -157,7 +158,7 @@ export default function AnnouncementDetail({ id, guest = false }: { id: string; 
         </button>
       </div>
 
-      <Card className="overflow-hidden !p-0">
+      <Card className="overflow-hidden !rounded-[28px] !border-0 !p-0 shadow-[0_14px_36px_rgba(7,59,51,.16)]">
         {image && !imageBroken && (
           // eslint-disable-next-line @next/next/no-img-element -- 公告圖片是後台填的任意網址，無法用 next/image 最佳化
           <img
@@ -168,19 +169,23 @@ export default function AnnouncementDetail({ id, guest = false }: { id: string; 
             onError={() => setImageBroken(true)}
           />
         )}
-        <div className="p-5 sm:p-8">
-          <div className="mb-5 flex flex-wrap items-center gap-3">
+        <div className="bg-gradient-to-br from-[#b8f1dd] via-[#e6fff5] to-[#fff3b0] p-5 pb-4 sm:p-8 sm:pb-5">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="max-w-[200px] shrink"><Wordmark size={26} /></div>
+            <span className="rounded-full bg-[#ff5d8f] px-3 py-1 text-xs font-black text-white shadow">Novi 報報</span>
             <span className="text-xs font-bold tracking-[.18em] text-[#0b6fa4]">{announcementTypeLabel(item.announcementType)}</span>
+            <span className="ml-auto shrink-0 rotate-3" aria-hidden="true"><NoviAvatar size={72} state="happy" /></span>
           </div>
+        </div>
+        <div className="p-5 pt-4 sm:p-8 sm:pt-5">
 
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={important ? "rose" : "teal"}>{announcementImportanceLabel(item)}</Badge>
             <Badge tone="cyan">{announcementCategoryLabel(item.category)}</Badge>
-            {item.pinned && <Badge tone="gold">置頂</Badge>}
+            {item.pinned && <span className="rounded-full bg-[#ff5d8f] px-2.5 py-0.5 text-[11px] font-black text-white shadow">📌 置頂</span>}
           </div>
 
-          <h1 className="mt-3 break-words text-[26px] font-black leading-snug text-[#1e293b] [overflow-wrap:anywhere] sm:text-4xl sm:leading-tight">
+          <h1 className="mt-3 break-words text-[28px] font-black leading-snug text-[#12332c] [overflow-wrap:anywhere] sm:text-4xl sm:leading-tight">
             {item.title}
           </h1>
 
@@ -193,7 +198,7 @@ export default function AnnouncementDetail({ id, guest = false }: { id: string; 
 
           <div className="mt-6 space-y-4">
             {paragraphs.length > 0 ? (
-              paragraphs.map((paragraph, index) => <BodyParagraph key={index} text={paragraph} />)
+              paragraphs.map((paragraph, index) => <BodyParagraph key={index} text={paragraph} index={index} />)
             ) : (
               <p className="text-[15px] leading-8 text-slate-700">這則公告沒有內文。</p>
             )}
@@ -202,7 +207,7 @@ export default function AnnouncementDetail({ id, guest = false }: { id: string; 
           {tags.length > 0 && (
             <div className="mt-6 flex flex-wrap gap-2">
               {tags.map((tag) => (
-                <span key={tag} className="rounded-full bg-[#d9f2ee] px-3 py-1 text-xs font-semibold text-[#0b6fa4]">
+                <span key={tag} className="rounded-full bg-[#ffeef5] px-3 py-1 text-xs font-black text-[#c2437a] shadow-sm">
                   #{tag}
                 </span>
               ))}
@@ -215,14 +220,14 @@ export default function AnnouncementDetail({ id, guest = false }: { id: string; 
                 href={cta.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="focus-ring mt-8 inline-flex min-h-12 items-center justify-center rounded-full bg-[#0e9f8a] px-6 text-[15px] font-extrabold text-white shadow-[0_3px_0_#0b3d36] transition hover:bg-[#0b7a6b]"
+                className="focus-ring mt-8 flex min-h-13 w-full items-center justify-center rounded-2xl bg-[#0a7a68] px-6 py-3.5 text-base font-black text-white shadow-[0_8px_20px_rgba(10,122,104,.35)] transition hover:-translate-y-0.5 hover:bg-[#0b7a6b]"
               >
                 {cta.label} ↗
               </a>
             ) : (
               <Link
                 href={guest && cta.href.startsWith("/") && cta.href !== "/" && !cta.href.startsWith("/faq") ? `/login?next=${encodeURIComponent(cta.href)}` : cta.href}
-                className="focus-ring mt-8 inline-flex min-h-12 items-center justify-center rounded-full bg-[#0e9f8a] px-6 text-[15px] font-extrabold text-white shadow-[0_3px_0_#0b3d36] transition hover:bg-[#0b7a6b]"
+                className="focus-ring mt-8 flex min-h-13 w-full items-center justify-center rounded-2xl bg-[#0a7a68] px-6 py-3.5 text-base font-black text-white shadow-[0_8px_20px_rgba(10,122,104,.35)] transition hover:-translate-y-0.5 hover:bg-[#0b7a6b]"
               >
                 {cta.label}
               </Link>
