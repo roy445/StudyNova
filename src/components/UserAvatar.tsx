@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { AvatarFrame } from "./AvatarFrame";
 import { DefaultRobotAvatar } from "./DefaultRobotAvatar";
+import { CHEST_AVATAR_LABELS, ChestAvatar, isChestAvatarCode } from "./ChestAvatar";
 import { uploadedAvatarUrl } from "@/lib/avatar-upload";
 
 type UserAvatarProps = {
@@ -21,12 +22,6 @@ type UserAvatarProps = {
   onImageError?: () => void;
   size?: number;
   className?: string;
-};
-
-const CHEST_AVATAR_STYLE: Record<string, { bg: string; badge: string; label: string }> = {
-  "chest-silver-novi": { bg: "linear-gradient(135deg,#e2e8f0,#94a3b8)", badge: "🌙", label: "銀月 Novi" },
-  "chest-aurora-novi": { bg: "linear-gradient(135deg,#6ee7b7,#a78bfa)", badge: "🌌", label: "極光 Novi" },
-  "chest-legend-novi": { bg: "linear-gradient(135deg,#fde68a,#f59e0b)", badge: "👑", label: "傳說 Novi" },
 };
 
 /**
@@ -49,10 +44,11 @@ export function UserAvatar({ userId, avatarSeed, displayName, frameCode, avatarU
       className={`relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-[#d9f2ee] shadow-sm ${className}`}
       style={{ width: size, height: size, position: "relative", display: "inline-grid", placeItems: "center", flexShrink: 0, overflow: "hidden", borderRadius: 9999, background: "#d9f2ee" }}
     >
-      {chestAvatarCode && CHEST_AVATAR_STYLE[chestAvatarCode] ? (
-        <span className="relative grid h-full w-full place-items-center" style={{ background: CHEST_AVATAR_STYLE[chestAvatarCode].bg }} title={CHEST_AVATAR_STYLE[chestAvatarCode].label}>
-          <DefaultRobotAvatar seed={robotSeed} size={size} />
-          <span aria-hidden="true" className="absolute bottom-0 right-0 text-[0.85em] leading-none" style={{ fontSize: Math.max(10, size * 0.34) }}>{CHEST_AVATAR_STYLE[chestAvatarCode].badge}</span>
+      {isChestAvatarCode(chestAvatarCode) ? (
+        // 寶箱專屬 Novi：三款各有專屬造型（兜帽／極光緞帶／皇冠王座），
+        // 不再是預設機器人換底色加徽章。裝備資格仍由伺服器 owned-only 把關。
+        <span className="relative grid h-full w-full place-items-center" title={CHEST_AVATAR_LABELS[chestAvatarCode]}>
+          <ChestAvatar code={chestAvatarCode} size={size} />
         </span>
       ) : showImage && imageUrl ? (
         <Image
@@ -76,7 +72,7 @@ export function UserAvatar({ userId, avatarSeed, displayName, frameCode, avatarU
       ) : (
         <DefaultRobotAvatar seed={robotSeed} size={size} />
       )}
-      {imageFailed && (
+      {imageFailed && !isChestAvatarCode(chestAvatarCode) && (
         <span aria-label="上傳頭像載入失敗" title="上傳頭像載入失敗，請重新整理或重新上傳" className="absolute bottom-0 right-0 grid h-4 w-4 place-items-center rounded-full bg-[#e5484d] text-[10px] font-black text-white">!</span>
       )}
     </span>
