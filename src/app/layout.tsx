@@ -16,7 +16,7 @@ export const metadata: Metadata = {
       { url: "/icon-192.png", type: "image/png", sizes: "192x192" },
       { url: "/icon-512.png", type: "image/png", sizes: "512x512" },
     ],
-    apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }],
+    apple: [{ url: "/apple-touch-icon.png?v=sn-logo-2026-12-15", type: "image/png", sizes: "180x180" }],
   },
   appleWebApp: { capable: true, title: "StudyNova", statusBarStyle: "black-translucent" },
   openGraph: {

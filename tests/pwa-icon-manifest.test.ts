@@ -22,12 +22,12 @@ describe("PWA install icon (Wei 2026-12-11): new logo + new brand colors", () =>
       icons: Array<{ src: string; sizes: string; type: string; purpose: string }>;
     };
     const bySrc = new Map(manifest.icons.map((icon) => [icon.src, icon]));
-    expect(bySrc.get("/icon-192.png")?.purpose).toBe("any");
-    expect(bySrc.get("/icon-192.png")?.sizes).toBe("192x192");
-    expect(bySrc.get("/icon-512.png")?.purpose).toBe("any");
-    expect(bySrc.get("/icon-512.png")?.sizes).toBe("512x512");
-    expect(bySrc.get("/icon-512-maskable.png")?.purpose).toBe("maskable");
-    expect(bySrc.get("/icon-512-maskable.png")?.sizes).toBe("512x512");
+    expect(bySrc.get("/icon-192.png?v=sn-logo-2026-12-15")?.purpose).toBe("any");
+    expect(bySrc.get("/icon-192.png?v=sn-logo-2026-12-15")?.sizes).toBe("192x192");
+    expect(bySrc.get("/icon-512.png?v=sn-logo-2026-12-15")?.purpose).toBe("any");
+    expect(bySrc.get("/icon-512.png?v=sn-logo-2026-12-15")?.sizes).toBe("512x512");
+    expect(bySrc.get("/icon-512-maskable.png?v=sn-logo-2026-12-15")?.purpose).toBe("maskable");
+    expect(bySrc.get("/icon-512-maskable.png?v=sn-logo-2026-12-15")?.sizes).toBe("512x512");
     for (const icon of manifest.icons) expect(icon.type).toBe("image/png");
   });
 
@@ -46,7 +46,7 @@ describe("PWA install icon (Wei 2026-12-11): new logo + new brand colors", () =>
 
   it("layout points the Apple touch icon at the opaque teal file (transparent would render black on iOS)", () => {
     const layout = read("src/app/layout.tsx");
-    expect(layout).toContain('"/apple-touch-icon.png"');
+    expect(layout).toContain('"/apple-touch-icon.png?v=sn-logo-2026-12-15"');
     expect(layout).toContain('"180x180"');
     expect(layout).toContain('"/icon-192.png"');
     expect(layout).toContain('"/icon-512.png"');
