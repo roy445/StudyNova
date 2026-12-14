@@ -82,7 +82,7 @@ function ExamVocabularyPageContent() {
   const toast = useToast(); const catalog = useApi<Catalog>("/exam-vocabulary/catalog"); const router = useRouter(); const searchParams = useSearchParams(); const requestedSet = searchParams.get("set");
   const [selectedSet, setSelectedSet] = useState(""); const detail = useApi<Detail>(selectedSet ? `/exam-vocabulary/${selectedSet}` : null, [selectedSet]);
   const progress = useApi<Progress>(selectedSet ? `/exam-vocabulary/${selectedSet}/progress` : null, [selectedSet]);
-  const [unit, setUnit] = useState("all"); const [mode, setMode] = useState<Mode>("cards"); const [view, setView] = useState<ViewMode>("flashcard");
+  const [unit, setUnit] = useState("all"); const unitScrollRef = useRef<HTMLDivElement>(null); const [unitScrollRatio, setUnitScrollRatio] = useState(0); const [unitScrollable, setUnitScrollable] = useState(false); const syncUnitSlider = () => { const el = unitScrollRef.current; if (!el) return; const max = el.scrollWidth - el.clientWidth; setUnitScrollable(max > 4); setUnitScrollRatio(max > 0 ? el.scrollLeft / max : 0); }; const [mode, setMode] = useState<Mode>("cards"); const [view, setView] = useState<ViewMode>("flashcard");
   const [index, setIndex] = useState(0); const [revealed, setRevealed] = useState(false); const [locked, setLocked] = useState(false); const [speakingWord, setSpeakingWord] = useState<string | null>(null); const speakWord = (word: string) => { setSpeakingWord(word); speak(word, () => setSpeakingWord((prev) => (prev === word ? null : prev))); }; const [answer, setAnswer] = useState(""); const [feedback, setFeedback] = useState<string | null>(null); const [reviewProgress, setReviewProgress] = useState<{ fetched: Progress | null; map: Progress["progress"] }>({ fetched: null, map: {} }); const [session, setSession] = useState<{ key: string; ids: string[]; progressLoaded: boolean; answered: number }>({ key: "", ids: [], progressLoaded: false, answered: 0 });
   const [pdfBusy, setPdfBusy] = useState(false); const [tipOpen, setTipOpen] = useState(false); const [aiItemId, setAiItemId] = useState<string | null>(null); const [aiReply, setAiReply] = useState(""); const [aiQuestion, setAiQuestion] = useState(""); const [aiBusy, setAiBusy] = useState(false);
   const [sessionWrong, setSessionWrong] = useState<string[]>([]);
@@ -104,6 +104,7 @@ function ExamVocabularyPageContent() {
   const progressMap = reviewProgress.map;
   const sessionKey = `${selectedSet}|${unit}`;
   useEffect(() => { document.querySelector(`[data-unit-option="${unit}"]`)?.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" }); }, [unit, selectedSet]);
+  useEffect(() => { const frame = window.requestAnimationFrame(syncUnitSlider); window.addEventListener("resize", syncUnitSlider); return () => { window.cancelAnimationFrame(frame); window.removeEventListener("resize", syncUnitSlider); }; }, [detail.data, selectedSet]);
   const unitOptions = detail.data ? [{ id: "all", title: "全部單元", count: detail.data.items.length }, ...detail.data.units.map((item) => ({ id: item.id, title: item.title, count: detail.data!.items.filter((word) => word.unitId === item.id).length }))] : [];
   const sessionItems = (detail.data?.items ?? []).filter((item) => unit === "all" || item.unitId === unit);
   if (session.key !== sessionKey) { setSession({ key: sessionKey, ids: sortVocabItemsByDue(sessionItems, progressMap).map((item) => item.id), progressLoaded: Boolean(progress.data), answered: 0 }); } else if (progress.data && !session.progressLoaded && session.answered === 0) { setSession({ ...session, ids: sortVocabItemsByDue(sessionItems, progressMap).map((item) => item.id), progressLoaded: true }); }
@@ -209,26 +210,27 @@ function ExamVocabularyPageContent() {
             <h2 className="mt-1 break-words text-[19px] font-black">{detail.data.set.title}</h2>
             <p className="mt-1 text-[12.5px] leading-relaxed text-[#a7c9c0]">{detail.data.set.unitCount} 單元・{detail.data.items.length.toLocaleString()} 字・選擇單元與學習模式，或產生正式 PDF 總覽</p>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <button type="button" disabled={pdfBusy} onClick={() => void exportPdf(false)} className="h-11 rounded-xl bg-[#0e9f8a] px-4 text-sm font-extrabold text-white transition hover:bg-[#0b7a6b] disabled:opacity-60">{pdfBusy ? "產生中…" : "下載 PDF"}</button>
-            <button type="button" disabled={pdfBusy} onClick={() => void exportPdf(true)} className="h-11 rounded-xl border-[1.5px] border-[#5eead4] bg-transparent px-4 text-sm font-extrabold text-[#5eead4] transition hover:bg-white/10 disabled:opacity-60">列印／匯出</button>
-          </div>
         </div>
         <div className="rounded-2xl border border-white/15 bg-white/[.06] p-3.5">
-          <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
+          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-[15px] font-black tracking-wide text-white">選擇單元</h3>
-            <p className="text-xs font-bold text-[#5eead4]">目前：{unit === "all" ? "全部單元" : detail.data.units.find((item) => item.id === unit)?.title ?? "全部單元"}・{items.length.toLocaleString()} 字</p>
+            <p className="text-[12px] font-bold text-[#a7c9c0]">目前：{unit === "all" ? "全部單元" : detail.data.units.find((item) => item.id === unit)?.title ?? "全部單元"}・{items.length.toLocaleString()} 字</p>
           </div>
-          <div className="flex snap-x gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="選擇單元">
+          <p className="mb-2.5 text-[12.5px] text-[#a7c9c0]">點選單元切換範圍，左右滑動看更多。</p>
+          <div ref={unitScrollRef} onScroll={syncUnitSlider} className="flex snap-x gap-2 overflow-x-auto pb-1 pr-10 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="選擇單元">
             {unitOptions.map((option) => {
               const isSelected = unit === option.id;
-              return <button key={option.id} type="button" data-unit-option={option.id} aria-pressed={isSelected} onClick={() => { setUnit(option.id); setIndex(0); resetCard(); }} className={`min-w-[132px] max-w-[180px] shrink-0 snap-start rounded-2xl border-2 p-3 text-left transition ${isSelected ? "border-[#f6c453] bg-[#f6c453] text-[#422006] shadow-[0_4px_0_rgba(0,0,0,.25)]" : "border-white/20 bg-white/10 text-[#ecfdf5] hover:border-[#5eead4] hover:bg-white/15"}`}>
+              return <button key={option.id} type="button" data-unit-option={option.id} aria-pressed={isSelected} onClick={() => { setUnit(option.id); setIndex(0); resetCard(); }} className={`min-h-[64px] min-w-[128px] max-w-[190px] shrink-0 snap-start rounded-2xl border p-3 text-left transition active:scale-[.98] ${isSelected ? "border-[#f6c453] bg-[#f6c453] text-[#422006]" : "border-white/20 bg-white/[.08] text-[#ecfdf5] hover:border-white/40 hover:bg-white/[.14]"}`}>
                 <span className="flex items-center justify-between gap-2"><MarqueeText text={option.title} className="min-w-0 text-sm font-black" />{isSelected && <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#422006] text-[11px] font-black text-[#f6c453]">✓</span>}</span>
                 <span className={`mt-1 block text-xs font-bold ${isSelected ? "text-[#713f12]" : "text-[#a7c9c0]"}`}>{option.count.toLocaleString()} 個單字</span>
               </button>;
             })}
           </div>
-          <p className="mt-2 text-[11px] text-[#a7c9c0]">左右滑動看更多單元；下載 PDF 會跟隨目前選擇的單元。</p>
+          {unitScrollable && <input type="range" min={0} max={1000} value={Math.round(unitScrollRatio * 1000)} aria-label="滑動查看更多單元" onChange={(event) => { const el = unitScrollRef.current; if (!el) return; const max = el.scrollWidth - el.clientWidth; el.scrollLeft = (Number(event.target.value) / 1000) * max; }} className="mt-2 h-5 w-full cursor-pointer appearance-none bg-transparent [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-white/20 [&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-14 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[#f6c453] [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-white/20 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-14 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-[#f6c453]" />}
+        </div>
+        <div className="mt-3.5 flex flex-wrap gap-2">
+          <button type="button" disabled={pdfBusy} onClick={() => void exportPdf(false)} className="h-11 rounded-xl bg-[#0e9f8a] px-4 text-sm font-extrabold text-white transition hover:bg-[#0b7a6b] disabled:opacity-60">{pdfBusy ? "產生中…" : "下載 PDF（目前單元）"}</button>
+          <button type="button" disabled={pdfBusy} onClick={() => void exportPdf(true)} className="h-11 rounded-xl border-[1.5px] border-[#5eead4] bg-transparent px-4 text-sm font-extrabold text-[#5eead4] transition hover:bg-white/10 disabled:opacity-60">列印／匯出</button>
         </div>
         <div className="mt-3.5">
           <h3 className="mb-2 text-[13px] font-black tracking-wide text-white">學習模式</h3>
