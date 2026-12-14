@@ -72,7 +72,7 @@ export default function ShareInviteButton({ source = "header", variant = "header
         className="focus-ring flex shrink-0 items-center gap-1 rounded-xl border border-[#0E9F8A]/30 bg-white px-2.5 py-2 text-xs font-bold text-[#0B7A6B] hover:bg-[#EAF7F5]"
       >
         <SymbolIcon name="share" size={15} />
-        <span>分享</span>
+        <span className="hidden min-[480px]:inline">分享</span>
       </button>
     );
   }

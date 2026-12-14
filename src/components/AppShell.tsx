@@ -16,6 +16,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import ShareInviteButton from "@/components/ShareInviteButton";
 import { CosmeticName, TitleBadge } from "@/components/CosmeticName";
 import { prepareAvatarImage, verifyAvatarImageLoads } from "@/lib/avatar-upload";
+import { NOVA_BALANCE_EVENT } from "@/lib/nova-balance";
 import GiftEventPopup from "@/components/GiftEventPopup";
 import NoviFloatingChat from "@/components/NoviFloatingChat";
 import GiftRain from "@/components/GiftRain";
@@ -59,6 +60,7 @@ function buildStudentNav(): StudentNavItem[] {
     // "trophy" 不在 SymbolIcon 集合裡，用現有的 "crown"（排行榜／冠軍）——見 tests/branding-logo-zones.test.ts。
     { href: "/leaderboard", label: "排行榜", icon: "crown" },
     { href: "/shop", label: "商店", icon: "shop" },
+    { href: "/checkin", label: "簽到", icon: "check" },
     { href: "/question-bank", label: "題庫大雜燴", icon: "archive" },
     { href: "/exam-vocabulary", label: "單字總匯三明治", icon: "tag" },
   ];
@@ -222,6 +224,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const summary = useApi<DashboardSummary>(
     "/dashboard",
   );
+  const checkin = useApi<{ signedToday: boolean }>("/checkin");
   const account = useApi<{ membership: { tier: string; expiresAt: string | null } | null }>("/account/overview");
   // 詢問 AI 額度只在帳號選單打開時才抓，選單關著不浪費請求。
   const quotas = useApi<{ quotas: Array<{ feature: string; label: string; enabled: boolean; proOnly: boolean; limit: number; used: number; remaining: number; unlimited: boolean; novaCost: number }>; isPro: boolean }>(accountMenuOpen ? "/quotas" : null);
@@ -501,7 +504,28 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     }
   }
   const unread = notif.data?.unread ?? 0;
-  const nova = summary.data?.nova ?? 0;
+  // Realtime Nova balance (Wei 2026-12-14): header chip updates the moment
+  // a flow earns/spends (event with server balance), and refetches the
+  // summary when the tab regains focus so other-tab changes show too.
+  const [novaOverride, setNovaOverride] = useState<number | null>(null);
+  const nova = novaOverride ?? summary.data?.nova ?? 0;
+  useEffect(() => {
+    const onBalance = (event: Event) => {
+      const balance = (event as CustomEvent<{ balance?: number }>).detail?.balance;
+      if (typeof balance === "number") setNovaOverride(balance);
+    };
+    const onFocus = () => { setNovaOverride(null); summary.reload(); };
+    window.addEventListener(NOVA_BALANCE_EVENT, onBalance);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener(NOVA_BALANCE_EVENT, onBalance);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+    // summary.reload is stable enough; re-subscribing per render is waste.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const kindLabel = useMemo(
     () => ({ material: "教材", note: "筆記", quiz: "測驗", question: "題目", activity: "活動" }) as Record<string, string>,
@@ -531,6 +555,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
               >
                 <SymbolIcon name={item.icon} size={19} active={active} />
                 <span className="truncate">{item.label}</span>
+                {item.href === "/checkin" && checkin.data && !checkin.data.signedToday && <span aria-label="今日尚未簽到" className="ml-auto h-2 w-2 shrink-0 rounded-full bg-[#dc2626]" />}
               </Link>
             );
           })}
@@ -575,7 +600,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
               <SymbolIcon name="search" size={18} />
             </button>
             <ShareInviteButton source="header" variant="header" />
-            <Link href="/profile?tab=nova" className="focus-ring hidden items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#fef3c7] px-2.5 py-2 text-xs font-extrabold text-[#92400e] shadow-[0_3px_0_#1e293b] sm:flex">
+            <Link href="/profile?tab=nova" aria-label={`Nova 點數 ${nova}，查看紀錄`} className="focus-ring flex shrink-0 items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#fef3c7] px-2 py-2 text-xs font-extrabold tabular-nums text-[#92400e] shadow-[0_3px_0_#1e293b] sm:px-2.5">
               <SymbolIcon name="nova" size={15} /> {nova}
             </Link>
             <button onClick={() => setNotifOpen(true)} aria-label="通知" className="focus-ring relative rounded-xl border border-[var(--line)] px-2.5 py-2 text-sm hover:bg-[#F4FAF9]">
@@ -732,13 +757,13 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 <li key={item.href} className="w-[62px] shrink-0 snap-start">
                   <Link
                     href={item.href}
-                    aria-label={item.label}
+                    aria-label={item.href === "/checkin" && checkin.data && !checkin.data.signedToday ? "簽到，今日尚未簽到" : item.label}
                     aria-current={active ? "page" : undefined}
                     onFocus={(event) => event.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" })}
                     className={`mobile-nav-item app-nav-link focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[18px] px-0.5 py-1 text-[10px] font-medium leading-none ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : "text-muted"}`}
                   >
                     {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#ffc53d]" aria-hidden="true" />}
-                    <span><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0" /></span>
+                    <span className="relative"><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0" />{item.href === "/checkin" && checkin.data && !checkin.data.signedToday && <span aria-hidden="true" className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-[#dc2626] ring-2 ring-white" />}</span>
                     <span className="max-w-full break-words text-center leading-[1.25]">{item.label}</span>
                   </Link>
                 </li>

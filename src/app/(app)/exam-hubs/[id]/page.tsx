@@ -24,6 +24,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiGet, apiPost, useApi } from "@/lib/api";
+import { announceNovaBalance } from "@/lib/nova-balance";
 import { Badge, Button, Card, Confirm, ErrorState, Input, Modal, Select, Skeleton, Textarea, useToast } from "@/components/ui";
 import { ZoneHeader } from "@/components/brand";
 import { FILL_BLANK_MARKER, type FillBlankClient } from "@/lib/question-types";
@@ -50,7 +51,8 @@ type PerQuestionReview = {
   hasDetailedExplanation: boolean;
 };
 
-type TimedResult = { score: number | null; total: number | null; percentage: number | null; analysisEnabled: boolean; translations?: TranslationResult[]; translationTotal?: number; essays?: EssayResult[]; freePoints?: Array<{ questionNumber: number; letter: string; answer: string; points: number }>; perQuestion?: PerQuestionReview[] | null };
+type NovaReward = { earned: number; balance: number; dailyCapReached: boolean } | null;
+type TimedResult = { novaReward?: NovaReward; score: number | null; total: number | null; percentage: number | null; analysisEnabled: boolean; translations?: TranslationResult[]; translationTotal?: number; essays?: EssayResult[]; freePoints?: Array<{ questionNumber: number; letter: string; answer: string; points: number }>; perQuestion?: PerQuestionReview[] | null };
 
 type PaletteState = "current" | "answered" | "skipped" | "unanswered";
 
@@ -524,6 +526,7 @@ export default function ExamHubDetailPage() {
     try {
       const response = await apiPost<TimedResult>(`/exam-hubs/${params.id}/timed-attempt`, { sessionId, answers: timedAnswers, durationSeconds: timed.timeLimitSeconds - remaining });
       setTimedResult(response);
+      if (response.novaReward) announceNovaBalance(response.novaReward.balance);
       setTimed(null);
       setLastSessionId(sessionId);
       toast.push("success", `限時段考完成：${response.score}/${response.total}`);
@@ -698,6 +701,11 @@ export default function ExamHubDetailPage() {
       {timedResult && api.data.hub.allowScoreAnalysis && (
         <Card title="⭐ 限時段考結果">
           <p className="text-3xl font-black tabular-nums text-[#92400e]">{timedResult.percentage}%</p>
+          {timedResult.novaReward && (
+            <p className="mt-2 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#fef3c7] px-3 py-1 text-sm font-black text-[#92400e]">
+              {timedResult.novaReward.earned > 0 ? `+${timedResult.novaReward.earned} Nova` : "今日題庫 Nova 已達上限"}・餘額 {timedResult.novaReward.balance} Nova
+            </p>
+          )}
           <p className="text-sm text-muted">自動計分 {timedResult.score} / {timedResult.total} 分{(timedResult.translationTotal ?? 0) > 0 ? `；翻譯題另外 ${timedResult.translationTotal} 分，由 AI 依意思評分，見下方「翻譯批改」` : ""}{(timedResult.essays ?? []).length > 0 ? `；作文 ${timedResult.essays?.reduce((sum, item) => sum + item.maxPoints, 0)} 分不計分，見下方「英文作文」` : ""}，紀錄已保存。</p>
           {(timedResult.freePoints ?? []).length > 0 && (
             <div className="mt-3 space-y-2">

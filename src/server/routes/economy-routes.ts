@@ -22,6 +22,7 @@ import { route, type RouteDef } from "../router";
 import { badRequest, conflict, fail, notFound } from "../core";
 import { allFeatureStates, exchangeNovaForPro, getCommerceAccess, grantLearningReward, grantMembership, grantNova, grantXp, isProUser, requireCommerceAccess } from "../economy";
 import { notify } from "../notify";
+import { adminCheckins, checkinStatus, doCheckin, taipeiToday } from "../checkin";
 
 export const routes: RouteDef[] = [
   route({
@@ -51,6 +52,29 @@ export const routes: RouteDef[] = [
         await db.update(proClaimGrants).set({ status: "pending", claimedAt: null }).where(eq(proClaimGrants.id, claim.id));
         throw error;
       }
+    },
+  }),
+  route({
+    method: "GET",
+    path: "/checkin",
+    auth: "user",
+    handler: async (ctx) => checkinStatus(ctx.requireUser().userId),
+  }),
+  route({
+    method: "POST",
+    path: "/checkin",
+    auth: "user",
+    rate: { limit: 10, windowSec: 60, key: "daily-checkin" },
+    handler: async (ctx) => doCheckin(ctx.requireUser().userId),
+  }),
+  route({
+    method: "GET",
+    path: "/admin/checkins",
+    auth: "admin",
+    handler: async (ctx) => {
+      const rawMonth = ctx.query.get("month") ?? "";
+      const month = /^\d{4}-\d{2}$/.test(rawMonth) ? rawMonth : taipeiToday().slice(0, 7);
+      return adminCheckins(month);
     },
   }),
   route({

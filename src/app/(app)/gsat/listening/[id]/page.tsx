@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ZoneHeader } from "@/components/brand";
 import { Button, Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { useApi } from "@/lib/api";
+import { announceNovaBalance } from "@/lib/nova-balance";
 
 /**
  * GSAT 聽力練習（Wei 2026-12-13）：
@@ -33,6 +34,7 @@ type SubmitResult = {
   score: number; total: number;
   results: Array<{ questionId: string; correct: boolean; expected: string; given: string; explanation: string }>;
   attemptId: string; gradeScale: string;
+  novaReward?: { earned: number; balance: number; dailyCapReached: boolean } | null;
 };
 
 /** 從等級說明解析等級（防禦式：解析不到就回 null，不編造）。
@@ -277,6 +279,7 @@ export default function GsatListeningPage() {
       const body = await res.json().catch(() => null);
       if (!res.ok) throw new Error(body?.error?.message ?? body?.message ?? "送出失敗，請再試一次。");
       setResult(body as SubmitResult);
+      if (body?.novaReward) announceNovaBalance(body.novaReward.balance);
       setPhase("result");
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : "送出失敗，請再試一次。");
@@ -419,6 +422,11 @@ export default function GsatListeningPage() {
               const level = levelFromGradeScale(result.gradeScale, result.score);
               return level ? <p className="mt-1 text-base font-black text-[#1e293b]">等級：{level}</p> : null;
             })()}
+            {result.novaReward && (
+              <p className="mt-2 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#fef3c7] px-3 py-1 text-sm font-black text-[#92400e]">
+                {result.novaReward.earned > 0 ? `+${result.novaReward.earned} Nova` : "今日題庫 Nova 已達上限"}・餘額 {result.novaReward.balance} Nova
+              </p>
+            )}
             {result.gradeScale ? (
               <p className="mt-2 whitespace-pre-line text-xs leading-5 text-muted">等級說明：{result.gradeScale}</p>
             ) : null}

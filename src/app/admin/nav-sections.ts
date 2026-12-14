@@ -67,6 +67,7 @@ export const NAV_GROUPS: AdminNavGroup[] = [
   { label: "獎勵與分享", description: "禮物、商店與邀請獎勵", items: [
     { href: "/admin/giftbox", label: "禮物盒管理", description: "禮物活動與獎品設定", icon: "gift" },
     { href: "/admin/referrals", label: "分享與邀請分析", description: "邀請成效與獎勵統計", icon: "share" },
+    { href: "/admin/checkins", label: "簽到情形", description: "大家的每日簽到、連續天數與全勤", icon: "check" },
   ] },
   { label: "系統", description: "維護、排程、錯誤與開關", items: [
     { href: "/admin/system", label: "系統與維護", description: "維護模式、Cron / Queue 與匯出", icon: "wrench" },

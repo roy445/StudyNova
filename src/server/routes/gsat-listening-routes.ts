@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { signGsatListeningAudioUrl } from "../audio-proxy";
 import { fail, notFound } from "../core";
-import { listListeningSets, listeningQuestions, listeningSets, recordListeningAttempt, toClientQuestionIndex } from "../listening";
+import { listListeningSets, listeningAttempts, listeningQuestions, listeningSets, recordListeningAttempt, toClientQuestionIndex } from "../listening";
+import { grantPaperCompletionReward } from "../question-bank-rewards";
 import { route, type RouteDef } from "../router";
 
 /**
@@ -129,12 +130,16 @@ export const routes: RouteDef[] = [
       const meta = (set.metadata ?? {}) as GsatSetMeta;
       // No quota: GSAT listening practice is free (see header). Mode exam
       // so the attempt is the official record for this example.
+      const priorRows = await db.select({ c: sql<number>`count(*)::int` }).from(listeningAttempts).where(and(eq(listeningAttempts.setId, set.id), eq(listeningAttempts.userId, user.userId)));
       const result = await recordListeningAttempt(user.userId, set.id, body.answers, "exam");
+      const answered = body.answers.filter((a) => a.trim() !== "").length;
+      const novaReward = await grantPaperCompletionReward({ userId: user.userId, paperTitle: set.title, answered, percentage: result.total ? Math.round((result.score / result.total) * 100) : 0, priorCompletions: priorRows[0]?.c ?? 0, attemptKey: `listening:${result.attemptId}` }).catch(() => null);
       return {
         score: result.score,
         total: result.total,
         results: result.results,
         attemptId: result.attemptId,
+        novaReward,
         gradeScale: typeof meta.gradeScale === "string" ? meta.gradeScale : "",
       };
     },

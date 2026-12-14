@@ -9,6 +9,7 @@ import { useApi } from "@/lib/api";
 import { useShellData, type DashboardSummary } from "@/lib/shell-data";
 import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
 import AnnouncementMarquee from "@/components/AnnouncementMarquee";
+import DailyCheckinCard from "@/components/DailyCheckinCard";
 
 // Hide-features batch (2026-12-10, Wei): the dashboard shows ONLY 刷題區.
 // Every other feature section was removed from this page (not
@@ -105,6 +106,9 @@ export default function DashboardPage() {
           </div>
         </section>
       )}
+      <div className="anim-in" style={{ animationDelay: "110ms" }}>
+        <DailyCheckinCard />
+      </div>
       <div className="anim-in" style={{ animationDelay: "140ms" }}>
         <ExamVocabularyReviewSection />
       </div>

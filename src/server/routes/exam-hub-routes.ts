@@ -16,6 +16,7 @@ import { normalizeKkPhonetic } from "../pronunciation";
 import { essayMaxPoints, essayRubric, fillBlanksFromMetadata, scoreTimedQuestion, translationMaxPoints, translationReferenceAnswer } from "../exam-scoring";
 import { judgeTranslation, type TranslationJudgment } from "../translation-judging";
 import { consumeFeature } from "../economy";
+import { grantPaperCompletionReward } from "../question-bank-rewards";
 import { AI_SOLUTION_FEATURE } from "../quota-policy";
 import { isWeisPaperHub, parseAvailableGradeParam } from "@/lib/question-bank";
 import { analysisExportResponse, loadHubUsageExport, parseAnalysisFormat } from "../analysis-export";
@@ -229,6 +230,9 @@ export const routes: RouteDef[] = [
     const total = rows.filter(({ question }) => question.type !== "translation" && question.type !== "essay").reduce((sum, { question }) => sum + (question.points || 1), 0);
     const completedAt = new Date();
     const session = (await db.select().from(examHubUsageLogs).where(and(eq(examHubUsageLogs.sessionId, body.sessionId), eq(examHubUsageLogs.hubId, hub.id), eq(examHubUsageLogs.userId, user.userId))).limit(1))[0];
+    // Nova for completing the paper (Wei 2026-12-14): count this paper's
+    // prior completions BEFORE recording this one (repeat reduction).
+    const priorRows = await db.select({ c: sql<number>`count(*)::int` }).from(examHubUsageLogs).where(and(eq(examHubUsageLogs.hubId, hub.id), eq(examHubUsageLogs.userId, user.userId), eq(examHubUsageLogs.action, "completed"), sql`${examHubUsageLogs.sessionId} <> ${body.sessionId}`));
     const metadata = { mode: "timed_questions", answered: answeredCount, translations: translations.map((item) => ({ questionId: item.questionId, studentAnswer: item.studentAnswer })), perQuestion, essays };
     if (session) await db.update(examHubUsageLogs).set({ action: "completed", completedAt, durationSeconds: body.durationSeconds, score, total, metadata }).where(eq(examHubUsageLogs.id, session.id));
     else await db.insert(examHubUsageLogs).values({ hubId: hub.id, userId: user.userId, action: "completed", sessionId: body.sessionId, startedAt: new Date(completedAt.getTime() - body.durationSeconds * 1000), completedAt, durationSeconds: body.durationSeconds, score, total, metadata });
@@ -245,7 +249,8 @@ export const routes: RouteDef[] = [
           return { ...row, stem: question?.stem ?? "", explanation, hasDetailedExplanation: hasDetailedExplanation(explanation) };
         })
       : null;
-    return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt, translations, translationTotal, essays, freePoints, perQuestion: perQuestionReview };
+    const novaReward = await grantPaperCompletionReward({ userId: user.userId, paperTitle: hub.name, answered: answeredCount, percentage: total ? Math.round((score / total) * 100) : 0, priorCompletions: priorRows[0]?.c ?? 0, attemptKey: `paper:${body.sessionId}` }).catch(() => null);
+    return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt, translations, translationTotal, essays, freePoints, perQuestion: perQuestionReview, novaReward };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-judge", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
