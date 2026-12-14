@@ -26,7 +26,7 @@ export type LevelHub = {
    *  so this is present at runtime). The question bank uses it to tell which
    *  prep activities are built from one of Wei's English paper banks. */
   questionBankId?: string | null;
-  formalScope: { subject?: string; chapters?: string[]; units?: string[]; grade?: number; semester?: number | string; kind?: string; year?: number } | null;
+  formalScope: { subject?: string; chapters?: string[]; units?: string[]; grade?: number; semester?: number | string; kind?: string; year?: number; organizer?: string; code?: string } | null;
   questionCount: number;
   targetScore?: number;
   myProgress?: HubProgress | null;

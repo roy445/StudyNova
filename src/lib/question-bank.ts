@@ -75,6 +75,38 @@ export function isGsatHub(hub: { formalScope?: { kind?: string } | null }): bool
   return (hub.formalScope?.kind ?? "").trim() === "gsat";
 }
 
+/**
+ * 模擬考（Wei 2026-12-15）：formalScope.kind === "mock"，grade = 0
+ * 不分年級，所以不進年級／學期／段分流，只在題庫首頁的模擬考區
+ * 依學年度＋主辦單位列出。SQL 0209–0231 已把 year/organizer 寫進
+ * formalScope；沒有這區入口時，跑完 SQL 網站也看不到（本次根因）。
+ */
+export function isMockHub(hub: { formalScope?: { kind?: string } | null }): boolean {
+  return (hub.formalScope?.kind ?? "").trim() === "mock";
+}
+
+export type MockHubLike = {
+  name: string;
+  formalScope?: { kind?: string; year?: number; organizer?: string; code?: string } | null;
+};
+
+export type MockGroup<T extends MockHubLike> = { year: number | null; organizer: string; hubs: T[] };
+
+/** 模考依學年度（新到舊）＋主辦單位分組；缺資料誠實標示，不推測。 */
+export function groupMockHubs<T extends MockHubLike>(hubs: readonly T[]): MockGroup<T>[] {
+  const groups = new Map<string, MockGroup<T>>();
+  for (const hub of hubs.filter(isMockHub)) {
+    const year = typeof hub.formalScope?.year === "number" ? hub.formalScope.year : null;
+    const organizer = (hub.formalScope?.organizer ?? "").trim() || "主辦單位未標示";
+    const key = `${year ?? "?"}|${organizer}`;
+    const group = groups.get(key) ?? { year, organizer, hubs: [] };
+    group.hubs.push(hub);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) =>
+    (b.year ?? 0) - (a.year ?? 0) || a.organizer.localeCompare(b.organizer, "zh-TW"));
+}
+
 export type PaperBankHubLike = {
   questionBankId?: string | null;
 };

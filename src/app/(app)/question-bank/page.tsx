@@ -15,7 +15,9 @@ import {
   hubMatchesSemester,
   hubSectionValue,
   hubSemesterValue,
+  groupMockHubs,
   isGsatHub,
+  isMockHub,
   isWeisPaperHub,
   parseGradeParam,
   parseSemesterParam,
@@ -79,10 +81,10 @@ function QuestionBankInner() {
   // 第一步：還沒選年級，先選年級。
   if (!grade) {
     const countForGrade = (g: GradeChoice) =>
-      hubs.filter((hub) => hubGradeMatchesOrUngraded(hub, g)).length;
+      hubs.filter((hub) => !isMockHub(hub) && !isGsatHub(hub) && hubGradeMatchesOrUngraded(hub, g)).length;
     return (
       <div className="zone-theme-question-bank space-y-6">
-        <ZoneHeader zone="question-bank" kicker="StudyNova / Question Bank" title="題庫大雜燴" subtitle="段考試卷再按一段、二段、三段分開列；學測歷屆試題也在這裡。" />
+        <ZoneHeader zone="question-bank" kicker="StudyNova / Question Bank" title="題庫大雜燴" subtitle="段考試卷再按一段、二段、三段分開列；學測歷屆與模擬考也在這裡。" />
 
         {loading && <Card><Skeleton lines={6} /></Card>}
         {error && <ErrorState message={error} onRetry={reloadAll} />}
@@ -124,7 +126,33 @@ function QuestionBankInner() {
                 <span className="shrink-0 text-lg text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#4338ca]" aria-hidden="true">→</span>
               </span>
             </Link>
-            <p className="text-xs leading-5 text-muted">段考試卷只顯示該年級的內容。</p>
+            {/* 模擬考就在題庫裡（Wei 2026-12-15）：grade=0 不分年級，
+                依學年度＋主辦單位分組；沒匯入時誠實顯示尚未開放。 */}
+            <section aria-label="模擬考" className="space-y-3">
+              <div>
+                <h2 className="text-xl font-black text-[#1e293b]">模擬考</h2>
+                <p className="mt-1 text-xs leading-5 text-muted">依學年度與主辦單位分類・不分年級・限時 100 分鐘</p>
+              </div>
+              {groupMockHubs(hubs).length === 0 ? (
+                <EmptyState icon="⌁" title="模擬考尚未開放" hint="模擬考試卷匯入後會出現在這裡。" />
+              ) : groupMockHubs(hubs).map((group) => (
+                <div key={`${group.year ?? "?"}-${group.organizer}`} className="space-y-2">
+                  <h3 className="text-sm font-black text-[#9a3412]">{group.year ? `${group.year} 學年度` : "學年度未標示"}・{group.organizer}</h3>
+                  {group.hubs.map((hub) => (
+                    <Link key={hub.id} href={`/exam-hubs/${hub.id}`} prefetch={false} className="group block rounded-[24px] border-2 border-[#9a3412] bg-[#fff7ed] p-4 shadow-[0_4px_0_#9a3412] transition hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-[#9a3412]/50">
+                      <span className="flex items-center justify-between gap-3">
+                        <span className="min-w-0">
+                          <span className="block text-base font-black text-[#7c2d12]">{hub.name}</span>
+                          <span className="mt-1 block text-xs text-muted">共 {hub.questionCount} 題・自動計分滿分 {hub.targetScore ?? 72} 分</span>
+                        </span>
+                        <span aria-hidden="true" className="shrink-0 text-lg text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#9a3412]">→</span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              ))}
+            </section>
+            <p className="text-xs leading-5 text-muted">段考試卷只顯示該年級的內容；學測與模擬考不分年級。</p>
           </>
         )}
       </div>
