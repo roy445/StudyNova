@@ -53,8 +53,8 @@ export const ERROR_CATALOG = {
   AUTH_SESSION_EXPIRED: def("SN-AUTH-1004", 401, "AUTH", "登入階段已過期", "為了保護你的資料，登入超過 14 天會自動失效，請重新登入。"),
   AUTH_EMAIL_TAKEN: def("SN-AUTH-1005", 409, "AUTH", "此 Email 已註冊", "請直接登入，或使用「忘記密碼」重設密碼。"),
   AUTH_NOVAID_GENERATE_FAILED: def("SN-AUTH-1006", 409, "AUTH", "NOVA ID 產生失敗", "這是極少見的情況，請重新送出註冊。"),
-  AUTH_RESET_TOKEN_INVALID: def("SN-AUTH-1007", 400, "AUTH", "重設連結無效或已過期", "重設連結 30 分鐘內有效且只能使用一次，請重新申請。"),
-  AUTH_RESET_TOKEN_USED: def("SN-AUTH-1008", 400, "AUTH", "重設連結已被使用", "請重新申請一組新的重設連結。"),
+  AUTH_RESET_TOKEN_INVALID: def("SN-AUTH-1007", 400, "AUTH", "重設連結無效或已過期", "重設連結 30 分鐘內有效且只能使用一次，請重新寄送重設郵件。"),
+  AUTH_RESET_TOKEN_USED: def("SN-AUTH-1008", 400, "AUTH", "重設連結已被使用", "請重新寄送一組新的重設郵件。"),
   AUTH_PASSWORD_WRONG: def("SN-AUTH-1009", 400, "AUTH", "目前密碼不正確", "請重新輸入目前的密碼；若已忘記請登出後使用忘記密碼。"),
   AUTH_OWNER_PROTECTED: def("SN-AUTH-1010", 400, "AUTH", "擁有者帳號不可自行刪除", "請先將擁有者權限轉移給其他管理員。"),
   AUTH_ACCOUNT_DELETED: def("SN-AUTH-1011", 401, "AUTH", "此帳號已遭到刪除", "此帳號不可申訴；如需使用 StudyNova，請重新註冊新的帳號。"),
@@ -76,6 +76,8 @@ export const ERROR_CATALOG = {
   AUTH_EMAIL_RESEND_COOLDOWN: def("SN-AUTH-1027", 429, "AUTH", "驗證信寄送太頻繁", "請稍等一下再重新寄送，也請先檢查垃圾郵件／促銷內容。"),
   AUTH_EMAIL_SEND_FAILED: def("SN-AUTH-1028", 503, "AUTH", "驗證信寄送失敗", "系統目前無法寄出驗證信，請稍後再試；帳號尚未建立。"),
   AUTH_EMAIL_PENDING_EXPIRED: def("SN-AUTH-1029", 400, "AUTH", "註冊驗證已過期", "請重新填寫註冊資料，系統會再寄一組新的驗證碼。"),
+  AUTH_RESET_CODE_INVALID: def("SN-AUTH-1030", 400, "AUTH", "重設驗證碼無效或已過期", "請確認是最新一封重設郵件裡的 6 位數驗證碼（10 分鐘內有效），或重新寄送重設郵件。"),
+  AUTH_RESET_CODE_UNAVAILABLE: def("SN-AUTH-1031", 503, "AUTH", "驗證碼重設尚未啟用", "請先使用重設郵件裡的連結設定新密碼。"),
 
   /* ---------------------------------------------------------- ACCT 12xx */
   ACCT_NOT_FOUND: def("SN-ACCT-1201", 404, "ACCT", "找不到這個 NOVA ID", "請確認 NOVA ID 是否輸入正確（格式：NV-XXXX-XXXX）。"),

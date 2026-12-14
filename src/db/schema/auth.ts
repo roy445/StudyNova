@@ -150,6 +150,27 @@ export const passwordResetTokens = pgTable(
   (t) => [uniqueIndex("prt_token_uq").on(t.tokenHash), index("prt_user_idx").on(t.userId)],
 );
 
+/**
+ * Short in-app password-reset codes. Email contains both a link and a
+ * 6-digit code; the code lets an installed PWA finish reset without a
+ * browser hop (especially iOS, where mail links open Safari and storage is
+ * separate). Only a salted HMAC of the code is stored.
+ */
+export const passwordResetCodes = pgTable(
+  "password_reset_codes",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.userId, { onDelete: "cascade" }),
+    codeSalt: text("code_salt").notNull(),
+    codeHash: text("code_hash").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index("prc_user_idx").on(t.userId, t.createdAt), index("prc_expires_idx").on(t.expiresAt)],
+);
+
 export const userSettings = pgTable("user_settings", {
   userId: uuid("user_id").primaryKey().references(() => users.userId, { onDelete: "cascade" }),
   schoolLevel: text("school_level").notNull().default("junior"), // junior | senior

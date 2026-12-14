@@ -23,7 +23,8 @@ import { ensureDailyTasks, ensureUserEconomy, allFeatureStates, novaBalance, res
 import { fetchAvatarDisplay } from "../avatar-display";
 import { syncOnboardingMemory } from "../novi-memory";
 import { notify, resolveAudience } from "../notify";
-import { sendPasswordResetEmail } from "../email";
+import { appBaseUrl, sendPasswordResetEmail } from "../email";
+import { invalidatePasswordResetCodes, issuePasswordResetCode, resetPasswordWithCode } from "../password-reset-code";
 import { checkDisplayName } from "../name-moderation";
 import { getRegistrationControl } from "../registration";
 import { handleReferralRegistration, maybeQualifyReferral } from "../referrals";
@@ -419,7 +420,7 @@ export const routes: RouteDef[] = [
     handler: async (ctx) => {
       const body = await ctx.json(z.object({ email: emailSchema }));
       const rows = await db.select().from(users).where(eq(users.email, body.email.toLowerCase().trim())).limit(1);
-      const generic = { sent: true, message: "如果這個 Email 已註冊，我們已寄出重設連結。" } as Record<string, unknown>;
+      const generic = { sent: true, message: "如果這個 Email 已註冊，我們已寄出重設郵件，裡面有連結與 6 位數驗證碼。" } as Record<string, unknown>;
       if (!rows[0]) return generic;
       const token = randomToken(32);
       await db.insert(passwordResetTokens).values({
@@ -436,8 +437,19 @@ export const routes: RouteDef[] = [
         link,
         dedupeKey: `reset:${token.slice(0, 12)}`,
       });
-      const origin = process.env.NEXT_PUBLIC_APP_URL ?? new URL(ctx.req.url).origin;
-      const emailResult = await sendPasswordResetEmail({ to: rows[0].email, displayName: rows[0].displayName, link: `${origin}${link}`, expiresText: "30 分鐘" });
+      // Email links always use the production app origin (in manifest scope)
+      // so Android/desktop link capturing can open the installed PWA.
+      // The 6-digit code is the cross-platform path: finish inside the
+      // installed app without a browser hop (iOS links open Safari only).
+      const resetCode = await issuePasswordResetCode(rows[0].userId, rows[0].email);
+      const emailResult = await sendPasswordResetEmail({
+        to: rows[0].email,
+        displayName: rows[0].displayName,
+        link: `${appBaseUrl()}${link}`,
+        expiresText: "30 分鐘",
+        resetCode: resetCode ?? undefined,
+        resetCodeExpiresText: "10 分鐘",
+      });
       if (emailResult.sent) return generic;
       // 不可把 token 放進未驗證請求的 response；寄信失敗只記錄安全診斷，維持 generic response。
       console.error("[auth] password reset delivery failed");
@@ -468,7 +480,23 @@ export const routes: RouteDef[] = [
       if (!used[0]) throw fail("AUTH_RESET_TOKEN_USED");
       await db.update(users).set({ passwordHash: hashPassword(body.password), updatedAt: new Date() }).where(eq(users.userId, record.userId));
       await db.delete(sessions).where(eq(sessions.userId, record.userId));
+      await invalidatePasswordResetCodes(record.userId);
       return { reset: true };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/auth/password/reset-code",
+    auth: "none",
+    rate: { limit: 10, windowSec: 900, key: "reset-code" },
+    handler: async (ctx) => {
+      const body = await ctx.json(z.object({
+        email: emailSchema,
+        code: z.string().trim().regex(/^\d{6}$/, "請輸入 6 位數驗證碼"),
+        password: passwordSchema,
+      }));
+      return resetPasswordWithCode(body);
     },
   }),
 

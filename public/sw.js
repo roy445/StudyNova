@@ -1,5 +1,5 @@
 /* StudyNova service worker – push notifications + offline-first learning shell */
-const CACHE = "studynova-v4";
+const CACHE = "studynova-v5";
 const API_CACHE = "studynova-api-v1";
 const QUEUE_DB = "studynova-offline-queue";
 const QUEUE_STORE = "requests";
@@ -86,6 +86,12 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   // Never serve a cached HTML document: the server-side maintenance gate must
   // see every navigation, including PWA launches, refreshes, and deep links.
+  // Password-reset links carry a single-use token in the query string:
+  // never cache that navigation and never serve a stale reset page.
+  if (url.pathname === "/reset-password" && url.searchParams.has("token")) {
+    event.respondWith(fetch(request, { cache: "no-store" }).catch(() => new Response("目前無法連線，請稍後重新整理。", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } })));
+    return;
+  }
   if (request.mode === "navigate") {
     event.respondWith(fetch(request, { cache: "no-store" }).catch(() => new Response("目前無法連線，請稍後重新整理。", { status: 503, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } })));
     return;
@@ -93,6 +99,12 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/v1/") && request.method === "GET") {
     // API 回應可能包含帳號、學習與通知資料，禁止 SW 跨 session 持久化或離線回放。
     event.respondWith(fetch(request, { cache: "no-store" }).catch(() => new Response(JSON.stringify({ ok: false, error: { code: "SN-OFFLINE-001", message: "目前離線，請稍後重新整理。" } }), { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } })));
+    return;
+  }
+  // Auth requests contain passwords / reset codes: never persist them in the
+  // offline queue (IndexedDB) and never replay them later.
+  if (url.pathname.startsWith("/api/v1/auth/") && request.method !== "GET") {
+    event.respondWith(fetch(request, { cache: "no-store" }).catch(() => new Response(JSON.stringify({ ok: false, error: { code: "SN-OFFLINE-001", message: "目前離線，請連線後再試。" } }), { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } })));
     return;
   }
   if (url.pathname.startsWith("/api/v1/") && ["POST", "PUT", "PATCH"].includes(request.method)) {

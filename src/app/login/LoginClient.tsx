@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NoviAvatar, Wordmark, StarField } from "@/components/brand";
+import { PwaOpenGuidance } from "@/components/PwaOpenGuidance";
 import { Button, Field, Input, useToast } from "@/components/ui";
 import { ApiRequestError, apiPost, errorMessage, trackAnalytics } from "@/lib/api";
 import { formatTaipeiDateTime } from "@/lib/date-time";
@@ -61,6 +62,10 @@ export default function LoginClient({ maintenance }: { maintenance: MaintenanceS
         <div className="mb-5 flex flex-col items-center gap-2 text-center">
           <Wordmark size={44} />
           <p className="text-xs text-muted">用 NOVA ID 或 Email 登入你的學習宇宙</p>
+        </div>
+
+        <div className="mb-4">
+          <PwaOpenGuidance context="login" />
         </div>
 
         {maintenance?.enabled === true && (

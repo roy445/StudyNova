@@ -21,9 +21,9 @@ describe("forgot password sends email directly, no application (Wei 2026-12-14)"
   });
 
   it("success copy is generic and mentions spam folder, 30 minutes, single use", () => {
-    expect(page).toContain("如果這個 Email 已註冊，我們已寄出密碼重設連結");
+    expect(page).toContain("如果這個 Email 已註冊，我們已寄出重設郵件，裡面有連結與 6 位數驗證碼");
     expect(page).toContain("垃圾郵件／促銷內容");
-    expect(page).toContain("30 分鐘有效、只能用一次");
+    expect(page).toContain("連結 30 分鐘有效、驗證碼 10 分鐘有效，都只能用一次");
   });
 
   it("resend has a 60 second cooldown while the server rate limit stays", () => {
@@ -34,7 +34,7 @@ describe("forgot password sends email directly, no application (Wei 2026-12-14)"
   });
 
   it("backend stays anti-enumeration and never returns the token", () => {
-    expect(authRoutes).toContain('const generic = { sent: true, message: "如果這個 Email 已註冊，我們已寄出重設連結。" }');
+    expect(authRoutes).toContain('const generic = { sent: true, message: "如果這個 Email 已註冊，我們已寄出重設郵件，裡面有連結與 6 位數驗證碼。" }');
     expect(authRoutes).toContain("if (!rows[0]) return generic;");
     expect(authRoutes).toContain("password reset delivery failed");
   });
@@ -49,7 +49,8 @@ describe("forgot password sends email directly, no application (Wei 2026-12-14)"
   });
 
   it("FAQ seed says direct send, no application or admin approval", () => {
-    expect(seed).toContain("直接寄出一次性重設連結");
+    expect(seed).toContain("直接寄出重設郵件");
+    expect(seed).toContain("6 位數驗證碼");
     expect(seed).toContain("不需要申請、也不用等管理員核准");
   });
 

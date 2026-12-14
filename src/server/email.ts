@@ -43,26 +43,35 @@ export function brandedEmailShell(input: { bodyHtml: string }): string {
   return `<!doctype html><html><body style="margin:0;background:#f4faf9;font-family:Arial,'Noto Sans TC',sans-serif;color:#1e293b"><div style="max-width:620px;margin:32px auto;padding:12px"><div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:24px;overflow:hidden"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#ffffff;border-bottom:3px solid #0e9f8a"><tr><td style="padding:20px 8px 20px 32px;vertical-align:middle"><img src="${logoUrl}" alt="StudyNova" width="48" height="48" style="display:block;border:0" /></td><td style="padding:20px 0;vertical-align:middle"><div style="font-size:24px;font-weight:800;color:#1e293b">Study<span style="color:#0e9f8a">Nova</span></div><div style="margin-top:4px;color:#64748b;font-size:13px">讓學習更聰明，讓進步看得見</div></td><td style="padding:20px 32px 20px 8px;vertical-align:middle;text-align:right"><img src="${noviUrl}" alt="Novi" width="56" height="56" style="display:block;border:0;border-radius:50%" /></td></tr></table><div style="padding:32px">${input.bodyHtml}</div><div style="padding:20px 32px;border-top:1px solid #e2e8f0"><p style="margin:0 0 4px;color:#1e293b;font-size:14px;font-weight:700">StudyNova 團隊 敬上</p><p style="margin:0;color:#64748b;font-size:12px;line-height:1.7">讓學習更聰明，讓進步看得見</p></div><div style="padding:16px 32px 20px;color:#64748b;font-size:12px;line-height:1.7">此信由 StudyNova 系統發送，請勿直接回覆。<br>聯絡我們：<a href="mailto:${STUDY_NOVA_CONTACT_EMAIL}" style="color:#0e9f8a">${STUDY_NOVA_CONTACT_EMAIL}</a>・<a href="${siteUrl}" style="color:#0e9f8a">study-nova-psi.vercel.app</a></div></div></div></body></html>`;
 }
 
-export function accountEmailTemplate(input: { kind: AccountEmailKind; displayName: string; link: string; expiresText?: string; note?: string }) {
+export function accountEmailTemplate(input: { kind: AccountEmailKind; displayName: string; link: string; expiresText?: string; note?: string; resetCode?: string; resetCodeExpiresText?: string }) {
   const title = input.kind === "reactivate" ? "你的 StudyNova 帳號已重新啟動" : input.kind === "password_reset" ? "StudyNova 密碼重設通知" : input.kind === "inactivity_warning" ? "StudyNova 帳號即將永久刪除" : "你獲得了 StudyNova Pro 資格";
   const intro = input.kind === "reactivate" ? "恭喜你！你的 StudyNova 帳號已完成重新啟動，現在可以重新登入並繼續學習。" : input.kind === "password_reset" ? "我們收到密碼重設要求，請點擊下方按鈕設定新密碼。" : input.kind === "inactivity_warning" ? "我們注意到你的帳號已經很久沒有登入或使用 StudyNova。如果你在 7 天內沒有重新登入，帳號與相關資料將會永久刪除，且無法復原。" : "恭喜你！你已獲得 StudyNova Nova Pro 資格，點擊下方按鈕即可啟用。";
   const note = input.note ? `<p style="color:#526173;line-height:1.8">${escapeHtml(input.note)}</p>` : "";
   const expires = input.expiresText ? `<p style="color:#7b8794;font-size:13px">請注意：此連結將在 ${escapeHtml(input.expiresText)} 後失效，逾期後請回到登入頁重新寄送。</p>` : "";
   const buttonText = input.kind === "reactivate" ? "重新啟動帳號" : input.kind === "password_reset" ? "設定新密碼" : input.kind === "inactivity_warning" ? "立即重新登入" : "啟用 Pro 資格";
+  const resetCodeBlock = input.kind === "password_reset" && input.resetCode ? `<div style="text-align:center;margin:24px 0;padding:20px;border:2px solid #0e9f8a;border-radius:16px;background:#f4faf9"><div style="font-size:13px;color:#64748b;margin-bottom:8px">在 StudyNova App 裡輸入這組驗證碼（不用點連結）</div><div style="font-size:40px;line-height:1.1;font-weight:900;letter-spacing:10px;color:#0b6fa4">${escapeHtml(input.resetCode)}</div><div style="font-size:13px;color:#64748b;margin-top:10px">驗證碼 ${escapeHtml(input.resetCodeExpiresText ?? "10 分鐘")}內有效，請勿提供給任何人</div></div><p style="color:#526173;line-height:1.8">已把 StudyNova 加入桌面／主畫面的話，建議直接開啟桌面上的 StudyNova App，點「忘記密碼」後輸入上方驗證碼與新密碼，全程都在 App 裡完成，不用跳到瀏覽器再退出重登。iPhone 的信件連結只會在 Safari 開啟，無法自動跳到主畫面 App，所以更建議用驗證碼。</p>` : "";
   const resetExtra = input.kind === "password_reset" ? `<p style="color:#526173;line-height:1.8">此連結只能使用一次。完成設定後，所有裝置都會被登出，請用新密碼重新登入。如果收件匣沒有看到這封信，請檢查<strong>垃圾郵件</strong>或<strong>促銷內容</strong>資料夾。若您沒有要求重設密碼，請忽略這封信，您的密碼不會被更改。</p>` : "";
   const html = brandedEmailShell({
-    bodyHtml: `<p style="font-size:18px;font-weight:700">${escapeHtml(input.displayName)}，您好：</p><p style="color:#526173;line-height:1.8">${intro}</p>${note}<div style="text-align:center;margin:28px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">${buttonText}</a></div>${expires}${resetExtra}<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(input.link)}</p>`,
+    bodyHtml: `<p style="font-size:18px;font-weight:700">${escapeHtml(input.displayName)}，您好：</p><p style="color:#526173;line-height:1.8">${intro}</p>${note}<div style="text-align:center;margin:28px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">${buttonText}</a></div>${resetCodeBlock}${expires}${resetExtra}<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(input.link)}</p>`,
   });
-  return { subject: `${title}｜StudyNova`, html, text: `${input.displayName}，您好：\n\n${intro}\n\n連結：${input.link}\n${input.expiresText ? `請注意：此連結將在 ${input.expiresText} 後失效，逾期後請回到登入頁重新寄送。` : ""}${input.kind === "password_reset" ? "\n此連結只能使用一次。完成設定後，所有裝置都會被登出，請用新密碼重新登入。如果收件匣沒有看到這封信，請檢查垃圾郵件或促銷內容資料夾。若您沒有要求重設密碼，請忽略這封信，您的密碼不會被更改。" : ""}` };
+  return { subject: `${title}｜StudyNova`, html, text: `${input.displayName}，您好：\n\n${intro}\n\n${input.kind === "password_reset" && input.resetCode ? `在 StudyNova App 裡輸入這組驗證碼（不用點連結）：${input.resetCode}\n驗證碼 ${input.resetCodeExpiresText ?? "10 分鐘"}內有效，請勿提供給任何人。已把 StudyNova 加入桌面／主畫面的話，直接開啟桌面上的 App，點「忘記密碼」後輸入驗證碼與新密碼即可； iPhone 連結只會在 Safari 開啟，無法自動跳到主畫面 App。\n\n` : ""}連結：${input.link}\n${input.expiresText ? `請注意：此連結將在 ${input.expiresText} 後失效，逾期後請回到登入頁重新寄送。` : ""}${input.kind === "password_reset" ? "\n此連結只能使用一次。完成設定後，所有裝置都會被登出，請用新密碼重新登入。如果收件匣沒有看到這封信，請檢查垃圾郵件或促銷內容資料夾。若您沒有要求重設密碼，請忽略這封信，您的密碼不會被更改。" : ""}` };
+}
+
+export function absoluteAppLink(link: string): string {
+  // Email links must be absolute and in manifest scope so supported
+  // Android/desktop PWAs can capture them into the installed app.
+  if (/^https?:\/\//i.test(link)) return link;
+  return `${appBaseUrl()}${link.startsWith("/") ? link : `/${link}`}`;
 }
 
 export function systemAnnouncementEmailTemplate(input: { displayName: string; title: string; body: string; link: string; category?: string; tags?: string[] }) {
+  const link = absoluteAppLink(input.link);
   const tags = input.tags?.length ? `<div style="margin:18px 0">${input.tags.map((tag) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:5px 10px;border-radius:999px;background:#d9f2ee;color:#0b7a6b;font-size:12px">#${escapeHtml(tag)}</span>`).join("")}</div>` : "";
   const categoryLabel = `<p style="margin:0 0 8px;color:#0b7a6b;font-size:13px;font-weight:700">${escapeHtml(input.category ?? "系統公告")}</p>`;
   const html = brandedEmailShell({
-    bodyHtml: `<p style="font-size:14px;color:#526173">${escapeHtml(input.displayName)}，您好：</p>${categoryLabel}<h1 style="font-size:26px;line-height:1.35;color:#1e293b;margin:0 0 8px">${escapeHtml(input.title)}</h1>${tags}<p style="color:#526173;line-height:2;white-space:pre-line">${escapeHtml(input.body)}</p><div style="text-align:center;margin:30px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:14px 26px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">立即查看公告</a></div><p style="color:#7b8794;font-size:13px">如果按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(input.link)}</p>`,
+    bodyHtml: `<p style="font-size:14px;color:#526173">${escapeHtml(input.displayName)}，您好：</p>${categoryLabel}<h1 style="font-size:26px;line-height:1.35;color:#1e293b;margin:0 0 8px">${escapeHtml(input.title)}</h1>${tags}<p style="color:#526173;line-height:2;white-space:pre-line">${escapeHtml(input.body)}</p><div style="text-align:center;margin:30px 0"><a href="${escapeHtml(link)}" style="display:inline-block;padding:14px 26px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">立即查看公告</a></div><p style="color:#7b8794;font-size:13px">如果按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(link)}</p>`,
   });
-  return { subject: `📢 ${input.title}｜StudyNova`, html, text: `${input.displayName}，您好：\n\n${input.title}\n\n${input.body}\n\n立即查看：${input.link}\n\nStudyNova 敬上` };
+  return { subject: `📢 ${input.title}｜StudyNova`, html, text: `${input.displayName}，您好：\n\n${input.title}\n\n${input.body}\n\n立即查看：${link}\n\nStudyNova 敬上` };
 }
 
 export function accountLinkCopy(input: { kind: "password_reset" | "appeal" | "reactivate" | "pro_reward" | "nova_reward"; link: string; value?: number; expiresText?: string; reason?: string }) {
@@ -145,12 +154,12 @@ export async function sendAccountEmail(to: string, email: EmailMessage, metadata
   }
 }
 
-export async function sendPasswordResetEmail(input: { to: string; displayName: string; link: string; expiresText: string }) {
+export async function sendPasswordResetEmail(input: { to: string; displayName: string; link: string; expiresText: string; resetCode?: string; resetCodeExpiresText?: string }) {
   // Reset link carries a single-use token: never persist it in email logs.
   return sendAccountEmail(
     input.to,
-    accountEmailTemplate({ kind: "password_reset", displayName: input.displayName, link: input.link, expiresText: input.expiresText }),
-    { kind: "password_reset", displayName: input.displayName, metadata: { linkRedacted: true }, redactBody: true },
+    accountEmailTemplate({ kind: "password_reset", displayName: input.displayName, link: input.link, expiresText: input.expiresText, resetCode: input.resetCode, resetCodeExpiresText: input.resetCodeExpiresText }),
+    { kind: "password_reset", displayName: input.displayName, metadata: { linkRedacted: true, codeRedacted: Boolean(input.resetCode) }, redactBody: true },
   );
 }
 
