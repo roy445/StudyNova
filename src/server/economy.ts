@@ -26,6 +26,7 @@ import { classifyQuotaDatabaseError, type FeaturePermissionPolicy, serverDefault
 import { computeFeatureLimits, isUsageLimitsActive, USAGE_LIMITS_EFFECTIVE_FROM_KEY } from "./usage-limits";
 import { getUserQuotaBonusMap } from "./quota-bonus";
 import { isAiQuotaFeature } from "@/lib/plan-limit-text";
+import { recordRankingPoints } from "./ranking";
 
 /* ------------------------------------------------------------ helpers */
 
@@ -78,6 +79,9 @@ export type NovaGrant = {
   source?: string;
   actorId?: string | null;
   idempotencyKey: string;
+  /** 排行榜折算用：試卷年級（學測/聽力 null=100%）與完成題數。 */
+  paperGrade?: number | null;
+  questions?: number;
 };
 
 /** Atomic, idempotent Nova mutation. Negative amount = spend (never below zero). */
@@ -120,6 +124,11 @@ export async function grantNova(g: NovaGrant): Promise<{ applied: boolean; balan
       idempotencyKey: g.idempotencyKey,
     });
     return { applied: true, balance: updated[0].balance };
+  }).then(async (res) => {
+    if (res.applied) {
+      await recordRankingPoints({ userId: g.userId, amount: g.amount, source: g.source, idempotencyKey: g.idempotencyKey, paperGrade: g.paperGrade, questions: g.questions });
+    }
+    return res;
   });
 }
 

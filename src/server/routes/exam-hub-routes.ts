@@ -249,7 +249,7 @@ export const routes: RouteDef[] = [
           return { ...row, stem: question?.stem ?? "", explanation, hasDetailedExplanation: hasDetailedExplanation(explanation) };
         })
       : null;
-    const novaReward = await grantPaperCompletionReward({ userId: user.userId, paperTitle: hub.name, answered: answeredCount, percentage: total ? Math.round((score / total) * 100) : 0, priorCompletions: priorRows[0]?.c ?? 0, attemptKey: `paper:${body.sessionId}` }).catch(() => null);
+    const novaReward = await grantPaperCompletionReward({ userId: user.userId, paperTitle: hub.name, answered: answeredCount, percentage: total ? Math.round((score / total) * 100) : 0, priorCompletions: priorRows[0]?.c ?? 0, attemptKey: `paper:${body.sessionId}`, paperGrade: hub.grade }).catch(() => null);
     return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt, translations, translationTotal, essays, freePoints, perQuestion: perQuestionReview, novaReward };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-judge", auth: "user", handler: async (ctx) => {

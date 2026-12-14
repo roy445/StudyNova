@@ -5,7 +5,7 @@ import { route, type RouteDef } from "../router";
 import { badRequest, fail, notFound } from "../core";
 import { grantNova, novaBalance } from "../economy";
 import { ALL_FRAMES, getAvatarFrame, isPurchasableFrame } from "@/lib/avatar-frames";
-import { NAME_STYLE_COSMETICS, TITLE_COSMETICS, getCosmetic, type CosmeticKind } from "@/lib/cosmetics";
+import { CHEST_NAME_STYLES, CHEST_TITLES, NAME_STYLE_COSMETICS, TITLE_COSMETICS, getCosmetic, type CosmeticKind } from "@/lib/cosmetics";
 import { isMissingColumnError, isMissingRelationError } from "../db-diagnostics";
 
 /**
@@ -35,7 +35,7 @@ export type ShopFrameView = {
   animationTier: 0 | 2 | 3;
   animationLabel: string;
   motion: string;
-  source: "shop" | "weekly_top3";
+  source: "shop" | "weekly_top3" | "chest";
   rank?: 1 | 2 | 3;
   owned: boolean;
   equipped: boolean;
@@ -64,6 +64,10 @@ export type ShopState = {
   nameStyles: ShopCosmeticView[];
   equippedTitleCode: string | null;
   equippedNameStyleCode: string | null;
+  equippedChestAvatarCode: string | null;
+  chestTitles: ShopCosmeticView[];
+  chestNameStyles: ShopCosmeticView[];
+  chestAvatars: Array<{ code: string; name: string; owned: boolean; equipped: boolean }>;
   migrationMissing: boolean;
   cosmeticsMigrationMissing: boolean;
 };
@@ -76,7 +80,8 @@ function isMissingCosmeticsSchemaError(err: unknown): boolean {
   return (
     isMissingRelationError(err, ["user_cosmetic_items", "user_avatar_settings"]) ||
     isMissingColumnError(err, "equipped_title_code", "user_avatar_settings") ||
-    isMissingColumnError(err, "equipped_name_style_code", "user_avatar_settings")
+    isMissingColumnError(err, "equipped_name_style_code", "user_avatar_settings") ||
+    isMissingColumnError(err, "equipped_chest_avatar_code", "user_avatar_settings")
   );
 }
 
@@ -89,6 +94,7 @@ type AvatarState = {
   ownedFrameCodes: string[];
   equippedTitleCode: string | null;
   equippedNameStyleCode: string | null;
+  equippedChestAvatarCode: string | null;
   ownedCosmetics: Array<{ kind: string; code: string }>;
   cosmeticsMigrationMissing: boolean;
 };
@@ -104,7 +110,7 @@ async function readSettings(userId: string) {
       .from(userAvatarSettings)
       .where(eq(userAvatarSettings.userId, userId))
       .limit(1);
-    return rows[0] ? { ...rows[0], equippedTitleCode: null, equippedNameStyleCode: null } : undefined;
+    return rows[0] ? { ...rows[0], equippedTitleCode: null, equippedNameStyleCode: null, equippedChestAvatarCode: null } : undefined;
   }
 }
 
@@ -129,6 +135,7 @@ async function readUserAvatarState(userId: string): Promise<AvatarState> {
     ownedFrameCodes: owned.map((o) => o.frameCode),
     equippedTitleCode: settings?.equippedTitleCode ?? null,
     equippedNameStyleCode: settings?.equippedNameStyleCode ?? null,
+    equippedChestAvatarCode: settings?.equippedChestAvatarCode ?? null,
     ownedCosmetics,
     cosmeticsMigrationMissing,
   };
@@ -160,6 +167,7 @@ export const routes: RouteDef[] = [
           ownedFrameCodes: [],
           equippedTitleCode: null,
           equippedNameStyleCode: null,
+          equippedChestAvatarCode: null,
           ownedCosmetics: [],
           cosmeticsMigrationMissing: true,
         };
@@ -211,6 +219,14 @@ export const routes: RouteDef[] = [
         nameStyles,
         equippedTitleCode: state.equippedTitleCode,
         equippedNameStyleCode: state.equippedNameStyleCode,
+        equippedChestAvatarCode: state.equippedChestAvatarCode,
+        chestTitles: CHEST_TITLES.map((t) => ({ kind: "title" as const, code: t.code, name: t.name, description: t.description, priceNova: 0, icon: t.icon, badgeClass: t.badgeClass, owned: ownedCosmeticKeys.has(`title:${t.code}`), equipped: state.equippedTitleCode === t.code })),
+        chestNameStyles: CHEST_NAME_STYLES.map((t) => ({ kind: "name_style" as const, code: t.code, name: t.name, description: t.description, priceNova: 0, className: t.className, owned: ownedCosmeticKeys.has(`name_style:${t.code}`), equipped: state.equippedNameStyleCode === t.code })),
+        chestAvatars: [
+          { code: "chest-silver-novi", name: "銀月 Novi 頭像" },
+          { code: "chest-aurora-novi", name: "極光 Novi 頭像" },
+          { code: "chest-legend-novi", name: "傳說 Novi 頭像" },
+        ].map((a) => ({ ...a, owned: ownedCosmeticKeys.has(`avatar:${a.code}`), equipped: state.equippedChestAvatarCode === a.code })),
         migrationMissing,
         cosmeticsMigrationMissing: state.cosmeticsMigrationMissing,
       };
@@ -229,7 +245,7 @@ export const routes: RouteDef[] = [
       const frame = getAvatarFrame(code);
       if (!frame) throw notFound("找不到這個頭像框");
       if (!isPurchasableFrame(frame)) {
-        throw badRequest("這個頭像框不在商店販售（每週排行榜前 3 名專屬，請參加每週結算爭取）");
+        throw badRequest("這個頭像框不在商店販售（排行榜／寶箱專屬）");
       }
       try {
         const owned = await db
@@ -279,7 +295,7 @@ export const routes: RouteDef[] = [
           .from(userAvatarFrames)
           .where(and(eq(userAvatarFrames.userId, user.userId), eq(userAvatarFrames.frameCode, code)))
           .limit(1);
-        if (!owned[0]) throw badRequest("你尚未擁有這個頭像框，請先購買或參加每週排行榜結算");
+        if (!owned[0]) throw badRequest("你尚未擁有這個頭像框");
         await ensureAvatarSettings(user.userId);
         await db
           .update(userAvatarSettings)
@@ -326,6 +342,7 @@ export const routes: RouteDef[] = [
       if (kind !== "title" && kind !== "name_style") throw badRequest("沒有這種裝飾");
       const item = getCosmetic(kind, code);
       if (!item) throw notFound(kind === "title" ? "找不到這個稱號" : "找不到這個名稱樣式");
+      if (item.priceNova <= 0) throw badRequest("這個裝飾是寶箱專屬，不在商店販售，請到排行榜開寶箱取得");
       try {
         const owned = await db
           .select({ id: userCosmeticItems.id })
@@ -371,7 +388,7 @@ export const routes: RouteDef[] = [
           .from(userCosmeticItems)
           .where(and(eq(userCosmeticItems.userId, user.userId), eq(userCosmeticItems.kind, kind), eq(userCosmeticItems.code, code)))
           .limit(1);
-        if (!owned[0]) throw badRequest("你尚未擁有這個裝飾，請先購買");
+        if (!owned[0]) throw badRequest("你尚未擁有這個裝飾");
         await ensureAvatarSettings(user.userId);
         await db
           .update(userAvatarSettings)
@@ -405,6 +422,37 @@ export const routes: RouteDef[] = [
         throw err;
       }
       return { equipped: false, kind, code: null };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/shop/chest-avatar/:code/equip",
+    auth: "user",
+    rate: { limit: 30, windowSec: 60 },
+    handler: async (ctx) => {
+      const user = ctx.requireUser();
+      const code = ctx.params.code;
+      if (!["chest-silver-novi", "chest-aurora-novi", "chest-legend-novi"].includes(code)) throw notFound("找不到這個寶箱頭像");
+      const owned = await db.select({ id: userCosmeticItems.id }).from(userCosmeticItems)
+        .where(and(eq(userCosmeticItems.userId, user.userId), eq(userCosmeticItems.kind, "avatar"), eq(userCosmeticItems.code, code))).limit(1);
+      if (!owned[0]) throw badRequest("你尚未擁有這個寶箱頭像，請先到排行榜開寶箱");
+      await ensureAvatarSettings(user.userId);
+      await db.update(userAvatarSettings).set({ equippedChestAvatarCode: code, updatedAt: new Date() }).where(eq(userAvatarSettings.userId, user.userId));
+      return { equipped: true, code };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/shop/chest-avatar/unequip",
+    auth: "user",
+    rate: { limit: 30, windowSec: 60 },
+    handler: async (ctx) => {
+      const user = ctx.requireUser();
+      await ensureAvatarSettings(user.userId);
+      await db.update(userAvatarSettings).set({ equippedChestAvatarCode: null, updatedAt: new Date() }).where(eq(userAvatarSettings.userId, user.userId));
+      return { equipped: false, code: null };
     },
   }),
 

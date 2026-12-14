@@ -13,6 +13,7 @@ export * from "./ai";
 export * from "./social";
 export * from "./economy";
 export * from "./avatar-shop";
+export * from "./ranking";
 export * from "./novi";
 export * from "./membership";
 export * from "./gift-events";

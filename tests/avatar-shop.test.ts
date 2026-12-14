@@ -118,7 +118,7 @@ describe("frame catalog (no fake frames, real prices)", () => {
   });
 
   it("only expensive shop frames are animated; cheap/mid frames are refined static", () => {
-    expect(ALL_FRAMES).toHaveLength(17);
+    expect(ALL_FRAMES).toHaveLength(23);
     const sorted = [...SHOP_FRAMES].sort((a, b) => a.priceNova - b.priceNova);
     for (const f of sorted) {
       if (f.priceNova < 260) {
@@ -361,7 +361,7 @@ describe("GET /shop + equip (mocked db)", () => {
     };
     expect(res.balance).toBe(200);
     expect(res.migrationMissing).toBe(false);
-    expect(res.frames).toHaveLength(17);
+    expect(res.frames).toHaveLength(23);
     expect((res as { builtinAvatars?: unknown }).builtinAvatars).toBeUndefined();
     expect(res.titles).toHaveLength(TITLE_COSMETICS.length);
     expect(res.nameStyles).toHaveLength(NAME_STYLE_COSMETICS.length);
@@ -387,10 +387,10 @@ describe("wiring (source assertions)", () => {
   const userAvatarSrc = read("src/components/UserAvatar.tsx");
   const migrationSrc = read("drizzle/0191_avatar_frames_shop.sql");
 
-  it("registers the weekly settlement cron task (weekly, Monday 00:05)", () => {
+  it("registers the monthly settlement cron task (monthly, 1st 00:05); weekly deprecated", () => {
     expect(queueSrc).toContain('"weekly_leaderboard_settlement"');
-    expect(queueSrc).toContain("runWeeklyLeaderboardSettlement");
-    expect(queueSrc).toContain("每週一 00:05");
+    expect(queueSrc).toContain("runMonthlyLeaderboardSettlement");
+    expect(queueSrc).toContain("每月 1 日 00:05");
   });
 
   it("registers the avatar-shop routes and adds the shop nav entry", () => {
@@ -412,11 +412,12 @@ describe("wiring (source assertions)", () => {
     expect(shopPageSrc).toContain("/shop/frames/${code}/buy");
     expect(shopPageSrc).toContain("/shop/frames/${code}/equip");
     expect(shopPageSrc).toContain("Nova 不足");
-    expect(shopPageSrc).toContain("每週限定");
+    expect(shopPageSrc).toContain("每月限定");
+    expect(shopPageSrc).toContain("寶箱專屬");
   });
 
   it("the leaderboard passes avatar choice + equipped frame into UserAvatar", () => {
-    expect(leaderboardSrc).toContain("avatarChoice={entry.avatarChoice}");
+    expect(leaderboardSrc).toContain("chestAvatarCode={entry.equippedChestAvatarCode}");
     expect(leaderboardSrc).toContain("frameCode={entry.equippedFrameCode}");
     expect(userAvatarSrc).toContain("avatarChoice");
     expect(userAvatarSrc).toContain("frameCode");
@@ -499,7 +500,7 @@ describe("Wei 2026-12-14 batch wiring", () => {
     const row = read("src/components/Leaderboard.tsx");
     expect(row).toContain("TitleBadge");
     expect(row).toContain("CosmeticName");
-    expect(row).toContain("myRankOutsideTop");
+    expect(row).toContain("myOutside");
   });
 
   it("migration 0205 is idempotent and code tolerates it missing", () => {
@@ -571,7 +572,7 @@ describe("cosmetics buy/equip/unequip + avatar pick rejection (mocked db)", () =
 
 describe("avatar upload display + name style + sandwich (Wei 2026-12-14 14:43)", () => {
   it("leaderboard returns avatarUrl and passes it to UserAvatar", () => {
-    expect(read("src/server/routes/leaderboard-routes.ts")).toContain("avatarUrl: uploadedAvatarUrl(row.userId, row.avatarSeed)");
+    expect(read("src/server/routes/leaderboard-routes.ts")).toContain("avatarUrl: uploadedAvatarUrl(r.userId, r.avatarSeed)");
     expect(read("src/components/Leaderboard.tsx")).toContain("avatarUrl={entry.avatarUrl}");
   });
 

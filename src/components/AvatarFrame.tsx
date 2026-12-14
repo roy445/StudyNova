@@ -29,6 +29,12 @@ const RING: Record<string, [string, string, string, string]> = {
   "champion-gold": ["#fffbeb", "#f59e0b", "#92400e", "#b45309"],
   "champion-silver": ["#ffffff", "#cbd5e1", "#475569", "#64748b"],
   "champion-bronze": ["#fff7ed", "#d97706", "#7c2d12", "#92400e"],
+  "chest-mint-sprout": ["#ecfdf5", "#34d399", "#047857", "#065f46"],
+  "chest-silver-bookmark": ["#ffffff", "#cbd5e1", "#475569", "#64748b"],
+  "chest-sakura-crown": ["#fdf2f8", "#f9a8d4", "#be185d", "#9d174d"],
+  "chest-aurora-crown": ["#ecfdf5", "#34d399", "#6d28d9", "#065f46"],
+  "chest-galaxy-throne": ["#e0f2fe", "#38bdf8", "#db2777", "#4c1d95"],
+  "chest-legend-throne": ["#fffbeb", "#f59e0b", "#92400e", "#b45309"],
 };
 
 function Gem({ x, y, s = 1, fill = "#10b981" }: { x: number; y: number; s?: number; fill?: string }) {
@@ -155,10 +161,12 @@ function Laurel({ side, fill }: { side: "left" | "right"; fill: string }) {
 
 function Decorations({ code }: { code: string }) {
   switch (code) {
+    case "chest-mint-sprout":
     case "mint-ring":
       return <g><Leaf x={27} y={25} s={0.82} rotate={-35} /><Leaf x={93} y={25} s={0.82} rotate={35} /><Gem x={60} y={108} s={0.9} fill="#059669" /></g>;
     case "gold-ring":
       return <g><Star x={60} y={11} s={0.95} fill="#f59e0b" /><Pearl x={13} y={60} r={3.6} /><Pearl x={107} y={60} r={3.6} /></g>;
+    case "chest-sakura-crown":
     case "sakura-ring":
       return <g><Flower x={26} y={24} s={0.9} /><Flower x={94} y={24} s={0.9} fill="#fbcfe8" /><Pearl x={60} y={109} /></g>;
     case "strawberry-sticker":
@@ -179,12 +187,16 @@ function Decorations({ code }: { code: string }) {
       return <g className="avatar-sticker-float"><Cloud x={25} y={26} fill="#bae6fd" /><Cloud x={96} y={30} s={0.9} fill="#dbeafe" /><Cloud x={20} y={91} s={0.9} fill="#e0f2fe" /><Cloud x={101} y={93} fill="#bfdbfe" /></g>;
     case "rainbow-flow":
       return <g><Candy x={24} y={25} fill="#f472b6" /><Candy x={97} y={28} s={0.9} fill="#38bdf8" /><Candy x={19} y={90} s={0.9} fill="#a78bfa" /><Candy x={101} y={92} fill="#fb923c" /><path d="M60 92v14" stroke="#fff" strokeWidth="5" strokeLinecap="round" /><circle cx="60" cy="88" r="10" fill="#f43f5e" stroke="#fff" strokeWidth="3" /><path d="M53 84c5 5 9 3 14 7" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" /></g>;
+    case "chest-aurora-crown":
     case "aurora-crown-sticker":
       return <g><path d="M14 44a52 52 0 0 1 92-18" fill="none" stroke="#34d399" strokeWidth="10" strokeLinecap="round" opacity="0.75" /><path d="M18 56a52 52 0 0 1 86-28" fill="none" stroke="#a78bfa" strokeWidth="8" strokeLinecap="round" opacity="0.7" /><g className="avatar-motion-crown" transform="translate(60 14)" stroke="#fff" strokeWidth="2.6" strokeLinejoin="round"><path d="M-22 11L-17-9l12 9L0-15l5 15 12-9 5 20z" fill="#facc15" /><circle cx="0" cy="2" r="5" fill="#38bdf8" /></g><Star x={20} y={90} s={0.75} fill="#6ee7b7" /><Star x={101} y={90} s={0.75} fill="#c4b5fd" /></g>;
+    case "chest-galaxy-throne":
     case "galaxy-party-sticker":
       return <g><circle cx="60" cy="60" r="54" fill="none" stroke="#7c3aed" strokeWidth="3" strokeDasharray="4 9" opacity="0.65" /><Star x={18} y={34} fill="#fde047" /><Candy x={101} y={32} s={0.9} fill="#38bdf8" /><Star x={20} y={94} s={0.85} fill="#f9a8d4" /><Candy x={100} y={94} fill="#a78bfa" /><circle cx="60" cy="7" r="7" fill="#38bdf8" stroke="#fff" strokeWidth="3" /><path d="M49 10a15 6 0 0 0 22-4" fill="none" stroke="#fde047" strokeWidth="3.5" strokeLinecap="round" /></g>;
+    case "chest-legend-throne":
     case "champion-gold":
       return <g><Laurel side="left" fill="#d97706" /><Laurel side="right" fill="#d97706" /><g className="avatar-motion-crown" transform="translate(60 13)" stroke="#fff" strokeWidth="2.6" strokeLinejoin="round"><path d="M-24 12L-19-10l13 10L0-17l6 17 13-10 5 22z" fill="#f59e0b" /><circle cx="-19" cy="-13" r="4" fill="#fde68a" /><circle cx="0" cy="-20" r="4.5" fill="#fde68a" /><circle cx="19" cy="-13" r="4" fill="#fde68a" /><circle cx="0" cy="3" r="5" fill="#e11d48" /></g><Bow x={60} y={106} s={0.78} fill="#f59e0b" /><Star x={24} y={28} s={0.65} /><Star x={97} y={28} s={0.65} /></g>;
+    case "chest-silver-bookmark":
     case "champion-silver":
       return <g><path d="M31 6a24 24 0 1 0 17 36A29 29 0 0 1 31 6z" fill="#e2e8f0" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /><path d="M93 8a18 18 0 1 1-13 27 22 22 0 0 0 13-27z" fill="#cbd5e1" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /><Star x={24} y={88} s={0.8} fill="#e2e8f0" /><Star x={98} y={88} s={0.7} fill="#f8fafc" /><Bow x={60} y={106} s={0.72} fill="#94a3b8" /></g>;
     case "champion-bronze":

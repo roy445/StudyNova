@@ -50,14 +50,31 @@ export const NAME_STYLE_COSMETICS: NameStyleCosmetic[] = [
   { code: "ice-blue", name: "冰藍晶光", description: "冰藍與白色的清透流動。", priceNova: 160, className: "name-style-ice-blue" },
 ];
 
+/** 寶箱專屬稱號／名稱樣式：priceNova 0 = 不可購買，只能開箱取得。 */
+export const CHEST_TITLES: TitleCosmetic[] = [
+  { code: "chest-rising-star", name: "初露鋒芒", description: "薄荷寶箱專屬稱號。", priceNova: 0, icon: "🌱", badgeClass: "title-badge-mint" },
+  { code: "chest-sakura-scholar", name: "櫻花學霸", description: "櫻花寶箱專屬稱號。", priceNova: 0, icon: "🌸", badgeClass: "title-badge-pink" },
+  { code: "chest-aurora-conqueror", name: "極光征服者", description: "極光寶箱專屬稱號。", priceNova: 0, icon: "🌌", badgeClass: "title-badge-violet" },
+  { code: "chest-galaxy-legend", name: "星河傳奇", description: "星河寶箱專屬稱號。", priceNova: 0, icon: "✨", badgeClass: "title-badge-blue" },
+  { code: "chest-studynova-legend", name: "StudyNova 傳說", description: "傳說寶箱專屬稱號。", priceNova: 0, icon: "👑", badgeClass: "title-badge-champion" },
+];
+export const CHEST_NAME_STYLES: NameStyleCosmetic[] = [
+  { code: "chest-silver-glow", name: "銀月微光", description: "銀月寶箱專屬名稱樣式。", priceNova: 0, className: "name-style-chest-silver" },
+  { code: "chest-sakura-meteor", name: "櫻花流星", description: "櫻花寶箱專屬名稱樣式。", priceNova: 0, className: "name-style-chest-sakura" },
+  { code: "chest-galaxy-shine", name: "星河閃耀", description: "星河寶箱專屬名稱樣式。", priceNova: 0, className: "name-style-chest-galaxy" },
+  { code: "chest-legend-flow", name: "傳說流光", description: "傳說寶箱專屬名稱樣式。", priceNova: 0, className: "name-style-chest-legend" },
+];
+export const ALL_TITLES: TitleCosmetic[] = [...TITLE_COSMETICS, ...CHEST_TITLES];
+export const ALL_NAME_STYLES: NameStyleCosmetic[] = [...NAME_STYLE_COSMETICS, ...CHEST_NAME_STYLES];
+
 export function getTitleCosmetic(code: string | null | undefined): TitleCosmetic | null {
   if (!code) return null;
-  return TITLE_COSMETICS.find((t) => t.code === code) ?? null;
+  return ALL_TITLES.find((t) => t.code === code) ?? null;
 }
 
 export function getNameStyleCosmetic(code: string | null | undefined): NameStyleCosmetic | null {
   if (!code) return null;
-  return NAME_STYLE_COSMETICS.find((s) => s.code === code) ?? null;
+  return ALL_NAME_STYLES.find((s) => s.code === code) ?? null;
 }
 
 export function getCosmetic(kind: CosmeticKind, code: string | null | undefined): TitleCosmetic | NameStyleCosmetic | null {

@@ -9,7 +9,7 @@
  */
 
 export type AvatarFrameKind = "static" | "animated";
-export type AvatarFrameSource = "shop" | "weekly_top3";
+export type AvatarFrameSource = "shop" | "weekly_top3" | "chest";
 /** 動畫強度：0 靜態、2 豪華動態、3 旗艦動態。只有高價框才動。 */
 export type AvatarAnimationTier = 0 | 2 | 3;
 
@@ -51,7 +51,18 @@ export const EXCLUSIVE_FRAMES: AvatarFrame[] = [
   { code: "champion-bronze", name: "季軍銅書框", description: "第 3 名專屬：銅書翻頁、獎牌搖擺、暖銅光暈。", priceNova: 0, kind: "animated", animationTier: 3, animationLabel: "季軍專屬動態", motion: "book-flip-medal-swing", source: "weekly_top3", rank: 3 },
 ];
 
-export const ALL_FRAMES: AvatarFrame[] = [...SHOP_FRAMES, ...EXCLUSIVE_FRAMES];
+
+/** 寶箱專屬框：終身累計里程碑開箱取得，不可購買（Wei 2026-12-14）。 */
+export const CHEST_FRAMES: AvatarFrame[] = [
+  { code: "chest-mint-sprout", name: "薄荷星芽框", description: "薄荷寶箱專屬：星芽與薄荷葉的精緻靜態框。", priceNova: 0, kind: "static", animationTier: 0, animationLabel: "寶箱專屬", motion: "static", source: "chest" },
+  { code: "chest-silver-bookmark", name: "銀月書籤框", description: "銀月寶箱專屬：銀月書籤輕動態框。", priceNova: 0, kind: "animated", animationTier: 2, animationLabel: "寶箱專屬動態", motion: "moon-star-orbit", source: "chest" },
+  { code: "chest-sakura-crown", name: "櫻花冠冕框", description: "櫻花寶箱專屬：櫻花冠冕動態框。", priceNova: 0, kind: "animated", animationTier: 2, animationLabel: "寶箱專屬動態", motion: "crown-bounce-shine", source: "chest" },
+  { code: "chest-aurora-crown", name: "極光皇冠框", description: "極光寶箱專屬：極光皇冠旗艦動態框。", priceNova: 0, kind: "animated", animationTier: 3, animationLabel: "寶箱專屬旗艦", motion: "aurora-sweep", source: "chest" },
+  { code: "chest-galaxy-throne", name: "星河王座框", description: "星河寶箱專屬：星河王座旗艦動態框。", priceNova: 0, kind: "animated", animationTier: 3, animationLabel: "寶箱專屬旗艦", motion: "galaxy-orbit", source: "chest" },
+  { code: "chest-legend-throne", name: "傳說王座框", description: "傳說寶箱專屬：傳說王座旗艦動態框。", priceNova: 0, kind: "animated", animationTier: 3, animationLabel: "寶箱專屬旗艦", motion: "crown-bounce-shine", source: "chest" },
+];
+
+export const ALL_FRAMES: AvatarFrame[] = [...SHOP_FRAMES, ...EXCLUSIVE_FRAMES, ...CHEST_FRAMES];
 
 export function getAvatarFrame(code: string | null | undefined): AvatarFrame | null {
   if (!code) return null;

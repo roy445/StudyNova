@@ -17,6 +17,7 @@ export type AvatarDisplay = {
   equippedFrameCode: string | null;
   equippedTitleCode: string | null;
   equippedNameStyleCode: string | null;
+  equippedChestAvatarCode: string | null;
 };
 
 export const DEFAULT_AVATAR_DISPLAY: AvatarDisplay = {
@@ -24,13 +25,15 @@ export const DEFAULT_AVATAR_DISPLAY: AvatarDisplay = {
   equippedFrameCode: null,
   equippedTitleCode: null,
   equippedNameStyleCode: null,
+  equippedChestAvatarCode: null,
 };
 
 function isMissingSchemaError(err: unknown): boolean {
   return (
     isMissingRelationError(err, ["user_avatar_settings"]) ||
     isMissingColumnError(err, "equipped_title_code", "user_avatar_settings") ||
-    isMissingColumnError(err, "equipped_name_style_code", "user_avatar_settings")
+    isMissingColumnError(err, "equipped_name_style_code", "user_avatar_settings") ||
+    isMissingColumnError(err, "equipped_chest_avatar_code", "user_avatar_settings")
   );
 }
 
@@ -46,6 +49,7 @@ export async function fetchAvatarDisplays(userIds: string[]): Promise<Map<string
         equippedFrameCode: userAvatarSettings.equippedFrameCode,
         equippedTitleCode: userAvatarSettings.equippedTitleCode,
         equippedNameStyleCode: userAvatarSettings.equippedNameStyleCode,
+        equippedChestAvatarCode: userAvatarSettings.equippedChestAvatarCode,
       })
       .from(userAvatarSettings)
       .where(inArray(userAvatarSettings.userId, userIds))
@@ -56,6 +60,7 @@ export async function fetchAvatarDisplays(userIds: string[]): Promise<Map<string
         equippedFrameCode: r.equippedFrameCode,
         equippedTitleCode: r.equippedTitleCode,
         equippedNameStyleCode: r.equippedNameStyleCode,
+        equippedChestAvatarCode: r.equippedChestAvatarCode,
       });
     }
     return map;
@@ -71,7 +76,7 @@ export async function fetchAvatarDisplays(userIds: string[]): Promise<Map<string
       .where(inArray(userAvatarSettings.userId, userIds))
       .limit(500);
     for (const r of rows) {
-      map.set(r.userId, { avatarChoice: r.avatarChoice, equippedFrameCode: r.equippedFrameCode, equippedTitleCode: null, equippedNameStyleCode: null });
+      map.set(r.userId, { avatarChoice: r.avatarChoice, equippedFrameCode: r.equippedFrameCode, equippedTitleCode: null, equippedNameStyleCode: null, equippedChestAvatarCode: null });
     }
   } catch (err) {
     if (!isMissingRelationError(err, ["user_avatar_settings"])) throw err;

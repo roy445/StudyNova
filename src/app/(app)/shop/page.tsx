@@ -96,6 +96,7 @@ export default function ShopPage() {
 
   const shopFrames = state?.frames.filter((f) => f.source === "shop") ?? [];
   const exclusiveFrames = state?.frames.filter((f) => f.source === "weekly_top3") ?? [];
+  const chestFrames = state?.frames.filter((f) => f.source === "chest") ?? [];
   const equipped = state?.equippedFrameCode ?? null;
 
   const cosmeticButton = (item: ShopCosmeticView) => {
@@ -249,7 +250,48 @@ export default function ShopPage() {
             </div>
           </Card>
 
-          <Card title="🏆 每週限定（前 3 名專屬）" subtitle="不在商店販售。每週一 00:05 結算上週的限時段考，前 3 名才能拿到">
+          <Card title="🎁 寶箱專屬" subtitle="不在商店販售。終身累計積分開寶箱取得，內容固定、每箱一次">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {chestFrames.map((frame) => (
+                <div key={frame.code} className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--line)] p-3 text-center">
+                  <AvatarFrame frameCode={frame.code} size={92}>
+                    <UserAvatar userId={user?.userId} avatarSeed={effectiveAvatarSeed} displayName={user?.displayName} size={92} />
+                  </AvatarFrame>
+                  <div><p className="text-sm font-bold">{frame.name}</p><p className="mt-0.5 text-xs text-muted">{frame.description}</p></div>
+                  <div className="mt-auto w-full">
+                    {frame.owned ? (equipped === frame.code
+                      ? <Button size="sm" variant="outline" className="w-full" disabled>✓ 已裝備</Button>
+                      : <Button size="sm" className="w-full" loading={busyCode === `equip:${frame.code}`} onClick={() => void equipFrame(frame.code, frame.name)}>裝備</Button>)
+                      : <Button size="sm" variant="outline" className="w-full" disabled>開寶箱取得</Button>}
+                  </div>
+                </div>
+              ))}
+              {(state.chestAvatars ?? []).map((a) => (
+                <div key={a.code} className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--line)] p-3 text-center">
+                  <UserAvatar userId={user?.userId} avatarSeed={effectiveAvatarSeed} displayName={user?.displayName} chestAvatarCode={a.code} size={92} />
+                  <div><p className="text-sm font-bold">{a.name}</p><p className="mt-0.5 text-xs text-muted">寶箱專屬 Novi 頭像，裝備後取代顯示頭像</p></div>
+                  <div className="mt-auto w-full">
+                    {a.owned ? (a.equipped
+                      ? <Button size="sm" variant="outline" className="w-full" onClick={() => void run("unequip-chest-avatar", () => apiPost("/shop/chest-avatar/unequip"), "已卸下寶箱頭像")}>卸下</Button>
+                      : <Button size="sm" className="w-full" loading={busyCode === `equip-avatar:${a.code}`} onClick={() => void run(`equip-avatar:${a.code}`, () => apiPost(`/shop/chest-avatar/${a.code}/equip`), `已裝備「${a.name}」`)}>裝備</Button>)
+                      : <Button size="sm" variant="outline" className="w-full" disabled>開寶箱取得</Button>}
+                  </div>
+                </div>
+              ))}
+              {[...(state.chestTitles ?? []), ...(state.chestNameStyles ?? [])].map((item) => (
+                <div key={`${item.kind}:${item.code}`} className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--line)] p-3 text-center">
+                  <div className="grid h-[92px] place-items-center">
+                    {item.kind === "title" ? <TitleBadge titleCode={item.code} /> : <CosmeticName name={user?.displayName ?? "StudyNova 同學"} nameStyleCode={item.code} className="text-lg font-black" />}
+                  </div>
+                  <div><p className="text-sm font-bold">{item.name}</p><p className="mt-0.5 text-xs text-muted">{item.description}</p></div>
+                  <div className="mt-auto w-full">{item.owned ? cosmeticButton(item) : <Button size="sm" variant="outline" className="w-full" disabled>開寶箱取得</Button>}</div>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs text-muted">去 <Link href="/leaderboard" className="underline underline-offset-2">排行榜</Link> 看終身累計與寶箱進度。</p>
+          </Card>
+
+          <Card title="🏆 每月限定（年級前 3 名專屬）" subtitle="不在商店販售。每月 1 日 00:05 結算上月年級月榜，每年級前 3 名才能拿到">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {exclusiveFrames.map((frame) => {
                 const isEquipped = equipped === frame.code;
@@ -261,7 +303,7 @@ export default function ShopPage() {
                     <div>
                       <p className="text-sm font-bold">{frame.name}{frame.rank === 1 ? " 🥇" : frame.rank === 2 ? " 🥈" : " 🥉"}</p>
                       <p className="mt-0.5 text-xs text-muted">{frame.description}</p>
-                      <p className="mt-1"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">每週第 {frame.rank} 名專屬・{frame.animationLabel}</span></p>
+                      <p className="mt-1"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">每月年級第 {frame.rank} 名專屬・{frame.animationLabel}</span></p>
                     </div>
                     <div className="mt-auto w-full">
                       {frame.owned ? (
@@ -278,7 +320,7 @@ export default function ShopPage() {
                 );
               })}
             </div>
-            <p className="mt-3 text-xs text-muted">想拿到嗎？去 <Link href="/leaderboard" className="underline underline-offset-2">排行榜</Link> 看看本週排名，多刷幾張限時段考往上衝。</p>
+            <p className="mt-3 text-xs text-muted">想拿到嗎？去 <Link href="/leaderboard" className="underline underline-offset-2">排行榜</Link> 看看本月年級排名，累積積分往上衝。</p>
           </Card>
         </>
       )}

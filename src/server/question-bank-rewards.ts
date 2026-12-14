@@ -22,6 +22,7 @@ export async function grantPaperCompletionReward(params: {
   priorCompletions: number;
   /** Unique per attempt, e.g. `paper:${sessionId}` / `listening:${attemptId}`. */
   attemptKey: string;
+  paperGrade?: number | null;
 }): Promise<{ earned: number; balance: number; dailyCapReached: boolean; alreadyGranted: boolean }> {
   const idempotencyKey = `question-bank:${params.attemptKey}`;
   const existing = (await db.select({ amount: novaTransactions.amount, balanceAfter: novaTransactions.balanceAfter }).from(novaTransactions).where(eq(novaTransactions.idempotencyKey, idempotencyKey)).limit(1))[0];
@@ -49,6 +50,8 @@ export async function grantPaperCompletionReward(params: {
     reason: `完成題庫：${params.paperTitle}`,
     source: "question_bank",
     idempotencyKey,
+    paperGrade: params.paperGrade ?? null,
+    questions: params.answered,
   });
   if (res.applied) await maybeGrantReferralFirstPaperBonus(params.userId).catch(() => undefined);
   return { earned: res.applied ? reward.earned : 0, balance: res.balance, dailyCapReached: reward.dailyCapReached, alreadyGranted: !res.applied };

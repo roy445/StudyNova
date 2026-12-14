@@ -42,7 +42,7 @@ import { processExamVocabularyImport } from "./exam-vocabulary-import";
 import { runMonthlyActiveAccountPromotion } from "./routes/ai-governance-routes";
 import { processEnglishReaderDocument, markEnglishReaderFailed, formatReaderFailureReason, shouldFailReaderImmediately } from "./english-reader-worker";
 import { runGradePromotion } from "./grade-promotion";
-import { runWeeklyLeaderboardSettlement } from "./weekly-leaderboard-settlement";
+import { runMonthlyLeaderboardSettlement } from "./ranking";
 import { runMailingBulkSend } from "./mailing";
 import { isTransientDbError } from "./db-errors";
 
@@ -77,6 +77,7 @@ export type JobName =
   | "english_reader_analyze"
   | "grade_promotion"
   | "weekly_leaderboard_settlement"
+  | "monthly_leaderboard_settlement"
   | "mailing_bulk_send";
 
 
@@ -144,7 +145,12 @@ const handlers: Record<JobName, (payload: JobPayload) => Promise<string>> = {
   },
 
   async weekly_leaderboard_settlement() {
-    const result = await runWeeklyLeaderboardSettlement();
+    // 新制：每月年級結算取代每週發框（Wei 2026-12-14）。舊 cron 保留不報錯。
+    return "每週排行榜結算已停用，改為每月 1 日年級結算（monthly_leaderboard_settlement）";
+  },
+
+  async monthly_leaderboard_settlement() {
+    const result = await runMonthlyLeaderboardSettlement();
     return result.detail;
   },
 
@@ -693,7 +699,8 @@ export const CRON_TASKS: Array<{ task: CronTask; label: string; schedule: string
   { task: "name_moderation_scan", label: "使用者名稱巡檢", schedule: "每 6 小時" },
   { task: "study_reminder", label: "每日讀書提醒", schedule: "每日 20:00" },
   { task: "grade_promotion", label: "年級升學（每年 9/1，全體升一級）", schedule: "每年 9 月 1 日 03:00" },
-  { task: "weekly_leaderboard_settlement", label: "每週排行榜結算（前 3 名專屬頭像框）", schedule: "每週一 00:05" },
+  { task: "weekly_leaderboard_settlement", label: "每週排行榜結算（已停用，改每月）", schedule: "已停用" },
+  { task: "monthly_leaderboard_settlement", label: "每月排行榜結算（每年級前 3 名專屬頭像框）", schedule: "每月 1 日 00:05" },
 ];
 
 export async function runCronTask(task: CronTask, taskUid: string) {

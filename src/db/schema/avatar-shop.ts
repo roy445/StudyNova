@@ -16,7 +16,7 @@ export const userAvatarFrames = pgTable(
     id: id(),
     userId: uuid("user_id").notNull().references(() => users.userId, { onDelete: "cascade" }),
     frameCode: text("frame_code").notNull(),
-    source: text("source").notNull().default("shop"), // shop | weekly_top3
+    source: text("source").notNull().default("shop"), // shop | weekly_top3 | monthly_top3 | chest
     weekKey: text("week_key"), // 每週結算頒發時填該週（例如 2026-W51）
     acquiredAt: created(),
   },
@@ -39,6 +39,7 @@ export const userAvatarSettings = pgTable("user_avatar_settings", {
   equippedFrameCode: text("equipped_frame_code"),
   equippedTitleCode: text("equipped_title_code"),
   equippedNameStyleCode: text("equipped_name_style_code"),
+  equippedChestAvatarCode: text("equipped_chest_avatar_code"),
   updatedAt: updated(),
 });
 
