@@ -136,10 +136,10 @@ export default function AnnouncementCarousel({ items, directLinks = true }: { it
               <p className="mt-2 text-xs font-black tracking-wide text-[#0B7A6B]">Novi 報報</p>
               <h3 className="mt-0.5 break-words text-xl font-black leading-snug text-[#12332c] [overflow-wrap:anywhere]">{active.title}</h3>
             </div>
-            <span className="shrink-0 rotate-3" aria-hidden="true"><NoviAvatar size={72} state="happy" /></span>
+            <span className="shrink-0" aria-hidden="true"><NoviAvatar size={72} state="happy" /></span>
           </div>
           {announcementExcerpt(active.body) && (
-            <p className="relative mt-3 line-clamp-2 -rotate-1 break-words rounded-2xl bg-white px-4 py-2.5 text-sm font-bold leading-6 text-[#334155] shadow-[0_6px_16px_rgba(7,59,51,.14)]">{announcementExcerpt(active.body)} <span className="text-[#0B7A6B]">點我看看 →</span></p>
+            <p className="relative mt-3 line-clamp-2 break-words rounded-2xl bg-white px-4 py-2.5 text-sm font-bold leading-6 text-[#334155] shadow-[0_6px_16px_rgba(7,59,51,.14)]">{announcementExcerpt(active.body)} <span className="text-[#0B7A6B]">點我看看 →</span></p>
           )}
         </Link>
       </div>

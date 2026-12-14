@@ -61,7 +61,7 @@ export default function AnnouncementMarquee({ announcements }: { announcements: 
           key={announcement.id}
           href={`/announcements/${announcement.id}`}
           tabIndex={hidden ? -1 : undefined}
-          className={`focus-ring mx-2 inline-flex min-h-10 shrink-0 -rotate-1 items-center gap-2 whitespace-nowrap rounded-2xl px-3 py-1.5 text-sm font-extrabold shadow-[0_4px_14px_rgba(7,59,51,.16)] transition hover:rotate-0 hover:underline ${important ? "bg-[#FDECEC] text-[#991B1B] ring-2 ring-[#ff5d8f]" : "bg-white text-[#1e293b]"}`}
+          className={`focus-ring mx-2 inline-flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl px-3 py-1.5 text-sm font-extrabold shadow-[0_4px_14px_rgba(7,59,51,.16)] transition hover:underline ${important ? "bg-[#FDECEC] text-[#991B1B] ring-2 ring-[#ff5d8f]" : "bg-white text-[#1e293b]"}`}
         >
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white ${important ? "bg-[#DC2626]" : "bg-[#0E9F8A]"}`}>{important ? "重要" : "公告"}</span>
           <span className="whitespace-nowrap">{announcement.title}</span>
@@ -74,7 +74,7 @@ export default function AnnouncementMarquee({ announcements }: { announcements: 
   const banner = (children: React.ReactNode) => (
     <div className="relative flex items-center gap-1 overflow-hidden rounded-[24px] bg-gradient-to-br from-[#b8f1dd] via-[#e6fff5] to-[#fff3b0] px-2 py-1 shadow-[0_8px_24px_rgba(7,59,51,.12)]">
       <span className="pointer-events-none absolute -right-3 -top-5 size-16 rounded-full bg-white/40" aria-hidden="true" />
-      <span className="relative z-10 shrink-0 -rotate-3" aria-hidden="true"><NoviAvatar size={46} state="happy" /></span>
+      <span className="relative z-10 shrink-0" aria-hidden="true"><NoviAvatar size={46} state="happy" /></span>
       <span className="relative z-10 hidden shrink-0 rounded-full bg-[#ff5d8f] px-2.5 py-1 text-[11px] font-black text-white shadow sm:inline-block">Novi 報報</span>
       {children}
     </div>
