@@ -47,7 +47,8 @@ function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
 type StudentNavItem = { href: string; label: string; icon: SymbolName; special?: boolean; closeAt?: string | null };
 /**
  * 學生導覽的唯一來源（2026-12-11 fix batch 9）：桌機側欄與手機底部導覽
- * 共用同一份清單，只有首頁 / Novi AI / 個人設定 / 題庫大雜燴 / 單字總匯三明治，
+ * 共用同一份清單，只有首頁 / Novi AI / 個人設定 / 排行榜 / 商店 / 題庫大雜燴 /
+ * 單字總匯三明治。學測歷屆試題在題庫大雜燴裡面（Wei 2026-12-14），不另外占導覽列；
  * 加上條件式出現的段考衝刺（今天想來點刷刷題）。線上學習已於 2026-12-12 隱藏；
  * 單字總匯三明治於 2026-12-12 恢復（Wei：單字總匯要留著），排在最後。
  * 以前兩邊各寫一份 inline 邏輯，容易不同步。
@@ -61,8 +62,6 @@ function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null):
     { href: "/leaderboard", label: "排行榜", icon: "crown" },
     { href: "/shop", label: "商店", icon: "shop" },
     { href: "/question-bank", label: "題庫大雜燴", icon: "archive" },
-    // 學測歷屆（Wei 2026-12-13）：按年份不分年級，任何年級都能做。
-    { href: "/gsat", label: "學測歷屆", icon: "history" },
     ...(examPrepOpen ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrepCloseAt }] : []),
     { href: "/exam-vocabulary", label: "單字總匯三明治", icon: "tag" },
   ];
@@ -70,6 +69,12 @@ function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null):
 
 
 
+
+/** 學測歷屆在題庫裡面，所以在 /gsat 時亮的是「題庫大雜燴」。 */
+function isStudentNavActive(pathname: string, href: string): boolean {
+  if (pathname === href || pathname.startsWith(`${href}/`)) return true;
+  return href === "/question-bank" && (pathname === "/gsat" || pathname.startsWith("/gsat/"));
+}
 
 const FEATURE_BY_PATH: Record<string, string> = { "/learning": "learning", "/solve": "solve", "/ai": "ai", "/compress": "compress", "/export": "export", "/essay": "essay", "/study": "study", "/learning-workspace": "learning-workspace", "/study-plan": "study-plan", "/english-reader": "english-reader", "/weekly": "weekly", "/challenge": "challenge", "/online-pk": "online-pk", "/grades": "grades", "/report": "report", "/admin": "admin", "/profile": "profile", "/dashboard": "dashboard" };
 type SearchResult = { kind: string; id: string; title: string; subject?: string };
@@ -572,7 +577,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ?? false,
             examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt ?? null,
           ).map((item) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = isStudentNavActive(pathname, item.href);
             return (
               <Link
                 key={item.href}
@@ -777,25 +782,25 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             ref={mobileNavScrollRef}
             onScroll={updateMobileNavScroll}
             aria-label="主要導覽項目，可左右滑動"
-            className="mobile-nav-scroll no-scrollbar flex snap-x snap-proximity items-stretch justify-start gap-1 overflow-x-auto overscroll-x-contain px-2 pb-3.5 pt-2 touch-pan-x"
+            className="mobile-nav-scroll no-scrollbar flex snap-x snap-proximity items-stretch justify-start gap-0.5 overflow-x-auto overscroll-x-contain px-1.5 pb-3 pt-1.5 touch-pan-x"
           >
             {buildStudentNav(
               examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ?? false,
               examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt ?? null,
             ).map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const active = isStudentNavActive(pathname, item.href);
               const closingSoon = Boolean(item.special && item.closeAt && new Date(item.closeAt).getTime() - now < 3 * 24 * 60 * 60 * 1000);
               return (
-                <li key={item.href} className="w-[72px] shrink-0 snap-start">
+                <li key={item.href} className="w-[62px] shrink-0 snap-start">
                   <Link
                     href={item.href}
                     aria-label={item.label}
                     aria-current={active ? "page" : undefined}
                     onFocus={(event) => event.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" })}
-                    className={`mobile-nav-item app-nav-link focus-ring relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 text-[11px] font-medium leading-none ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : "text-muted"} ${item.special ? "exam-nav-item" : ""} ${active && item.special ? "exam-nav-item-active" : ""}`}
+                    className={`mobile-nav-item app-nav-link focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[18px] px-0.5 py-1 text-[10px] font-medium leading-none ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : "text-muted"} ${item.special ? "exam-nav-item" : ""} ${active && item.special ? "exam-nav-item-active" : ""}`}
                   >
                     {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#ffc53d]" aria-hidden="true" />}
-                    <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={20} active={active} className="shrink-0" /></span>
+                    <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0" /></span>
                     <span className="max-w-full break-words text-center leading-[1.25]">{item.label}</span>
                     {closingSoon && <span className="exam-nav-countdown">即將結束</span>}
                   </Link>
@@ -807,7 +812,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             <button
               type="button"
               aria-label="向左滑動看前面的導覽項目"
-              onClick={() => mobileNavScrollRef.current?.scrollBy({ left: -180, behavior: "smooth" })}
+              onClick={() => mobileNavScrollRef.current?.scrollBy({ left: -160, behavior: "smooth" })}
               className="mobile-nav-hint mobile-nav-hint-left focus-ring"
             >
               <span className="mobile-nav-chevron mobile-nav-chevron-left" aria-hidden="true">‹‹</span>
@@ -817,7 +822,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             <button
               type="button"
               aria-label="向右滑動看更多導覽項目"
-              onClick={() => mobileNavScrollRef.current?.scrollBy({ left: 180, behavior: "smooth" })}
+              onClick={() => mobileNavScrollRef.current?.scrollBy({ left: 160, behavior: "smooth" })}
               className="mobile-nav-hint mobile-nav-hint-right focus-ring"
             >
               <span className="mobile-nav-chevron" aria-hidden="true">››</span>

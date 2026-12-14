@@ -12,12 +12,12 @@ describe("floating mobile bottom dock (Wei 2026-12-14)", () => {
     expect(shell).not.toContain("bottom-nav fixed inset-x-0 bottom-0");
     expect(css).toContain("nav.bottom-nav.floating-bottom-nav");
     expect(css).toContain("bottom: calc(12px + env(safe-area-inset-bottom, 0px))");
-    expect(css).toContain("border-radius: 28px");
+    expect(css).toContain("border-radius: 24px");
     expect(css).toContain("backdrop-filter: blur(18px)");
   });
 
   it("is visibly scrollable: peek width, fade, chevron, progress", () => {
-    expect(shell).toContain('className="w-[72px] shrink-0 snap-start"');
+    expect(shell).toContain('className="w-[62px] shrink-0 snap-start"');
     expect(shell).toContain("mobile-nav-hint-right");
     expect(shell).toContain("向右滑動看更多導覽項目");
     expect(shell).toContain("mobile-nav-hint-left");
@@ -29,19 +29,19 @@ describe("floating mobile bottom dock (Wei 2026-12-14)", () => {
     expect(css).toContain("-webkit-overflow-scrolling: touch");
   });
 
-  it("scrolls the active item into view and keeps 48px+ targets", () => {
+  it("scrolls the active item into view and keeps 44px+ targets (smaller dock, Wei 17:45)", () => {
     expect(shell).toContain('[aria-current="page"]');
     expect(shell).toContain("el.scrollTo({ left: Math.max(0, target)");
-    expect(shell).toContain("min-h-[60px]");
-    expect(shell).toContain("text-[11px]");
+    expect(shell).toContain("min-h-[52px]");
+    expect(shell).toContain("text-[10px]");
     expect(shell).toContain("break-words text-center leading-[1.25]");
   });
 
   it("keeps content and the Novi dock clear of the floating dock", () => {
-    expect(css).toContain("padding-bottom: calc(122px + env(safe-area-inset-bottom))");
-    expect(css).toContain("bottom: calc(104px + env(safe-area-inset-bottom))");
+    expect(css).toContain("padding-bottom: calc(102px + env(safe-area-inset-bottom))");
+    expect(css).toContain("bottom: calc(90px + env(safe-area-inset-bottom))");
     const examPrep = read("src/app/(app)/exam-prep/[id]/page.tsx");
-    expect(examPrep).toContain("bottom-[calc(104px+env(safe-area-inset-bottom))]");
+    expect(examPrep).toContain("bottom-[calc(90px+env(safe-area-inset-bottom))]");
   });
 
   it("auto-hides on scroll down and returns on scroll up (Wei 17:08)", () => {
@@ -59,5 +59,15 @@ describe("floating mobile bottom dock (Wei 2026-12-14)", () => {
   it("respects reduced motion and stays print-hidden", () => {
     expect(css).toContain("@media (prefers-reduced-motion: reduce)");
     expect(shell).toContain('print:hidden bottom-nav floating-bottom-nav');
+  });
+
+  it("學測歷屆試題 lives in the question bank, not the nav (Wei 17:46)", () => {
+    expect(shell).not.toContain('{ href: "/gsat", label: "學測歷屆"');
+    expect(shell).toContain("isStudentNavActive");
+    expect(shell).toContain('href === "/question-bank" && (pathname === "/gsat"');
+    const qb = read("src/app/(app)/question-bank/page.tsx");
+    expect(qb).toContain('href="/gsat"');
+    expect(qb).toContain("學測歷屆試題");
+    expect(qb).toContain("111–115 學測英文・聽力練習專區");
   });
 });

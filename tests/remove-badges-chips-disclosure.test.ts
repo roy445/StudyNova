@@ -245,16 +245,16 @@ describe("question-bank hub 題庫大雜燴 (2026-12-12, Wei)", () => {
 
   it("the bottom nav is a floating scrollable dock at 390px (Wei 2026-12-14)", () => {
     const shell = read("src/components/AppShell.tsx");
-    // Supersedes the old fit-seven-items bar: 72px items intentionally do
+    // Supersedes the old fit-seven-items bar: 62px items intentionally do
     // not all fit at 390px, so the next item peeks at the right edge and
     // fade/chevron/progress hints show there is more to scroll.
     expect(shell).toContain("floating-bottom-nav fixed inset-x-3");
-    expect(shell).toContain("w-[72px] shrink-0 snap-start");
+    expect(shell).toContain("w-[62px] shrink-0 snap-start");
     expect(shell).toContain("overflow-x-auto");
-    expect(shell).toContain("text-[11px]");
+    expect(shell).toContain("text-[10px]");
     expect(shell).toContain("mobile-nav-hint-right");
-    // Tap targets stay 60px tall.
-    expect(shell).toContain("min-h-[60px]");
+    // Tap targets stay 52px tall (smaller dock, Wei 2026-12-14).
+    expect(shell).toContain("min-h-[52px]");
   });
 });
 

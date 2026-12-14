@@ -154,7 +154,7 @@ describe("floating Novi: wiring (Wei 2026-12-13 13:14)", () => {
     expect(globals).toContain("--novi-fab-size: 48px");
     expect(globals).toContain("@media (min-width: 1024px) { .novi-fab { --novi-fab-size: 52px; } }");
     // Mobile panel sits 8px above the 48px button; desktop 10px above the 52px button.
-    expect(globals).toContain("bottom: calc(104px + env(safe-area-inset-bottom, 0px) + 56px)");
+    expect(globals).toContain("bottom: calc(90px + env(safe-area-inset-bottom, 0px) + 56px)");
     expect(globals).toContain(".novi-floating-panel { bottom: 5.5rem; }");
     expect(globals).not.toContain("env(safe-area-inset-bottom, 0px) + 72px");
     // Minimize / expand controls stay comfortably tappable.
