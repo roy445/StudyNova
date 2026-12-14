@@ -42,15 +42,6 @@ const CONTEXT_OPTIONS = [
   { key: "materials", label: "指定教材" },
 ];
 
-const STICKER_LABEL: Record<string, string> = {
-  hello: "打招呼",
-  thinking: "思考中",
-  great: "稱讚",
-  cheer: "加油打氣",
-  confused: "困惑",
-  night: "深夜",
-};
-
 /** 自動執行時的進度狀態文字（對應真實的伺服器請求階段，不是假的計時器）。 */
 const ACTION_STAGE_LABEL: Record<string, string> = {
   create_task: "正在建立任務",
@@ -535,7 +526,6 @@ export default function AiPage() {
                               {imageUrl ? (<div className="basis-full"><ArtifactImageCard imageUrl={imageUrl} filename={view.filename} title={view.cardTitle} onShare={(url, name) => void shareArtifactImage(url, name)} /></div>) : null}
                               <ArtifactPreviewText text={String(m.action.payload?.preview ?? "已完成產物整理")} />
                               {imageUrl ? null : view.downloadable && view.openUrl ? (<a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer" download>開啟／下載</a>) : (<a className="text-xs text-[#0B7A6B] underline" href={view.studyCenterUrl}>前往學習中心預覽</a>)}
-                              {Array.isArray(m.action.payload?.stickers) && m.action.payload.stickers.length > 0 && <p className="basis-full text-xs text-muted">已加入貼圖：{m.action.payload.stickers.map((kind) => STICKER_LABEL[String(kind)] ?? String(kind)).join("、")}</p>}
                               {m.action.payload?.watermarked === true && <p className="basis-full text-xs text-muted">免費預覽版含有 StudyNova 浮水印。</p>}
                             </>);
                           })()}</div>

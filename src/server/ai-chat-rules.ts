@@ -11,7 +11,6 @@
  * 2) 寫進系統提示詞的翻譯／產物規則文字。
  */
 
-import { STICKER_PICK_RULE } from "./novi-sticker-catalog";
 
 /** 翻譯規則：整篇翻完，不加前言、摘要、解說或分段「未完待續」。 */
 export const CHAT_TRANSLATION_RULE =
@@ -93,7 +92,7 @@ export function isLongFormChatRequest(content: string): boolean {
  *
  * 2026-12-06 改版：螢光筆改成標準配備（翻譯／單字產物一律標示重點，不用等學生
  * 開口）；單字區一定要有 Wordbank 標題；翻譯產物一定要加文法結構和易混淆；
- * 例句絕對不可以寫「待補」（「待補」只准用在數字標準的適用對象）；東西生完
+ * 例句絕對不可以寫「待補」（產物任何地方都不准寫「待補」）；東西生完
  * 再一次給檔案；要求明確時直接做、不跳確認框；要求不清楚時用文字問清楚。
  */
 const ARTIFACT_KIND_RULES =
@@ -121,13 +120,16 @@ const ARTIFACT_CONFUSED_RULE =
   "易混淆：單字區後面一定要加「## 易混淆」：列出文章裡容易混淆的單字或片語，每組寫一句話說清楚差在哪裡（例如 affect 是動詞「影響」，effect 是名詞「效果」）。";
 
 const ARTIFACT_NUMBER_RULE =
-  "數字標準要註明適用對象（例如男性、女性、青少年），不知道就寫「待補」，不要編造。「待補」只准用在數字標準的適用對象，絕對不可以用「待補」當例句。";
+  "數字標準規則：原文有寫適用對象（例如男性、女性、青少年、年齡層）就一定要註明；原文沒寫適用對象時，不要把數字當成通用標準列出來，可以寫成「文章提到……」並帶原文脈絡，或直接不要列這個數字。絕對不可以寫「待補」，也不可以編造適用對象或數字標準。";
 
 const ARTIFACT_HIGHLIGHTER_RULE =
   "螢光筆畫記是標準配備：產物裡的重點單字、片語和重點，一律用 ==...== 包起來（每處只包一個詞或短語），這些標記在 PDF 會真的畫成螢光底，不用等學生開口要求才標。不要用粗體 ** 來標示（粗體在 PDF 不會變色）。「重點標示規則（粗體最多 2 個、必要時才用）」只管聊天回覆，不管產物內文；產物內文該標的都要標，不要只標 2 個。";
 
 const ARTIFACT_NO_CONFIRM_RULE =
   "不用確認、直接做：當學生的要求明確時，直接提出 action，系統會立即執行，不需要學生再確認，也不要跳出確認框。reply 只寫「好，我現在就做。」（可以加上要做的事）。";
+
+const ARTIFACT_QUALITY_RULE =
+  "品質規則：產物不要放貼圖，也不要寫任何貼圖標記；版面保持乾淨，段落分明、行距舒服，重點才用螢光標記，字體跟網站一致，不要花俏裝飾。";
 
 const ARTIFACT_CLARIFY_RULE =
   "要求不清楚時先問清楚：當不知道要翻哪篇文章、要做成什麼格式、要哪些單字、要不要加什麼時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好，不要跳出確認框）。可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才直接生成。不要為了問而問，也不要因為怕浪費次數而不敢問——問清楚再做，才不會浪費生成次數。建立筆記時如果需要確認，也只用文字問，不要跳出確認框。";
@@ -148,7 +150,7 @@ export function artifactBodyRules(userText: string): string {
     ARTIFACT_HIGHLIGHTER_RULE,
     ARTIFACT_NO_CONFIRM_RULE,
     ARTIFACT_CLARIFY_RULE,
-    STICKER_PICK_RULE,
+    ARTIFACT_QUALITY_RULE,
   ];
   return parts.join("");
 }

@@ -31,12 +31,13 @@ import {
   collapseSplitDigits,
   drawWrappedText,
   parseNoteMarkdown,
+  sanitizeNumberStandardsWithoutPopulation,
   stripEmoji,
   wrapLine,
   wrapMeasuredText,
   type NoteLine,
 } from "./note-text";
-import { NOVI_STICKER_CATALOG, type NoviStickerKind } from "./novi-sticker-catalog";
+import { ARTIFACT_STICKERS_ENABLED, NOVI_STICKER_CATALOG, type NoviStickerKind } from "./novi-sticker-catalog";
 
 export {
   assertArtifactBodyComplete,
@@ -64,6 +65,7 @@ export {
   wrapLine,
   wrapMeasuredText,
   resolveArtifactKind,
+  sanitizeNumberStandardsWithoutPopulation,
 } from "./note-text";
 export type { ArtifactKind, FoundVocabItem, NoteLine, WordbankItem } from "./note-text";
 export { NOVI_STICKER_CATALOG, isNoviStickerKind, parseStickerKinds } from "./novi-sticker-catalog";
@@ -115,7 +117,9 @@ export type RenderArtifactPdfOptions = {
   stickers?: NoviStickerKind[];
 };
 
-export async function renderArtifactPdf(title: string, body: string, options: RenderArtifactPdfOptions = {}): Promise<Buffer> {
+export async function renderArtifactPdf(title: string, rawBody: string, options: RenderArtifactPdfOptions = {}): Promise<Buffer> {
+  // 沒有適用對象的數字標準行直接拿掉，不要讓整份 PDF 建立失敗。
+  const body = sanitizeNumberStandardsWithoutPopulation(rawBody).body;
   assertArtifactBodyComplete(body, {
     isTranslationArtifact: options.isTranslationArtifact,
     sourceText: options.sourceText,
@@ -133,7 +137,8 @@ export async function renderArtifactPdf(title: string, body: string, options: Re
   const mathFont = await embedMathFont(pdf);
   const margin = 42;
   const contentWidth = 595 - margin * 2;
-  const stickerKinds = (options.stickers ?? []).filter((kind) => kind in NOVI_STICKER_CATALOG);
+  // 貼圖先砍掉（ARTIFACT_STICKERS_ENABLED=false）：標題區全寬給文字排版。
+  const stickerKinds = ARTIFACT_STICKERS_ENABLED ? (options.stickers ?? []).filter((kind) => kind in NOVI_STICKER_CATALOG) : [];
   const stickerSize = 72;
   const stickerGap = 8;
   const stickerAreaWidth = stickerKinds.length

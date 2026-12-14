@@ -21,6 +21,7 @@ import {
   renderArtifactPdf,
   renderMindMapImageCanvas,
   renderNoteImageCanvas,
+  sanitizeNumberStandardsWithoutPopulation,
   stripEmoji,
   wrapLine,
 } from "@/server/ai-artifact-render";
@@ -303,7 +304,7 @@ describe("artifact body validators (2026-12-06 uploaded PDF)", () => {
     expect(findVocabItemsWithoutExample(good)).toEqual([]);
   });
 
-  it("flags number standards with no population and passes with 男性 or 待補", () => {
+  it("flags number standards with no population, passes with 男性, and 待補 no longer counts", () => {
     const noPopulation = [
       "### 檢測標準",
       "- 前棒式（front plank）：目標 60 秒",
@@ -316,7 +317,52 @@ describe("artifact body validators (2026-12-06 uploaded PDF)", () => {
     expect(findNumberStandardsWithoutPopulation(withPopulation)).toEqual([]);
 
     const pending = noPopulation.replace("### 檢測標準", "### 檢測標準（待補）");
-    expect(findNumberStandardsWithoutPopulation(pending)).toEqual([]);
+    expect(findNumberStandardsWithoutPopulation(pending).length).toBeGreaterThan(0);
+  });
+
+  it("recovers from a 運動科學標準 section instead of failing the whole artifact (2026-12-14 SN-AI-6020)", () => {
+    const body = [
+      "這篇文章介紹肌耐力檢測，專家建議用具體數字追蹤進步。",
+      "",
+      "### 運動科學標準",
+      "- 前棒式：目標 60 秒",
+      "- 伏地挺身：目標 25 下",
+      "",
+      "## 單字與片語 Wordbank",
+      "- specific：具體的、明確的（例句：The report gives a specific example.）",
+    ].join("\n");
+    // 標題本身不是數字主張，被抓的是底下沒註明適用對象的數字行。
+    expect(findNumberStandardsWithoutPopulation(body)).toEqual(["前棒式：目標 60 秒", "伏地挺身：目標 25 下"]);
+    const { body: cleaned, removed } = sanitizeNumberStandardsWithoutPopulation(body);
+    expect(removed).toHaveLength(2);
+    expect(cleaned).not.toContain("60 秒");
+    expect(cleaned).not.toContain("運動科學標準");
+    expect(cleaned).not.toContain("待補");
+    expect(cleaned).toContain("specific");
+    // 修復後整份產物可以建立，不再整批失敗。
+    expect(() => assertArtifactBodyComplete(cleaned)).not.toThrow();
+  });
+
+  it("keeps a standard that states its population and drops only the unsupported line", () => {
+    const body = [
+      "### 檢測標準（青少年）",
+      "- 前棒式：目標 60 秒",
+      "",
+      "### 其他標準",
+      "- 深蹲：目標 40 下",
+      "- 文章提到受試者平均撐了 45 秒。",
+    ].join("\n");
+    const { body: cleaned, removed } = sanitizeNumberStandardsWithoutPopulation(body);
+    expect(removed).toEqual(["深蹲：目標 40 下"]);
+    expect(cleaned).toContain("前棒式：目標 60 秒");
+    expect(cleaned).toContain("45 秒");
+    expect(cleaned).not.toContain("待補");
+  });
+
+  it("a bare 標準 heading with no numeric claim is not a violation", () => {
+    const body = ["### 運動科學標準", "專家用肌耐力檢測追蹤進步，重點是姿勢正確。"].join("\n");
+    expect(findNumberStandardsWithoutPopulation(body)).toEqual([]);
+    expect(sanitizeNumberStandardsWithoutPopulation(body).removed).toEqual([]);
   });
 
   it("rejects the uploaded PDF's body instead of exporting it", () => {
@@ -484,7 +530,7 @@ describe("artifact quality validators (2026-12-06 demands B–H)", () => {
   });
 });
 
-describe("renderArtifactPdf: spacing, watermark and stickers (2026-12-06 demands A, E, L)", () => {
+describe("renderArtifactPdf: spacing, watermark, no stickers (2026-12-14 quality first)", () => {
   /** 從內容串流讀出所有 drawText 的 y 座標（按繪製順序）。 */
   function tmYValues(content: string): number[] {
     const out: number[] = [];
@@ -524,7 +570,7 @@ describe("renderArtifactPdf: spacing, watermark and stickers (2026-12-06 demands
     expect(extractPageContent(cleanDoc, 0)).not.toMatch(/\/[\w-]+ Do/);
   });
 
-  it("places the AI-picked stickers in the header area and keeps the file valid", async () => {
+  it("draws no stickers even when the payload asks for them (stickers removed 2026-12-14)", async () => {
     const body = [
       "英國有許多年輕人既不工作、也不上學，政府正在研擬更強硬的福利改革。",
       "",
@@ -535,9 +581,8 @@ describe("renderArtifactPdf: spacing, watermark and stickers (2026-12-06 demands
     const doc = await PDFDocument.load(bytes);
     expect(doc.getPageCount()).toBe(1);
     const content = extractPageContent(doc, 0);
-    // 兩張貼圖 = 兩次圖片繪製（Do）；貼圖在標題區（y 接近頁頂 800 - 72）。
-    const draws = content.match(/\/[\w-]+ Do/g) ?? [];
-    expect(draws.length).toBeGreaterThanOrEqual(2);
+    // 貼圖先砍掉：就算 payload 帶 stickers，PDF 也不畫任何貼圖圖片。
+    expect(content).not.toMatch(/\/[\w-]+ Do/);
 
     const noStickers = await renderArtifactPdf("貼圖測試", body);
     const noStickerDoc = await PDFDocument.load(noStickers);

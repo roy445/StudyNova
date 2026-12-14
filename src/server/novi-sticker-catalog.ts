@@ -8,6 +8,21 @@
  * 方式都對照這個目錄，兩邊不會各說各話。
  */
 
+/**
+ * AI 產物貼圖總開關。Wei 2026-12-14：「先不要用貼圖，之後再說，現在先砍掉，
+ * 要求品質」——產物（PDF／圖片／心智圖）先完全不放貼圖，空間留給乾淨排版。
+ * 之後要恢復，把這裡改回 true 即可（目錄與繪製程式都保留）。
+ * 注意：這只管 AI 產物，Novi 聊天貼圖與商店頭像框不受影響。
+ */
+export const ARTIFACT_STICKERS_ENABLED = false;
+
+/** 剝掉內文裡的貼圖標記（例如 [貼圖:hello]），不要讓標記印進產物，也不要因此失敗。 */
+export function stripArtifactStickerMarkup(body: string): string {
+  return (body ?? "")
+    .replace(/[[【]\s*(?:貼圖|sticker)\s*[:：]?[^\]】]*[\]】]/gi, "")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
 export const NOVI_STICKER_KINDS = ["hello", "thinking", "great", "cheer", "confused", "night"] as const;
 
 export type NoviStickerKind = (typeof NOVI_STICKER_KINDS)[number];

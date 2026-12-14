@@ -143,7 +143,10 @@ describe("ai-chat-rules: translation-to-artifact routing", () => {
       expect(rules).toContain("不要把兩個不同主題併成一篇");
       expect(rules).toContain("先在 reply 問清楚");
       expect(rules).toContain("出處例句");
-      expect(rules).toContain("待補");
+      // 數字標準：原文有適用對象要註明，沒有就不要列；絕對不准寫「待補」。
+      expect(rules).toContain("絕對不可以寫「待補」");
+      expect(rules).not.toContain("不知道就寫");
+      expect(rules).toContain("不要把數字當成通用標準");
     }
   });
 });
@@ -172,7 +175,7 @@ describe("ai-chat-rules: direct-generate and impatience detection", () => {
   });
 });
 
-describe("novi-sticker-catalog: the AI picks at most 2 pre-made stickers", () => {
+describe("novi-sticker-catalog: artifact stickers are off for now (2026-12-14)", () => {
   it("parses sticker kinds, dedups, drops invalid ones and caps at 2", async () => {
     const { parseStickerKinds, isNoviStickerKind } = await import("@/server/novi-sticker-catalog");
     expect(parseStickerKinds(["hello", "great", "hello", "nope"])).toEqual(["hello", "great"]);
@@ -184,10 +187,31 @@ describe("novi-sticker-catalog: the AI picks at most 2 pre-made stickers", () =>
     expect(isNoviStickerKind("robot")).toBe(false);
   });
 
+  it("artifact stickers are disabled and sticker markup is stripped from the body", async () => {
+    const { ARTIFACT_STICKERS_ENABLED, stripArtifactStickerMarkup } = await import("@/server/novi-sticker-catalog");
+    expect(ARTIFACT_STICKERS_ENABLED).toBe(false);
+    expect(stripArtifactStickerMarkup("重點整理 [貼圖:hello] 繼續")).toBe("重點整理  繼續");
+    expect(stripArtifactStickerMarkup("【貼圖：great】\n內文")).not.toContain("貼圖");
+    const rules = artifactBodyRules("幫我把這課的重點做成 PDF");
+    expect(rules).toContain("不要放貼圖");
+    expect(rules).not.toContain("stickers 欄位");
+  });
+
   it("has exactly the 6 pre-made Stellar sticker kinds", async () => {
     const { NOVI_STICKER_CATALOG } = await import("@/server/novi-sticker-catalog");
     expect(Object.keys(NOVI_STICKER_CATALOG).sort()).toEqual(
       ["cheer", "confused", "great", "hello", "night", "thinking"],
     );
+  });
+});
+
+describe("ai artifact failure message is plain Chinese (2026-12-14 SN-AI-6020)", () => {
+  it("keeps code/requestId for support but no stage/table jargon in the hint", async () => {
+    const { fail } = await import("@/server/errors");
+    const err = fail("AI_ARTIFACT_WRITE_FAILED", { details: { kind: "pdf" } });
+    expect(err.code).toBe("SN-AI-6020");
+    expect(err.message).toContain("AI 產物建立失敗");
+    expect(err.hint).not.toMatch(/stage|table|資料表|ai_artifacts/);
+    expect(JSON.stringify(err.details)).not.toMatch(/stage|table|cause/);
   });
 });

@@ -236,7 +236,7 @@ export function assertArtifactBodyComplete(
   const placeholderExample = findVocabItemsWithPlaceholderExample(body);
   if (placeholderExample.length) {
     throw new Error(
-      `AI 產物單字的例句不可以寫「待補」（例如「${placeholderExample[0].slice(0, 40)}」）。「待補」只准用在數字標準的適用對象，例句一定要是文章裡的真實句子，請 AI 從文章裡找真實例句後再匯出。`,
+      `AI 產物單字的例句不可以寫「待補」（例如「${placeholderExample[0].slice(0, 40)}」）。產物任何地方都不可以寫「待補」，例句一定要是文章裡的真實句子，請 AI 從文章裡找真實例句後再匯出。`,
     );
   }
   const invalidExample = findVocabItemsWithInvalidExample(body);
@@ -253,7 +253,7 @@ export function assertArtifactBodyComplete(
   const standardsWithoutPopulation = findNumberStandardsWithoutPopulation(body);
   if (standardsWithoutPopulation.length) {
     throw new Error(
-      `AI 產物數字標準沒有註明適用對象（例如「${standardsWithoutPopulation[0].slice(0, 40)}」）。請註明適用對象（男性／女性／青少年等），不知道就寫「待補」，不要編造數字標準。`,
+      `AI 產物數字標準沒有註明適用對象（例如「${standardsWithoutPopulation[0].slice(0, 40)}」）。原文有寫適用對象就註明（男性／女性／青少年／年齡層等）；原文沒寫就不要把這個數字當成通用標準列出來，也不要寫「待補」或編造適用對象。`,
     );
   }
   if (options.isTranslationArtifact) {
@@ -427,7 +427,7 @@ export function isRealEnglishExample(example: string, word: string): boolean {
 /**
  * 找出例句寫了占位文字的單字條目（回傳違規的項目文字，最多 3 條）。
  * 根因：2026-12-06 上傳的 PDF 裡 funeral、ankle 等 7 個單字全寫「（例句：待補，青少年）」——
- * 「不知道就寫待補」這條規則本來只准用在數字標準的適用對象，AI 卻把它套到例句上。
+ * 舊規則叫 AI 不知道就寫「待補」，AI 把它套到例句上。現在產物任何地方都不准寫「待補」。
  */
 export function findVocabItemsWithPlaceholderExample(body: string): string[] {
   const bad: string[] = [];
@@ -526,54 +526,101 @@ export function findWordsNotInSource(body: string, sourceText: string): string[]
 }
 
 const POPULATION_TERMS = [
-  "男性", "女性", "男生", "女生", "男人", "女人", "成年", "青少年", "兒童",
-  "國中", "高中", "大學", "初學者", "進階", "運動員", "一般人", "學生",
+  "男性", "女性", "男生", "女生", "男人", "女人", "男女", "成年", "成人", "青少年", "兒童",
+  "國中", "高中", "大學", "初學者", "進階", "運動員", "一般人", "學生", "老人", "長者",
+  "孕婦", "年齡層", "全齡", "所有人", "每個人",
 ];
+const POPULATION_AGE_RE = /\d+\s*(?:-|~|～|至)?\s*\d*\s*歲/;
 const STANDARD_UNIT_RE = /\d+\s*(秒|下|次|公斤|kg|公尺|分鐘|組)/;
-const STANDARD_LINE_RE = /(目標|標準)/;
+const STANDARD_CLAIM_RE = /(目標|標準|至少|門檻|合格|及格|達標)/;
+
+function hasPopulation(text: string): boolean {
+  // 「待補」不是適用對象：產物任何地方都不准寫「待補」，寫了視同沒註明。
+  return POPULATION_AGE_RE.test(text) || POPULATION_TERMS.some((term) => text.includes(term));
+}
 
 /**
- * 找出數字標準沒有註明適用對象的行（回傳違規行，最多 3 條）。
- * 兩種形狀都檢查：(1) 含「目標／標準」＋數字單位的行，看該行與往前 3 行有沒有
- * 適用對象或「待補」；(2) 標題含「標準」的段落，整段有數字單位卻沒有適用對象或
- * 「待補」。只檢查數字標準，不檢查讀書計畫那種「今日目標」。
+ * 找出沒有註明適用對象的數字標準行（回傳 parseNoteMarkdown 的行索引）。
+ * 只抓真正的數字主張：數字＋單位，而且該行寫了目標／標準／至少等字眼，
+ * 或位在標題含「標準」的段落裡。單獨一個「運動科學標準」標題本身不是
+ * 數字主張，不會被抓；標題或往前 3 行有適用對象（男性／青少年／年齡等）
+ * 就算有註明。只檢查數字標準，不檢查讀書計畫那種「今日目標」。
  */
-export function findNumberStandardsWithoutPopulation(body: string): string[] {
+function findNumberStandardLineIndexes(body: string): number[] {
   const lines = parseNoteMarkdown(body);
-  const bad: string[] = [];
-  const hasPopulation = (text: string): boolean =>
-    text.includes("待補") || POPULATION_TERMS.some((term) => text.includes(term));
-  const pushUnique = (text: string): void => {
-    if (bad.length < 3 && !bad.includes(text)) bad.push(text);
-  };
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (STANDARD_LINE_RE.test(line.text) && STANDARD_UNIT_RE.test(line.text)) {
-      const context = lines.slice(Math.max(0, i - 3), i + 1).map((l) => l.text).join("\n");
-      if (!hasPopulation(context)) pushUnique(line.text);
-    }
-  }
-  let sectionStart = -1;
-  const checkSection = (end: number): void => {
-    if (sectionStart < 0) return;
-    const section = lines.slice(sectionStart, end);
-    const heading = section[0].text;
-    if (!heading.includes("標準")) return;
-    const sectionText = section.map((l) => l.text).join("\n");
-    if (STANDARD_UNIT_RE.test(sectionText) && !hasPopulation(sectionText)) {
-      pushUnique(heading);
-    }
-  };
+  const bad: number[] = [];
+  let sectionHeading = "";
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const isHeading = line.kind === "h" || /[：:]\s*$/.test(line.text);
     if (isHeading) {
-      checkSection(i);
-      sectionStart = i;
+      sectionHeading = line.text;
+      continue;
     }
+    if (!STANDARD_UNIT_RE.test(line.text)) continue;
+    // 帶原文脈絡的數字（文章提到／研究顯示／受試者平均）是引用，不是通用標準，不抓。
+    if (/(文章提到|原文提到|研究顯示|受試者|專家表示|報告指出)/.test(line.text)) continue;
+    const isClaim = STANDARD_CLAIM_RE.test(line.text) || sectionHeading.includes("標準");
+    if (!isClaim) continue;
+    // 脈絡只看本段落：往前最多 3 行，遇到標題就停，上一段的適用對象不算數。
+    const contextLines: string[] = [sectionHeading];
+    for (let k = i; k >= 0 && contextLines.length <= 4; k--) {
+      if (k < i && (lines[k].kind === "h" || /[：:]\s*$/.test(lines[k].text))) break;
+      contextLines.push(lines[k].text);
+    }
+    const context = contextLines.join("\n");
+    if (!hasPopulation(context)) bad.push(i);
   }
-  checkSection(lines.length);
   return bad;
+}
+
+/** 找出數字標準沒有註明適用對象的行（回傳違規行文字，最多 3 條）。 */
+export function findNumberStandardsWithoutPopulation(body: string): string[] {
+  const lines = parseNoteMarkdown(body);
+  return findNumberStandardLineIndexes(body).slice(0, 3).map((i) => lines[i].text);
+}
+
+/**
+ * 自動修復：拿掉沒有註明適用對象的數字標準行，其餘內容照常匯出，
+ * 不要為了少數幾行讓整份產物建立失敗。原文沒寫適用對象時，
+ * 寧可不列這個數字，也不要編造適用對象或寫「待補」。
+ * 段落因此變空時，連「標準」標題一起拿掉，不留孤兒標題。
+ */
+export function sanitizeNumberStandardsWithoutPopulation(body: string): { body: string; removed: string[] } {
+  const badIndexes = new Set(findNumberStandardLineIndexes(body));
+  if (!badIndexes.size) return { body, removed: [] };
+  const rawLines = body.replace(/\r/g, "").split("\n");
+  const removed: string[] = [];
+  const kept: string[] = [];
+  let parsedIndex = -1;
+  for (const raw of rawLines) {
+    const parsed = parseNoteMarkdown(raw)[0];
+    if (parsed) parsedIndex += 1;
+    if (parsed && badIndexes.has(parsedIndex)) {
+      removed.push(parsed.text);
+      continue;
+    }
+    kept.push(raw);
+  }
+  // 拿掉變成空段落的「標準」標題。
+  const result: string[] = [];
+  for (let i = 0; i < kept.length; i++) {
+    const parsed = parseNoteMarkdown(kept[i])[0];
+    const isStandardHeading = parsed && (parsed.kind === "h" || /[：:]\s*$/.test(parsed.text)) && parsed.text.includes("標準");
+    if (isStandardHeading) {
+      let hasContent = false;
+      for (let k = i + 1; k < kept.length; k++) {
+        const next = parseNoteMarkdown(kept[k])[0];
+        if (!next) continue;
+        if (next.kind === "h" || /[：:]\s*$/.test(next.text)) break;
+        hasContent = true;
+        break;
+      }
+      if (!hasContent) continue;
+    }
+    result.push(kept[i]);
+  }
+  return { body: result.join("\n").replace(/\n{3,}/g, "\n\n").trim(), removed };
 }
 
 /**

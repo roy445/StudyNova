@@ -25,7 +25,7 @@ import { badRequest, fail, forbidden, notFound, todayStr } from "../core";
 import { consumeFeature, isProUser } from "../economy";
 import { extractJson, getAiTokenBudget, runAiJson, aiConfigured } from "../ai";
 import { subjectStats, buildPlan } from "./learning-routes";
-import { assertArtifactBodyComplete, parseNoteMarkdown, parseWordbankItems, renderArtifactPdf, renderMindMapImageCanvas, renderNoteImageCanvas, resolveArtifactKind } from "../ai-artifact-render";
+import { assertArtifactBodyComplete, parseNoteMarkdown, parseWordbankItems, renderArtifactPdf, renderMindMapImageCanvas, renderNoteImageCanvas, resolveArtifactKind, sanitizeNumberStandardsWithoutPopulation } from "../ai-artifact-render";
 import { applyLogoWatermark, isLogoWatermarkEnabled } from "../logo-watermark";
 import { generateQuestions } from "./quiz-routes";
 import { deleteObject, headBlobWithRetry, putObject, verifyBlobFileType } from "../storage";
@@ -36,7 +36,7 @@ import { classifyUserContent, moderateUserContentLocal, recordModerationViolatio
 import { readObject } from "../storage";
 import { AI_SOLUTION_UPLOAD_FEATURE } from "../quota-policy";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
-import { parseStickerKinds } from "../novi-sticker-catalog";
+import { ARTIFACT_STICKERS_ENABLED, parseStickerKinds, stripArtifactStickerMarkup } from "../novi-sticker-catalog";
 import { formatProfileBlock, loadNoviMemory, loadUserSettings, NOVI_MEMORY_KEYS } from "../novi-memory";
 import { artifactBodyRules, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, isLongFormChatRequest, isTranslationArtifactRequest, pageContextPart, PAGE_CONTEXT_OFF_HINT, PAGE_CONTEXT_RULE } from "../ai-chat-rules";
 const MODES = {
@@ -220,8 +220,15 @@ async function collectArtifactSourceText(conversationId: string, userId: string)
 
 async function createAiArtifact(params: { userId: string; conversationId: string; messageId: string; kind: string; title: string; body: string; stickers?: string[]; isTranslationArtifact?: boolean; sourceText?: string }) {
   const title = params.title.slice(0, 120);
-  const body = params.body.slice(0, 20000);
-  const stickers = parseStickerKinds(params.stickers);
+  // 沒有註明適用對象的數字標準行自動拿掉，其餘照常建立；
+  // 不要為了少數幾行讓整份產物失敗，也不要編造適用對象或寫「待補」。
+  const sanitized = sanitizeNumberStandardsWithoutPopulation(stripArtifactStickerMarkup(params.body.slice(0, 20000)));
+  const body = sanitized.body;
+  if (sanitized.removed.length) {
+    console.warn("[ai/artifact] removed number standards without population", { count: sanitized.removed.length, removed: sanitized.removed });
+  }
+  // 貼圖先砍掉：舊 payload 就算帶 stickers 也直接忽略，產物不放貼圖。
+  const stickers = ARTIFACT_STICKERS_ENABLED ? parseStickerKinds(params.stickers) : [];
   // 匯出前擋下被截斷的殘句：寧可請 AI 繼續寫完，也不要存一份沒寫完的筆記。
   assertArtifactBodyComplete(body, { isTranslationArtifact: params.isTranslationArtifact, sourceText: params.sourceText });
   let data: Buffer;
@@ -493,7 +500,7 @@ export const routes: RouteDef[] = [
             "語氣規則：用平實、專業的語氣回答，像一位認真的學習助理。不要用口語裝熟，不要說「哈哈」「懂你」「加油」「幫妳生成了」「請確認」「囉」這類話；不要加表情符號；不要用感嘆號堆疊。每次回覆至少補充一點有用的解釋或下一步，不要只回一句空泛鼓勵。遇到錯誤、考試重點或重要提醒仍要清楚、準確、尊重。不要輸出貼圖網址、圖片 Markdown 或虛構貼圖代碼。\n" +
             "化學與數學公式規則：優先直接輸出 Unicode 化學式，例如 H₂O、CO₂、HCl、O₃、SO₄²⁻，不要輸出美元符號、LaTeX 分隔符或程式碼標記；元素名稱與元素符號要同時清楚顯示，例如 氫（H）、氧（O）、氯（Cl）。\n" +
             artifactBodyRules(body.content) + "\n" +
-            "create_task payload：{title, detail}；create_note payload：{title, subject, body}；create_material payload：{title, subject, content, summary}；create_quiz payload：{subject, topic, count, difficulty, sourceText}；create_vocabulary_folder payload：{name, vocabularyIds?:string[]}；create_artifact payload：{kind, title, body, stickers?: string[]}，stickers 是從貼圖目錄挑的最多 2 種（見貼圖規則）；update_plan payload：{blocks:[{subject,minutes,focus}]}。使用者說加入教材或保存教材重點時，提出 create_material；使用者說保存重點、整理筆記時，提出 create_note；使用者說把單字整理成資料夾時，提出 create_vocabulary_folder。\n" +
+            "create_task payload：{title, detail}；create_note payload：{title, subject, body}；create_material payload：{title, subject, content, summary}；create_quiz payload：{subject, topic, count, difficulty, sourceText}；create_vocabulary_folder payload：{name, vocabularyIds?:string[]}；create_artifact payload：{kind, title, body}，產物不要放貼圖、不要寫貼圖標記；update_plan payload：{blocks:[{subject,minutes,focus}]}。使用者說加入教材或保存教材重點時，提出 create_material；使用者說保存重點、整理筆記時，提出 create_note；使用者說把單字整理成資料夾時，提出 create_vocabulary_folder。\n" +
             "繁體中文回答。不得杜撰使用者資料。若本次訊息附有圖片，必須實際查看圖片；圖片是主要證據，OCR 文字只是輔助。不要回答使用者沒有傳圖片。",
           parts: [
             { kind: "text", text: context ? `使用者已授權的學習資料：\n${context}` : "使用者未授權任何個人資料，只能根據對話內容回答。" },
@@ -708,15 +715,9 @@ export const routes: RouteDef[] = [
           // SYS_DB_UNAVAILABLE, which hid the actual cause from the user and
           // made non-database failures look like a connection outage.
           if (error instanceof AppError) throw error;
-          throw fail("AI_ARTIFACT_WRITE_FAILED", {
-            details: {
-              stage: "ai_action.create_artifact",
-              actionType: action.type,
-              kind,
-              table: "ai_artifacts",
-              cause: error instanceof Error ? error.message.slice(0, 240) : "unknown",
-            },
-          });
+          // 使用者只看白話訊息＋錯誤代碼＋追蹤編號；stage/table/cause
+          // 這類內部細節只留在伺服器 log 和後台錯誤紀錄，不回給前端。
+          throw fail("AI_ARTIFACT_WRITE_FAILED", { details: { kind } });
         }
         const artifactMeta = (artifact.metadata ?? {}) as { stickers?: string[]; watermarked?: boolean };
         result = { artifact, preview: artifact.preview, downloadable: await isProUser(user.userId), openUrl: artifact.objectId ? `/api/files/${artifact.objectId}` : null, studyCenterUrl: "/study?tab=visual-notes", stickers: artifactMeta.stickers ?? [], watermarked: artifactMeta.watermarked ?? false };
@@ -727,7 +728,7 @@ export const routes: RouteDef[] = [
         await db.update(aiMessages).set({ actionStatus: "applied" }).where(eq(aiMessages.id, msg.id));
       } catch (error) {
         console.error("[ai/action] action status update failed", { actionType: action.type, messageId: msg.id, error });
-        throw fail("AI_ACTION_DIAGNOSTIC", { details: { stage: "ai_messages.status_update", table: "ai_messages", actionType: action.type, messageId: msg.id, cause: error instanceof Error ? error.message.slice(0, 240) : "unknown" } });
+        throw fail("AI_ACTION_DIAGNOSTIC", { details: { actionType: action.type } });
       }
       return { status: "applied", result };
     },
