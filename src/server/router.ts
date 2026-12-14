@@ -15,6 +15,7 @@ import { assertCsrfSafe } from "./csrf";
 import { classifyDatabaseError, databaseErrorMessage, databaseTarget, extractDatabaseDiagnostics } from "./db-diagnostics";
 import { requireTesterBeta } from "./tester";
 import { isBrowserIdentityMediaRoute, isBrowserMediaRoute, isExpectedClientGateError } from "./browser-media-routes";
+import { enforceTrafficLimit } from "./traffic-limits";
 
 export type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 export type AuthMode = "none" | "optional" | "user" | "admin";
@@ -93,7 +94,7 @@ export function errorResponse(err: AppError) {
         docs: `/faq?code=${encodeURIComponent(err.code)}`,
       },
     },
-    { status: err.status, headers: { "x-studynova-error": err.code, "x-request-id": err.requestId } },
+    { status: err.status, headers: { "x-studynova-error": err.code, "x-request-id": err.requestId, ...((err.details as { retryAfterSec?: number } | undefined)?.retryAfterSec ? { "retry-after": String((err.details as { retryAfterSec: number }).retryAfterSec) } : {}) } },
   );
 }
 
@@ -282,6 +283,8 @@ export async function handleApiRequest(req: Request, pathSegments: string[]): Pr
     // 沒有 Origin / Referer 的非瀏覽器呼叫與 secret 驗證的端點不受影響。
     assertCsrfSafe(req, def.path);
 
+    const releaseTraffic = enforceTrafficLimit({ method: def.method, path: def.path, userId: user?.userId ?? null, role: user?.role ?? null, isPro: user?.isPro ?? false, ip });
+    try {
     if (def.rate) {
       const bucket = `${def.rate.key ?? def.path}:${user?.userId ?? ip}`;
       await rateLimit(bucket, def.rate.limit, def.rate.windowSec);
@@ -329,6 +332,7 @@ export async function handleApiRequest(req: Request, pathSegments: string[]): Pr
     }
     void logApiPerformance({ userId: user?.userId ?? null, route: def.path, method: def.method, status: response.status, durationMs: Date.now() - startedAt, requestId: response.headers.get("x-request-id") ?? newRequestId() });
     return response;
+    } finally { releaseTraffic(); }
   } catch (err) {
     if (err instanceof AppError) {
       const expectedClientError = isExpectedClientGateError(err.code, err.status, def.method, def.path);
