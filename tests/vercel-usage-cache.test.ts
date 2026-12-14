@@ -14,17 +14,9 @@ const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), "utf8");
 describe("vercel usage: function bundle tracing", () => {
   const config = read("next.config.ts");
 
-  it("does not trace the ~17MB CJK fonts into every function", () => {
-    expect(config).not.toContain('"/*": ["./src/server/fonts/**/*"]');
-    expect(config).toContain('"/api/v1/[...path]": FONT_AND_LOGO_FILES');
-    expect(config).toContain('"/api/cron/queue-drain": FONT_AND_LOGO_FILES');
-    expect(config).toContain('"/api/fonts/cjk"');
-  });
-
-  it("excludes repo-only bulk from function bundles", () => {
-    expect(config).toContain("outputFileTracingExcludes");
-    expect(config).toContain('"./work/**/*"');
-    expect(config).toContain('"./public/promos/**/*"');
+  it("keeps broad tracing after the boundary-constants production 500", () => {
+    expect(config).toContain('"/*": FONT_AND_LOGO_FILES');
+    expect(config).not.toContain("outputFileTracingExcludes");
   });
 
   it("caches public static assets at the CDN but always revalidates sw.js", () => {

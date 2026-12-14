@@ -100,26 +100,10 @@ const PUBLIC_ASSET_CACHE = "public, max-age=86400, s-maxage=604800, stale-while-
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@napi-rs/canvas"],
   // 每週小考可能一次上傳多頁 PDF／圖片；避免 Next proxy 直接回應 413。
+  // HOTFIX 2026-12-14: production 500 boundary-constants after tracing
+  // narrowing. Restore original broad include, drop excludes.
   outputFileTracingIncludes: {
-    "/api/v1/[...path]": FONT_AND_LOGO_FILES,
-    "/api/cron/queue-drain": FONT_AND_LOGO_FILES,
-    "/api/fonts/cjk": ["./src/server/fonts/**/*"],
-  },
-  // Never bundle repo-only bulk into functions: import work files, promo /
-  // material binaries and docs are served (if at all) as static public
-  // assets, not read by function code.
-  outputFileTracingExcludes: {
-    "/*": [
-      "./work/**/*",
-      "./share-docs/**/*",
-      "./docs/**/*",
-      "./tests/**/*",
-      "./drizzle/**/*",
-      "./public/promos/**/*",
-      "./public/materials/**/*",
-      "./public/reference/**/*",
-      "./public/fonts/**/*",
-    ],
+    "/*": FONT_AND_LOGO_FILES,
   },
   images: {
     // AVIF/WebP variants + a month of optimizer cache: brand/Novi images are

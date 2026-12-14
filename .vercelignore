@@ -1,13 +1,5 @@
-# Repo-only bulk that Vercel never needs to build or run the site.
-# Excluding it shrinks every deployment upload + Deployment Storage.
-# (public/ is NOT listed: those files are the site's static assets.)
 work
 share-docs
-docs
-tests
-drizzle
-database
-scripts
 active-account-rules-social.png
 active-account-rules-social.html
 ai-governance-social.png
