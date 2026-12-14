@@ -1,3 +1,4 @@
+export const PWA_REINSTALL_URL = "https://study-nova-psi.vercel.app";
 export const PWA_ICON_VERSION = "sn-logo-2026-12-15";
 export const PWA_ICON_CUTOFF = Date.parse("2026-12-13T00:00:00+08:00");
 export const PWA_REINSTALL_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;

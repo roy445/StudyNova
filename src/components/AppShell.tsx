@@ -20,7 +20,7 @@ import { NOVA_BALANCE_EVENT } from "@/lib/nova-balance";
 import GiftEventPopup from "@/components/GiftEventPopup";
 import NoviFloatingChat from "@/components/NoviFloatingChat";
 import { useExamModeFlag } from "@/components/exam-mode";
-import { PWA_ICON_VERSION, PWA_KEYS, PWA_REINSTALL_SNOOZE_MS, shouldPromptPwaReinstall } from "@/lib/pwa-reinstall";
+import { PWA_ICON_VERSION, PWA_KEYS, PWA_REINSTALL_URL, PWA_REINSTALL_SNOOZE_MS, shouldPromptPwaReinstall } from "@/lib/pwa-reinstall";
 import GiftRain from "@/components/GiftRain";
 import type { MaintenanceState } from "@/server/maintenance";
 
@@ -101,6 +101,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [searching, setSearching] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [reinstallPromptOpen, setReinstallPromptOpen] = useState(false);
+  const [reinstallLinkCopied, setReinstallLinkCopied] = useState(false);
   // Non-essential shell work (gift rain/popup, install/usage guides)
   // waits for first paint / idle — the page itself never waits
   // on any of it. shellReady flips once, shortly after entry.
@@ -925,6 +926,14 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           <div className="grid gap-2 text-xs text-muted sm:grid-cols-2">
             <div className="glass-soft p-3"><p className="font-semibold text-[#1E293B]">iPhone／iPad</p><p className="mt-1">長按主畫面舊圖示 → 移除 App → 用 Safari 開 StudyNova → 分享 → 加入主畫面。</p></div>
             <div className="glass-soft p-3"><p className="font-semibold text-[#1E293B]">Android</p><p className="mt-1">長按主畫面舊圖示 → 解除安裝 → 用 Chrome 開 StudyNova → ⋮ → 安裝應用程式。</p></div>
+          </div>
+          <div className="rounded-2xl border border-[#BFE8DC] bg-[#F4FBF8] p-3">
+            <p className="text-xs font-semibold text-[#1E293B]">重新安裝時，用瀏覽器開啟這個連結：</p>
+            <div className="mt-2 flex items-center gap-2">
+              <a href={PWA_REINSTALL_URL} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate rounded-xl bg-white px-3 py-2.5 text-xs font-medium text-[#0B6FA4] underline decoration-[#7CC7E8] underline-offset-2">{PWA_REINSTALL_URL}</a>
+              <Button variant="ghost" className="shrink-0 whitespace-nowrap" onClick={async () => { try { await navigator.clipboard.writeText(PWA_REINSTALL_URL); setReinstallLinkCopied(true); window.setTimeout(() => setReinstallLinkCopied(false), 2000); } catch { setReinstallLinkCopied(false); } }}>{reinstallLinkCopied ? "已複製 ✓" : "複製連結"}</Button>
+            </div>
+            <p aria-live="polite" className="mt-1.5 min-h-4 text-[11px] text-[#0F766E]">{reinstallLinkCopied ? "連結已複製，貼到 Safari／Chrome 開啟即可。" : ""}</p>
           </div>
           <p className="text-[11px] text-muted">重新安裝不會刪掉你的帳號和學習紀錄。</p>
           <div className="flex flex-col gap-2 sm:flex-row">

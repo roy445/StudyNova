@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { PWA_ICON_CUTOFF, PWA_ICON_VERSION, shouldPromptPwaReinstall } from "@/lib/pwa-reinstall";
+import { PWA_ICON_CUTOFF, PWA_ICON_VERSION, PWA_REINSTALL_URL, shouldPromptPwaReinstall } from "@/lib/pwa-reinstall";
 const base={standalone:true,now:PWA_ICON_CUTOFF+86400000,firstSeenAt:null,iconVersion:null,snoozeUntil:null,dismissedVersion:null};
 describe("PWA reinstall prompt",()=>{
  it("prompts unknown/old standalone, never browser",()=>{
@@ -21,5 +21,9 @@ describe("PWA reinstall prompt",()=>{
   expect(shell).toContain("主畫面 LOGO 可能還是舊的");
   expect(shell).toContain("我的已經是新 LOGO");
   expect(shell).toContain("appinstalled");
+  expect(PWA_REINSTALL_URL).toBe("https://study-nova-psi.vercel.app");
+  expect(shell).toContain("複製連結");
+  expect(shell).toContain("已複製 ✓");
+  expect(shell).toContain("navigator.clipboard.writeText(PWA_REINSTALL_URL)");
  });
 });
