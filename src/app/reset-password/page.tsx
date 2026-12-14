@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { StarField, Wordmark } from "@/components/brand";
 import { Button, Field, Input, useToast } from "@/components/ui";
 import { apiPost, errorMessage } from "@/lib/api";
@@ -13,33 +13,34 @@ function ResetInner() {
   const toast = useToast();
   const token = params.get("token") ?? "";
   const [email, setEmail] = useState("");
-  const [reason, setReason] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
 
   async function requestReset(e: React.FormEvent) {
     e.preventDefault();
+    if (pending || cooldown > 0) return;
     setError(null);
     const normalizedEmail = email.trim().toLowerCase();
-    const normalizedReason = reason.trim();
-    if (!normalizedEmail || normalizedReason.length < 10) {
-      setError("請填寫有效 Email，以及至少 10 個字的申請原因");
+    if (!normalizedEmail) {
+      setError("請填寫註冊時使用的 Email");
       return;
     }
     setPending(true);
     try {
-      const res = await apiPost<{ ticketNo: string }>("/support/issues", {
-        category: "account",
-        severity: "normal",
-        title: "密碼重設申請",
-        description: normalizedReason,
-        contactEmail: normalizedEmail,
-        pageUrl: window.location.href,
-      });
-      setSent(`申請已送出，回報單號：${res.ticketNo}。管理員確認後會為你建立限時重設連結，請留意 Email 或客服回覆。`);
+      // Wei 2026-12-14: 直接寄送重設郵件，不需要申請、不經管理員核准。
+      await apiPost("/auth/password/forgot", { email: normalizedEmail });
+      setSent("如果這個 Email 已註冊，我們已寄出密碼重設連結，請檢查收件匣與垃圾郵件／促銷內容；連結 30 分鐘有效、只能用一次。");
+      setCooldown(60);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -72,7 +73,7 @@ function ResetInner() {
       <div className="glass anim-pop relative z-10 w-full max-w-md p-6">
         <div className="mb-5 flex flex-col items-center gap-2 text-center">
           <Wordmark size={44} />
-          <p className="text-xs text-muted">{token ? "設定新密碼" : "提交密碼重設申請給管理員"}</p>
+          <p className="text-xs text-muted">{token ? "設定新密碼" : "輸入註冊 Email，我們直接寄重設連結給你"}</p>
         </div>
 
         {token ? (
@@ -93,9 +94,6 @@ function ResetInner() {
             <Field label="Email" required>
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required />
             </Field>
-            <Field label="申請原因" required hint="請提供至少 10 個字，方便管理員核對與處理">
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="例如：忘記密碼，無法登入帳號" minLength={10} required />
-            </Field>
             {error && <p className="rounded-xl border border-[#E5484D]/30 bg-[#FFDFE0] px-3 py-2 text-xs text-[#E5484D]">{error}</p>}
             {sent && (
               <div className="rounded-xl border border-[#0E9F8A]/30 bg-[#EAF7F5] px-3 py-2 text-xs text-[#0B7A6B]">
@@ -103,8 +101,8 @@ function ResetInner() {
 
               </div>
             )}
-            <Button type="submit" full size="lg" loading={pending}>
-              送出重設申請
+            <Button type="submit" full size="lg" loading={pending} disabled={cooldown > 0}>
+              {cooldown > 0 ? `重新寄送（${cooldown} 秒）` : sent ? "重新寄送重設郵件" : "寄送重設郵件"}
             </Button>
           </form>
         )}

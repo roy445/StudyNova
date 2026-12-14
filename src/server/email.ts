@@ -47,12 +47,13 @@ export function accountEmailTemplate(input: { kind: AccountEmailKind; displayNam
   const title = input.kind === "reactivate" ? "你的 StudyNova 帳號已重新啟動" : input.kind === "password_reset" ? "StudyNova 密碼重設通知" : input.kind === "inactivity_warning" ? "StudyNova 帳號即將永久刪除" : "你獲得了 StudyNova Pro 資格";
   const intro = input.kind === "reactivate" ? "恭喜你！你的 StudyNova 帳號已完成重新啟動，現在可以重新登入並繼續學習。" : input.kind === "password_reset" ? "我們收到密碼重設要求，請點擊下方按鈕設定新密碼。" : input.kind === "inactivity_warning" ? "我們注意到你的帳號已經很久沒有登入或使用 StudyNova。如果你在 7 天內沒有重新登入，帳號與相關資料將會永久刪除，且無法復原。" : "恭喜你！你已獲得 StudyNova Nova Pro 資格，點擊下方按鈕即可啟用。";
   const note = input.note ? `<p style="color:#526173;line-height:1.8">${escapeHtml(input.note)}</p>` : "";
-  const expires = input.expiresText ? `<p style="color:#7b8794;font-size:13px">請注意：此連結將在 ${escapeHtml(input.expiresText)} 後失效，逾期後必須重新申請。</p>` : "";
+  const expires = input.expiresText ? `<p style="color:#7b8794;font-size:13px">請注意：此連結將在 ${escapeHtml(input.expiresText)} 後失效，逾期後請回到登入頁重新寄送。</p>` : "";
   const buttonText = input.kind === "reactivate" ? "重新啟動帳號" : input.kind === "password_reset" ? "設定新密碼" : input.kind === "inactivity_warning" ? "立即重新登入" : "啟用 Pro 資格";
+  const resetExtra = input.kind === "password_reset" ? `<p style="color:#526173;line-height:1.8">此連結只能使用一次。完成設定後，所有裝置都會被登出，請用新密碼重新登入。如果收件匣沒有看到這封信，請檢查<strong>垃圾郵件</strong>或<strong>促銷內容</strong>資料夾。若您沒有要求重設密碼，請忽略這封信，您的密碼不會被更改。</p>` : "";
   const html = brandedEmailShell({
-    bodyHtml: `<p style="font-size:18px;font-weight:700">${escapeHtml(input.displayName)}，您好：</p><p style="color:#526173;line-height:1.8">${intro}</p>${note}<div style="text-align:center;margin:28px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">${buttonText}</a></div>${expires}<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(input.link)}</p>`,
+    bodyHtml: `<p style="font-size:18px;font-weight:700">${escapeHtml(input.displayName)}，您好：</p><p style="color:#526173;line-height:1.8">${intro}</p>${note}<div style="text-align:center;margin:28px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">${buttonText}</a></div>${expires}${resetExtra}<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(input.link)}</p>`,
   });
-  return { subject: `${title}｜StudyNova`, html, text: `${input.displayName}，您好：\n\n${intro}\n\n連結：${input.link}\n${input.expiresText ? `請注意：此連結將在 ${input.expiresText} 後失效，逾期後必須重新申請。` : ""}` };
+  return { subject: `${title}｜StudyNova`, html, text: `${input.displayName}，您好：\n\n${intro}\n\n連結：${input.link}\n${input.expiresText ? `請注意：此連結將在 ${input.expiresText} 後失效，逾期後請回到登入頁重新寄送。` : ""}${input.kind === "password_reset" ? "\n此連結只能使用一次。完成設定後，所有裝置都會被登出，請用新密碼重新登入。如果收件匣沒有看到這封信，請檢查垃圾郵件或促銷內容資料夾。若您沒有要求重設密碼，請忽略這封信，您的密碼不會被更改。" : ""}` };
 }
 
 export function systemAnnouncementEmailTemplate(input: { displayName: string; title: string; body: string; link: string; category?: string; tags?: string[] }) {
@@ -74,7 +75,7 @@ export function accountLinkCopy(input: { kind: "password_reset" | "appeal" | "re
         : input.kind === "appeal"
           ? "如果你認為帳號遭到誤封，可以透過以下連結提交正式申訴。"
           : "請透過以下連結重設你的 StudyNova 密碼。";
-  return `${message}\n\n連結：${input.link}${input.expiresText ? `\n請注意：此連結將在 ${input.expiresText} 後失效，逾期後必須重新申請。` : ""}\n\nStudyNova 敬上`;
+  return `${message}\n\n連結：${input.link}${input.expiresText ? `\n請注意：此連結將在 ${input.expiresText} 後失效，逾期後請回到登入頁重新寄送。` : ""}\n\nStudyNova 敬上`;
 }
 
 export const PRO_RENEWAL_LETTER_SUBJECT = "StudyNova Nova Pro 續約完成";
@@ -124,8 +125,8 @@ async function recordEmailLog(values: typeof emailMessageLogs.$inferInsert) {
 }
 
 export async function sendAccountEmail(to: string, email: EmailMessage, metadata: { actorId?: string | null; kind?: string; displayName?: string; metadata?: Record<string, unknown>; redactBody?: boolean } = {}) {
-  const loggedTextBody = metadata.redactBody ? "[信件內容已遮蔽：包含一次性驗證碼]" : email.text;
-  const loggedHtmlBody = metadata.redactBody ? "[信件內容已遮蔽：包含一次性驗證碼]" : email.html;
+  const loggedTextBody = metadata.redactBody ? "[信件內容已遮蔽：包含一次性驗證碼或重設連結]" : email.text;
+  const loggedHtmlBody = metadata.redactBody ? "[信件內容已遮蔽：包含一次性驗證碼或重設連結]" : email.html;
   const config = smtpConfig();
   if (!config) {
     await recordEmailLog({ actorId: metadata.actorId ?? null, recipient: to, displayName: metadata.displayName ?? "", kind: metadata.kind ?? "account", subject: email.subject, textBody: loggedTextBody, htmlBody: loggedHtmlBody, status: "not_configured", error: "SMTP_NOT_CONFIGURED", metadata: metadata.metadata ?? {} });
@@ -145,7 +146,12 @@ export async function sendAccountEmail(to: string, email: EmailMessage, metadata
 }
 
 export async function sendPasswordResetEmail(input: { to: string; displayName: string; link: string; expiresText: string }) {
-  return sendAccountEmail(input.to, accountEmailTemplate({ kind: "password_reset", displayName: input.displayName, link: input.link, expiresText: input.expiresText }));
+  // Reset link carries a single-use token: never persist it in email logs.
+  return sendAccountEmail(
+    input.to,
+    accountEmailTemplate({ kind: "password_reset", displayName: input.displayName, link: input.link, expiresText: input.expiresText }),
+    { kind: "password_reset", displayName: input.displayName, metadata: { linkRedacted: true }, redactBody: true },
+  );
 }
 
 

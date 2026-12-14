@@ -366,9 +366,9 @@ export default function NoviFloatingChat() {
         className="focus-ring novi-fab rounded-full"
       >
         {open ? (
-          <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-full bg-white text-2xl leading-none text-[#0B7A6B] shadow-lg">×</span>
+          <span aria-hidden="true" className="novi-fab-close flex items-center justify-center rounded-full bg-white text-xl leading-none text-[#0B7A6B] shadow-lg">×</span>
         ) : (
-          <NoviAvatar size={64} state="idle" />
+          <NoviAvatar size={52} state="idle" />
         )}
       </button>
     </>

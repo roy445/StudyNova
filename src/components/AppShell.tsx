@@ -834,14 +834,14 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         <div className="print:hidden novi-dock fixed right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 sm:right-5">
           <div className="flex items-center gap-1.5">
             {noviMinimized ? (
-              <button onClick={() => setNoviMinimized(false)} className="focus-ring glass rounded-full px-3 py-2 text-xs font-bold text-[#0B7A6B]" aria-label="展開 Novi">
+              <button onClick={() => setNoviMinimized(false)} className="focus-ring glass min-h-10 rounded-full px-3 py-2 text-xs font-bold text-[#0B7A6B]" aria-label="展開 Novi">
                 ✦
               </button>
             ) : (
               <>
                 <button
                   onClick={() => setNoviMinimized(true)}
-                  className="focus-ring glass rounded-full px-2 py-1 text-[10px] text-muted"
+                  className="focus-ring glass flex h-9 w-9 items-center justify-center rounded-full text-xs text-muted"
                   aria-label="縮小 Novi"
                   title="縮小"
                 >

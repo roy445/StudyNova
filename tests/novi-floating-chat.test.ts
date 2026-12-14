@@ -24,6 +24,7 @@ const shell = read("src/components/AppShell.tsx");
 const panel = read("src/components/NoviFloatingChat.tsx");
 const aiRoutes = read("src/server/routes/ai-routes.ts");
 const pageContextLib = read("src/lib/novi-page-context.ts");
+const globals = read("src/app/globals.css");
 
 describe("floating Novi: page text cleaning", () => {
   it("collapses whitespace, drops blank lines, keeps real lines", () => {
@@ -142,6 +143,23 @@ describe("floating Novi: wiring (Wei 2026-12-13 13:14)", () => {
     expect(panel).not.toContain('router.push("/ai")');
     expect(panel).not.toContain("noviOpen");
     expect(panel).not.toContain("sendQuickChat");
+  });
+
+
+  it("the bottom-right Novi button is smaller, with panel offsets to match (Wei 2026-12-14)", () => {
+    expect(panel).toContain("<NoviAvatar size={52}");
+    expect(panel).not.toContain("size={64}");
+    expect(panel).toContain("novi-fab-close");
+    expect(panel).not.toContain("h-16 w-16");
+    expect(globals).toContain("--novi-fab-size: 48px");
+    expect(globals).toContain("@media (min-width: 1024px) { .novi-fab { --novi-fab-size: 52px; } }");
+    // Mobile panel sits 8px above the 48px button; desktop 10px above the 52px button.
+    expect(globals).toContain("bottom: calc(104px + env(safe-area-inset-bottom, 0px) + 56px)");
+    expect(globals).toContain(".novi-floating-panel { bottom: 5.5rem; }");
+    expect(globals).not.toContain("env(safe-area-inset-bottom, 0px) + 72px");
+    // Minimize / expand controls stay comfortably tappable.
+    expect(shell).toContain("min-h-10");
+    expect(shell).toContain("h-9 w-9");
   });
 
   it("the panel reads the page from <main> only, so it never reads its own text", () => {
