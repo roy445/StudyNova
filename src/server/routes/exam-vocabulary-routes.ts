@@ -40,151 +40,517 @@ async function getSet(id: string, publicOnly = false) {
   if (!row) throw notFound("找不到段考單字總範圍");
   return row;
 }
+/**
+ * 補充／小提點只讀既有 metadata，不杜撰內容。正式欄位是
+ * metadata.importantInfo；supplement / tip(s) / note(s) 是匯出列曾用過的
+ * 別名，一併檢查，任一有非空字串就顯示，全部沒有就整欄隱藏。
+ */
+export function vocabPdfSupplement(metadata: unknown): string {
+  if (!metadata || typeof metadata !== "object") return "";
+  const record = metadata as Record<string, unknown>;
+  for (const key of ["importantInfo", "supplement", "tip", "tips", "note", "notes"]) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+/**
+ * Landscape A4（842pt）扣左右邊界 24pt 後的欄寬，合計一律 794pt。
+ * 補充／片語／例句欄只在真的有資料時出現；整欄都是「—」的欄位
+ * 直接隱藏，寬度按比例分給剩下的欄位（單字／中文欄有上限，
+ * 多出來的給例句等長內容欄）。
+ */
+export function vocabPdfColumns(presence: { phrase?: boolean; example?: boolean; tips?: boolean } = {}) {
+  const { phrase = true, example = true, tips = true } = presence;
+  const specs = [
+    { key: "word", label: "英文單字", weight: 150, cap: 190 },
+    { key: "meaning", label: "中文意思", weight: 140, cap: 185 },
+    ...(phrase ? [{ key: "phrase", label: "相關片語", weight: 155, cap: 215 }] : []),
+    ...(example ? [{ key: "example", label: "例句", weight: 210, cap: Number.POSITIVE_INFINITY }] : []),
+    ...(tips ? [{ key: "tips", label: "補充／小提點", weight: 125, cap: 175 }] : []),
+  ];
+  const noWidth = 36;
+  let remaining = 794 - noWidth;
+  const widths = new Map<string, number>();
+  let active = [...specs];
+  while (active.length) {
+    const totalWeight = active.reduce((sum, spec) => sum + spec.weight, 0);
+    const capped = active.filter((spec) => (remaining * spec.weight) / totalWeight > spec.cap);
+    if (!capped.length) {
+      for (const spec of active) widths.set(spec.key, Math.round((remaining * spec.weight) / totalWeight));
+      break;
+    }
+    for (const spec of capped) {
+      widths.set(spec.key, spec.cap);
+      remaining -= spec.cap;
+    }
+    active = active.filter((spec) => !capped.includes(spec));
+  }
+  const columns = [
+    { key: "no", label: "項次", width: noWidth },
+    ...specs.map((spec) => ({ key: spec.key, label: spec.label, width: widths.get(spec.key) ?? spec.weight })),
+  ];
+  // 四捨五入的差額補到最寬的內容欄，總寬精確 794。
+  const diff = 794 - columns.reduce((sum, column) => sum + column.width, 0);
+  if (diff !== 0) {
+    const widest = columns.slice(1).sort((a, b) => b.width - a.width)[0];
+    widest.width += diff;
+  }
+  return columns;
+}
+
+/** 音標括號統一成 /.../：原本 [..]、/..／、沒括號、全形斜線都正規化，不改內容。 */
+export function normalizeVocabPdfPhonetic(value: unknown): string {
+  let text = String(value ?? "").trim().replace(/／/g, "/");
+  text = text.replace(/^(?:KK\s*(?:音標)?|音標|IPA)\s*[:：]\s*/iu, "").trim();
+  for (let i = 0; i < 3; i += 1) {
+    const stripped = text.replace(/^[/[\(（【]\s*/, "").replace(/\s*[/\]\)）】]$/, "").trim();
+    if (stripped === text) break;
+    text = stripped;
+  }
+  return text ? `/${text}/` : "";
+}
+
+/**
+ * fi/ff/fl 等連字（ligature）在子集字型裡會壞掉、字頭被吃掉。
+ * 畫字時把 f 與後面的 f/i/l 切成不同 drawText 段落，字型就不會
+ * 組成連字 glyph；輸入裡既有的連字字元（ﬁ 等）另外在 safe() 展開。
+ */
+export function splitVocabPdfLigatures(text: string): string[] {
+  const segments: string[] = [];
+  let current = "";
+  for (const char of text) {
+    if (current.endsWith("f") && "fil".includes(char)) {
+      segments.push(current);
+      current = char;
+    } else {
+      current += char;
+    }
+  }
+  if (current) segments.push(current);
+  return segments;
+}
+
+/** 匯出時間固定「YYYY/MM/DD HH:mm」，日期與時間之間必有空格。 */
+export function formatVocabPdfExportTime(date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("zh-TW", {
+    timeZone: "Asia/Taipei",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}/${get("month")}/${get("day")} ${get("hour")}:${get("minute")}`;
+}
+
+const VOCAB_PDF_CLOSING_PUNCT = new Set(Array.from("，。、；：！？）」』】》〉…,.!?;:)]}%"));
+
+/**
+ * 以實際字型寬度換行（measure 由呼叫端提供）：
+ * - 英文以完整單字為單位，只在空格處換行，絕不從單字中間切開；
+ *   只有單一 token 本身就比整欄還寬（縮字後仍放不下）時，才在
+ *   連字號後、最後才逐字切，保證不溢出、不裁切。
+ * - 中文逐字可斷，但句尾標點不落行首。
+ * - 不截斷行數：再長的內容都完整排完（跨頁由呼叫端分段）。
+ */
+export function wrapVocabPdfText(text: string, maxWidth: number, measure: (value: string) => number): string[] {
+  const lines: string[] = [];
+  const splitLongToken = (token: string) => {
+    // 先試著在連字號／斜線後斷，真的不行才逐字切。
+    const segments = token.split(/(?<=[-/])/).filter(Boolean);
+    const chunks: string[] = [];
+    let chunk = "";
+    const pushChunk = () => { if (chunk) { chunks.push(chunk); chunk = ""; } };
+    for (const segment of segments.length > 1 ? segments : [token]) {
+      if (measure(segment) <= maxWidth) {
+        if (chunk && measure(chunk + segment) > maxWidth) pushChunk();
+        chunk += segment;
+        continue;
+      }
+      pushChunk();
+      let piece = "";
+      for (const char of segment) {
+        if (piece && measure(piece + char) > maxWidth) { chunks.push(piece); piece = ""; }
+        piece += char;
+      }
+      chunk = piece;
+    }
+    pushChunk();
+    return chunks.length ? chunks : [token];
+  };
+  for (const paragraph of String(text ?? "").replace(/\r/g, "").split("\n")) {
+    const tokens = paragraph.match(/\s+|\/[^\s/]+\/|\[[^\s\]]+\]|[A-Za-z0-9À-˿]+(?:['’.-][A-Za-z0-9À-˿]+)*|./gu) ?? [];
+    let line = "";
+    for (const token of tokens) {
+      if (/^\s+$/.test(token)) {
+        if (line && !line.endsWith(" ") && measure(`${line} `) <= maxWidth) line += " ";
+        continue;
+      }
+      if (!line.trim()) {
+        line = "";
+        if (measure(token) <= maxWidth) { line = token; continue; }
+        const chunks = splitLongToken(token);
+        lines.push(...chunks.slice(0, -1));
+        line = chunks[chunks.length - 1] ?? "";
+        continue;
+      }
+      if (measure(line + token) <= maxWidth || VOCAB_PDF_CLOSING_PUNCT.has(token)) {
+        line += token;
+        continue;
+      }
+      lines.push(line.trimEnd());
+      if (measure(token) <= maxWidth) { line = token; continue; }
+      const chunks = splitLongToken(token);
+      lines.push(...chunks.slice(0, -1));
+      line = chunks[chunks.length - 1] ?? "";
+    }
+    if (line.trim()) lines.push(line.trimEnd());
+  }
+  return lines.length ? lines : ["—"];
+}
+
+/** 長單字先縮字級塞進欄寬（到 minimum 為止），而不是切斷單字。 */
+export function fitVocabPdfFontSize(
+  text: string,
+  maxWidth: number,
+  measureAtSize: (value: string, size: number) => number,
+  preferred: number,
+  minimum: number,
+): number {
+  let size = preferred;
+  while (size > minimum && measureAtSize(text, size) > maxWidth) size = Math.max(minimum, size - 0.5);
+  return size;
+}
+
 export async function createExamVocabularyPdf(set: typeof examVocabularySets.$inferSelect, units: Array<typeof examVocabularyUnits.$inferSelect>, items: Array<typeof examVocabularyItems.$inferSelect>) {
-  const { PDFDocument, rgb, degrees } = await import("pdf-lib");
+  const { PDFDocument, rgb } = await import("pdf-lib");
   const pdf = await PDFDocument.create();
+  pdf.setTitle(`StudyNova 單字總匯：${set.title}`);
+  pdf.setAuthor("StudyNova 高中英文題庫");
   const font = await embedCjkFont(pdf);
   const mathFont = await embedMathFont(pdf);
   const logoPath = path.join(process.cwd(), "public", "brand", "studynova-logo-sn-mark.png");
   const logo = fs.existsSync(logoPath) ? await pdf.embedPng(fs.readFileSync(logoPath)) : null;
   const unitNames = new Map(units.map((unit) => [unit.id, unit.title]));
-  const safe = (value: string) => sanitizeTextForCjkPdf(value).text;
-  // Landscape A4 study sheet. Every field carries its Chinese field name
-  // (Wei 2026-12-14): 英文單字/詞性/音標/中文意思/相關片語/片語中文/
-  // 英文例句/例句中文/補充・小提點 (metadata.importantInfo, previously
-  // dropped from the PDF entirely).
+  const safe = (value: string) =>
+    sanitizeTextForCjkPdf(value.replace(/ﬀ/g, "ff").replace(/ﬁ/g, "fi").replace(/ﬂ/g, "fl").replace(/ﬃ/g, "ffi").replace(/ﬄ/g, "ffl")).text;
+
+  // Landscape A4 學習表。設計原則（2026-12-15 重做）：
+  // - 沒有斜向浮水印壓在內容上；品牌只出現在頁首與淡淡的頁尾。
+  // - 項次畫在實心圓裡、每列（含跨頁續段）必畫，不經文字換行，
+  //   不會被頁首／表頭／分頁吃掉。
+  // - 補充欄只在真的有資料時出現；欄寬因此更寬，字級 9pt 起。
+  // - 換行用實際字型寬度、英文不切字、內容不截斷；列太高就整列
+  //   換頁，單列高過一頁才分段續排。
   const pageWidth = 842;
   const pageHeight = 595;
-  const left = 28;
-  const tableTop = 440;
-  const columns = [
-    { key: "no", label: "項次", width: 30 },
-    { key: "word", label: "英文單字", width: 118 },
-    { key: "meaning", label: "中文意思", width: 128 },
-    { key: "phrase", label: "相關片語", width: 140 },
-    { key: "example", label: "例句", width: 232 },
-    { key: "tips", label: "補充／小提點", width: 138 },
-  ] as const;
-  const fontSize = 8.5;
-  const lineHeight = 11.5;
-  const cellPadding = 6;
+  const left = 24;
+  const bottom = 38;
+  // 依單元分組排序（單元順序照 units 陣列、同單元內保持原順序）：
+  // 路由是照 sortOrder/單字排序，單元會逐列交錯，逐列畫單元橫條。
+  const unitOrder = new Map(units.map((unit, unitIndex) => [unit.id, unitIndex]));
+  const orderedItems = items
+    .map((item) => ({ item, supplement: vocabPdfSupplement(item.metadata) }))
+    .sort((a, b) => (unitOrder.get(a.item.unitId) ?? units.length) - (unitOrder.get(b.item.unitId) ?? units.length));
+  const columns = vocabPdfColumns({
+    phrase: orderedItems.some(({ item }) => String(item.phrase ?? "").trim() || String(item.phraseMeaning ?? "").trim()),
+    example: orderedItems.some(({ item }) => String(item.example ?? "").trim() || String(item.exampleZh ?? "").trim()),
+    tips: orderedItems.some(({ supplement }) => Boolean(supplement)),
+  });
   const tableWidth = columns.reduce((sum, column) => sum + column.width, 0);
-  const wrapText = (value: string, width: number, maxLines = 6) => {
-    const text = safe(value || "—").replace(/\r/g, "");
-    const lines: string[] = [];
-    for (const paragraph of text.split("\n")) {
-      let line = "";
-      let lineWidth = 0;
-      for (const char of paragraph || " ") {
-        const charWidth = /[\x00-\xff]/.test(char) ? fontSize * 0.52 : fontSize;
-        if (line && lineWidth + charWidth > width) {
-          lines.push(line);
-          line = "";
-          lineWidth = 0;
-        }
-        line += char;
-        lineWidth += charWidth;
+  const cellPadX = 7;
+  const cellPadY = 6;
+  const lineHeight = 12.8;
+  const tableHeaderHeight = 26;
+  const unitHeaderHeight = 22;
+
+  const TEAL: [number, number, number] = [0.043, 0.478, 0.42];
+  const INK: [number, number, number] = [0.08, 0.12, 0.2];
+  const MUTED: [number, number, number] = [0.35, 0.4, 0.5];
+  const BORDER: [number, number, number] = [0.79, 0.88, 0.86];
+
+  // 實際寬度量測（逐字快取；CJK 字型與音標用的 math 字型分開量）。
+  const widthCache = new Map<string, number>();
+  const charWidth = (char: string, size: number) => {
+    const key = `${size}:${char}`;
+    let width = widthCache.get(key);
+    if (width === undefined) {
+      const useMath = !hasCjkGlyph(char) && hasMathGlyph(char);
+      width = (useMath ? mathFont : font).widthOfTextAtSize(char, size);
+      widthCache.set(key, width);
+    }
+    return width;
+  };
+  const measure = (text: string, size: number) => Array.from(text).reduce((sum, char) => sum + charWidth(char, size), 0);
+
+  type PdfLine = { text: string; size: number; color: [number, number, number] };
+  const wrapCell = (paragraphs: Array<{ text: string; size: number; color: [number, number, number] }>, columnWidth: number): PdfLine[] => {
+    const inner = columnWidth - cellPadX * 2;
+    const lines: PdfLine[] = [];
+    for (const paragraph of paragraphs) {
+      if (!paragraph.text.trim()) continue;
+      for (const text of wrapVocabPdfText(safe(paragraph.text), inner, (value) => measure(value, paragraph.size))) {
+        lines.push({ text, size: paragraph.size, color: paragraph.color });
       }
-      if (line) lines.push(line);
     }
-    if (lines.length > maxLines) {
-      lines.length = maxLines;
-      lines[maxLines - 1] = `${lines[maxLines - 1].slice(0, Math.max(1, lines[maxLines - 1].length - 1))}…`;
-    }
-    return lines.length ? lines : ["—"];
+    return lines.length ? lines : [{ text: "—", size: 9, color: MUTED }];
   };
-  const generatedAt = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
-  let pageNumber = 0;
+
+  const generatedAt = formatVocabPdfExportTime();
+  const titleText = safe(`${set.examLabel} | ${set.title}`);
+  const titleSize = fitVocabPdfFontSize(titleText, tableWidth, measure, 17, 12);
+  const titleLines = wrapVocabPdfText(titleText, tableWidth, (value) => measure(value, titleSize));
+  const firstTableTop = pageHeight - 56 - 14 - titleLines.length * (titleSize + 5) - 30;
+  const continuationTableTop = pageHeight - 38 - 12;
+
   let page = pdf.addPage([pageWidth, pageHeight]);
-  const drawHeader = () => {
-    pageNumber += 1;
-    page.drawRectangle({ x: 0, y: pageHeight - 64, width: pageWidth, height: 64, color: rgb(0.85, 0.95, 0.93) });
-    if (logo) page.drawImage(logo, { x: left, y: pageHeight - 54, width: 44, height: 44 });
-    page.drawText(safe("StudyNova 高中英文題庫"), { x: left + 54, y: pageHeight - 34, size: 14, font, color: rgb(0.043, 0.478, 0.42) });
-    page.drawText(safe("單字總匯三明治・單字總覽表"), { x: left + 54, y: pageHeight - 50, size: 9, font, color: rgb(0.35, 0.4, 0.5) });
-    page.drawText(safe(`${set.examLabel}｜${set.title}`), { x: left, y: 502, size: 18, font, color: rgb(0.118, 0.161, 0.231) });
-    page.drawText(safe(`共 ${items.length} 個單字／片語・${units.length} 個單元・匯出時間 ${generatedAt}（台灣時間）`), { x: left, y: 484, size: 9, font, color: rgb(0.35, 0.4, 0.5) });
-    page.drawRectangle({ x: left, y: 470, width: tableWidth, height: 3, color: rgb(0.055, 0.624, 0.541) });
-    page.drawRectangle({ x: left, y: 465, width: 120, height: 3, color: rgb(0.98, 0.78, 0.25) });
-    page.drawText("STUDYNOVA", { x: 300, y: 250, size: 48, font: mathFont, color: rgb(0.055, 0.624, 0.541), rotate: degrees(25), opacity: 0.06 });
-    page.drawText(safe(`第 ${pageNumber} 頁`), { x: pageWidth - 70, y: 20, size: 8, font, color: rgb(0.4, 0.45, 0.55) });
-    page.drawText(safe("StudyNova 高中英文題庫"), { x: left, y: 20, size: 8, font, color: rgb(0.4, 0.45, 0.55) });
-  };
-  drawHeader();
-  let y = tableTop;
-  const drawTableHeader = () => {
-    let x = left;
-    page.drawRectangle({ x: left, y: y - 25, width: tableWidth, height: 25, color: rgb(0.043, 0.478, 0.42), borderColor: rgb(0.03, 0.38, 0.33), borderWidth: 0.8 });
-    for (const column of columns) {
-      page.drawText(safe(column.label), { x: x + cellPadding, y: y - 17, size: 9, font, color: rgb(1, 1, 1) });
-      x += column.width;
-      page.drawLine({ start: { x, y: y - 25 }, end: { x, y }, thickness: 0.6, color: rgb(0.03, 0.38, 0.33) });
+  let y = firstTableTop;
+
+  const drawMixedText = (text: string, x: number, baselineY: number, size: number, color: [number, number, number]) => {
+    let cursor = x;
+    let run = "";
+    let runMath: boolean | null = null;
+    const flush = () => {
+      if (!run) return;
+      const runFont = runMath ? mathFont : font;
+      for (const segment of splitVocabPdfLigatures(run)) {
+        page.drawText(segment, { x: cursor, y: baselineY, size, font: runFont, color: rgb(...color) });
+        cursor += runFont.widthOfTextAtSize(segment, size);
+      }
+      run = "";
+    };
+    for (const character of text) {
+      const useMath = !hasCjkGlyph(character) && hasMathGlyph(character);
+      if (runMath !== null && useMath !== runMath) flush();
+      runMath = useMath;
+      run += character;
     }
-    y -= 25;
+    flush();
+    return cursor;
   };
-  drawTableHeader();
-  const newPage = () => {
-    page = pdf.addPage([pageWidth, pageHeight]);
-    drawHeader();
-    y = tableTop;
+
+  const drawTableHeader = () => {
+    page.drawRectangle({ x: left, y: y - tableHeaderHeight, width: tableWidth, height: tableHeaderHeight, color: rgb(...TEAL) });
+    let x = left;
+    for (const column of columns) {
+      const labelWidth = measure(safe(column.label), 9.5);
+      const labelX = column.key === "no" ? x + (column.width - labelWidth) / 2 : x + cellPadX;
+      drawMixedText(safe(column.label), labelX, y - 17.5, 9.5, [1, 1, 1]);
+      x += column.width;
+      if (x < left + tableWidth) page.drawLine({ start: { x, y: y - tableHeaderHeight }, end: { x, y }, thickness: 0.6, color: rgb(0.03, 0.38, 0.33) });
+    }
+    y -= tableHeaderHeight;
+  };
+
+  const drawFirstHeader = () => {
+    page.drawRectangle({ x: 0, y: pageHeight - 56, width: pageWidth, height: 56, color: rgb(0.85, 0.95, 0.93) });
+    if (logo) page.drawImage(logo, { x: left, y: pageHeight - 49, width: 42, height: 42 });
+    drawMixedText(safe("StudyNova 高中英文題庫"), left + 52, pageHeight - 30, 14, TEAL);
+    drawMixedText(safe("單字總匯三明治 - 單字總覽表"), left + 52, pageHeight - 46, 9, MUTED);
+    let titleY = pageHeight - 56 - 14 - titleSize;
+    for (const line of titleLines) {
+      drawMixedText(line, left, titleY, titleSize, [0.118, 0.161, 0.231]);
+      titleY -= titleSize + 5;
+    }
+    drawMixedText(
+      safe(`共 ${items.length} 個單字／片語 | ${new Set(items.map((item) => item.unitId)).size || units.length} 個單元 | 匯出時間 ${generatedAt}（台灣時間）`),
+      left,
+      firstTableTop + 18,
+      9,
+      MUTED,
+    );
+    page.drawRectangle({ x: left, y: firstTableTop + 6, width: tableWidth, height: 3, color: rgb(0.055, 0.624, 0.541) });
+    page.drawRectangle({ x: left, y: firstTableTop + 6, width: 120, height: 3, color: rgb(0.98, 0.78, 0.25) });
+    y = firstTableTop;
     drawTableHeader();
   };
-  let currentUnit = "";
-  for (const [index, item] of items.entries()) {
+
+  const drawContinuationHeader = () => {
+    page.drawRectangle({ x: 0, y: pageHeight - 38, width: pageWidth, height: 38, color: rgb(0.85, 0.95, 0.93) });
+    if (logo) page.drawImage(logo, { x: left, y: pageHeight - 33, width: 28, height: 28 });
+    drawMixedText(safe("StudyNova 高中英文題庫"), left + 36, pageHeight - 24, 11, TEAL);
+    const rightSize = fitVocabPdfFontSize(titleText, 420, measure, 9, 7.5);
+    const rightText = measure(titleText, rightSize) <= 420 ? titleText : `${wrapVocabPdfText(titleText, 400, (value) => measure(value, rightSize))[0]}…`;
+    drawMixedText(rightText, left + tableWidth - measure(rightText, rightSize), pageHeight - 24, rightSize, MUTED);
+    y = continuationTableTop;
+    drawTableHeader();
+  };
+
+  const newPage = () => {
+    page = pdf.addPage([pageWidth, pageHeight]);
+    drawContinuationHeader();
+  };
+
+  const drawUnitHeader = (unit: string, continued: boolean) => {
+    page.drawRectangle({ x: left, y: y - unitHeaderHeight, width: tableWidth, height: unitHeaderHeight, color: rgb(1, 0.95, 0.82), borderColor: rgb(0.9, 0.8, 0.55), borderWidth: 0.5 });
+    const label = safe(`單元：${unit}${continued ? "（續）" : ""}`);
+    const size = fitVocabPdfFontSize(label, tableWidth - cellPadX * 2, measure, 9.5, 8);
+    drawMixedText(label, left + cellPadX, y - 15, size, [0.45, 0.32, 0.05]);
+    y -= unitHeaderHeight;
+  };
+
+  drawFirstHeader();
+
+  let currentUnit: string | null = null;
+  let unitStarted = false;
+  for (const [index, { item, supplement }] of orderedItems.entries()) {
     const unit = unitNames.get(item.unitId) ?? "未分類單元";
-    if (unit !== currentUnit) {
-      currentUnit = unit;
-      if (y - 24 < 38) newPage();
-      page.drawRectangle({ x: left, y: y - 22, width: tableWidth, height: 22, color: rgb(1, 0.95, 0.82), borderColor: rgb(0.9, 0.8, 0.55), borderWidth: 0.5 });
-      page.drawText(safe(`單元：${unit}`), { x: left + cellPadding, y: y - 15, size: 9.5, font, color: rgb(0.45, 0.32, 0.05) });
-      y -= 22;
-    }
-    const importantInfo = typeof item.metadata?.importantInfo === "string" ? item.metadata.importantInfo.trim() : "";
-    const cells = [
-      String(index + 1),
-      [item.word, item.partOfSpeech ? `詞性：${item.partOfSpeech}` : "", item.phonetic ? `音標：${item.phonetic}` : ""].filter(Boolean).join("\n"),
-      item.meaning || "—",
-      item.phrase ? [`片語：${item.phrase}`, item.phraseMeaning ? `片語中文：${item.phraseMeaning}` : ""].filter(Boolean).join("\n") : "—",
-      item.example ? [`英文例句：${item.example}`, item.exampleZh ? `例句中文：${item.exampleZh}` : ""].filter(Boolean).join("\n") : "—",
-      importantInfo || "—",
-    ];
-    const wrapped = cells.map((value, cellIndex) => wrapText(value, columns[cellIndex].width - cellPadding * 2));
-    const rowHeight = Math.max(36, ...wrapped.map((lines) => lines.length * lineHeight + cellPadding * 2));
-    if (y - rowHeight < 34) {
-      newPage();
-      page.drawRectangle({ x: left, y: y - 22, width: tableWidth, height: 22, color: rgb(1, 0.95, 0.82), borderColor: rgb(0.9, 0.8, 0.55), borderWidth: 0.5 });
-      page.drawText(safe(`單元：${unit}（續）`), { x: left + cellPadding, y: y - 15, size: 9.5, font, color: rgb(0.45, 0.32, 0.05) });
-      y -= 22;
-    }
-    let x = left;
-    page.drawRectangle({ x: left, y: y - rowHeight, width: tableWidth, height: rowHeight, color: index % 2 === 0 ? rgb(1, 1, 1) : rgb(0.94, 0.98, 0.97), borderColor: rgb(0.79, 0.88, 0.86), borderWidth: 0.5 });
-    // Highlighter accent behind the Chinese meaning column.
-    page.drawRectangle({ x: left + columns[0].width + columns[1].width + 3, y: y - rowHeight + 3, width: columns[2].width - 6, height: rowHeight - 6, color: rgb(1, 0.96, 0.72), opacity: 0.55 });
-    wrapped.forEach((lines, cellIndex) => {
-      lines.forEach((line, lineIndex) => {
-        const isWord = cellIndex === 1 && lineIndex === 0;
-        const size = isWord ? 10.5 : fontSize;
-        // Mixed runs: CJK label text uses the CJK font, phonetic symbols the
-        // math font — drawing a whole mixed line in one font turned the
-        // Chinese 音標 label into boxes.
-        let cursor = x + cellPadding;
-        let run = ""; let runMath: boolean | null = null;
-        const flush = () => { if (!run) return; const runFont = runMath ? mathFont : font; page.drawText(run, { x: cursor, y: y - cellPadding - lineIndex * lineHeight - fontSize, size, font: runFont, color: cellIndex === 0 ? rgb(0.043, 0.478, 0.42) : rgb(0.08, 0.12, 0.2) }); cursor += runFont.widthOfTextAtSize(run, size); run = ""; };
-        for (const character of line) {
-          const useMath = !hasCjkGlyph(character) && hasMathGlyph(character);
-          if (runMath !== null && useMath !== runMath) flush();
-          runMath = useMath; run += character;
-        }
-        flush();
+    let needUnitHeader = unit !== currentUnit;
+    if (needUnitHeader) { currentUnit = unit; unitStarted = false; }
+
+    const wordColumn = columns.find((column) => column.key === "word")!;
+    const wordInner = wordColumn.width - cellPadX * 2;
+    const longestWordToken = Math.max(0, ...safe(item.word || "—").split(/\s+/).map((token) => measure(token, 11.5)));
+    const wordSize = longestWordToken > wordInner
+      ? fitVocabPdfFontSize(safe(item.word || "—").split(/\s+/).sort((a, b) => measure(b, 11.5) - measure(a, 11.5))[0], wordInner, measure, 11.5, 8)
+      : 11.5;
+    const metaLines = [
+      item.partOfSpeech ? `詞性：${item.partOfSpeech}` : "",
+      item.phonetic ? `音標：${normalizeVocabPdfPhonetic(item.phonetic)}` : "",
+    ].filter(Boolean);
+
+    const cellParagraphs: Record<string, Array<{ text: string; size: number; color: [number, number, number] }>> = {
+      word: [
+        { text: item.word || "—", size: wordSize, color: [0.03, 0.38, 0.33] },
+        ...metaLines.map((text) => ({ text, size: 8.5, color: MUTED })),
+      ],
+      meaning: [{ text: item.meaning || "—", size: 9.5, color: INK }],
+      phrase: item.phrase
+        ? [
+            { text: item.phrase, size: 9.5, color: INK },
+            ...(item.phraseMeaning ? [{ text: `片語中文：${item.phraseMeaning}`, size: 8.5, color: MUTED }] : []),
+          ]
+        : [{ text: "—", size: 9, color: MUTED }],
+      example: item.example
+        ? [
+            { text: item.example, size: 9, color: INK },
+            ...(item.exampleZh ? [{ text: `例句中文：${item.exampleZh}`, size: 8.5, color: MUTED }] : []),
+          ]
+        : [{ text: "—", size: 9, color: MUTED }],
+      tips: [{ text: supplement || "—", size: 9, color: INK }],
+    };
+    const cells = columns.map((column) =>
+      column.key === "no" ? [] : wrapCell(cellParagraphs[column.key] ?? [{ text: "—", size: 9, color: MUTED }], column.width),
+    );
+    const totalLines = Math.max(1, ...cells.map((lines) => lines.length));
+    const rowHeight = Math.max(38, totalLines * lineHeight + cellPadY * 2);
+    const freshRowSpace = continuationTableTop - tableHeaderHeight - unitHeaderHeight - bottom;
+
+    let startLine = 0;
+    let continuedChunk = false;
+    while (startLine < totalLines) {
+      const reserve = needUnitHeader ? unitHeaderHeight : 0;
+      const remainingLines = totalLines - startLine;
+      const chunkHeightFor = (count: number) => Math.max(38, count * lineHeight + cellPadY * 2);
+      // 整列放得進新的一頁、但放不進目前剩餘空間：整列換頁，不切一半。
+      if (startLine === 0 && rowHeight > y - reserve - bottom && rowHeight <= freshRowSpace) {
+        newPage();
+        needUnitHeader = true;
+        continue;
+      }
+      const capacity = Math.floor((y - reserve - bottom - cellPadY * 2) / lineHeight);
+      if (capacity < 1 || (remainingLines > capacity && capacity < 3)) {
+        newPage();
+        needUnitHeader = true;
+        continue;
+      }
+      const chunkLines = Math.min(remainingLines, capacity);
+      const chunkHeight = chunkHeightFor(chunkLines);
+      if (chunkHeight > y - reserve - bottom) {
+        newPage();
+        needUnitHeader = true;
+        continue;
+      }
+
+      if (needUnitHeader) {
+        drawUnitHeader(unit, unitStarted);
+        unitStarted = true;
+        needUnitHeader = false;
+      }
+
+      const rowTop = y;
+      page.drawRectangle({
+        x: left,
+        y: rowTop - chunkHeight,
+        width: tableWidth,
+        height: chunkHeight,
+        color: index % 2 === 0 ? rgb(1, 1, 1) : rgb(0.95, 0.98, 0.97),
+        borderColor: rgb(...BORDER),
+        borderWidth: 0.5,
       });
-      x += columns[cellIndex].width;
-      page.drawLine({ start: { x, y: y - rowHeight }, end: { x, y }, thickness: 0.45, color: rgb(0.79, 0.88, 0.86) });
-    });
-    y -= rowHeight;
+      // 中文意思欄淡淡螢光底（在文字之下、列底之上）。
+      const meaningIndex = columns.findIndex((column) => column.key === "meaning");
+      const meaningX = left + columns.slice(0, meaningIndex).reduce((sum, column) => sum + column.width, 0);
+      page.drawRectangle({
+        x: meaningX + 3,
+        y: rowTop - chunkHeight + 3,
+        width: columns[meaningIndex].width - 6,
+        height: chunkHeight - 6,
+        color: rgb(1, 0.96, 0.72),
+        opacity: 0.4,
+      });
+
+      let x = left;
+      columns.forEach((column, columnIndex) => {
+        if (column.key === "no") {
+          // 項次：實心圓 + 白字置中，每列與每個續段都畫，永遠看得到。
+          const label = String(index + 1);
+          const numberSize = label.length >= 3 ? 8 : 9.5;
+          const centerX = x + column.width / 2;
+          const centerY = rowTop - 19;
+          page.drawCircle({ x: centerX, y: centerY, size: 11, color: rgb(...TEAL) });
+          const labelWidth = measure(label, numberSize);
+          page.drawText(label, { x: centerX - labelWidth / 2, y: centerY - numberSize * 0.36, size: numberSize, font, color: rgb(1, 1, 1) });
+          if (continuedChunk) {
+            const contWidth = measure("續", 7.5);
+            drawMixedText("續", centerX - contWidth / 2, centerY - 20, 7.5, MUTED);
+          }
+        } else {
+          const lines = cells[columnIndex].slice(startLine, startLine + chunkLines);
+          lines.forEach((line, lineIndex) => {
+            drawMixedText(line.text, x + cellPadX, rowTop - cellPadY - lineIndex * lineHeight - line.size, line.size, line.color);
+          });
+        }
+        x += column.width;
+        if (x < left + tableWidth) {
+          page.drawLine({ start: { x, y: rowTop - chunkHeight }, end: { x, y: rowTop }, thickness: 0.45, color: rgb(...BORDER) });
+        }
+      });
+
+      y -= chunkHeight;
+      startLine += chunkLines;
+      if (startLine < totalLines) {
+        continuedChunk = true;
+        newPage();
+        needUnitHeader = true;
+      }
+    }
   }
+
   if (!items.length) {
-    page.drawText(safe("這個單字集目前沒有單字。"), { x: left, y: y - 30, size: 11, font, color: rgb(0.35, 0.4, 0.5) });
+    drawMixedText(safe("這個單字集目前沒有單字。"), left, y - 30, 11, MUTED);
   }
+
+  // 頁尾：淡淡的品牌字 + 頁碼，畫在最後才知道總頁數；不壓內容。
+  const pages = pdf.getPages();
+  pages.forEach((footerPage, pageIndex) => {
+    footerPage.drawLine({ start: { x: left, y: 30 }, end: { x: left + tableWidth, y: 30 }, thickness: 0.5, color: rgb(...BORDER), opacity: 0.7 });
+    footerPage.drawText(safe("StudyNova 高中英文題庫"), { x: left, y: 18, size: 7.5, font, color: rgb(...MUTED), opacity: 0.55 });
+    const pageLabel = safe(`第 ${pageIndex + 1} / ${pages.length} 頁`);
+    footerPage.drawText(pageLabel, {
+      x: left + tableWidth - measure(pageLabel, 7.5),
+      y: 18,
+      size: 7.5,
+      font,
+      color: rgb(...MUTED),
+      opacity: 0.55,
+    });
+  });
+
   return Buffer.from(await pdf.save());
 }
 const createPdf = createExamVocabularyPdf;
