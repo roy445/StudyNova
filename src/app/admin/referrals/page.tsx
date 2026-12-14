@@ -6,6 +6,7 @@ import { useApi } from "@/lib/api";
 import { formatTaipeiDateTime } from "@/lib/date-time";
 
 type Analytics = {
+  missingTables?: string[];
   codesIssued: number;
   clicks: number;
   shares: number;
@@ -22,6 +23,15 @@ type Analytics = {
   recentEvents: Array<{ id: string; referralId: string; eventType: string; createdAt: string }>;
 };
 
+const MISSING_TABLE_SQL: Record<string, string> = {
+  user_quota_bonuses: "drizzle/0146_quota_bonuses.sql",
+  membership_history: "drizzle/0189_membership_history.sql",
+  referral_codes: "drizzle/0145_referral_codes.sql",
+  referrals: "drizzle/0064_release_referral.sql",
+  referral_events: "drizzle/0064_release_referral.sql",
+  share_analytics: "drizzle/0083_generation_share_reading_bot.sql",
+};
+
 const STATUS_LABEL: Record<string, string> = { clicked: "已點擊", registered: "已加入・待獎勵", rewarded: "已發放獎勵" };
 
 export default function AdminReferralsPage() {
@@ -34,6 +44,13 @@ export default function AdminReferralsPage() {
         {analytics.error && <ErrorState message={analytics.error} onRetry={analytics.reload} />}
         {analytics.data && (
           <>
+            {(analytics.data.missingTables?.length ?? 0) > 0 && (
+              <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
+                ⚠️ 資料表尚未建立：{analytics.data.missingTables!.join("、")}。相關數字先顯示為 0，其他分析照常。請在 Neon 執行：
+                {analytics.data.missingTables!.map((table) => MISSING_TABLE_SQL[table] ?? table).filter((v, i, a) => a.indexOf(v) === i).join("、")}
+                ，跑完重新整理這一頁即可。
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
               <Stat label="已發邀請碼" value={analytics.data.codesIssued} />
               <Stat label="分享次數" value={analytics.data.shares} hint={`複製 ${analytics.data.sharesCopied}・實際分享 ${analytics.data.sharesCreated}`} />

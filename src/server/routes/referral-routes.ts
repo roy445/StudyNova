@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { membershipHistory, referralEvents, referrals, shareAnalytics, users } from "@/db/schema";
 import { badRequest } from "../core";
+import { isMissingRelationError } from "../db-diagnostics";
 import { userQuotaBonuses } from "../quota-bonus";
 import {
   getReferralRewards,
@@ -17,6 +18,26 @@ import {
   resolveReferralCode,
 } from "../referrals";
 import { route, type RouteDef } from "../router";
+
+
+/**
+ * Analytics reads several tables whose migrations Wei runs by hand in Neon
+ * (user_quota_bonuses = 0146, membership_history = 0189, ...). One missing
+ * table must not take the whole page down with SN-SYS-9906: that section
+ * falls back to empty/zero and the table is reported in `missingTables` so
+ * the admin page can say exactly which SQL still needs running. Drizzle
+ * wraps the driver error, so the 42P01 code lives on err.cause —
+ * isMissingRelationError unwraps it. Any other error still throws.
+ */
+export async function optionalRows<T>(table: string, missing: string[], query: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await query();
+  } catch (err) {
+    if (!isMissingRelationError(err, [table])) throw err;
+    if (!missing.includes(table)) missing.push(table);
+    return fallback;
+  }
+}
 
 const inviterAlias = alias(users, "inviter");
 const inviteeAlias = alias(users, "invitee");
@@ -73,39 +94,44 @@ export const routes: RouteDef[] = [
     auth: "admin",
     handler: async () => {
       const tiers = await getReferralTiers();
+      const missingTables: string[] = [];
       const [codeRows, referralRows, shareRows, proRows, quotaRows, recentRows, eventRows] = await Promise.all([
-        db.select({ c: sql<number>`count(*)::int` }).from(referralCodes),
-        db.select().from(referrals),
-        db
-          .select({ eventType: shareAnalytics.eventType, c: sql<number>`count(*)::int` })
-          .from(shareAnalytics)
-          .groupBy(shareAnalytics.eventType),
-        db
-          .select({ days: membershipHistory.days })
-          .from(membershipHistory)
-          .where(
-            sql`${membershipHistory.reason} = ${REFERRAL_INVITER_REASON} OR ${membershipHistory.reason} LIKE ${`${REFERRAL_TIER_REASON_PREFIX} %`}`,
-          ),
-        db
-          .select({ c: sql<number>`count(*)::int`, total: sql<number>`coalesce(sum(${userQuotaBonuses.bonus}), 0)` })
-          .from(userQuotaBonuses)
-          .where(eq(userQuotaBonuses.source, "referral_tier")),
-        db
-          .select({
-            id: referrals.id,
-            inviterDisplayName: inviterAlias.displayName,
-            inviteeDisplayName: inviteeAlias.displayName,
-            status: referrals.status,
-            rewardNova: referrals.rewardNova,
-            createdAt: referrals.createdAt,
-            rewardedAt: referrals.rewardedAt,
-          })
-          .from(referrals)
-          .leftJoin(inviterAlias, eq(referrals.inviterId, inviterAlias.userId))
-          .leftJoin(inviteeAlias, eq(referrals.inviteeId, inviteeAlias.userId))
-          .orderBy(desc(referrals.createdAt))
-          .limit(20),
-        db.select().from(referralEvents).orderBy(desc(referralEvents.occurredAt)).limit(20),
+        optionalRows("referral_codes", missingTables, () => db.select({ c: sql<number>`count(*)::int` }).from(referralCodes), [] as Array<{ c: number }>),
+        optionalRows("referrals", missingTables, () => db.select().from(referrals), [] as Array<typeof referrals.$inferSelect>),
+        optionalRows("share_analytics", missingTables, () =>
+          db
+            .select({ eventType: shareAnalytics.eventType, c: sql<number>`count(*)::int` })
+            .from(shareAnalytics)
+            .groupBy(shareAnalytics.eventType), [] as Array<{ eventType: string; c: number }>),
+        optionalRows("membership_history", missingTables, () =>
+          db
+            .select({ days: membershipHistory.days })
+            .from(membershipHistory)
+            .where(
+              sql`${membershipHistory.reason} = ${REFERRAL_INVITER_REASON} OR ${membershipHistory.reason} LIKE ${`${REFERRAL_TIER_REASON_PREFIX} %`}`,
+            ), [] as Array<{ days: number }>),
+        optionalRows("user_quota_bonuses", missingTables, () =>
+          db
+            .select({ c: sql<number>`count(*)::int`, total: sql<number>`coalesce(sum(${userQuotaBonuses.bonus}), 0)` })
+            .from(userQuotaBonuses)
+            .where(eq(userQuotaBonuses.source, "referral_tier")), [] as Array<{ c: number; total: number }>),
+        optionalRows("referrals", missingTables, () =>
+          db
+            .select({
+              id: referrals.id,
+              inviterDisplayName: inviterAlias.displayName,
+              inviteeDisplayName: inviteeAlias.displayName,
+              status: referrals.status,
+              rewardNova: referrals.rewardNova,
+              createdAt: referrals.createdAt,
+              rewardedAt: referrals.rewardedAt,
+            })
+            .from(referrals)
+            .leftJoin(inviterAlias, eq(referrals.inviterId, inviterAlias.userId))
+            .leftJoin(inviteeAlias, eq(referrals.inviteeId, inviteeAlias.userId))
+            .orderBy(desc(referrals.createdAt))
+            .limit(20), [] as Array<{ id: string; inviterDisplayName: string | null; inviteeDisplayName: string | null; status: string; rewardNova: number; createdAt: Date; rewardedAt: Date | null }>),
+        optionalRows("referral_events", missingTables, () => db.select().from(referralEvents).orderBy(desc(referralEvents.occurredAt)).limit(20), [] as Array<typeof referralEvents.$inferSelect>),
       ]);
 
       const clicks = referralRows.filter((r) => r.status === "clicked").length;
@@ -145,6 +171,7 @@ export const routes: RouteDef[] = [
       const topInviters = topIds.map((t) => ({ ...t, displayName: topNames.get(t.userId) ?? "使用者" }));
 
       return {
+        missingTables,
         codesIssued: codeRows[0]?.c ?? 0,
         clicks,
         shares: sharesCreated + sharesCopied,

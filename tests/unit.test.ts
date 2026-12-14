@@ -115,6 +115,24 @@ describe("scheduled learning reminders", () => {
     }
   });
 
+  it("cron tasks enqueue only; study_reminder is batched and respects opt-out", () => {
+    const source = readFileSync("src/server/queue.ts", "utf8");
+    // Regression: runCronTask used to drain(50) inside the cron HTTP
+    // request, so study_reminder (per-student query + sequential push)
+    // timed out at cron-job.org on 2026-12-14.
+    const runStart = source.indexOf("export async function runCronTask");
+    const runBody = source.slice(runStart);
+    expect(runBody).not.toContain("drain(50)");
+    expect(runBody).toContain("queued: true");
+    const start = source.indexOf("async study_reminder(payload)");
+    const end = source.indexOf("\n  },", start);
+    const body = source.slice(start, end);
+    expect(body).toContain("leftJoin(studyRecords");
+    expect(body).toContain("student.proactive === false");
+    expect(body).toContain("Promise.all");
+    expect(body).toContain("dedupeKey: `study:${student.userId}:${today}`");
+  });
+
   it("keeps weekly exam scheduling deterministic", () => {
     const nextDay = (localWeekday() + 1) % 7;
     expect(isWeekOpen({ status: "published", openMode: "schedule", openDays: [nextDay], openTime: "00:00", closeTime: "23:59", openFrom: null, openUntil: null })).toBe(false);

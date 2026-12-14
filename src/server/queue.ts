@@ -87,7 +87,7 @@ export type CronTask = JobName | "queue_drain";
 export interface QueueAdapter {
   readonly name: string;
   enqueue(job: { name: JobName; payload?: JobPayload; uniqueKey: string; runAt?: Date }): Promise<{ queued: boolean }>;
-  drain(limit?: number): Promise<{ processed: number; failed: number; results: Array<{ name: string; ok: boolean; detail: string }> }>;
+  drain(limit?: number, budgetMs?: number): Promise<{ processed: number; failed: number; results: Array<{ name: string; ok: boolean; detail: string }> }>;
   health(): Promise<{ status: "healthy" | "warning" | "error"; detail: string; pending: number }>;
 }
 
@@ -184,18 +184,71 @@ const handlers: Record<JobName, (payload: JobPayload) => Promise<string>> = {
     return `已為 ${rows.length} 位使用者建立今日任務`;
   },
 
-  async study_reminder() {
+  async study_reminder(payload) {
     const today = todayStr();
-    const students = await db.select({ userId: users.userId, displayName: users.displayName, goal: userSettings.dailyGoalMinutes }).from(users).leftJoin(userSettings, eq(userSettings.userId, users.userId)).where(and(eq(users.status, "active"), eq(users.role, "student")));
+    const nowHm = localHm();
+    const onlyUserId = typeof payload.userId === "string" ? payload.userId : "";
+    // One batched query (students + settings + today's minutes). The old
+    // handler ran a progress query per student and then awaited each
+    // notification + Web Push sequentially inside the cron HTTP request,
+    // which is what timed out on 2026-12-14 20:00 Taipei.
+    const students = await db
+      .select({
+        userId: users.userId,
+        displayName: users.displayName,
+        goal: userSettings.dailyGoalMinutes,
+        proactive: userSettings.proactiveAiReminders,
+        reminderTime: userSettings.reminderTime,
+        minutes: sql<number>`coalesce(sum(${studyRecords.minutes}),0)::int`,
+      })
+      .from(users)
+      .leftJoin(userSettings, eq(userSettings.userId, users.userId))
+      .leftJoin(studyRecords, and(eq(studyRecords.userId, users.userId), eq(studyRecords.recordDate, today)))
+      .where(and(eq(users.status, "active"), eq(users.role, "student"), onlyUserId ? eq(users.userId, onlyUserId) : sql`true`))
+      .groupBy(users.userId, users.displayName, userSettings.dailyGoalMinutes, userSettings.proactiveAiReminders, userSettings.reminderTime);
     let sent = 0;
+    let deferred = 0;
+    const due: Array<{ userId: string; displayName: string; goal: number; minutes: number }> = [];
     for (const student of students) {
-      const [progress] = await db.select({ minutes: sql<number>`coalesce(sum(${studyRecords.minutes}),0)::int` }).from(studyRecords).where(and(eq(studyRecords.userId, student.userId), eq(studyRecords.recordDate, today)));
+      if (student.proactive === false) continue; // respect opt-out
       const goal = student.goal ?? 45;
-      if ((progress?.minutes ?? 0) >= goal) continue;
-      const created = await notify({ userId: student.userId, kind: "study_reminder", title: "📚 記得今天讀書", body: `${student.displayName}，今天已學習 ${progress?.minutes ?? 0} 分鐘，距離目標還有 ${Math.max(0, goal - (progress?.minutes ?? 0))} 分鐘。`, link: "/dashboard", dedupeKey: `study:${student.userId}:${today}`, push: true });
-      if (created) sent += 1;
+      const minutes = student.minutes ?? 0;
+      if (minutes >= goal) continue;
+      const reminderTime = student.reminderTime ?? "20:00";
+      if (!onlyUserId && reminderTime > nowHm) {
+        // User asked for a later reminder today: enqueue a per-user job for
+        // that Taipei time instead of sending early at the 20:00 cron.
+        const runAt = new Date(`${today}T${reminderTime}:00+08:00`);
+        const { queued } = await queue().enqueue({
+          name: "study_reminder",
+          payload: { userId: student.userId },
+          uniqueKey: `study-reminder-user:${student.userId}:${today}`,
+          runAt,
+        });
+        if (queued) deferred += 1;
+        continue;
+      }
+      due.push({ userId: student.userId, displayName: student.displayName, goal, minutes });
     }
-    return `寄出 ${sent} 則每日讀書提醒`;
+    // Bounded concurrency: Web Push latency no longer adds up serially.
+    const CONCURRENCY = 10;
+    for (let i = 0; i < due.length; i += CONCURRENCY) {
+      const results = await Promise.all(
+        due.slice(i, i + CONCURRENCY).map((student) =>
+          notify({
+            userId: student.userId,
+            kind: "study_reminder",
+            title: "📚 記得今天讀書",
+            body: `${student.displayName}，今天已學習 ${student.minutes} 分鐘，距離目標還有 ${Math.max(0, student.goal - student.minutes)} 分鐘。`,
+            link: "/dashboard",
+            dedupeKey: `study:${student.userId}:${today}`,
+            push: true,
+          }),
+        ),
+      );
+      sent += results.filter(Boolean).length;
+    }
+    return `寄出 ${sent} 則每日讀書提醒${deferred ? `，另排程 ${deferred} 則稍後提醒` : ""}`;
   },
 
   async exam_date_reminder() {
@@ -564,7 +617,8 @@ class PostgresQueue implements QueueAdapter {
     return { queued: Boolean(rows[0]) };
   }
 
-  async drain(limit = 20) {
+  async drain(limit = 20, budgetMs = 25_000) {
+    const drainStartedAt = Date.now();
     const staleBefore = new Date(Date.now() - 10 * 60_000);
     await db.update(jobQueue).set({ status: "pending", lastError: "Worker lease expired; job recovered for retry", startedAt: null }).where(and(eq(jobQueue.status, "running"), lte(jobQueue.startedAt, staleBefore)));
     const due = await db
@@ -647,7 +701,14 @@ class PostgresQueue implements QueueAdapter {
       }
     };
     const concurrency = due.length > 1 && due.every((job) => job.name === "exam_vocabulary_import") ? 20 : due.length > 1 && due.every((job) => job.name === "english_reader_analyze") ? 3 : 1;
-    for (let index = 0; index < due.length; index += concurrency) await Promise.all(due.slice(index, index + concurrency).map(runOne));
+    for (let index = 0; index < due.length; index += concurrency) {
+      // Time budget: never start another job once this drain has run long;
+      // remaining jobs stay pending for the next per-minute queue_drain.
+      // (A single job already running cannot be interrupted, so handlers
+      // themselves must stay batched/bounded — see study_reminder.)
+      if (index > 0 && Date.now() - drainStartedAt > budgetMs) break;
+      await Promise.all(due.slice(index, index + concurrency).map(runOne));
+    }
     return { processed, failed, results };
   }
 
@@ -673,8 +734,8 @@ class RedisQueue implements QueueAdapter {
   }
 
   /** Redis configuration is intentionally not used for dispatch until a consumer exists. */
-  async drain(limit = 20) {
-    return this.fallback.drain(limit);
+  async drain(limit = 20, budgetMs = 25_000) {
+    return this.fallback.drain(limit, budgetMs);
   }
 
   async health() {
@@ -705,11 +766,21 @@ export const CRON_TASKS: Array<{ task: CronTask; label: string; schedule: string
 
 export async function runCronTask(task: CronTask, taskUid: string) {
   const q = queue();
-  if (task === "queue_drain") return { deduped: false, ...(await q.drain(10)) };
+  if (task === "queue_drain") return { deduped: false, queued: false, ...(await q.drain(10)) };
+  // Enqueue only and return immediately. The old code drained up to 50 jobs
+  // synchronously inside the cron HTTP request, so one slow handler (or an
+  // unrelated backlog) made cron-job.org report Timeout even though the
+  // job itself was safely queued. The per-minute queue_drain cron executes
+  // the work; admin manual runs show the queued job in the job list.
   const { queued } = await q.enqueue({ name: task, uniqueKey: `${task}:${taskUid}` });
-  if (!queued) return { deduped: true, processed: 0, failed: 0, results: [] as Array<{ name: string; ok: boolean; detail: string }> };
-  const out = await q.drain(50);
-  return { deduped: false, ...out };
+  if (!queued) return { deduped: true, queued: false, processed: 0, failed: 0, results: [] as Array<{ name: string; ok: boolean; detail: string }> };
+  return {
+    deduped: false,
+    queued: true,
+    processed: 0,
+    failed: 0,
+    results: [{ name: task, ok: true, detail: "已排入背景佇列，將由每分鐘 queue_drain 執行；進度見後台 Cron 工作清單" }],
+  };
 }
 
 export async function recentJobs(limit = 25) {

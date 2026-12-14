@@ -770,9 +770,12 @@ describeScratch("resolveMailingRecipients (scratch Postgres)", () => {
       const out = await runCronTask("inactive_reminder", `verify-${stamp}`);
       expect(out.deduped).toBe(false);
       expect(out.failed).toBe(0);
+      // Enqueue-only: the cron request returns immediately and the
+      // per-minute queue_drain executes the (no-op) handler later.
+      expect(out.queued).toBe(true);
       const mine = out.results.find((r) => r.name === "inactive_reminder");
       expect(mine?.ok).toBe(true);
-      expect(mine?.detail).toBe(INACTIVE_REMINDER_DISABLED_MESSAGE);
+      expect(mine?.detail).toContain("已排入背景佇列");
       const logsAfter = await db.select({ id: emailMessageLogs.id }).from(emailMessageLogs);
       expect(logsAfter.length).toBe(logsBefore.length);
       const userAfter = (await db.select().from(users).where(eq(users.userId, pastDue.userId)))[0];
