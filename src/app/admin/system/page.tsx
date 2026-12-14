@@ -50,8 +50,7 @@ const MAINTENANCE_PRESETS: Array<{ id: string; label: string; start: Maintenance
     restore: { category: "major_release", title: "網站改版完成", reason: "介面改版", description: "網站改版完成，恢復正常服務。", badgeText: "已恢復正常服務", message: "改版完成，歡迎回來看看新的樣子！" },
   },
 ];
-type LearningCenterControl = { status: "enabled" | "repairing" | "disabled"; message: string; updatedAt: string | null };
-const EXPORT_DATASETS = [["vocabulary", "我的單字"], ["notes", "我的筆記"], ["wrong", "錯題本"], ["studyMaterials", "學習資料"], ["plans", "學習計畫"], ["studyRecords", "學習紀錄"], ["focus", "專注紀錄"], ["tasks", "任務紀錄"], ["dailyTasks", "每日任務"], ["achievements", "成就徽章"], ["nova", "Nova 交易"], ["xp", "XP 紀錄"]] as const;
+const EXPORT_DATASETS = [["vocabulary", "我的單字"], ["wrong", "錯題本"], ["studyRecords", "作答紀錄"], ["nova", "Nova 交易"]] as const;
 const EXPORT_FORMATS = [["pdf", "PDF 單字書"], ["docx", "Word 單字書"], ["xlsx", "Excel 單字表"], ["csv", "CSV 表格"], ["json", "JSON"], ["txt", "純文字"], ["md", "Markdown"], ["zip", "ZIP 完整資料"]] as const;
 
 export default function AdminSystemPage() {
@@ -61,9 +60,6 @@ export default function AdminSystemPage() {
   const cjk = useApi<{ healthy: boolean; valid: boolean; family: string; bytes: number; glyphs: number; missingGlyphs: string[]; pdf: { embedded: boolean; bytes: number; error?: string }; image: { rendered: boolean; glyphRasterVerified: boolean; distinctGlyphRasterChannels: number; bytes: number; error?: string }; svg: { embedded: boolean; bytes: number; error?: string } }>("/admin/system/cjk-font-health");
   const cron = useApi<{ tasks: Array<{ task: string; label: string; schedule: string }>; jobs: Array<{ id: string; name: string; status: string; lastError: string; createdAt: string }>; adapter: string; health: { status: string; detail: string; pending: number }; secretConfigured: boolean; gradeRollover: { schoolYear: number; promoted: number; graduated: number; lastRunAt: string | null } | null }>("/admin/cron");
   const settings = useApi<{ settings: Array<{ key: string; value: Record<string, unknown> }> }>("/admin/settings");
-  const gradeWindow = (settings.data?.settings.find((s) => s.key === "grade_input_window")?.value ?? {}) as { enabled?: boolean; startsAt?: string; endsAt?: string };
-  const examDateWindow = (settings.data?.settings.find((s) => s.key === "exam_date_input_window")?.value ?? {}) as { enabled?: boolean; startsAt?: string; endsAt?: string };
-  const countdowns = (settings.data?.settings.find((s) => s.key === "exam_countdowns")?.value ?? {}) as { exam?: { name?: string; date?: string; enabled?: boolean }; gsat?: { name?: string; date?: string; enabled?: boolean } };
   const exportConfig = (settings.data?.settings.find((s) => s.key === "learning_exports")?.value ?? {}) as { enabled?: boolean; proOnly?: boolean; minimumNova?: number; freeUntil?: string; allowedKinds?: string[]; allowedFormats?: string[]; freeFormats?: string[]; costs?: Record<string, number> };
   const referralRewards = (settings.data?.settings.find((s) => s.key === "referral_rewards")?.value ?? {}) as { inviterNova?: number; inviterProDays?: number; inviteeNova?: number; maxRewardsPerDay?: number };
   const referralTiers = (settings.data?.settings.find((s) => s.key === "referral_tiers")?.value ?? [
@@ -76,7 +72,6 @@ export default function AdminSystemPage() {
 
   const logs = useApi<{ logs: Array<{ id: string; level: string; scope: string; message: string; createdAt: string }> }>("/admin/logs?kind=system");
   const service = useApi<ServiceControl>("/admin/service-control");
-  const learningCenter = useApi<LearningCenterControl>("/admin/learning-center-control");
   const maintenanceHistory = useApi<{ records: Array<{ id: string; category: string; title: string; reason: string; description: string; startedAt: string; estimatedRecoveryAt: string | null; endedAt: string | null; actualRecoveryAt: string | null; createdByName: string | null; createdBy: string | null; updatedByName: string | null; updatedBy: string | null; updatedAt: string }> }>("/admin/maintenance/history");
   const [maintenanceAction, setMaintenanceAction] = useState<MaintenanceAction | null>(null);
   const [maintenancePreviewOpen, setMaintenancePreviewOpen] = useState(false);
@@ -84,14 +79,6 @@ export default function AdminSystemPage() {
   const [results, setResults] = useState<TestResult[] | null>(null);
   const [summary, setSummary] = useState<{ total: number; pass: number; fail: number; skip: number; durationMs: number } | null>(null);
   const [running, setRunning] = useState(false);
-
-  async function setLearningCenter(action: "open" | "repair" | "close") {
-    try {
-      await apiPatch<LearningCenterControl>("/admin/learning-center-control", { action, message: action === "repair" ? "學習中心正在修復，修復期間暫停使用。" : "" });
-      await learningCenter.reload();
-      toast.push("success", action === "open" ? "學習中心已開啟" : action === "repair" ? "學習中心已進入修復模式" : "學習中心已關閉");
-    } catch (err) { toast.push("error", errorMessage(err)); }
-  }
 
   useEffect(() => {
     if (!service.data) return;
@@ -147,20 +134,13 @@ export default function AdminSystemPage() {
 
   const EXPORTS = [
     ["users", "使用者"],
-    ["grades", "成績"],
     ["nova", "Nova Ledger"],
     ["ai", "AI 使用量"],
-    ["weekly", "每週小考成績"],
-    ["activities", "活動參與"],
     ["students", "學生統計"],
   ];
 
   return (
     <div className="space-y-4">
-      <Card title="🔐 學習中心功能總控台" subtitle="一鍵開啟、修復或關閉；修復與關閉期間使用者不能進入學習中心。" action={<Badge tone={learningCenter.data?.status === "enabled" ? "green" : learningCenter.data?.status === "repairing" ? "gold" : "rose"}>{learningCenter.data?.status === "enabled" ? "運作中" : learningCenter.data?.status === "repairing" ? "修復中" : "已關閉"}</Badge>}>
-        <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => void setLearningCenter("open")} disabled={learningCenter.data?.status === "enabled"}>一鍵開啟</Button><Button size="sm" variant="gold" onClick={() => void setLearningCenter("repair")} disabled={learningCenter.data?.status === "repairing"}>進入修復</Button><Button size="sm" variant="ghost" onClick={() => void setLearningCenter("close")} disabled={learningCenter.data?.status === "disabled"}>關閉學習中心</Button></div>
-        <p className="mt-3 text-xs leading-5 text-muted">{learningCenter.data?.message ?? "載入中…"}</p>
-      </Card>
       <Card title="⚡ 維護快捷中心" subtitle={service.data?.enabled === false ? "目前網站維護中；任何變更都必須先完成詳細設定。" : "目前網站正常運作；開始或結束維護前會先顯示完整設定確認。"} action={<Button size="sm" variant="ghost" onClick={service.reload}>重新整理</Button>}>
         <div className="grid gap-3 md:grid-cols-2">
           <div className="rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] p-4"><p className="text-xs font-semibold uppercase tracking-wider text-[#92400e]">網站維護</p><p className="mt-2 text-sm font-semibold">開始維護模式</p><p className="mt-1 text-xs leading-5 text-muted">設定維護標題、使用者提示、預計恢復時間與維護期間顯示內容。</p><Button className="mt-3" variant="gold" onClick={() => setMaintenanceAction("start")}>設定並開始維護</Button></div>
@@ -291,27 +271,9 @@ export default function AdminSystemPage() {
       )}
 
       {tab === "settings" && (
-        <Card title="⚙ 成績輸入時段" subtitle="只有管理員能控制；前端與後端都會阻擋非開放時段的新增成績。">
+        <Card title="⚙ 開放設定" subtitle="匯出政策與邀請獎勵設定。">
           {settings.loading && <Skeleton lines={3} />}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="目前狀態"><label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--line)] px-3 text-sm"><input id="grade-window-enabled" type="checkbox" defaultChecked={gradeWindow.enabled !== false} className="accent-[#8b5cf6]" /> 開放成績輸入</label></Field>
-            <Field label="開始時間（台灣）"><Input id="grade-window-start" type="datetime-local" defaultValue={formatTaipeiDateTimeInput(gradeWindow.startsAt)} /></Field>
-            <Field label="結束時間（台灣）"><Input id="grade-window-end" type="datetime-local" defaultValue={formatTaipeiDateTimeInput(gradeWindow.endsAt)} /></Field>
-          </div>
-          <Button className="mt-3" onClick={async () => { const enabled = (document.getElementById("grade-window-enabled") as HTMLInputElement).checked; const startsAt = (document.getElementById("grade-window-start") as HTMLInputElement).value; const endsAt = (document.getElementById("grade-window-end") as HTMLInputElement).value; const startsAtUtc = parseTaipeiDateTimeInput(startsAt); const endsAtUtc = parseTaipeiDateTimeInput(endsAt); if (startsAt && !startsAtUtc || endsAt && !endsAtUtc) return toast.push("error", "請輸入有效的台灣時間"); if (startsAtUtc && endsAtUtc && Date.parse(startsAtUtc) >= Date.parse(endsAtUtc)) return toast.push("error", "結束時間必須晚於開始時間"); try { await apiPut("/admin/settings/grade_input_window", { value: { enabled, startsAt: startsAtUtc ?? "", endsAt: endsAtUtc ?? "" } }); toast.push("success", "成績輸入時段已更新"); await settings.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存成績設定</Button>
-          <div className="mt-6 border-t border-[var(--line)] pt-4"><p className="mb-3 text-sm font-semibold">⌁ 使用者端段考日期輸入</p><div className="grid gap-3 sm:grid-cols-3"><Field label="目前狀態"><label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--line)] px-3 text-sm"><input id="exam-date-window-enabled" type="checkbox" defaultChecked={examDateWindow.enabled !== false} className="accent-[#8b5cf6]" /> 開放段考日期輸入</label></Field><Field label="開始時間（台灣）"><Input id="exam-date-window-start" type="datetime-local" defaultValue={formatTaipeiDateTimeInput(examDateWindow.startsAt)} /></Field><Field label="結束時間（台灣）"><Input id="exam-date-window-end" type="datetime-local" defaultValue={formatTaipeiDateTimeInput(examDateWindow.endsAt)} /></Field></div><Button className="mt-3" onClick={async () => { const enabled = (document.getElementById("exam-date-window-enabled") as HTMLInputElement).checked; const startsAt = (document.getElementById("exam-date-window-start") as HTMLInputElement).value; const endsAt = (document.getElementById("exam-date-window-end") as HTMLInputElement).value; const startsAtUtc = parseTaipeiDateTimeInput(startsAt); const endsAtUtc = parseTaipeiDateTimeInput(endsAt); if (startsAt && !startsAtUtc || endsAt && !endsAtUtc) return toast.push("error", "請輸入有效的台灣時間"); if (startsAtUtc && endsAtUtc && Date.parse(startsAtUtc) >= Date.parse(endsAtUtc)) return toast.push("error", "結束時間必須晚於開始時間"); try { await apiPut("/admin/settings/exam_date_input_window", { value: { enabled, startsAt: startsAtUtc ?? "", endsAt: endsAtUtc ?? "" } }); toast.push("success", "段考日期輸入時段已更新"); await settings.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存段考日期設定</Button></div>
-          <div className="mt-6 border-t border-[var(--line)] pt-4">
-            <p className="mb-3 text-sm font-semibold">⌁ 首頁考試／學測倒數</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="考試名稱"><Input id="countdown-exam-name" defaultValue={countdowns.exam?.name ?? "段考倒數"} /></Field>
-              <Field label="考試日期"><Input id="countdown-exam-date" type="date" defaultValue={countdowns.exam?.date ?? ""} /></Field>
-              <Field label="學測名稱"><Input id="countdown-gsat-name" defaultValue={countdowns.gsat?.name ?? "學測倒數"} /></Field>
-              <Field label="學測日期"><Input id="countdown-gsat-date" type="date" defaultValue={countdowns.gsat?.date ?? ""} /></Field>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-4 text-sm"><label className="flex items-center gap-2"><input id="countdown-exam-enabled" type="checkbox" defaultChecked={countdowns.exam?.enabled !== false} className="accent-[#8b5cf6]" /> 顯示考試倒數</label><label className="flex items-center gap-2"><input id="countdown-gsat-enabled" type="checkbox" defaultChecked={countdowns.gsat?.enabled !== false} className="accent-[#8b5cf6]" /> 顯示學測倒數</label></div>
-            <Button className="mt-3" onClick={async () => { try { await apiPut("/admin/settings/exam_countdowns", { value: { exam: { name: (document.getElementById("countdown-exam-name") as HTMLInputElement).value, date: (document.getElementById("countdown-exam-date") as HTMLInputElement).value, enabled: (document.getElementById("countdown-exam-enabled") as HTMLInputElement).checked }, gsat: { name: (document.getElementById("countdown-gsat-name") as HTMLInputElement).value, date: (document.getElementById("countdown-gsat-date") as HTMLInputElement).value, enabled: (document.getElementById("countdown-gsat-enabled") as HTMLInputElement).checked } } }); toast.push("success", "倒數設定已更新"); await settings.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>儲存倒數設定</Button>
-          </div>
-          <div className="mt-6 border-t border-[var(--line)] pt-4">
+          <div>
             <p className="mb-3 text-sm font-semibold">↥ 匯出資料、格式與 Nova 政策</p>
             <div className="grid gap-3 sm:grid-cols-2"><Field label="匯出功能"><label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--line)] px-3 text-sm"><input id="export-enabled" type="checkbox" defaultChecked={exportConfig.enabled !== false} className="accent-[#8b5cf6]" /> 開放匯出</label></Field><Field label="會員限制"><label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--line)] px-3 text-sm"><input id="export-pro-only" type="checkbox" defaultChecked={exportConfig.proOnly === true} className="accent-[#8b5cf6]" /> 僅限 PRO</label></Field><Field label="最低 Nova（保留設定）"><Input id="export-min-nova" type="number" min={0} defaultValue={String(exportConfig.minimumNova ?? 0)} /></Field><Field label="限時免費截止（台灣時間，留空代表不限期）"><Input id="export-free-until" type="datetime-local" defaultValue={formatTaipeiDateTimeInput(exportConfig.freeUntil)} /></Field></div>
             <p className="mt-4 text-xs font-semibold text-muted">允許匯出的資料類型</p><div className="mt-2 grid gap-2 sm:grid-cols-3">{EXPORT_DATASETS.map(([key, label]) => <label key={key} className="flex items-center gap-2 text-sm"><input id={`export-kind-${key}`} type="checkbox" defaultChecked={exportConfig.allowedKinds?.includes(key) ?? true} className="accent-[#8b5cf6]" />{label}</label>)}</div>

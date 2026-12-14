@@ -159,6 +159,7 @@ async function loadRoutes(): Promise<Compiled[]> {
     import("./routes/referral-routes"),
     import("./routes/leaderboard-routes"),
     import("./routes/avatar-shop-routes"),
+    import("./routes/question-bank-analytics-routes"),
   ]);
   compiledRoutes = compile(mods.flatMap((m) => m.routes));
   return compiledRoutes;

@@ -4,7 +4,7 @@
  *
  * 沒有列進來的頁面（原因）：
  * - 動態內容頁（/announcements/:id、/learning/:subject/:chapter/:lesson、
- *   /exam-hubs/:id、/exam-prep/:id、/previous-exams/:id、/nova/:novaId、
+ *   /exam-hubs/:id、/previous-exams/:id、/nova/:novaId、
  *   /materials/shared/:slug）：需要真實的 id，預設只列清單頁，
  *   在預覽內點連結就能進到內容頁，或用自訂網址輸入真實 id。
  * - /s/:slug：短網址，本身沒有畫面，只會轉址。
@@ -87,7 +87,6 @@ export const PREVIEW_PRESET_GROUPS: PreviewPresetGroup[] = [
     description: "段考、隨堂考、挑戰與 PK",
     items: [
       { label: "段考專區", path: "/exam-hubs" },
-      { label: "段考衝刺", path: "/exam-prep" },
       { label: "歷屆試題", path: "/previous-exams" },
       { label: "每週小考", path: "/weekly" },
       { label: "好友挑戰", path: "/challenge" },

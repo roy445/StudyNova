@@ -88,7 +88,7 @@ describe("admin navigation", () => {
 
 describe("pinned admin navigation (Wei 2026-12-13: sidebar selection shows only that section)", () => {
   it("pins exactly the four most-used functions, each with a label, description and icon", () => {
-    expect(PINNED_NAV.map((i) => i.label)).toEqual(["AI 服務", "優惠碼", "促銷總覽", "題庫管理"]);
+    expect(PINNED_NAV.map((i) => i.label)).toEqual(["AI 服務", "優惠碼", "促銷總覽", "題庫分析"]);
     for (const item of PINNED_NAV) {
       expect(item.href.startsWith("/admin")).toBe(true);
       expect(item.label.trim().length).toBeGreaterThan(0);
@@ -143,7 +143,7 @@ describe("filterAdminSections", () => {
     expect(byName.flatMap((g) => g.items.map((i) => i.label))).toContain("段考專區");
     const byDescription = filterAdminSections(NAV_GROUPS, "用量");
     expect(byDescription.flatMap((g) => g.items.map((i) => i.label))).toContain("用量限制");
-    const byGroup = filterAdminSections(NAV_GROUPS, "考試與段考");
+    const byGroup = filterAdminSections(NAV_GROUPS, "題庫與單字");
     expect(byGroup).toHaveLength(1);
     expect(byGroup[0].items.length).toBeGreaterThan(0);
   });

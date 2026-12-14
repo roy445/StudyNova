@@ -81,9 +81,10 @@ describe("Item 2 — civics appears on no student surface (2026-12-12, Wei: 全�
     expect(src).toContain("段考題目準備好後");
   });
 
-  it("the question bank drops civics-only prep activities", () => {
+  it("the question bank has no prep activities at all (段考衝刺 removed 2026-12-14)", () => {
     const src = read("src/app/(app)/question-bank/page.tsx");
-    expect(src).toContain("isCivicsOnlyActivity(activity)");
+    expect(src).not.toContain("isCivicsOnlyActivity");
+    expect(src).not.toContain("/exam-prep");
   });
 
   it("the guest landing no longer names civics", () => {
@@ -188,19 +189,15 @@ describe("Item 7 — only the ask-AI quota still enforces (2026-12-12, Wei)", ()
 describe("Item 8 — admin nav keeps only what the current frontend needs", () => {
   it("contains exactly the kept items, in order", () => {
     const hrefs = NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href));
+    // 2026-12-14 後台重做（Wei）：只留現行產品，段考衝刺與舊題庫管理刪除，
+    // 題庫分析在 PINNED_NAV。
     expect(hrefs).toEqual([
-      "/admin",
-      "/admin/features",
-      "/admin/system",
-      "/admin/announcements",
-      "/admin/members",
-      "/admin/mailing",
-      "/admin/pro-renewals",
+      "/admin", "/admin/analytics",
+      "/admin/exam-hubs", "/admin/exam-vocabulary", "/admin/exam-vocab-generation",
+      "/admin/members", "/admin/mailing", "/admin/announcements", "/admin/support", "/admin/pro-renewals", "/admin/moderation",
       "/admin/ai-usage",
-      "/admin/question-banks",
-      "/admin/exam-hubs",
-      "/admin/exam-vocabulary",
-      "/admin/exam-prep",
+      "/admin/giftbox", "/admin/referrals",
+      "/admin/system", "/admin/error-logs", "/admin/features", "/admin/performance", "/admin/audit", "/admin/releases",
     ]);
     expect(NAV_GROUPS.length).toBe(6);
   });
@@ -218,23 +215,13 @@ describe("Item 8 — admin nav keeps only what the current frontend needs", () =
       "/admin/online-pk",
       "/admin/previous-exams",
       "/admin/weekly",
-      "/admin/exam-vocab-generation",
       "/admin/study-plans",
       "/admin/exam-prep/analytics",
-      "/admin/referrals",
       "/admin/economy",
-      "/admin/giftbox",
-      "/admin/analytics",
-      "/admin/releases",
-      "/admin/performance",
-      "/admin/error-logs",
-      "/admin/audit",
       "/admin/customization",
       "/admin/ops",
       "/admin/preview",
       "/admin/testers",
-      "/admin/support",
-      "/admin/moderation",
       "/admin/ai-models",
       "/admin/ai-jobs",
       "/admin/ai-question-converter",
@@ -242,6 +229,8 @@ describe("Item 8 — admin nav keeps only what the current frontend needs", () =
       "/admin/reference-materials",
       "/admin/exam-countdowns",
       "/admin/exam-appeals",
+      "/admin/exam-prep",
+      "/admin/question-banks",
     ]) {
       expect(hrefs).not.toContain(hidden);
     }
@@ -312,7 +301,7 @@ describe("grade-first question bank (2026-12-12, Wei: 題庫都先整合)", () =
     const src = read("src/app/(app)/question-bank/page.tsx");
     expect(src).toContain("目前還沒有題目");
     expect(src).toContain("這個學期目前沒有開放的段考專區");
-    expect(src).toContain("這個學期目前沒有段考衝刺活動");
+    expect(src).not.toContain("段考衝刺活動");
   });
 });
 
@@ -376,7 +365,7 @@ describe("semester split in the question bank (2026-12-12, Wei: 還要分上下�
   it("semester views show honest empty states", () => {
     const src = read("src/app/(app)/question-bank/page.tsx");
     expect(src).toContain("這個學期目前沒有開放的段考專區");
-    expect(src).toContain("這個學期目前沒有段考衝刺活動");
+    expect(src).not.toContain("段考衝刺活動");
     expect(src).toContain("目前沒有不分學期的練習");
   });
 });

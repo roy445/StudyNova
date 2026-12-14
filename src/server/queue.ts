@@ -684,21 +684,14 @@ export function queue(): QueueAdapter {
 }
 
 export const CRON_TASKS: Array<{ task: CronTask; label: string; schedule: string }> = [
-  { task: "queue_drain", label: "背景工作佇列（AI／朗讀／PK Bot／版本排程）", schedule: "每分鐘" },
-  { task: "daily_tasks_refresh", label: "重建每日任務", schedule: "每日 00:05" },
-  { task: "review_reminder", label: "錯題複習提醒", schedule: "每日 19:00" },
-  { task: "weekly_exam_open", label: "每週小考開放通知", schedule: "每 30 分鐘" },
-  { task: "weekly_report", label: "每週學習報告", schedule: "每週一 09:00" },
+  { task: "queue_drain", label: "背景工作佇列（AI／寄件／版本排程）", schedule: "每分鐘" },
   { task: "membership_expiry", label: "Nova Pro 到期提醒", schedule: "每日 10:00" },
-  { task: "activity_reminder", label: "活動提醒", schedule: "每日 12:00" },
   { task: "inactive_reminder", label: "久未登入關懷提醒（已停用，改手動名單）", schedule: "已停用" },
   { task: "session_cleanup", label: "Session / 通知清理", schedule: "每日 03:00" },
   { task: "data_retention", label: "保守資料保留清理", schedule: "每日 03:30" },
-  { task: "quiz_expiry_cleanup", label: "AI 題組三天期限清理", schedule: "每 30 分鐘" },
   { task: "active_pro_monthly", label: "每月活躍帳號 Pro 評選", schedule: "每月 1 日 03:20" },
   { task: "name_moderation_scan", label: "使用者名稱巡檢", schedule: "每 6 小時" },
   { task: "study_reminder", label: "每日讀書提醒", schedule: "每日 20:00" },
-  { task: "exam_date_reminder", label: "段考前一天／當日提醒", schedule: "每日 08:00" },
   { task: "grade_promotion", label: "年級升學（每年 9/1，全體升一級）", schedule: "每年 9 月 1 日 03:00" },
   { task: "weekly_leaderboard_settlement", label: "每週排行榜結算（前 3 名專屬頭像框）", schedule: "每週一 00:05" },
 ];

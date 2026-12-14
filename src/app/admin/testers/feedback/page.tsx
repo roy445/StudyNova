@@ -1,8 +1,7 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import Link from "next/link";
-import { FeedbackBoard } from "@/components/tester/FeedbackBoard";
-
-export default function TesterFeedbackAdminPage() {
-  return <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-black uppercase tracking-[.25em] text-[#6d28d9]">Beta Operations</p><h1 className="mt-1 text-2xl font-black">測試心得回饋看板</h1><p className="mt-1 text-sm text-muted">管理員可即時查看測試員討論並直接留言回覆。</p></div><Link href="/admin/testers" className="rounded-xl border border-white/15 px-3 py-2 text-xs font-bold transition hover:border-violet-300/50 hover:bg-violet-300/10">返回測試員控制台</Link></div><FeedbackBoard admin /></div>;
+// 後台重做（Wei 2026-12-14）：此舊功能已移除，舊連結導向管理總覽。
+// 底層資料表保留不刪，只是不再提供管理介面。
+export default function RemovedAdminPage() {
+  redirect("/admin");
 }

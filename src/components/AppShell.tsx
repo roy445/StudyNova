@@ -6,8 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LogoMark, Wordmark } from "./brand";
 import { SymbolIcon, type SymbolName } from "./Symbol";
 import { Badge, Button, Field, Input, Modal, Skeleton, useToast } from "./ui";
-import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, trackAnalytics, useApi } from "@/lib/api";
-import { ShellDataContext, type DashboardSummary, type ExamPrepSummary } from "@/lib/shell-data";
+import { apiGet, apiPatch, apiPost, errorMessage, trackAnalytics, useApi } from "@/lib/api";
+import { ShellDataContext, type DashboardSummary } from "@/lib/shell-data";
 import { onIdle } from "@/lib/idle";
 import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
 import { APP_VERSION } from "@/lib/app-version";
@@ -35,8 +35,6 @@ export type ShellUser = {
   equippedTitleCode?: string | null;
   equippedNameStyleCode?: string | null;
 };
-type MyExamPkRoom = { id: string; activityId: string; roomCode: string; hostUserId: string; subject: string; scope: string; status: string; maxPlayers: number; durationMinutes: number; activityName: string; participantStatus: string; joinedAt: string };
-
 function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
@@ -44,16 +42,16 @@ function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
   return Uint8Array.from(raw, (char) => char.charCodeAt(0)).buffer as ArrayBuffer;
 }
 
-type StudentNavItem = { href: string; label: string; icon: SymbolName; special?: boolean; closeAt?: string | null };
+type StudentNavItem = { href: string; label: string; icon: SymbolName };
 /**
  * 學生導覽的唯一來源（2026-12-11 fix batch 9）：桌機側欄與手機底部導覽
  * 共用同一份清單，只有首頁 / Novi AI / 個人設定 / 排行榜 / 商店 / 題庫大雜燴 /
- * 單字總匯三明治。學測歷屆試題在題庫大雜燴裡面（Wei 2026-12-14），不另外占導覽列；
- * 加上條件式出現的段考衝刺（今天想來點刷刷題）。線上學習已於 2026-12-12 隱藏；
+ * 單字總匯三明治。學測歷屆試題在題庫大雜燴裡面（Wei 2026-12-14），不另外占導覽列。
+ * 段考衝刺已於 2026-12-14 移除（Wei：現在根本就沒有段考衝刺的東西）；線上學習已於 2026-12-12 隱藏；
  * 單字總匯三明治於 2026-12-12 恢復（Wei：單字總匯要留著），排在最後。
  * 以前兩邊各寫一份 inline 邏輯，容易不同步。
  */
-function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null): StudentNavItem[] {
+function buildStudentNav(): StudentNavItem[] {
   return [
     { href: "/dashboard", label: "首頁", icon: "home" },
     { href: "/ai", label: "Novi AI", icon: "nova" },
@@ -62,7 +60,6 @@ function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null):
     { href: "/leaderboard", label: "排行榜", icon: "crown" },
     { href: "/shop", label: "商店", icon: "shop" },
     { href: "/question-bank", label: "題庫大雜燴", icon: "archive" },
-    ...(examPrepOpen ? [{ href: "/exam-prep", label: "今天想來點刷刷題", icon: "weekly" as SymbolName, special: true, closeAt: examPrepCloseAt }] : []),
     { href: "/exam-vocabulary", label: "單字總匯三明治", icon: "tag" },
   ];
 }
@@ -116,11 +113,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [redeemOpen, setRedeemOpen] = useState(false);
   const [redeemCode, setRedeemCode] = useState("");
   const [redeeming, setRedeeming] = useState(false);
-  const [pkRoomOpen, setPkRoomOpen] = useState(false);
-  const [pkRoomCode, setPkRoomCode] = useState("");
-  const [myPkRooms, setMyPkRooms] = useState<MyExamPkRoom[]>([]);
-  const [pkRoomLoading, setPkRoomLoading] = useState(false);
-  const [pkRoomJoining, setPkRoomJoining] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [usageRules, setUsageRules] = useState<{ required: boolean; document: { version: string; title: string; body: string } | null } | null>(null);
   const [usageRulesRead, setUsageRulesRead] = useState(false);
@@ -230,7 +222,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const summary = useApi<DashboardSummary>(
     "/dashboard",
   );
-  const examPrep = useApi<ExamPrepSummary>("/exam-prep/available");
   const account = useApi<{ membership: { tier: string; expiresAt: string | null } | null }>("/account/overview");
   // 詢問 AI 額度只在帳號選單打開時才抓，選單關著不浪費請求。
   const quotas = useApi<{ quotas: Array<{ feature: string; label: string; enabled: boolean; proOnly: boolean; limit: number; used: number; remaining: number; unlimited: boolean; novaCost: number }>; isPro: boolean }>(accountMenuOpen ? "/quotas" : null);
@@ -462,52 +453,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     router.refresh();
   }, [router]);
 
-  const openPkRooms = useCallback(async () => {
-    setAccountMenuOpen(false);
-    setPkRoomOpen(true);
-    setPkRoomLoading(true);
-    try {
-      const result = await apiGet<{ rooms: MyExamPkRoom[] }>("/exam-pk/rooms/mine", { fresh: true });
-      setMyPkRooms(result.rooms);
-    } catch (error) {
-      toast.push("error", errorMessage(error));
-    } finally {
-      setPkRoomLoading(false);
-    }
-  }, [toast]);
-  const joinPkRoomByCode = useCallback(async () => {
-    const code = pkRoomCode.trim();
-    if (!/^\d{6}$/.test(code)) {
-      toast.push("error", "請輸入 6 位數房號");
-      return;
-    }
-    setPkRoomJoining(true);
-    try {
-      const result = await apiPost<{ roomId: string; activityId: string }>(`/exam-pk/room-codes/${code}/join`, {});
-      setPkRoomCode("");
-      setPkRoomOpen(false);
-      router.push(`/exam-prep/${result.activityId}/pk?roomId=${result.roomId}`);
-    } catch (error) {
-      toast.push("error", errorMessage(error));
-    } finally {
-      setPkRoomJoining(false);
-    }
-  }, [pkRoomCode, router, toast]);
-  const openMyPkRoom = useCallback((room: MyExamPkRoom) => {
-    setPkRoomOpen(false);
-    router.push(`/exam-prep/${room.activityId}/pk?roomId=${room.id}`);
-  }, [router]);
-  const deleteMyPkRoom = useCallback(async (room: MyExamPkRoom) => {
-    if (room.hostUserId !== user.userId || !window.confirm(`確定要刪除房間「${room.roomCode}」嗎？`)) return;
-    try {
-      await apiDelete(`/exam-pk/rooms/${room.id}`);
-      toast.push("success", "PK 房已刪除");
-      await openPkRooms();
-    } catch (error) {
-      toast.push("error", errorMessage(error));
-    }
-  }, [openPkRooms, toast, user.userId]);
-
   const redeemCoupon = useCallback(async () => {
     const code = redeemCode.trim();
     if (!code) {
@@ -573,10 +518,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           <Wordmark size={42} variant="sidebar" />
         </Link>
         <nav className="flex-1 space-y-1 overflow-y-auto scroll-thin">
-          {buildStudentNav(
-            examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ?? false,
-            examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt ?? null,
-          ).map((item) => {
+          {buildStudentNav().map((item) => {
             const active = isStudentNavActive(pathname, item.href);
             return (
               <Link
@@ -755,7 +697,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         {shellReady && <GiftEventPopup />}
 
         <main className="app-main mx-auto min-w-0 max-w-6xl overflow-x-clip px-3 py-4 sm:px-5 sm:py-6 print:p-0 print:m-0 print:max-w-none">
-          <ShellDataContext.Provider value={{ dashboard: summary, examPrep }}>
+          <ShellDataContext.Provider value={{ dashboard: summary }}>
             {children}
           </ShellDataContext.Provider>
           <footer aria-label="網站資訊" className="print:hidden mt-8 flex flex-wrap items-center justify-center gap-3 border-t border-[var(--line)] pt-4 text-[11px] text-muted">
@@ -784,12 +726,8 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             aria-label="主要導覽項目，可左右滑動"
             className="mobile-nav-scroll no-scrollbar flex snap-x snap-proximity items-stretch justify-start gap-0.5 overflow-x-auto overscroll-x-contain px-1.5 pb-3 pt-1.5 touch-pan-x"
           >
-            {buildStudentNav(
-              examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ?? false,
-              examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt ?? null,
-            ).map((item) => {
+            {buildStudentNav().map((item) => {
               const active = isStudentNavActive(pathname, item.href);
-              const closingSoon = Boolean(item.special && item.closeAt && new Date(item.closeAt).getTime() - now < 3 * 24 * 60 * 60 * 1000);
               return (
                 <li key={item.href} className="w-[62px] shrink-0 snap-start">
                   <Link
@@ -797,12 +735,11 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                     aria-label={item.label}
                     aria-current={active ? "page" : undefined}
                     onFocus={(event) => event.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" })}
-                    className={`mobile-nav-item app-nav-link focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[18px] px-0.5 py-1 text-[10px] font-medium leading-none ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : "text-muted"} ${item.special ? "exam-nav-item" : ""} ${active && item.special ? "exam-nav-item-active" : ""}`}
+                    className={`mobile-nav-item app-nav-link focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[18px] px-0.5 py-1 text-[10px] font-medium leading-none ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : "text-muted"}`}
                   >
                     {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#ffc53d]" aria-hidden="true" />}
-                    <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0" /></span>
+                    <span><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0" /></span>
                     <span className="max-w-full break-words text-center leading-[1.25]">{item.label}</span>
-                    {closingSoon && <span className="exam-nav-countdown">即將結束</span>}
                   </Link>
                 </li>
               );
@@ -912,24 +849,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         </div>
       </Modal>
 
-      <Modal open={pkRoomOpen} onClose={() => { if (!pkRoomJoining) { setPkRoomOpen(false); setPkRoomCode(""); } }} title="段考 PK 房">
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-[#7CC7E8]/50 bg-[#E3F3FB] p-4">
-            <p className="text-sm font-semibold text-[#0b6fa4]">加入同學的房間</p>
-            <p className="mt-1 text-xs leading-5 text-muted">輸入六位數房號；加入後會直接進入該房的等待室。</p>
-            <div className="mt-3 flex gap-2">
-              <Input inputMode="numeric" maxLength={6} value={pkRoomCode} onChange={(event) => setPkRoomCode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="例如 482193" />
-              <Button loading={pkRoomJoining} disabled={pkRoomCode.length !== 6} onClick={() => void joinPkRoomByCode()}>加入</Button>
-            </div>
-          </div>
-          <div>
-            <div className="flex items-center justify-between"><p className="text-sm font-semibold">我的房間</p><Button size="sm" variant="ghost" onClick={() => void openPkRooms()} loading={pkRoomLoading}>重新整理</Button></div>
-            {pkRoomLoading && <Skeleton lines={3} />}
-            {!pkRoomLoading && myPkRooms.length === 0 && <p className="mt-3 rounded-xl border border-[var(--line)] p-4 text-center text-xs text-muted">目前沒有已建立或已加入的段考 PK 房。</p>}
-            <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">{myPkRooms.map((room) => <div key={room.id} className="rounded-xl border border-[var(--line)] bg-[#F4FAF9] p-3 transition hover:border-[#7CC7E8] hover:bg-[#E3F3FB]"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{room.activityName}・{room.subject}</p><p className="mt-1 text-xs text-muted">房號 {room.roomCode}・{room.hostUserId === user.userId ? "我建立" : "我已加入"}</p></div><Badge tone={room.status === "RUNNING" ? "green" : room.status === "WAITING" ? "gold" : "muted"}>{room.status === "RUNNING" ? "進行中" : room.status === "WAITING" ? "等待中" : "已結束"}</Badge></div><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => openMyPkRoom(room)}>查看房間</Button>{room.hostUserId === user.userId && ["WAITING", "RUNNING"].includes(room.status) && <Button size="sm" variant="danger" onClick={() => void deleteMyPkRoom(room)}>刪除房間</Button>}</div></div>)}</div>
-          </div>
-        </div>
-      </Modal>
       <Modal open={notificationPromptStage !== null} onClose={() => setNotificationPromptStage(null)} title={notificationPromptStage === 0 ? "要開啟 StudyNova 通知嗎？" : notificationPromptStage === 1 ? "😢 你確定嗎？" : notificationPromptStage === 2 ? "😠 你確定？" : "好吧，你贏了"}>
         <div className="space-y-4 text-sm">
           {notificationPromptStage === 0 && <><p className="leading-7 text-muted">開啟後可以收到段考提醒、每週小考、學習活動與 Novi 的重要通知。你也可以稍後在個人設定中開啟。</p><div className="flex gap-2"><Button full onClick={async () => { if (await enablePush()) setNotificationPromptStage(null); }}>開啟通知</Button><Button full variant="ghost" onClick={() => setNotificationPromptStage(1)}>不要</Button></div></>}

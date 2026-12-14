@@ -7,7 +7,7 @@ import type { QueryState } from "./api";
  * Shell data, fetched once by AppShell and shared with the page inside it.
  *
  * Before this, AppShell and the dashboard page each called the same
- * endpoints (/dashboard, /exam-prep/available) on every entry — duplicate
+ * endpoint (/dashboard) on every entry — duplicate
  * round-trips on top of the shell's own work. AppShell still owns the
  * fetches (its header needs them); pages read them from here and only
  * fetch for themselves when rendered outside the shell (useApi(null) is a
@@ -28,13 +28,8 @@ export type DashboardSummary = {
   dueWrong: number;
 };
 
-export type ExamPrepSummary = {
-  activities: Array<{ id: string; name: string; closeAt: string | null; effectiveStatus: string; subjects: Array<{ subject: string }> }>;
-};
-
 export type ShellData = {
   dashboard: QueryState<DashboardSummary>;
-  examPrep: QueryState<ExamPrepSummary>;
 };
 
 export const ShellDataContext = createContext<ShellData | null>(null);

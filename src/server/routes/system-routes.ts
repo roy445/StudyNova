@@ -154,8 +154,8 @@ export const routes: RouteDef[] = [
     auth: "admin",
     handler: async (ctx) => {
       const body = await ctx.json(z.object({
-        title: z.string().min(1).max(160).default("段考衝刺中心已開放"),
-        message: z.string().min(1).max(800).default("114 段考衝刺已上線，立即開始限時刷題！"),
+        title: z.string().min(1).max(160).default("題庫大雜燴已開放"),
+        message: z.string().min(1).max(800).default("新試卷已上線，立即開始限時刷題！"),
         link: z.string().startsWith("/").max(300).default("/exam-prep"),
         dedupeKey: z.string().min(1).max(180).default("exam-prep-114-open"),
       }));

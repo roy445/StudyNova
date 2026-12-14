@@ -6,8 +6,7 @@ import { SymbolIcon } from "@/components/Symbol";
 import { NoviAvatar } from "@/components/brand";
 import { NoviLoading } from "@/components/NoviLoading";
 import { useApi } from "@/lib/api";
-import { useShellData, type DashboardSummary, type ExamPrepSummary } from "@/lib/shell-data";
-import { isCivicsOnlyActivity } from "@/lib/question-bank";
+import { useShellData, type DashboardSummary } from "@/lib/shell-data";
 import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
 import AnnouncementMarquee from "@/components/AnnouncementMarquee";
 
@@ -31,8 +30,7 @@ import AnnouncementMarquee from "@/components/AnnouncementMarquee";
 // Pivot 2026-12-12 (Wei): hero primary CTA is now 開始刷題 → /question-bank
 // (grade-first hub); 開始模考 hero button gone (mock exams live inside the
 // question bank). The civics recommendation line is gone (civics hidden);
-// the hero's 正在開放 line only ever names an open 段考衝刺 activity now,
-// never a hub. 每日單字 section removed from the dashboard (not the same as
+// 每日單字 section removed from the dashboard (not the same as
 // the standalone 單字區 — that one stays visible).
 // Removed: 任務與獎勵、學習分析、
 // 成績趨勢、錯誤模式、精熟度、主動提醒、考試/段考倒數、活動、每週小考、
@@ -43,8 +41,7 @@ import AnnouncementMarquee from "@/components/AnnouncementMarquee";
 // first data arrives, then content appears. No grey skeleton-bar grids on
 // this page, and no second skeleton wave: each section below renders as
 // its own data lands (a small teal shimmer at most), never a whole-page
-// skeleton again. The /dashboard and /exam-prep/available calls are
-// shared with AppShell through ShellDataContext instead of being fetched
+// skeleton again. The /dashboard call is shared with AppShell through ShellDataContext instead of being fetched
 // twice on every entry.
 
 /** 還在等資料時的小型薄荷綠 shimmer（取代灰色 skeleton 條），只占一行。 */
@@ -58,9 +55,7 @@ export default function DashboardPage() {
   // for this route) each hook falls back to its own fetch.
   const shell = useShellData();
   const dashboardFallback = useApi<DashboardSummary>(shell ? null : "/dashboard");
-  const examPrepFallback = useApi<ExamPrepSummary>(shell ? null : "/exam-prep/available");
   const dashboard = shell?.dashboard ?? dashboardFallback;
-  const examPrep = shell?.examPrep ?? examPrepFallback;
 
   const data = dashboard.data;
   // The one branded loading moment: Novi, teal pulse, no grey skeleton.
@@ -74,8 +69,6 @@ export default function DashboardPage() {
   return (
     <div className="space-y-4">
       {(() => {
-        // 正在開放的段考衝刺活動才具名；公民活動不具名（公民已隱藏）。
-        const openPrep = examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open" && !isCivicsOnlyActivity(activity));
         return (
           <section aria-label="今日主行動" className="game-novi-banner anim-in overflow-visible">
             
@@ -84,7 +77,7 @@ export default function DashboardPage() {
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#0B7A6B]">{data.greeting}・{data.today}</p>
                 <h1 className="mt-1 text-2xl font-black text-[#1e293b] sm:text-3xl">Novi 說：今天，先完成一件小事</h1>
-                <p className="mt-1 text-sm text-[#334155]">{openPrep ? `正在開放：${openPrep.name}` : "題庫都在題庫大雜燴，先選年級再開始刷。"}</p>
+                <p className="mt-1 text-sm text-[#334155]">題庫都在題庫大雜燴，先選年級再開始刷。</p>
               </div>
               <div className="flex shrink-0 flex-col items-start gap-2 sm:flex-row sm:items-center">
                 <Link href="/question-bank">

@@ -1,5 +1,6 @@
-import { AdminOpsPage } from "@/app/admin/ops/page";
+import { redirect } from "next/navigation";
 
-export default function AdminQuestionBanksPage() {
-  return <AdminOpsPage initialTab="bank" />;
+// 舊題庫管理已刪除（Wei 2026-12-14），改用新的題庫分析。
+export default function RemovedQuestionBanksPage() {
+  redirect("/admin/question-bank-analytics");
 }
