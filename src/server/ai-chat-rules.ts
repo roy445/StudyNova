@@ -172,7 +172,7 @@ export const PAGE_NAV_LINKS = [
   { path: "/grades", label: "成績" },
   { path: "/materials", label: "教材" },
   { path: "/study", label: "學習中心" },
-  { path: "/profile", label: "我的 Nova" },
+  { path: "/profile", label: "個人設定" },
   { path: "/ai", label: "Novi AI 聊天室" },
 ] as const;
 

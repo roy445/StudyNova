@@ -50,7 +50,7 @@ options: [
 { key: "aiPrompt", label: "你問了什麼／做了什麼", type: "textarea", required: false, placeholder: "貼上你問 Novi 的問題，或說明你當時在做什麼", hint: "不要貼密碼或個人資料", maxLength: 1000},
 ],
 account: [
-{ key: "novaId", label: "NOVA ID", type: "text", required: false, placeholder: "例如：NV-XXXX-XXXX", hint: "在「我的 Nova」頁面可以找到，方便管理員定位你的帳號", maxLength: 20},
+{ key: "novaId", label: "NOVA ID", type: "text", required: false, placeholder: "例如：NV-XXXX-XXXX", hint: "在「個人設定」頁面可以找到，方便管理員定位你的帳號", maxLength: 20},
 { key: "regEmail", label: "註冊 Email", type: "text", required: false, placeholder: "你註冊時用的 Email", maxLength: 180},
 ],
 weekly: [

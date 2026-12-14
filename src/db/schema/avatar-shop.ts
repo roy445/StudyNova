@@ -27,16 +27,18 @@ export const userAvatarFrames = pgTable(
 );
 
 /**
- * 使用者頭像設定：內建頭像選擇 + 目前裝備的頭像框。
- * avatarChoice: "initial"（預設，顯示名字首字）或內建頭像代碼
- * （fox、panda…，見 src/lib/avatar-frames.ts）。
- * 上傳的自訂頭像仍走 users.avatarSeed（upload:<uuid>），優先於內建頭像。
- * equippedFrameCode: 目前裝備的框（null = 不裝框）；一次只能裝一個。
+ * 使用者頭像設定：目前裝備的頭像框、稱號與名稱樣式。
+ * avatarChoice 為舊欄位（曾經的內建頭像選擇），Wei 2026-12-14 起
+ * 不再提供可選頭像；顯示層忽略它，保留欄位避免破壞舊資料。
+ * 上傳的自訂頭像走 users.avatarSeed（upload:<uuid>）；沒有上傳時
+ * 顯示依使用者固定分配的預設機器人。
  */
 export const userAvatarSettings = pgTable("user_avatar_settings", {
   userId: uuid("user_id").primaryKey().references(() => users.userId, { onDelete: "cascade" }),
   avatarChoice: text("avatar_choice").notNull().default("initial"),
   equippedFrameCode: text("equipped_frame_code"),
+  equippedTitleCode: text("equipped_title_code"),
+  equippedNameStyleCode: text("equipped_name_style_code"),
   updatedAt: updated(),
 });
 
@@ -57,4 +59,26 @@ export const weeklyLeaderboardSettlements = pgTable(
     detail: text("detail").notNull().default(""),
   },
   (t) => [uniqueIndex("weekly_settlement_week_uq").on(t.weekKey)],
+);
+
+/**
+ * 使用者購買的稱號／名稱樣式（Wei 2026-12-14）。
+ * kind: title | name_style；code 對應 src/lib/cosmetics.ts 目錄。
+ * (userId, kind, code) 唯一：同一件不會重複擁有、重複扣點。
+ * 裝備狀態在 user_avatar_settings 的 equipped_* 欄位，一次各裝一個。
+ */
+export const userCosmeticItems = pgTable(
+  "user_cosmetic_items",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.userId, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // title | name_style
+    code: text("code").notNull(),
+    source: text("source").notNull().default("shop"),
+    createdAt: created(),
+  },
+  (t) => [
+    uniqueIndex("user_cosmetic_item_uq").on(t.userId, t.kind, t.code),
+    index("user_cosmetic_items_user_idx").on(t.userId, t.kind),
+  ],
 );

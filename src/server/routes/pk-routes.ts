@@ -375,7 +375,7 @@ async function matchPayload(matchId: string, userId: string) {
     await db.update(pkMatchPlayers).set({ connectionState: "disconnected" }).where(and(eq(pkMatchPlayers.matchId, matchId), eq(pkMatchPlayers.role, "player"), eq(pkMatchPlayers.connectionState, "connected"), lte(pkMatchPlayers.lastHeartbeatAt, staleBefore)));
   }
   const players = await db.select({ player: pkMatchPlayers, displayName: users.displayName, novaId: users.novaId, avatarSeed: users.avatarSeed, botName: pkBotProfiles.displayName }).from(pkMatchPlayers).leftJoin(users, eq(users.userId, pkMatchPlayers.userId)).leftJoin(pkBotProfiles, eq(pkBotProfiles.id, pkMatchPlayers.botProfileId)).where(eq(pkMatchPlayers.matchId, matchId)).orderBy(asc(pkMatchPlayers.rank), desc(pkMatchPlayers.score));
-  // 對戰雙方頭像顯示（內建頭像選擇 + 裝備中的頭像框；Bot 用預設值）。
+  // 對戰雙方頭像顯示（上傳圖／預設機器人 + 裝備框；Bot 用預設機器人）。
   const humanIds = players
     .filter((row) => row.player.role !== "bot")
     .map((row) => row.player.userId)

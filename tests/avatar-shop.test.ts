@@ -47,7 +47,9 @@ vi.mock("@/server/economy", () => ({
   reserveAvatarChange: mockReserveAvatarChange,
 }));
 
-import { ALL_FRAMES, BUILTIN_AVATARS, EXCLUSIVE_FRAMES, SHOP_FRAMES, getAvatarFrame, isPurchasableFrame, isValidAvatarChoice } from "@/lib/avatar-frames";
+import { ALL_FRAMES, EXCLUSIVE_FRAMES, SHOP_FRAMES, getAvatarFrame, isPurchasableFrame } from "@/lib/avatar-frames";
+import { NAME_STYLE_COSMETICS, TITLE_COSMETICS } from "@/lib/cosmetics";
+import { DEFAULT_ROBOT_VARIANTS, defaultRobotVariant } from "@/lib/default-robot";
 import { isoWeekKey, mondayOfWeek, rankWeeklyTop3, runWeeklyLeaderboardSettlement, weekToSettle, type WeeklyAggregate, type WeeklySettlementStore } from "@/server/weekly-leaderboard-settlement";
 import { routes } from "@/server/routes/avatar-shop-routes";
 
@@ -91,14 +93,18 @@ function fakeStore(opts: { aggregates: WeeklyAggregate[]; alreadySettled?: boole
 }
 
 describe("frame catalog (no fake frames, real prices)", () => {
-  it("has 8 shop frames, all with a positive Nova price and purchasable", () => {
-    expect(SHOP_FRAMES).toHaveLength(8);
+  it("has 12 sticker shop frames, all with a positive Nova price and purchasable", () => {
+    expect(SHOP_FRAMES).toHaveLength(12);
     for (const f of SHOP_FRAMES) {
       expect(f.priceNova).toBeGreaterThan(0);
       expect(isPurchasableFrame(f)).toBe(true);
       expect(f.source).toBe("shop");
     }
-    expect(new Set(SHOP_FRAMES.map((f) => f.code)).size).toBe(8);
+    expect(new Set(SHOP_FRAMES.map((f) => f.code)).size).toBe(12);
+    // Existing owners keep their frames: the original 8 codes are preserved.
+    for (const code of ["mint-ring", "gold-ring", "sakura-ring", "ocean-ring", "violet-ring", "shimmer", "glow-pulse", "rainbow-flow"]) {
+      expect(getAvatarFrame(code), code).not.toBeNull();
+    }
   });
 
   it("has 3 exclusive weekly frames, price 0 and NOT purchasable", () => {
@@ -115,20 +121,26 @@ describe("frame catalog (no fake frames, real prices)", () => {
     const kinds = new Set(SHOP_FRAMES.map((f) => f.kind));
     expect(kinds.has("static")).toBe(true);
     expect(kinds.has("animated")).toBe(true);
-    expect(ALL_FRAMES).toHaveLength(11);
+    expect(ALL_FRAMES).toHaveLength(15);
   });
 
-  it("built-in avatars are a fixed set of 8 and only known codes are valid choices", () => {
-    expect(BUILTIN_AVATARS).toHaveLength(8);
-    expect(new Set(BUILTIN_AVATARS.map((a) => a.code)).size).toBe(8);
-    for (const a of BUILTIN_AVATARS) expect(a.emoji.length).toBeGreaterThan(0);
-    expect(isValidAvatarChoice("initial")).toBe(true);
-    expect(isValidAvatarChoice("fox")).toBe(true);
-    expect(isValidAvatarChoice("nope")).toBe(false);
-    expect(isValidAvatarChoice(null)).toBe(false);
+  it("no selectable builtin avatars; default robot is deterministic", () => {
+    const framesLib = read("src/lib/avatar-frames.ts");
+    expect(framesLib).not.toContain("BUILTIN_AVATARS");
     expect(getAvatarFrame("champion-gold")?.rank).toBe(1);
     expect(getAvatarFrame("mint-ring")?.priceNova).toBe(50);
     expect(getAvatarFrame("nope")).toBeNull();
+    expect(DEFAULT_ROBOT_VARIANTS).toHaveLength(3);
+    expect(defaultRobotVariant("user-123")).toBe(defaultRobotVariant("user-123"));
+    expect(DEFAULT_ROBOT_VARIANTS).toContain(defaultRobotVariant("user-123"));
+  });
+
+  it("titles and name styles catalogs are real and priced", () => {
+    expect(TITLE_COSMETICS.length).toBeGreaterThanOrEqual(10);
+    expect(NAME_STYLE_COSMETICS.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(TITLE_COSMETICS.map((t) => t.code)).size).toBe(TITLE_COSMETICS.length);
+    expect(new Set(NAME_STYLE_COSMETICS.map((t) => t.code)).size).toBe(NAME_STYLE_COSMETICS.length);
+    for (const t of [...TITLE_COSMETICS, ...NAME_STYLE_COSMETICS]) expect(t.priceNova).toBeGreaterThan(0);
   });
 });
 
@@ -328,11 +340,14 @@ describe("GET /shop + equip (mocked db)", () => {
 
   it("returns the catalog with owned/equipped flags and the balance", async () => {
     const res = await shopRoute?.handler({ requireUser: () => ({ userId: "u-1" }) } as never) as {
-      balance: number; frames: Array<{ code: string; owned: boolean; equipped: boolean; source: string }>; migrationMissing: boolean;
+      balance: number; frames: Array<{ code: string; owned: boolean; equipped: boolean; source: string }>; titles: unknown[]; nameStyles: unknown[]; migrationMissing: boolean;
     };
     expect(res.balance).toBe(200);
     expect(res.migrationMissing).toBe(false);
-    expect(res.frames).toHaveLength(11);
+    expect(res.frames).toHaveLength(15);
+    expect((res as { builtinAvatars?: unknown }).builtinAvatars).toBeUndefined();
+    expect(res.titles).toHaveLength(TITLE_COSMETICS.length);
+    expect(res.nameStyles).toHaveLength(NAME_STYLE_COSMETICS.length);
     expect(res.frames.find((f) => f.code === "mint-ring")?.owned).toBe(false);
     expect(res.frames.find((f) => f.code === "champion-gold")?.source).toBe("weekly_top3");
   });
@@ -342,46 +357,6 @@ describe("GET /shop + equip (mocked db)", () => {
     await expect(equipRoute?.handler({ requireUser: () => ({ userId: "u-1" }), params: { code: "mint-ring" } } as never)).rejects.toMatchObject({
       message: expect.stringContaining("尚未擁有"),
     });
-  });
-});
-
-describe("POST /shop/avatar/:choice (avatar-change limit)", () => {
-  const choiceRoute = routes.find((r) => r.path === "/shop/avatar/:choice" && r.method === "POST");
-
-  beforeEach(() => {
-    mockReserveAvatarChange.mockReset();
-    mockReserveAvatarChange.mockResolvedValue({ release: vi.fn() });
-    mockDb.selectRows = [];
-  });
-
-  const choiceCtx = (choice: string) => ({ requireUser: () => ({ userId: "u-1" }), params: { choice } }) as never;
-
-  it("changing to a different built-in avatar consumes one avatar change (same 2/day counter as uploads)", async () => {
-    mockDb.selectRows = [{ avatarChoice: "initial" }];
-    const res = await choiceRoute?.handler(choiceCtx("fox"));
-    expect(mockReserveAvatarChange).toHaveBeenCalledTimes(1);
-    expect(mockReserveAvatarChange).toHaveBeenCalledWith("u-1");
-    expect(res).toEqual({ avatarChoice: "fox", label: "狐狸" });
-  });
-
-  it("picking the avatar already equipped does not consume a change", async () => {
-    mockDb.selectRows = [{ avatarChoice: "fox" }];
-    const res = await choiceRoute?.handler(choiceCtx("fox"));
-    expect(mockReserveAvatarChange).not.toHaveBeenCalled();
-    expect(res).toEqual({ avatarChoice: "fox", label: "狐狸" });
-  });
-
-  it("blocks the change when the free daily limit is hit (QUOTA_EXHAUSTED)", async () => {
-    mockDb.selectRows = [{ avatarChoice: "initial" }];
-    const err = new Error("今日更換頭像已達上限（2 次）") as Error & { code?: string };
-    err.code = "QUOTA_EXHAUSTED";
-    mockReserveAvatarChange.mockRejectedValue(err);
-    await expect(choiceRoute?.handler(choiceCtx("panda"))).rejects.toMatchObject({ code: "QUOTA_EXHAUSTED" });
-  });
-
-  it("rejects an unknown avatar choice without consuming a change", async () => {
-    await expect(choiceRoute?.handler(choiceCtx("nope"))).rejects.toMatchObject({ message: expect.stringContaining("沒有這個頭像選擇") });
-    expect(mockReserveAvatarChange).not.toHaveBeenCalled();
   });
 });
 
@@ -406,12 +381,12 @@ describe("wiring (source assertions)", () => {
     expect(appShellSrc).toContain('{ href: "/shop", label: "商店", icon: "shop" }');
   });
 
-  it("defines CSS for every frame code, with keyframes for the animated ones", () => {
-    for (const f of ALL_FRAMES) expect(globalsCss).toContain(`.avatar-frame-${f.code}`);
-    expect(globalsCss).toContain("@keyframes avatar-frame-shimmer");
-    expect(globalsCss).toContain("@keyframes avatar-frame-glow");
-    expect(globalsCss).toContain("@keyframes avatar-frame-hue");
-    expect(globalsCss).toContain("@keyframes avatar-frame-glow-gold");
+  it("renders SVG sticker decorations for every frame code, with reduced-motion CSS", () => {
+    const frameSrc = read("src/components/AvatarFrame.tsx");
+    for (const f of ALL_FRAMES) expect(frameSrc).toContain(`case "${f.code}"`);
+    expect(globalsCss).toContain("avatar-sticker-float");
+    expect(globalsCss).toContain("prefers-reduced-motion");
+    expect(globalsCss).toContain("cosmetic-name-flow");
   });
 
   it("the shop page previews each frame on the user's own avatar and has buy/equip actions", () => {
@@ -465,5 +440,106 @@ describe("wiring (source assertions)", () => {
     expect(profileSrc).toContain("frameCode={me.data?.user.equippedFrameCode}");
     expect(novaSrc).toContain("frameCode={data.equippedFrameCode}");
     expect(pkPageSrc).toContain("frameCode={player?.equippedFrameCode}");
+  });
+});
+
+describe("Wei 2026-12-14 batch wiring", () => {
+  it("bottom nav is 個人設定, header share replaces 功能總覽, homepage share removed", () => {
+    const shell = read("src/components/AppShell.tsx");
+    expect(shell).toContain('{ href: "/profile", label: "個人設定", icon: "profile" }');
+    expect(shell).not.toContain('label: "我的 Nova"');
+    expect(shell).toContain('<ShareInviteButton source="header" variant="header" />');
+    expect(shell).not.toContain('href="/features"');
+    expect(read("src/app/(app)/dashboard/page.tsx")).not.toContain("ShareInviteButton");
+    expect(read("src/lib/support-form.ts")).toContain("在「個人設定」頁面可以找到");
+    expect(read("src/server/ai-chat-rules.ts")).toContain('{ path: "/profile", label: "個人設定" }');
+  });
+
+  it("shop is upload-only with titles and name styles, no builtin picker", () => {
+    const shop = read("src/app/(app)/shop/page.tsx");
+    expect(shop).toContain("自己上傳就好；沒有上傳時會顯示預設機器人");
+    expect(shop).toContain('apiPost("/account/avatar", form)');
+    expect(shop).toContain("🏷️ 稱號");
+    expect(shop).toContain("✨ 名稱流動樣式");
+    expect(shop).not.toContain("builtinAvatars");
+    expect(shop).not.toContain("pickAvatar");
+    const userAvatar = read("src/components/UserAvatar.tsx");
+    expect(userAvatar).toContain("DefaultRobotAvatar");
+    expect(userAvatar).toContain('upload:');
+  });
+
+  it("leaderboard API + row carry title and name style", () => {
+    const routesSrc = read("src/server/routes/leaderboard-routes.ts");
+    expect(routesSrc).toContain("equippedTitleCode");
+    expect(routesSrc).toContain("equippedNameStyleCode");
+    const row = read("src/components/Leaderboard.tsx");
+    expect(row).toContain("TitleBadge");
+    expect(row).toContain("CosmeticName");
+    expect(row).toContain("myRankOutsideTop");
+  });
+
+  it("migration 0205 is idempotent and code tolerates it missing", () => {
+    const mig = read("drizzle/0205_titles_name_styles.sql");
+    expect(mig).toContain('CREATE TABLE IF NOT EXISTS "user_cosmetic_items"');
+    expect(mig).toContain('ADD COLUMN IF NOT EXISTS "equipped_title_code"');
+    expect(mig).toContain('CREATE UNIQUE INDEX IF NOT EXISTS "user_cosmetic_item_uq"');
+    const display = read("src/server/avatar-display.ts");
+    expect(display).toContain("isMissingColumnError");
+    expect(read("src/server/routes/avatar-shop-routes.ts")).toContain("cosmeticsMigrationMissing");
+  });
+});
+
+describe("cosmetics buy/equip/unequip + avatar pick rejection (mocked db)", () => {
+  const buyCosmetic = routes.find((r) => r.path === "/shop/cosmetics/:kind/:code/buy");
+  const equipCosmetic = routes.find((r) => r.path === "/shop/cosmetics/:kind/:code/equip");
+  const unequipCosmetic = routes.find((r) => r.path === "/shop/cosmetics/:kind/unequip");
+  const pickRoute = routes.find((r) => r.path === "/shop/avatar/:choice");
+
+  beforeEach(() => {
+    mockGrantNova.mockReset();
+    mockNovaBalance.mockReset();
+    mockDb.selectRows = [];
+    mockDb.insertRows = [{ id: "cosmetic-row-1" }];
+    mockDb.insertCalls = 0;
+    mockGrantNova.mockResolvedValue({ applied: true, balance: 120 });
+    mockNovaBalance.mockResolvedValue(120);
+  });
+
+  it("buying a title deducts Nova once with idempotency key", async () => {
+    const res = await buyCosmetic?.handler({ requireUser: () => ({ userId: "u-1" }), params: { kind: "title", code: "word-hunter" } } as never);
+    expect(mockGrantNova).toHaveBeenCalledWith(expect.objectContaining({ amount: -80, idempotencyKey: "cosmetic:title:u-1:word-hunter" }));
+    expect(res).toMatchObject({ owned: true, kind: "title", code: "word-hunter" });
+  });
+
+  it("double-buy is blocked without charging", async () => {
+    mockDb.selectRows = [{ id: "existing" }];
+    await expect(buyCosmetic?.handler({ requireUser: () => ({ userId: "u-1" }), params: { kind: "name_style", code: "mint-flow" } } as never))
+      .rejects.toMatchObject({ message: expect.stringContaining("已經擁有") });
+    expect(mockGrantNova).not.toHaveBeenCalled();
+  });
+
+  it("insufficient balance does not record ownership", async () => {
+    const err = new Error("Nova 點數不足") as Error & { code?: string };
+    err.code = "NOVA_INSUFFICIENT";
+    mockGrantNova.mockRejectedValue(err);
+    await expect(buyCosmetic?.handler({ requireUser: () => ({ userId: "u-1" }), params: { kind: "title", code: "star-scholar" } } as never))
+      .rejects.toMatchObject({ code: "NOVA_INSUFFICIENT" });
+    expect(mockDb.insertCalls).toBe(0);
+  });
+
+  it("equip requires ownership; unequip clears", async () => {
+    mockDb.selectRows = [];
+    await expect(equipCosmetic?.handler({ requireUser: () => ({ userId: "u-1" }), params: { kind: "title", code: "word-hunter" } } as never))
+      .rejects.toMatchObject({ message: expect.stringContaining("尚未擁有") });
+    mockDb.selectRows = [{ id: "owned" }];
+    await expect(equipCosmetic?.handler({ requireUser: () => ({ userId: "u-1" }), params: { kind: "title", code: "word-hunter" } } as never))
+      .resolves.toMatchObject({ equipped: true, code: "word-hunter" });
+    await expect(unequipCosmetic?.handler({ requireUser: () => ({ userId: "u-1" }), params: { kind: "title" } } as never))
+      .resolves.toMatchObject({ equipped: false, code: null });
+  });
+
+  it("avatar pick endpoint rejects builtin selection", async () => {
+    await expect(pickRoute?.handler({ requireUser: () => ({ userId: "u-1" }), params: { choice: "fox" } } as never))
+      .rejects.toMatchObject({ message: expect.stringContaining("不提供可選圖案") });
   });
 });

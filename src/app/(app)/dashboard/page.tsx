@@ -7,7 +7,6 @@ import { NoviAvatar } from "@/components/brand";
 import { NoviLoading } from "@/components/NoviLoading";
 import { useApi } from "@/lib/api";
 import { useShellData, type DashboardSummary, type ExamPrepSummary } from "@/lib/shell-data";
-import ShareInviteButton from "@/components/ShareInviteButton";
 import { isCivicsOnlyActivity } from "@/lib/question-bank";
 import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
 import AnnouncementMarquee from "@/components/AnnouncementMarquee";
@@ -20,8 +19,8 @@ import AnnouncementMarquee from "@/components/AnnouncementMarquee";
 // recommendation line and the subject grid are gone; the map renders one
 // track per subject now (Wei 2026-12-11). The second Novi banner at the
 // bottom is gone too — the hero CTA + the Novi dock are enough.
-// Kept: hero (CTAs to 刷題 / 分享給好友 — share reconnected 2026-12-11,
-// Wei: share button + rewards on desktop and mobile).
+// Kept: hero CTAs to 刷題 / 背單字. Wei 2026-12-14 removed the homepage
+// 分享給好友 hero button; sharing now lives in the top-right header.
 // Removed 2026-12-13 (Wei): the progress map — it took up too much
 // space on the homepage. The question bank still has its own map; the
 // dashboard no longer renders one.
@@ -94,7 +93,6 @@ export default function DashboardPage() {
                 <Link href="/exam-vocabulary">
                   <Button size="lg" variant="game-gold" className="!rounded-full px-8">背單字 →</Button>
                 </Link>
-                <ShareInviteButton />
               </div>
             </div>
           </section>

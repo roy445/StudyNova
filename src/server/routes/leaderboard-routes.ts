@@ -33,10 +33,14 @@ export type LeaderboardEntry = {
   rank: number;
   displayName: string;
   avatarSeed: string;
-  /** 內建頭像選擇（"initial" = 名字首字；無設定時為 "initial"）。 */
+  /** 舊欄位相容；顯示層忽略，沒上傳頭像時顯示預設機器人。 */
   avatarChoice: string;
   /** 裝備中的頭像框代碼（未裝框時為 null）。 */
   equippedFrameCode: string | null;
+  /** 裝備中的稱號代碼（未裝備／0205 未跑時為 null）。 */
+  equippedTitleCode: string | null;
+  /** 裝備中的名稱樣式代碼（未裝備／0205 未跑時為 null）。 */
+  equippedNameStyleCode: string | null;
   completedQuestions: number;
   correctAnswers: number;
   attempts: number;
@@ -82,6 +86,8 @@ export function rankLeaderboardRows(
       avatarSeed: row.avatarSeed,
       avatarChoice: avatar?.avatarChoice ?? "initial",
       equippedFrameCode: avatar?.equippedFrameCode ?? null,
+      equippedTitleCode: avatar?.equippedTitleCode ?? null,
+      equippedNameStyleCode: avatar?.equippedNameStyleCode ?? null,
       completedQuestions: row.completedQuestions,
       correctAnswers: row.correctAnswers,
       attempts: row.attempts,

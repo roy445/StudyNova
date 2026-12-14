@@ -13,6 +13,8 @@ import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
 import { APP_VERSION } from "@/lib/app-version";
 import { MaintenanceNotice } from "@/components/MaintenanceNotice";
 import { UserAvatar } from "@/components/UserAvatar";
+import ShareInviteButton from "@/components/ShareInviteButton";
+import { CosmeticName, TitleBadge } from "@/components/CosmeticName";
 import { prepareAvatarImage } from "@/lib/avatar-upload";
 import GiftEventPopup from "@/components/GiftEventPopup";
 import NoviFloatingChat from "@/components/NoviFloatingChat";
@@ -27,10 +29,11 @@ export type ShellUser = {
   role: string;
   isPro: boolean;
   isTester?: boolean;
-  /** 內建頭像選擇（"initial" = 名字首字）。 */
+  /** 舊欄位相容；顯示層忽略，沒上傳頭像時顯示預設機器人。 */
   avatarChoice?: string;
-  /** 裝備中的頭像框代碼（未裝框時為 null）。 */
   equippedFrameCode?: string | null;
+  equippedTitleCode?: string | null;
+  equippedNameStyleCode?: string | null;
 };
 type MyExamPkRoom = { id: string; activityId: string; roomCode: string; hostUserId: string; subject: string; scope: string; status: string; maxPlayers: number; durationMinutes: number; activityName: string; participantStatus: string; joinedAt: string };
 
@@ -44,7 +47,7 @@ function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
 type StudentNavItem = { href: string; label: string; icon: SymbolName; special?: boolean; closeAt?: string | null };
 /**
  * 學生導覽的唯一來源（2026-12-11 fix batch 9）：桌機側欄與手機底部導覽
- * 共用同一份清單，只有首頁 / Novi AI / 我的 Nova / 題庫大雜燴 / 單字總匯三明治，
+ * 共用同一份清單，只有首頁 / Novi AI / 個人設定 / 題庫大雜燴 / 單字總匯三明治，
  * 加上條件式出現的段考衝刺（今天想來點刷刷題）。線上學習已於 2026-12-12 隱藏；
  * 單字總匯三明治於 2026-12-12 恢復（Wei：單字總匯要留著），排在最後。
  * 以前兩邊各寫一份 inline 邏輯，容易不同步。
@@ -53,7 +56,7 @@ function buildStudentNav(examPrepOpen: boolean, examPrepCloseAt: string | null):
   return [
     { href: "/dashboard", label: "首頁", icon: "home" },
     { href: "/ai", label: "Novi AI", icon: "nova" },
-    { href: "/profile", label: "我的 Nova", icon: "profile" },
+    { href: "/profile", label: "個人設定", icon: "profile" },
     // "trophy" 不在 SymbolIcon 集合裡，用現有的 "crown"（排行榜／冠軍）——見 tests/branding-logo-zones.test.ts。
     { href: "/leaderboard", label: "排行榜", icon: "crown" },
     { href: "/shop", label: "商店", icon: "shop" },
@@ -529,7 +532,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           <div className="flex items-center gap-2">
             <UserAvatar userId={user.userId} avatarSeed={user.avatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={32} />
             <div className="min-w-0">
-              <p className={`truncate font-medium ${user.isPro ? "pro-name" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</p>
+              <p className="truncate font-medium"><CosmeticName name={user.displayName} nameStyleCode={user.equippedNameStyleCode} className={!user.equippedNameStyleCode && user.isPro ? "pro-name" : !user.equippedNameStyleCode && user.isTester ? "tester-name" : ""} /></p>
               <p className="truncate text-muted">{user.novaId}</p>
             </div>
           </div>
@@ -554,9 +557,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             <button onClick={() => setSearchOpen(true)} aria-label="搜尋" className="focus-ring rounded-xl border border-[var(--line)] px-2.5 py-2 text-sm hover:bg-[#F4FAF9]">
               <SymbolIcon name="search" size={18} />
             </button>
-            <Link href="/features" aria-label="開啟功能總覽" className="focus-ring rounded-xl border border-[#0E9F8A]/30 bg-white px-2.5 py-2 text-xs font-bold text-[#0B7A6B] hover:bg-[#EAF7F5] max-[359px]:hidden">
-              功能總覽
-            </Link>
+            <ShareInviteButton source="header" variant="header" />
             <Link href="/profile?tab=nova" className="focus-ring hidden items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#fef3c7] px-2.5 py-2 text-xs font-extrabold text-[#92400e] shadow-[0_3px_0_#1e293b] sm:flex">
               <SymbolIcon name="nova" size={15} /> {nova}
             </Link>
@@ -574,13 +575,14 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 className={`focus-ring flex items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-[#F4FAF9] ${user.isPro ? "border-2 border-[#0E9F8A]" : "border-[var(--line)]"}`}
               >
                 <UserAvatar userId={user.userId} avatarSeed={user.avatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={24} className={user.isTester ? "tester-avatar" : ""} />
-                <span className={`hidden max-w-[90px] truncate sm:inline ${user.isPro ? "pro-name font-semibold" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</span>
+                <span className="hidden max-w-[90px] truncate font-semibold sm:inline"><CosmeticName name={user.displayName} nameStyleCode={user.equippedNameStyleCode} className={!user.equippedNameStyleCode && user.isPro ? "pro-name" : !user.equippedNameStyleCode && user.isTester ? "tester-name" : ""} /></span>
                 <span className="text-[10px] text-muted" aria-hidden="true">⌄</span>
               </button>
               {accountMenuOpen && (
                 <div role="menu" aria-label="帳號選單" className="glass anim-pop absolute right-0 top-[calc(100%+0.5rem)] z-50 max-h-[calc(100dvh-4.5rem)] w-56 max-w-[calc(100vw-1rem)] scroll-thin overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--surface-solid)] p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.35)] sm:w-64">
                   <div className="px-3 py-2.5">
-                    <p className={`truncate text-sm font-semibold ${user.isPro ? "pro-name" : ""} ${user.isTester ? "tester-name" : ""}`}>{user.displayName}</p>
+                    <p className="truncate text-sm font-semibold"><CosmeticName name={user.displayName} nameStyleCode={user.equippedNameStyleCode} className={!user.equippedNameStyleCode && user.isPro ? "pro-name" : !user.equippedNameStyleCode && user.isTester ? "tester-name" : ""} /></p>
+                    <TitleBadge titleCode={user.equippedTitleCode} className="mt-1 max-w-full" />
                     {user.isTester && <p className="mt-1 text-[11px] tester-name">✦ 測試員</p>}
                     <p className="mt-0.5 truncate text-[11px] text-muted">{user.novaId}</p>
                   </div>

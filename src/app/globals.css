@@ -1938,77 +1938,106 @@ button:not(:disabled):active { transform: translateY(2px); }
   .app-nav-link:active { transform: none; }
 }
 
-/* ------------------------------------------- avatar frames (2026-12-13)
-   頭像框：包在 UserAvatar 外面的圓形外框。外框用 padding 做出 3px 左右
-   的環，background 就是框的顏色／漸層；動態框用純 CSS 動畫（不靠 JS）。
-   class 命名：.avatar-frame-<code>，code 見 src/lib/avatar-frames.ts。
-   靜態框是單色環；動態框是流光／脈動／彩虹／冠軍金銀銅。 */
+/* ------------------------------------------- avatar sticker frames (2026-12-14)
+   貼圖頭像框：AvatarFrame 以 SVG 畫圓環與裝飾（櫻花、星星、月亮、
+   草莓、貓耳、蝴蝶結、泡泡、薄荷、閃電、雲朵、糖果；排行榜專屬
+   金冠／銀月／銅書）。外框總尺寸固定，裝飾不撐大版面。 */
 .avatar-frame { display: inline-grid; place-items: center; border-radius: 9999px; }
-.avatar-frame > *:first-child { border-radius: 9999px; }
 .avatar-frame-badge { line-height: 1; }
-
-.avatar-frame-mint-ring { background: #0e9f8a; }
-.avatar-frame-gold-ring { background: #d4a017; }
-.avatar-frame-sakura-ring { background: #f472b6; }
-.avatar-frame-ocean-ring { background: #2563eb; }
-.avatar-frame-violet-ring { background: #7c3aed; }
-
-.avatar-frame-shimmer {
-  background: linear-gradient(120deg, #0e9f8a, #4aa8d8, #a78bfa, #0e9f8a);
-  background-size: 300% 300%;
-  animation: avatar-frame-shimmer 3s linear infinite;
+.avatar-frame-mint-ring, .avatar-frame-gold-ring, .avatar-frame-sakura-ring,
+.avatar-frame-strawberry-sticker, .avatar-frame-ocean-ring, .avatar-frame-violet-ring,
+.avatar-frame-cat-ears-sticker, .avatar-frame-bow-ribbon, .avatar-frame-shimmer,
+.avatar-frame-lightning-sticker, .avatar-frame-glow-pulse, .avatar-frame-rainbow-flow,
+.avatar-frame-champion-gold, .avatar-frame-champion-silver, .avatar-frame-champion-bronze {
+  background: transparent;
 }
-@keyframes avatar-frame-shimmer {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+.avatar-frame-champion-gold { filter: drop-shadow(0 0 7px rgba(217, 119, 6, 0.45)); }
+.avatar-frame-champion-silver { filter: drop-shadow(0 0 7px rgba(100, 116, 139, 0.4)); }
+.avatar-frame-champion-bronze { filter: drop-shadow(0 0 7px rgba(180, 83, 9, 0.42)); }
+.avatar-sticker-animated, .avatar-sticker-float, .avatar-sticker-sway, .avatar-sticker-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
 }
-
-.avatar-frame-glow-pulse {
-  background: #0e9f8a;
-  animation: avatar-frame-glow 1.8s ease-in-out infinite;
+.avatar-sticker-float { animation: avatar-sticker-float 3.2s ease-in-out infinite; }
+.avatar-sticker-sway { animation: avatar-sticker-sway 2.8s ease-in-out infinite; }
+.avatar-sticker-sparkle { animation: avatar-sticker-sparkle 1.8s ease-in-out infinite; }
+.avatar-frame-bow-ribbon .avatar-sticker-animated,
+.avatar-frame-shimmer .avatar-sticker-animated,
+.avatar-frame-lightning-sticker .avatar-sticker-animated,
+.avatar-frame-glow-pulse .avatar-sticker-animated,
+.avatar-frame-rainbow-flow .avatar-sticker-animated,
+.avatar-frame-champion-gold .avatar-sticker-animated,
+.avatar-frame-champion-silver .avatar-sticker-animated,
+.avatar-frame-champion-bronze .avatar-sticker-animated {
+  animation: avatar-sticker-breathe 3s ease-in-out infinite;
 }
-@keyframes avatar-frame-glow {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(14, 159, 138, 0.55), 0 0 10px rgba(14, 159, 138, 0.45); }
-  50% { box-shadow: 0 0 0 4px rgba(14, 159, 138, 0.8), 0 0 22px rgba(14, 159, 138, 0.65); }
+@keyframes avatar-sticker-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
 }
-
-.avatar-frame-rainbow-flow {
-  background: conic-gradient(#f43f5e, #f59e0b, #22c55e, #3b82f6, #a855f7, #f43f5e);
-  animation: avatar-frame-hue 4s linear infinite;
+@keyframes avatar-sticker-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
 }
-@keyframes avatar-frame-hue {
-  to { filter: hue-rotate(360deg); }
+@keyframes avatar-sticker-sparkle {
+  0%, 100% { opacity: 0.82; }
+  50% { opacity: 1; }
 }
-
-.avatar-frame-champion-gold {
-  background: linear-gradient(135deg, #fde68a, #d97706, #fbbf24, #b45309);
-  animation: avatar-frame-glow-gold 2s ease-in-out infinite;
+@keyframes avatar-sticker-breathe {
+  0%, 100% { opacity: 0.94; }
+  50% { opacity: 1; }
 }
-@keyframes avatar-frame-glow-gold {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.55), 0 0 12px rgba(217, 119, 6, 0.5); }
-  50% { box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.85), 0 0 24px rgba(217, 119, 6, 0.7); }
-}
-.avatar-frame-champion-silver {
-  background: linear-gradient(135deg, #f3f4f6, #9ca3af, #e5e7eb, #6b7280);
-  animation: avatar-frame-glow-silver 2s ease-in-out infinite;
-}
-@keyframes avatar-frame-glow-silver {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(107, 114, 128, 0.55), 0 0 12px rgba(107, 114, 128, 0.5); }
-  50% { box-shadow: 0 0 0 4px rgba(107, 114, 128, 0.85), 0 0 24px rgba(107, 114, 128, 0.7); }
-}
-.avatar-frame-champion-bronze {
-  background: linear-gradient(135deg, #fdba74, #b45309, #f59e0b, #92400e);
-  animation: avatar-frame-glow-bronze 2s ease-in-out infinite;
-}
-@keyframes avatar-frame-glow-bronze {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.55), 0 0 12px rgba(180, 83, 9, 0.5); }
-  50% { box-shadow: 0 0 0 4px rgba(180, 83, 9, 0.85), 0 0 24px rgba(180, 83, 9, 0.7); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .avatar-frame-shimmer, .avatar-frame-glow-pulse, .avatar-frame-rainbow-flow,
-  .avatar-frame-champion-gold, .avatar-frame-champion-silver, .avatar-frame-champion-bronze {
+  .avatar-sticker-animated, .avatar-sticker-float, .avatar-sticker-sway, .avatar-sticker-sparkle {
     animation: none;
   }
+}
+
+/* Purchased titles + flowing name styles (Wei 2026-12-14). */
+.title-badge {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1.5px solid #fff;
+  border-radius: 999px;
+  padding: 0.125rem 0.55rem;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.35;
+  box-shadow: 0 2px 0 rgba(30, 41, 59, 0.18);
+  white-space: nowrap;
+}
+.title-badge-mint { background: #ccfbf1; color: #065f46; }
+.title-badge-teal { background: #d9f2ee; color: #0b7a6b; }
+.title-badge-coral { background: #ffe4e0; color: #9f2d20; }
+.title-badge-gold { background: #fef3c7; color: #92400e; }
+.title-badge-violet { background: #ede9fe; color: #5b21b6; }
+.title-badge-blue { background: #dbeafe; color: #1e40af; }
+.title-badge-pink { background: #fce7f3; color: #9d174d; }
+.title-badge-rainbow { background: linear-gradient(90deg, #fecdd3, #fde68a, #bbf7d0, #bfdbfe, #ddd6fe); color: #334155; }
+.title-badge-champion { background: linear-gradient(90deg, #f59e0b, #fde68a, #f59e0b); color: #451a03; }
+
+.cosmetic-name {
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: cosmetic-name-flow 3.2s linear infinite;
+}
+@keyframes cosmetic-name-flow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 220% 50%; }
+}
+.name-style-mint-flow { background-image: linear-gradient(90deg, #0b7a6b, #14b8a6, #6ee7b7, #0b7a6b); }
+.name-style-sakura-pink { background-image: linear-gradient(90deg, #be185d, #f472b6, #fda4af, #be185d); }
+.name-style-ocean-wave { background-image: linear-gradient(90deg, #1d4ed8, #0ea5e9, #67e8f9, #1d4ed8); }
+.name-style-violet-stardust { background-image: linear-gradient(90deg, #6d28d9, #c026d3, #f0abfc, #6d28d9); }
+.name-style-gold-glory { background-image: linear-gradient(90deg, #92400e, #f59e0b, #fde68a, #92400e); }
+.name-style-rainbow-flow { background-image: linear-gradient(90deg, #dc2626, #f59e0b, #16a34a, #0284c7, #7c3aed, #dc2626); }
+.name-style-sunset-glow { background-image: linear-gradient(90deg, #c2410c, #f97316, #ec4899, #c2410c); }
+.name-style-ice-blue { background-image: linear-gradient(90deg, #0369a1, #38bdf8, #a5f3fc, #0369a1); }
+@media (prefers-reduced-motion: reduce) {
+  .cosmetic-name { animation: none; }
 }

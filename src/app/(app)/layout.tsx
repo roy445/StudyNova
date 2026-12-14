@@ -15,10 +15,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const isTester = await isTesterUser(user.userId);
   const maintenance = await getMaintenanceState();
   if (maintenance.enabled && !canAccessDuringMaintenance(user.role)) return <MaintenanceScreen state={maintenance} />;
-  // 導覽列頭像顯示（內建頭像選擇 + 裝備中的頭像框）。
+  // 導覽列頭像顯示（上傳圖／預設機器人 + 裝備框／稱號／名稱樣式）。
   const avatar = await fetchAvatarDisplay(user.userId);
   return (
-    <AppShell maintenance={maintenance} user={{ userId: user.userId, novaId: user.novaId, displayName: user.displayName, avatarSeed: user.avatarSeed, role: user.role, isPro: user.isPro, isTester, avatarChoice: avatar.avatarChoice, equippedFrameCode: avatar.equippedFrameCode }}>
+    <AppShell maintenance={maintenance} user={{ userId: user.userId, novaId: user.novaId, displayName: user.displayName, avatarSeed: user.avatarSeed, role: user.role, isPro: user.isPro, isTester, avatarChoice: avatar.avatarChoice, equippedFrameCode: avatar.equippedFrameCode, equippedTitleCode: avatar.equippedTitleCode, equippedNameStyleCode: avatar.equippedNameStyleCode }}>
       {children}
     </AppShell>
   );

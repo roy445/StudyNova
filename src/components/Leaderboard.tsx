@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Button, Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { UserAvatar } from "@/components/UserAvatar";
+import { CosmeticName, TitleBadge } from "@/components/CosmeticName";
 
 export type LeaderboardEntry = {
   rank: number;
@@ -10,6 +11,8 @@ export type LeaderboardEntry = {
   avatarSeed: string;
   avatarChoice: string;
   equippedFrameCode: string | null;
+  equippedTitleCode?: string | null;
+  equippedNameStyleCode?: string | null;
   completedQuestions: number;
   correctAnswers: number;
   attempts: number;
@@ -46,9 +49,10 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
         #{entry.rank}
       </span>
       <UserAvatar avatarSeed={entry.avatarSeed} avatarChoice={entry.avatarChoice} frameCode={entry.equippedFrameCode} displayName={name} size={36} />
-      <span className="min-w-0 flex-1 truncate font-semibold">
-        {entry.isMe ? "你" : name}
-        {entry.isMe && <span className="ml-2 rounded-full bg-[var(--mint-teal)] px-2 py-0.5 text-[11px] font-bold text-white">我的排名</span>}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <CosmeticName name={entry.isMe ? "你" : name} nameStyleCode={entry.equippedNameStyleCode} className="max-w-full truncate font-semibold" />
+        <TitleBadge titleCode={entry.equippedTitleCode} className="max-w-[9rem] shrink" />
+        {entry.isMe && <span className="rounded-full bg-[var(--mint-teal)] px-2 py-0.5 text-[11px] font-bold text-white">我的排名</span>}
       </span>
       <span className="shrink-0 text-right">
         <span className="block font-bold tabular-nums">完成 {entry.completedQuestions} 題</span>
@@ -92,12 +96,9 @@ export function Leaderboard({ data, loading, error, onRetry }: LeaderboardProps)
                 ))}
               </div>
               {myRankOutsideTop && (
-                <div className="mt-3 rounded-xl border border-[var(--mint-teal)] bg-[var(--mint-teal-soft)] p-3 text-sm">
-                  <p className="font-semibold">你的排名：第 {myRankOutsideTop.rank} 名</p>
-                  <p className="mt-0.5 text-xs text-muted tabular-nums">
-                    完成 {myRankOutsideTop.completedQuestions} 題・答對 {myRankOutsideTop.correctAnswers} 題・
-                    {myRankOutsideTop.attempts} 次測驗
-                  </p>
+                <div className="mt-3">
+                  <p className="mb-1.5 text-xs font-bold text-[var(--mint-teal-dark)]">你的排名（前 {data.entries.length} 名之外）</p>
+                  <LeaderboardRow entry={myRankOutsideTop} />
                 </div>
               )}
               <div className="mt-3 text-center">

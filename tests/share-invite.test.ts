@@ -24,12 +24,15 @@ describe("share button + referral rewards", () => {
     expect(read("src/app/(app)/invite/page.tsx")).toContain(SHARE_TEXT);
   });
 
-  it("dashboard hero shows the share button next to 開始刷題", () => {
+  it("Wei 2026-12-14: homepage hero has no 分享給好友; header has 分享 instead of 功能總覽", () => {
     const dashboard = read("src/app/(app)/dashboard/page.tsx");
-    expect(dashboard).toContain('import ShareInviteButton from "@/components/ShareInviteButton";');
-    expect(dashboard).toContain("<ShareInviteButton />");
-    const cta = dashboard.slice(dashboard.lastIndexOf("開始刷題 →"));
-    expect(cta.slice(0, 400)).toContain("<ShareInviteButton />");
+    expect(dashboard).not.toContain("ShareInviteButton");
+    const shell = read("src/components/AppShell.tsx");
+    expect(shell).toContain('<ShareInviteButton source="header" variant="header" />');
+    expect(shell).not.toContain('href="/features"');
+    expect(shell).not.toContain("功能總覽");
+    const button = read("src/components/ShareInviteButton.tsx");
+    expect(button).toContain('aria-label="分享"');
   });
 
   it("the hero CTA row stacks on mobile and rows on desktop (390px-safe)", () => {

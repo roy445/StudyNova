@@ -1,27 +1,29 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { userAvatarFrames, userAvatarSettings } from "@/db/schema";
+import { userAvatarFrames, userAvatarSettings, userCosmeticItems } from "@/db/schema";
 import { route, type RouteDef } from "../router";
 import { badRequest, fail, notFound } from "../core";
-import { grantNova, novaBalance, reserveAvatarChange } from "../economy";
-import { ALL_FRAMES, BUILTIN_AVATARS, getAvatarFrame, getBuiltinAvatar, isPurchasableFrame, isValidAvatarChoice } from "@/lib/avatar-frames";
-import { isMissingRelationError } from "../db-diagnostics";
+import { grantNova, novaBalance } from "../economy";
+import { ALL_FRAMES, getAvatarFrame, isPurchasableFrame } from "@/lib/avatar-frames";
+import { NAME_STYLE_COSMETICS, TITLE_COSMETICS, getCosmetic, type CosmeticKind } from "@/lib/cosmetics";
+import { isMissingColumnError, isMissingRelationError } from "../db-diagnostics";
 
 /**
- * 頭像商店（使用者自己的頭像 + 頭像框）。
+ * 商店（貼圖頭像框 + 稱號 + 名稱流動樣式）。
  *
- * - GET /shop：頭像框目錄（含擁有／裝備狀態）+ Nova 餘額 + 目前頭像選擇。
- * - POST /shop/frames/:code/buy：用 Nova 點數買框。先查擁有狀態，已擁有
- *   不重複扣點；餘額不足由 grantNova 擋下（NOVA_INSUFFICIENT）。
- *   專屬框（weekly_top3）不在商店販售，買不到。
- * - POST /shop/frames/:code/equip：裝備已擁有的框（一次一個）。
- * - POST /shop/frames/unequip：卸下頭像框。
- * - POST /shop/avatar/:choice：換內建頭像（"initial" = 名字首字，或
- *   fox、panda… 等內建代碼）。上傳的自訂頭像仍走 /account/avatar，
- *   優先於內建頭像顯示。
+ * Wei 2026-12-14：頭像不提供可選內建圖案，使用者自己上傳
+ * （/account/avatar）；沒有上傳時顯示預設機器人。舊的
+ * POST /shop/avatar/:choice 直接拒絕，不再讓人選內建頭像。
  *
- * 0191 遷移還沒跑時，表不存在：GET 回傳目錄 + migrationMissing 提示，
- * 買／裝備／換頭像回報請先執行遷移，不扣點、不當機。
+ * - GET /shop：框／稱號／名稱樣式目錄（含擁有／裝備狀態）+ Nova 餘額。
+ * - POST /shop/frames/:code/buy|equip、/shop/frames/unequip：頭像框。
+ * - POST /shop/cosmetics/:kind/:code/buy|equip、
+ *   /shop/cosmetics/:kind/unequip：稱號（title）／名稱樣式（name_style）。
+ *   先查擁有狀態，已擁有不重複扣點；餘額不足由 grantNova 擋下。
+ *
+ * 0191／0205 遷移還沒跑時：GET 回傳目錄 + migrationMissing /
+ * cosmeticsMigrationMissing 提示，買／裝備回報請先執行遷移，
+ * 不扣點、不當機；排行榜照常運作。
  */
 
 export type ShopFrameView = {
@@ -36,29 +38,96 @@ export type ShopFrameView = {
   equipped: boolean;
 };
 
+export type ShopCosmeticView = {
+  kind: CosmeticKind;
+  code: string;
+  name: string;
+  description: string;
+  priceNova: number;
+  icon?: string;
+  badgeClass?: string;
+  className?: string;
+  owned: boolean;
+  equipped: boolean;
+};
+
 export type ShopState = {
   balance: number;
   avatarChoice: string;
   equippedFrameCode: string | null;
   ownedFrameCodes: string[];
   frames: ShopFrameView[];
-  builtinAvatars: typeof BUILTIN_AVATARS;
+  titles: ShopCosmeticView[];
+  nameStyles: ShopCosmeticView[];
+  equippedTitleCode: string | null;
+  equippedNameStyleCode: string | null;
   migrationMissing: boolean;
+  cosmeticsMigrationMissing: boolean;
 };
 
 function isMissingTableError(err: unknown): boolean {
   return isMissingRelationError(err, ["user_avatar_frames", "user_avatar_settings"]);
 }
 
-const MIGRATION_MESSAGE = "頭像框功能尚未啟用：請先在 Neon 執行 drizzle/0191_avatar_frames_shop.sql";
+function isMissingCosmeticsSchemaError(err: unknown): boolean {
+  return (
+    isMissingRelationError(err, ["user_cosmetic_items", "user_avatar_settings"]) ||
+    isMissingColumnError(err, "equipped_title_code", "user_avatar_settings") ||
+    isMissingColumnError(err, "equipped_name_style_code", "user_avatar_settings")
+  );
+}
 
-async function readUserAvatarState(userId: string): Promise<{ avatarChoice: string; equippedFrameCode: string | null; ownedFrameCodes: string[] }> {
-  const settings = (await db.select().from(userAvatarSettings).where(eq(userAvatarSettings.userId, userId)).limit(1))[0];
+const MIGRATION_MESSAGE = "頭像框功能尚未啟用：請先在 Neon 執行 drizzle/0191_avatar_frames_shop.sql";
+const COSMETICS_MIGRATION_MESSAGE = "稱號與名稱樣式尚未啟用：請先在 Neon 執行 drizzle/0205_titles_name_styles.sql";
+
+type AvatarState = {
+  avatarChoice: string;
+  equippedFrameCode: string | null;
+  ownedFrameCodes: string[];
+  equippedTitleCode: string | null;
+  equippedNameStyleCode: string | null;
+  ownedCosmetics: Array<{ kind: string; code: string }>;
+  cosmeticsMigrationMissing: boolean;
+};
+
+async function readSettings(userId: string) {
+  try {
+    return (await db.select().from(userAvatarSettings).where(eq(userAvatarSettings.userId, userId)).limit(1))[0];
+  } catch (err) {
+    if (!isMissingCosmeticsSchemaError(err) || isMissingRelationError(err, ["user_avatar_settings"])) throw err;
+    // 0205 未跑：稱號欄位不存在，退回舊欄位，框照常運作。
+    const rows = await db
+      .select({ userId: userAvatarSettings.userId, avatarChoice: userAvatarSettings.avatarChoice, equippedFrameCode: userAvatarSettings.equippedFrameCode })
+      .from(userAvatarSettings)
+      .where(eq(userAvatarSettings.userId, userId))
+      .limit(1);
+    return rows[0] ? { ...rows[0], equippedTitleCode: null, equippedNameStyleCode: null } : undefined;
+  }
+}
+
+async function readUserAvatarState(userId: string): Promise<AvatarState> {
+  const settings = await readSettings(userId);
   const owned = await db.select({ frameCode: userAvatarFrames.frameCode }).from(userAvatarFrames).where(eq(userAvatarFrames.userId, userId)).limit(100);
+  let ownedCosmetics: Array<{ kind: string; code: string }> = [];
+  let cosmeticsMigrationMissing = false;
+  try {
+    ownedCosmetics = await db
+      .select({ kind: userCosmeticItems.kind, code: userCosmeticItems.code })
+      .from(userCosmeticItems)
+      .where(eq(userCosmeticItems.userId, userId))
+      .limit(100);
+  } catch (err) {
+    if (!isMissingCosmeticsSchemaError(err)) throw err;
+    cosmeticsMigrationMissing = true;
+  }
   return {
     avatarChoice: settings?.avatarChoice ?? "initial",
     equippedFrameCode: settings?.equippedFrameCode ?? null,
     ownedFrameCodes: owned.map((o) => o.frameCode),
+    equippedTitleCode: settings?.equippedTitleCode ?? null,
+    equippedNameStyleCode: settings?.equippedNameStyleCode ?? null,
+    ownedCosmetics,
+    cosmeticsMigrationMissing,
   };
 }
 
@@ -75,14 +144,22 @@ export const routes: RouteDef[] = [
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const balance = await novaBalance(user.userId);
-      let state: { avatarChoice: string; equippedFrameCode: string | null; ownedFrameCodes: string[] };
+      let state: AvatarState;
       let migrationMissing = false;
       try {
         state = await readUserAvatarState(user.userId);
       } catch (err) {
         if (!isMissingTableError(err)) throw err;
         migrationMissing = true;
-        state = { avatarChoice: "initial", equippedFrameCode: null, ownedFrameCodes: [] };
+        state = {
+          avatarChoice: "initial",
+          equippedFrameCode: null,
+          ownedFrameCodes: [],
+          equippedTitleCode: null,
+          equippedNameStyleCode: null,
+          ownedCosmetics: [],
+          cosmeticsMigrationMissing: true,
+        };
       }
       const owned = new Set(state.ownedFrameCodes);
       const frames: ShopFrameView[] = ALL_FRAMES.map((f) => ({
@@ -96,14 +173,40 @@ export const routes: RouteDef[] = [
         owned: owned.has(f.code),
         equipped: state.equippedFrameCode === f.code,
       }));
+      const ownedCosmeticKeys = new Set(state.ownedCosmetics.map((o) => `${o.kind}:${o.code}`));
+      const titles: ShopCosmeticView[] = TITLE_COSMETICS.map((t) => ({
+        kind: "title",
+        code: t.code,
+        name: t.name,
+        description: t.description,
+        priceNova: t.priceNova,
+        icon: t.icon,
+        badgeClass: t.badgeClass,
+        owned: ownedCosmeticKeys.has(`title:${t.code}`),
+        equipped: state.equippedTitleCode === t.code,
+      }));
+      const nameStyles: ShopCosmeticView[] = NAME_STYLE_COSMETICS.map((t) => ({
+        kind: "name_style",
+        code: t.code,
+        name: t.name,
+        description: t.description,
+        priceNova: t.priceNova,
+        className: t.className,
+        owned: ownedCosmeticKeys.has(`name_style:${t.code}`),
+        equipped: state.equippedNameStyleCode === t.code,
+      }));
       const result: ShopState = {
         balance,
         avatarChoice: state.avatarChoice,
         equippedFrameCode: state.equippedFrameCode,
         ownedFrameCodes: state.ownedFrameCodes,
         frames,
-        builtinAvatars: BUILTIN_AVATARS,
+        titles,
+        nameStyles,
+        equippedTitleCode: state.equippedTitleCode,
+        equippedNameStyleCode: state.equippedNameStyleCode,
         migrationMissing,
+        cosmeticsMigrationMissing: state.cosmeticsMigrationMissing,
       };
       return result;
     },
@@ -207,39 +310,107 @@ export const routes: RouteDef[] = [
 
   route({
     method: "POST",
-    path: "/shop/avatar/:choice",
+    path: "/shop/cosmetics/:kind/:code/buy",
     auth: "user",
     rate: { limit: 30, windowSec: 60 },
     handler: async (ctx) => {
       const user = ctx.requireUser();
-      const choice = ctx.params.choice;
-      if (!isValidAvatarChoice(choice)) throw badRequest("沒有這個頭像選擇");
+      const kind = ctx.params.kind as CosmeticKind;
+      const code = ctx.params.code;
+      if (kind !== "title" && kind !== "name_style") throw badRequest("沒有這種裝飾");
+      const item = getCosmetic(kind, code);
+      if (!item) throw notFound(kind === "title" ? "找不到這個稱號" : "找不到這個名稱樣式");
       try {
-        const current = (await db.select().from(userAvatarSettings).where(eq(userAvatarSettings.userId, user.userId)).limit(1))[0];
-        // 已經是這個頭像就不算一次更換。
-        if (current?.avatarChoice === choice) {
-          const picked = getBuiltinAvatar(choice);
-          return { avatarChoice: choice, label: picked?.label ?? "名字首字" };
-        }
-        // 換內建頭像也計入免費每日 2 次上限（與上傳頭像同一個計數器；
-        // PRO／管理員不限）。失敗時把次數還回去。
-        const reservation = await reserveAvatarChange(user.userId);
-        try {
-          await ensureAvatarSettings(user.userId);
-          await db
-            .update(userAvatarSettings)
-            .set({ avatarChoice: choice, updatedAt: new Date() })
-            .where(eq(userAvatarSettings.userId, user.userId));
-        } catch (err) {
-          await reservation.release();
-          throw err;
-        }
+        const owned = await db
+          .select({ id: userCosmeticItems.id })
+          .from(userCosmeticItems)
+          .where(and(eq(userCosmeticItems.userId, user.userId), eq(userCosmeticItems.kind, kind), eq(userCosmeticItems.code, code)))
+          .limit(1);
+        if (owned[0]) throw fail("NOVA_ITEM_OWNED", { message: "你已經擁有這個裝飾了，不會重複扣點" });
       } catch (err) {
-        if (isMissingTableError(err)) throw fail("SYS_DB_SCHEMA_MISMATCH", { message: MIGRATION_MESSAGE });
+        if (isMissingCosmeticsSchemaError(err)) throw fail("SYS_DB_SCHEMA_MISMATCH", { message: COSMETICS_MIGRATION_MESSAGE });
         throw err;
       }
-      const picked = getBuiltinAvatar(choice);
-      return { avatarChoice: choice, label: picked?.label ?? "名字首字" };
+      await grantNova({
+        userId: user.userId,
+        amount: -item.priceNova,
+        reason: kind === "title" ? `購買稱號：${item.name}` : `購買名稱樣式：${item.name}`,
+        source: "shop",
+        idempotencyKey: `cosmetic:${kind}:${user.userId}:${code}`,
+      });
+      const rows = await db
+        .insert(userCosmeticItems)
+        .values({ userId: user.userId, kind, code, source: "shop" })
+        .onConflictDoNothing()
+        .returning({ id: userCosmeticItems.id });
+      if (!rows[0]) throw fail("NOVA_ITEM_OWNED", { message: "你已經擁有這個裝飾了" });
+      return { owned: true, kind, code, balance: await novaBalance(user.userId) };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/shop/cosmetics/:kind/:code/equip",
+    auth: "user",
+    rate: { limit: 30, windowSec: 60 },
+    handler: async (ctx) => {
+      const user = ctx.requireUser();
+      const kind = ctx.params.kind as CosmeticKind;
+      const code = ctx.params.code;
+      if (kind !== "title" && kind !== "name_style") throw badRequest("沒有這種裝飾");
+      if (!getCosmetic(kind, code)) throw notFound(kind === "title" ? "找不到這個稱號" : "找不到這個名稱樣式");
+      try {
+        const owned = await db
+          .select({ id: userCosmeticItems.id })
+          .from(userCosmeticItems)
+          .where(and(eq(userCosmeticItems.userId, user.userId), eq(userCosmeticItems.kind, kind), eq(userCosmeticItems.code, code)))
+          .limit(1);
+        if (!owned[0]) throw badRequest("你尚未擁有這個裝飾，請先購買");
+        await ensureAvatarSettings(user.userId);
+        await db
+          .update(userAvatarSettings)
+          .set(kind === "title" ? { equippedTitleCode: code, updatedAt: new Date() } : { equippedNameStyleCode: code, updatedAt: new Date() })
+          .where(eq(userAvatarSettings.userId, user.userId));
+      } catch (err) {
+        if (isMissingCosmeticsSchemaError(err)) throw fail("SYS_DB_SCHEMA_MISMATCH", { message: COSMETICS_MIGRATION_MESSAGE });
+        throw err;
+      }
+      return { equipped: true, kind, code };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/shop/cosmetics/:kind/unequip",
+    auth: "user",
+    rate: { limit: 30, windowSec: 60 },
+    handler: async (ctx) => {
+      const user = ctx.requireUser();
+      const kind = ctx.params.kind as CosmeticKind;
+      if (kind !== "title" && kind !== "name_style") throw badRequest("沒有這種裝飾");
+      try {
+        await ensureAvatarSettings(user.userId);
+        await db
+          .update(userAvatarSettings)
+          .set(kind === "title" ? { equippedTitleCode: null, updatedAt: new Date() } : { equippedNameStyleCode: null, updatedAt: new Date() })
+          .where(eq(userAvatarSettings.userId, user.userId));
+      } catch (err) {
+        if (isMissingCosmeticsSchemaError(err)) throw fail("SYS_DB_SCHEMA_MISMATCH", { message: COSMETICS_MIGRATION_MESSAGE });
+        throw err;
+      }
+      return { equipped: false, kind, code: null };
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/shop/avatar/:choice",
+    auth: "user",
+    rate: { limit: 30, windowSec: 60 },
+    handler: async () => {
+      // Wei 2026-12-14：頭像不提供可選內建圖案，自己上傳就好；
+      // 沒有上傳時顯示預設機器人。舊選擇不再接受。
+      throw badRequest("頭像不提供可選圖案，請上傳自己的頭像；沒有上傳時會顯示預設機器人");
     },
   }),
 ];

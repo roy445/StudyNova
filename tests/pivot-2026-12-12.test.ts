@@ -122,12 +122,12 @@ describe("Item 4 — /learning has no student entry points (pivot reversal)", ()
 });
 
 describe("Items 5+6 — homepage hero is 開始刷題 with no daily words", () => {
-  it("the hero primary CTA is 開始刷題 → /question-bank; 背單字 and 分享 stay", () => {
+  it("the hero primary CTA is 開始刷題 → /question-bank; 背單字 stays, 分享 moved to header (2026-12-14)", () => {
     const src = read("src/app/(app)/dashboard/page.tsx");
     expect(src).toContain("開始刷題");
     expect(src).toContain('href="/question-bank"');
     expect(src).toContain("背單字");
-    expect(src).toContain("ShareInviteButton");
+    expect(src).not.toContain("ShareInviteButton");
     expect(src).not.toContain("開始模考 →");
     expect(src).not.toContain("firstHub");
     expect(src).not.toContain("mockHref");

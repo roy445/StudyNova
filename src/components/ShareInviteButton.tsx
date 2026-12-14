@@ -13,8 +13,8 @@ export function buildInviteLink(origin: string, code: string): string {
 }
 
 /**
- * Share button for the dashboard hero (Wei 2026-12-11 21:33: reconnect the
- * share feature + rewards, desktop and mobile). Tapping it fetches the user's
+ * Share button (Wei 2026-12-14: header 分享 replaces 功能總覽;
+ * homepage 分享給好友 hero button removed). Tapping it fetches the user's
  * real referral link (GET /referrals/mine, only on tap — no extra request on
  * page load), then opens the native share sheet when the device has one,
  * otherwise copies the link. If the link cannot be fetched, it falls back to
@@ -25,7 +25,7 @@ export function buildInviteLink(origin: string, code: string): string {
  * daily cap 10, tiers T1–T5 with Nova + Pro days + daily quota bonus).
  * The Button shows its own spinner while the async share runs.
  */
-export default function ShareInviteButton({ source = "dashboard-hero" }: { source?: string }) {
+export default function ShareInviteButton({ source = "header", variant = "header" }: { source?: string; variant?: "header" | "hero" }) {
   const toast = useToast();
 
   const logShare = (action: "copied" | "shared") => {
@@ -62,6 +62,20 @@ export default function ShareInviteButton({ source = "dashboard-hero" }: { sourc
     }
   }
 
+  if (variant === "header") {
+    return (
+      <button
+        type="button"
+        onClick={onShare}
+        title="分享給好友"
+        aria-label="分享"
+        className="focus-ring flex shrink-0 items-center gap-1 rounded-xl border border-[#0E9F8A]/30 bg-white px-2.5 py-2 text-xs font-bold text-[#0B7A6B] hover:bg-[#EAF7F5]"
+      >
+        <SymbolIcon name="share" size={15} />
+        <span>分享</span>
+      </button>
+    );
+  }
   return (
     <Button size="lg" variant="ghost" className="!rounded-full px-6" onClick={onShare} title="分享給好友">
       <SymbolIcon name="share" size={18} />

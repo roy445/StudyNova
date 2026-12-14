@@ -375,10 +375,10 @@ export const routes: RouteDef[] = [
       const settings = (await db.select().from(userSettings).where(eq(userSettings.userId, u.userId)).limit(1))[0] ?? null;
       const profile = (await db.select().from(assistantProfiles).where(eq(assistantProfiles.userId, u.userId)).limit(1))[0] ?? null;
       const balance = await novaBalance(u.userId);
-      // 頭像顯示（內建頭像選擇 + 裝備中的頭像框）：導覽列、個人頁、PK 都靠這裡顯示。
+      // 頭像顯示（上傳圖／預設機器人 + 裝備框／稱號／名稱樣式）：導覽列、個人頁、PK 都靠這裡顯示。
       const avatar = await fetchAvatarDisplay(u.userId);
       return {
-        user: { ...u, proExpiresAt: u.proExpiresAt, avatarChoice: avatar.avatarChoice, equippedFrameCode: avatar.equippedFrameCode },
+        user: { ...u, proExpiresAt: u.proExpiresAt, avatarChoice: avatar.avatarChoice, equippedFrameCode: avatar.equippedFrameCode, equippedTitleCode: avatar.equippedTitleCode, equippedNameStyleCode: avatar.equippedNameStyleCode },
         settings,
         novi: profile,
         nova: balance,
@@ -727,9 +727,9 @@ export const routes: RouteDef[] = [
       const inventory = await db.select({ code: assistantItems.code, name: assistantItems.name, category: assistantItems.category }).from(assistantInventory).innerJoin(assistantItems, eq(assistantItems.id, assistantInventory.itemId)).where(eq(assistantInventory.userId, rows[0].userId));
       const m = (await db.select().from(memberships).where(eq(memberships.userId, rows[0].userId)).limit(1))[0];
       const isPro = m?.tier === "pro" && (!m.expiresAt || new Date(m.expiresAt) > new Date());
-      // 公開名片的頭像顯示（內建頭像選擇 + 裝備中的頭像框）。
+      // 公開名片的頭像顯示（上傳圖／預設機器人 + 裝備框／稱號／名稱樣式）。
       const avatar = await fetchAvatarDisplay(rows[0].userId);
-      return { profile: { ...rows[0], ...novi, isPro: Boolean(isPro), inventory, avatarChoice: avatar.avatarChoice, equippedFrameCode: avatar.equippedFrameCode } };
+      return { profile: { ...rows[0], ...novi, isPro: Boolean(isPro), inventory, avatarChoice: avatar.avatarChoice, equippedFrameCode: avatar.equippedFrameCode, equippedTitleCode: avatar.equippedTitleCode, equippedNameStyleCode: avatar.equippedNameStyleCode } };
     },
   }),
 

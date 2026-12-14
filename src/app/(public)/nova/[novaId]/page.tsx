@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 import { NoviAvatar } from "@/components/brand";
 import { UserAvatar } from "@/components/UserAvatar";
+import { CosmeticName, TitleBadge } from "@/components/CosmeticName";
 import { Badge, Button, Card, ErrorState, Skeleton, useToast } from "@/components/ui";
 import { errorMessage, shareContent, useApi } from "@/lib/api";
 
@@ -14,6 +15,8 @@ type PublicNovi = {
     avatarSeed: string;
     avatarChoice: string;
     equippedFrameCode: string | null;
+    equippedTitleCode?: string | null;
+    equippedNameStyleCode?: string | null;
     bio: string | null;
     skin: string;
     core: string;
@@ -59,7 +62,7 @@ export default function PublicNoviPage() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-                  <h1 className={`text-2xl font-extrabold ${data.isPro ? "pro-name" : ""}`}>{data.displayName}</h1>
+                  <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold"><CosmeticName name={data.displayName} nameStyleCode={data.equippedNameStyleCode} className={!data.equippedNameStyleCode && data.isPro ? "pro-name" : ""} /><TitleBadge titleCode={data.equippedTitleCode} className="max-w-[10rem]" /></h1>
                   {data.isPro && <Badge tone="gold">Nova Pro</Badge>}
                   {data.title && <Badge tone="violet">{data.title}</Badge>}
                   {data.badge && <Badge tone="cyan">{data.badge}</Badge>}

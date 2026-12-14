@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { UserAvatar } from "@/components/UserAvatar";
+import { CosmeticName, TitleBadge } from "@/components/CosmeticName";
 import { Badge, Button, Card, EmptyState, Field, Input, Progress, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "@/components/ui";
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useApi } from "@/lib/api";
 import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
@@ -35,7 +36,7 @@ function ProfileInner() {
     const fallback = t === "giftbox" ? "profile" : t;
     return ["profile", "nova", "pass"].includes(fallback) ? fallback : "profile";
   });
-  const me = useApi<{ user: { userId: string; novaId: string; displayName: string; avatarSeed: string; email: string; role: string; isPro: boolean; proExpiresAt: string | null; avatarChoice: string; equippedFrameCode: string | null }; settings: Record<string, unknown> | null; nova: number }>("/auth/me");
+  const me = useApi<{ user: { userId: string; novaId: string; displayName: string; avatarSeed: string; email: string; role: string; isPro: boolean; proExpiresAt: string | null; avatarChoice: string; equippedFrameCode: string | null; equippedTitleCode?: string | null; equippedNameStyleCode?: string | null }; settings: Record<string, unknown> | null; nova: number }>("/auth/me");
   const novi = useApi<Novi>("/novi");
   const nova = useApi<{ account: { balance: number; lifetimeEarned: number; lifetimeSpent: number }; ledger: Array<{ id: string; amount: number; reason: string; createdAt: string; balanceAfter: number }>; xp: Array<{ id: string; amount: number; reason: string; createdAt: string }> }>("/nova");
   const membership = useApi<{ membership: { tier: string; expiresAt: string | null } | null; isPro: boolean; quotas: Array<{ feature: string; label: string; used: number; limit: number; unlimited: boolean; proOnly: boolean }>; comparison: Array<{ feature: string; label: string; free: number; pro: number; proOnly: boolean }>; history: Array<{ id: string; action: string; days: number; reason: string; createdAt: string }> }>("/membership");
@@ -126,7 +127,7 @@ function ProfileInner() {
           <UserAvatar userId={me.data?.user.userId} avatarSeed={me.data?.user.avatarSeed} displayName={me.data?.user.displayName} avatarChoice={me.data?.user.avatarChoice} frameCode={me.data?.user.equippedFrameCode} size={92} className="ring-2 ring-white/15" />
           <div className="min-w-0 flex-1 text-center sm:text-left">
             <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-              <h1 className={`text-lg font-bold ${me.data?.user.isPro ? "pro-name" : ""}`}>{me.data?.user.displayName}</h1>
+              <h1 className="flex flex-wrap items-center gap-2 text-lg font-bold"><CosmeticName name={me.data?.user.displayName ?? ""} nameStyleCode={me.data?.user.equippedNameStyleCode} className={!me.data?.user.equippedNameStyleCode && me.data?.user.isPro ? "pro-name" : ""} /><TitleBadge titleCode={me.data?.user.equippedTitleCode} className="max-w-[10rem]" /></h1>
               {me.data?.user.isPro && <Badge tone="gold">Nova Pro</Badge>}
               {profile?.title && <Badge tone="violet">{profile.title}</Badge>}
             </div>
