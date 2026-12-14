@@ -1,4 +1,42 @@
--- StudyNova mock SQL 0231: 113-E2 part 3/3. Run in number order 0209-0231 in Neon. Re-run safe.
+-- 0231 mock 113_e2 part 3/3 — run in numeric order; statement-safe split; re-run safe.
+
+
+-- Q46
+INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
+SELECT $r$13b4b657-0ae3-5a99-892f-953b91c7ae79$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$113 北北基模擬考英文$r$, $r$英文$r$, $r$模擬考英文$r$, $r$閱讀測驗$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 2, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$single$r$, $r$【第 43-46 題】
+Travel is a right that everyone should be able to enjoy, whether they are disabled or not. To allow everyone to experience our amazing world, we need to make travel accessible to all. While some disabilities are noticeable, others are not. Airports in North America and Europe are now taking steps to help travelers with invisible disabilities feel less stressed and anxious.
+
+A new program in these airports aims to assist travelers with invisible disabilities like dementia, Alzheimer’s, brain injuries, autism, and mild cognitive impairment. As part of this program, sunflower lanyards are given to these travelers to identify their memory or sensory needs. Some airports also provide quiet rooms, noise-cancelling headphones, and support from airline staff.
+
+This initiative began at London’s Gatwick Airport in 2016, where discreet lanyards were introduced for passengers with invisible disabilities to show they might need extra help or time while traveling. The Hidden Disabilities Sunflower lanyard program started by Gatwick Airport is now used in over 200 airports worldwide.
+
+The aim of the Sunflower lanyard is to give people with hidden disabilities the confidence to travel independently, knowing they will get the support they need at every part of their journey — from the terminal to boarding, during the flight, and upon arrival. There is a false belief that people with disabilities do not want to or cannot travel. In reality, they do and they can. The lanyards inform airport staff that these travelers might need more attention, patience, or help.
+
+Which of the following best describes the author’s attitude toward sunflower lanyards?$r$, $r$["Sarcastic.","Critical.","Positive.","Entertaining."]$r$::jsonb, $r$["Positive."]$r$::jsonb, $r$正確答案：(C)Positive.。
+解析：正面。$r$, $r${"paperNumber":46,"paper":"113 北北基模擬考英文","source":"mock-113-e2","group":"43-46","section":"閱讀測驗"}$r$::jsonb, $r$c0e2dc962ed614d94ed43a6f0578341f2d714720d453a2e912d12c5f109ef7df$r$, now() + (45 * interval '1 second'), now() + (45 * interval '1 second')
+WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$c0e2dc962ed614d94ed43a6f0578341f2d714720d453a2e912d12c5f109ef7df$r$);
+
+-- Q47
+INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
+SELECT $r$13b4b657-0ae3-5a99-892f-953b91c7ae79$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$113 北北基模擬考英文$r$, $r$英文$r$, $r$模擬考英文$r$, $r$混合題$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 2, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 47-50 題】
+Preserving embryos and young creatures as fossils is very unusual because their tiny skeletons are easily scattered or destroyed before they can turn into fossils. However, marine animals like ichthyosaurs have a better chance of being preserved because they lived in environments where erosion was less likely. Still, successful fossilization depended on factors like slow decomposition of soft tissues, fewer scavengers, calm waters, and rapid burying process.
+
+Chinese scientists have found fossils of ichthyosaurs dating back about 250 million years in South Majiashan, China. An ichthyosaur mother was found carrying at least three offspring. One is under the mother’s body. The second is halfway out of the birth canal, making this fossil unique. The third is still inside her, waiting to be born. A more abundant fossil finding is located in dark, oily marine rocks in Holzmaden, Germany. There, thousands of well-preserved fossils dating back about 190 million years have been discovered, including ichthyosaurs, fish, and other sea creatures. What’s remarkable is that many of these ichthyosaurs contain preserved embryos. These embryos, found in various layers of the rock, suggest that the area was a favored spot for ichthyosaurs to give birth over time. The embryos are quite developed, with well-formed paddles, and one is even found in the birth canal. Additionally, there are many fossils of newborns measuring between 20 and 30 inches long.
+
+The quality of ichthyosaur fossil preservation in Holzmaden is outstanding. However, scientists are puzzled by the abundance of pregnant ichthyosaurs and young ones found there, especially considering their rarity elsewhere. This question remains intriguing, and researchers have yet to provide a definitive answer.
+
+下列簡短敘述摘記上方文章重點。請從文章中找出最適當的單詞（word）填入下列句子空格中，並視句型結構需要做適當的字形變化，使句子語意完整、語法正確，並符合全文文意。每格限填一個單詞（word）。（填充，4 分）
+The passage notes that marine animals, like ichthyosaurs, had a higher chance of preservation when the breakdown of their soft tissues occurred ＿＿＿＿, and their remains were buried 48.$r$, $r$[]$r$::jsonb, $r$["slowly"]$r$::jsonb, $r$滿分參考答案：slowly。
+解析：軟組織緩慢地腐爛。評分原則：每題 2 分；大小寫、拼字錯誤均不給分。$r$, $r${"paperNumber":47,"paper":"113 北北基模擬考英文","source":"mock-113-e2","group":"47-50","section":"混合題","blanks":[["slowly"]]}$r$::jsonb, $r$81f5bdea9b47345de35b6f34f63bbc9fd63bee181320a50aa3e0f47fa6e6bdf3$r$, now() + (46 * interval '1 second'), now() + (46 * interval '1 second')
+WHERE NOT EXISTS (SELECT 1 FROM questions WHERE fingerprint = $r$81f5bdea9b47345de35b6f34f63bbc9fd63bee181320a50aa3e0f47fa6e6bdf3$r$);
+
+-- Q48
+INSERT INTO questions (bank_id, origin, target_bank, bank_category, source_label, subject, topic, chapter, unit, source_type, estimated_seconds, points, status, level, difficulty, type, stem, options, answer, explanation, metadata, fingerprint, created_at, updated_at)
+SELECT $r$13b4b657-0ae3-5a99-892f-953b91c7ae79$r$::uuid, $r$admin$r$, $r$exam$r$, $r$exam$r$, $r$113 北北基模擬考英文$r$, $r$英文$r$, $r$模擬考英文$r$, $r$混合題$r$, $r$$r$, $r$uploaded_exam_paper$r$, 60, 2, $r$published$r$, $r$senior$r$, $r$hard$r$, $r$fill$r$, $r$【第 47-50 題】
+Preserving embryos and young creatures as fossils is very unusual because their tiny skeletons are easily scattered or destroyed before they can turn into fossils. However, marine animals like ichthyosaurs have a better chance of being preserved because they lived in environments where erosion was less likely. Still, successful fossilization depended on factors like slow decomposition of soft tissues, fewer scavengers, calm waters, and rapid burying process.
+
+Chinese scientists have found fossils of ichthyosaurs dating back about 250 million years in South Majiashan, China. An ichthyosaur mother was found carrying at least three offspring. One is under the mother’s body. The second is halfway out of the birth canal, making this fossil unique. The third is still inside her, waiting to be born. A more abundant fossil finding is located in dark, oily marine rocks in Holzmaden, Germany. There, thousands of well-preserved fossils dating back about 190 million years have been discovered, including ichthyosaurs, fish, and other sea creatures. What’s remarkable is that many of these ichthyosaurs contain preserved embryos. These embryos, found in various layers of the rock, suggest that the area was a favored spot for ichthyosaurs to give birth over time. The embryos are quite developed, with well-formed paddles, and one is even found in the birth canal. Additionally, there are many fossils of newborns measuring between 20 and 30 inches long.
+
 The quality of ichthyosaur fossil preservation in Holzmaden is outstanding. However, scientists are puzzled by the abundance of pregnant ichthyosaurs and young ones found there, especially considering their rarity elsewhere. This question remains intriguing, and researchers have yet to provide a definitive answer.
 
 下列簡短敘述摘記上方文章重點。請從文章中找出最適當的單詞（word）填入下列句子空格中，並視句型結構需要做適當的字形變化，使句子語意完整、語法正確，並符合全文文意。每格限填一個單詞（word）。（填充，4 分）
@@ -587,5 +625,3 @@ SELECT (SELECT count(*) FROM exam_hubs WHERE id = $r$6161decf-63b9-552b-84f2-45c
 
 -- Publish (Wei approved publishing complete mocks; upload images to public/ first):
 UPDATE exam_hubs SET status = 'published' WHERE id = $r$6161decf-63b9-552b-84f2-45c61099a109$r$::uuid;
-
-
