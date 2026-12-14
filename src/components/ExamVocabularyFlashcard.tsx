@@ -118,7 +118,7 @@ export function ExamVocabularyFlashcard({
           </span>
           {/* Novi 從右下角探頭：放在翻面容器外，翻面時保持不動、不鏡像 */}
           <img
-            src="/brand/novi-stellar-avatar.png"
+            src="/_next/image?url=%2Fbrand%2Fnovi-stellar-avatar.png&w=160&q=75" loading="lazy" decoding="async"
             alt=""
             aria-hidden="true"
             className="flashcard-memory-novi pointer-events-none absolute -bottom-2 -right-2 z-10 h-16 w-16 rotate-6 rounded-full object-cover shadow-lg ring-4 ring-white sm:h-20 sm:w-20"

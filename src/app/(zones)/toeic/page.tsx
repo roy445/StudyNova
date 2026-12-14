@@ -635,7 +635,7 @@ export default function ToeicZonePage() {
             <SymbolIcon name="toeic" size={44} />
           </span>
           {logoOk && (
-            <img src="/toeic-zone-logo.webp" alt="TOEIC 專區標誌" onError={() => setLogoOk(false)} className="h-16 w-auto rounded-xl object-cover sm:h-20" />
+            <img src="/_next/image?url=%2Ftoeic-zone-logo.webp&w=160&q=75" decoding="async" alt="TOEIC 專區標誌" onError={() => setLogoOk(false)} className="h-16 w-auto rounded-xl object-cover sm:h-20" />
           )}
           <div className="min-w-0 flex-1">
             <p className="text-sm leading-6 text-[#334155]">依 Part 1–4 分類的聽力練習，搭配 TOEIC 核心單字與 VOA 每日聽力，每天練一點。</p>

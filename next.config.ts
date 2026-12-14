@@ -111,6 +111,10 @@ const nextConfig: NextConfig = {
     // once and then served from the CDN, not re-fetched from origin.
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 2678400,
+    // No full-bleed hero Image exists (largest display ~768px CSS), so cap
+    // generated variants at 1920: stops w=3840 optimizer variants of the
+    // 680KB Novi / 5MB announcement PNGs from ever being produced.
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
   },
   experimental: {
     proxyClientMaxBodySize: "100mb",

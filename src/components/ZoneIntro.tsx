@@ -67,7 +67,7 @@ export default function ZoneIntro({
     >
       <div className="zone-intro-curtain-panel" aria-hidden="true" />
       <div className="zone-intro-inner">
-        <img src={logoSrc} alt={`${zoneName}專區標誌`} className="zone-intro-logo" />
+        <img src={`/_next/image?url=${encodeURIComponent(logoSrc)}&w=320&q=75`} alt={`${zoneName}專區標誌`} className="zone-intro-logo" />
         <p className="zone-intro-name">{zoneName} 專區</p>
         <p className="zone-intro-goal">{zoneSubtitle}</p>
         <p className="zone-intro-hint">點一下任意處可跳過</p>

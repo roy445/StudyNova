@@ -97,6 +97,15 @@ export function filterAnnouncementsForViewer<T extends AnnouncementVisibilityRow
  * 公開 API 只回學生端需要的欄位，不外洩 audienceIds（使用者 UUID 名單）、
  * createdBy、notify/push/email 等內部欄位。
  */
+/** List variant: clients only render a <=140-char excerpt, so shipping the
+ * full body (often KBs x20) wastes origin transfer. ?summary=1 opts in;
+ * detail/admin keep the full body. 600 chars leaves headroom for the
+ * excerpt stripper (markdown links/URLs) to reach the same 140 chars. */
+export function publicAnnouncementSummary<T extends Record<string, unknown>>(row: T) {
+  const full = publicAnnouncement(row);
+  return { ...full, body: typeof full.body === "string" ? full.body.slice(0, 600) : full.body };
+}
+
 export function publicAnnouncement<T extends Record<string, unknown>>(row: T) {
   return {
     id: row.id,

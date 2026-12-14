@@ -26,7 +26,7 @@ export default function AiQuestionConverterPage() {
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       void apiGet<{ job: Job; items: Item[] }>(`/ai/question-converter/jobs/${job.id}`, { fresh: true }).then((data) => { setJob(data.job); setItems(data.items); }).catch(() => undefined);
-    }, 4000);
+    }, 6000);
     return () => window.clearInterval(timer);
   }, [job]);
 

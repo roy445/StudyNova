@@ -466,7 +466,7 @@ export default function WeeklyPage() {
                       <p className="mb-1 text-xs text-muted">{p.kind === "paper" ? "考卷" : p.kind === "answer" ? "答案（完成測驗後開放）" : "補充教材"}</p>
                       {p.url && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={p.url} alt="考卷" className="w-full rounded-lg" />
+                        <img src={p.url} alt="考卷" loading="lazy" decoding="async" className="w-full rounded-lg" />
                       )}
                     </div>
                   ))}

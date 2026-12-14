@@ -49,7 +49,7 @@ import {
 type HubsResponse = { hubs: LevelHub[] };
 function HubCard({ hub }: { hub: LevelHub }) {
   return (
-    <Link href={`/exam-hubs/${hub.id}`} className="block">
+    <Link href={`/exam-hubs/${hub.id}`} prefetch={false} className="block">
       <Card title={hub.name}>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="green">共 {hub.questionCount} 題</Badge>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAnnouncementLive, isHomeAnnouncement } from "@/server/announcement-visibility";
+import { isAnnouncementLive, isHomeAnnouncement, publicAnnouncement, publicAnnouncementSummary } from "@/server/announcement-visibility";
 
 const NOW = new Date("2026-12-06T12:00:00+08:00");
 const base = {
@@ -41,5 +41,16 @@ describe("isHomeAnnouncement", () => {
   it("draft or expired is excluded from the homepage even with showHome on", () => {
     expect(isHomeAnnouncement({ ...base, status: "draft" }, NOW)).toBe(false);
     expect(isHomeAnnouncement({ ...base, endsAt: new Date("2026-12-06T11:00:00+08:00") }, NOW)).toBe(false);
+  });
+});
+
+describe("publicAnnouncementSummary", () => {
+  it("truncates list body to 600 chars but keeps other public fields", () => {
+    const row = { id: "a1", title: "t", body: "x".repeat(5000), audienceIds: ["secret-user"] };
+    const summary = publicAnnouncementSummary(row);
+    expect(summary.body).toHaveLength(600);
+    expect(summary.title).toBe("t");
+    expect(summary).not.toHaveProperty("audienceIds");
+    expect(publicAnnouncement(row).body).toHaveLength(5000);
   });
 });

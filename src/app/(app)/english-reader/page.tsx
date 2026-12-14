@@ -90,7 +90,7 @@ export default function EnglishReaderPage() {
   useEffect(() => {
     if (!hasActiveJobs) return;
     const reloadIfVisible = () => { if (document.visibilityState === "visible") void loadDocuments({ silent: true }); };
-    const timer = window.setInterval(() => { if (document.visibilityState !== "hidden") void loadDocuments({ silent: true }); }, 12_000);
+    const timer = window.setInterval(() => { if (document.visibilityState !== "hidden") void loadDocuments({ silent: true }); }, 20_000);
     document.addEventListener("visibilitychange", reloadIfVisible);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", reloadIfVisible); };
   }, [detail, hasActiveJobs]);

@@ -24,7 +24,7 @@ type Announcement = {
 };
 
 export default function AnnouncementList({ guest = false }: { guest?: boolean }) {
-  const result = useApi<{ announcements: Announcement[] }>("/announcements");
+  const result = useApi<{ announcements: Announcement[] }>("/announcements?summary=1");
   if (result.loading) {
     return (
       <main className="mx-auto w-full max-w-4xl py-2 sm:py-6" aria-busy="true">
@@ -54,7 +54,7 @@ export default function AnnouncementList({ guest = false }: { guest?: boolean })
           const dateLabel = formatAnnouncementDateOnly(item.startsAt);
           const excerpt = announcementExcerpt(item.body);
           return (
-            <Link key={item.id} href={`/announcements/${item.id}`} className="focus-ring block rounded-[24px]">
+            <Link key={item.id} href={`/announcements/${item.id}`} prefetch={false} className="focus-ring block rounded-[24px]">
               <Card
                 className={`!rounded-[26px] !border-0 shadow-[0_10px_24px_rgba(7,59,51,.12)] transition hover:-translate-y-1 hover:rotate-0 ${important ? "!bg-[#fff7f9] ring-2 ring-[#ff5d8f]/50" : ""}`}
               >

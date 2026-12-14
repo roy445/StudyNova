@@ -162,6 +162,8 @@ export const routes: RouteDef[] = [
     method: "GET",
     path: "/giftbox/live",
     auth: "none",
+    // Public live flag + title only; 60s CDN cache (event start may lag <1min).
+    cacheControl: "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
     handler: async () => {
       const now = new Date();
       const rows = await db.select().from(giftEvents).where(sql`${giftEvents.status} IN ('scheduled', 'live')`).orderBy(asc(giftEvents.startDate)).limit(5);

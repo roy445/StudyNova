@@ -60,6 +60,7 @@ export default function AnnouncementMarquee({ announcements }: { announcements: 
         <Link
           key={announcement.id}
           href={`/announcements/${announcement.id}`}
+          prefetch={false}
           tabIndex={hidden ? -1 : undefined}
           className={`focus-ring mx-2 inline-flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl px-3 py-1.5 text-sm font-extrabold shadow-[0_4px_14px_rgba(7,59,51,.16)] transition hover:underline ${important ? "bg-[#FDECEC] text-[#991B1B] ring-2 ring-[#ff5d8f]" : "bg-white text-[#1e293b]"}`}
         >

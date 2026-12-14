@@ -635,7 +635,7 @@ export default function IeltsZonePage() {
             <SymbolIcon name="ielts" size={44} />
           </span>
           {logoOk && (
-            <img src="/ielts-zone-logo.webp" alt="IELTS 專區標誌" onError={() => setLogoOk(false)} className="h-16 w-auto rounded-xl object-cover sm:h-20" />
+            <img src="/_next/image?url=%2Fielts-zone-logo.webp&w=160&q=75" decoding="async" alt="IELTS 專區標誌" onError={() => setLogoOk(false)} className="h-16 w-auto rounded-xl object-cover sm:h-20" />
           )}
           <div className="min-w-0 flex-1">
             <p className="text-sm leading-6 text-[#334155]">依 Part 1–4 分類的聽力練習，搭配 IELTS 核心單字與 VOA 每日聽力，每天練一點。</p>

@@ -59,6 +59,8 @@ export const routes: RouteDef[] = [
     method: "GET",
     path: "/auth/registration-status",
     auth: "none",
+    // Public on/off flag only; short CDN cache absorbs register-page bursts.
+    cacheControl: "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
     handler: async () => ({ registration: await getRegistrationControl() }),
   }),
 
@@ -697,11 +699,16 @@ export const routes: RouteDef[] = [
       if (!objectId) return new Response("Not found", { status: 404 });
       const owner = await objectOwner(objectId);
       if (owner?.userId !== targetUserId || !["image/jpeg", "image/png", "image/webp"].includes(owner.mimeType)) return new Response("Not found", { status: 404 });
+      // Immutable versioned URL: answer revalidation with 304 instead of
+      // re-sending the image bytes from origin.
+      const etag = `"${objectId}"`;
+      if (ctx.req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: { etag, "cache-control": "private, max-age=31536000, immutable" } });
       const image = await readObject(objectId);
       if (image.userId !== targetUserId) return new Response("Not found", { status: 404 });
       return new Response(new Uint8Array(image.data) as unknown as BodyInit, {
         headers: {
           "content-type": image.mimeType,
+          etag,
           "content-length": String(image.data.byteLength),
           // URL is versioned (?v=<objectId>), so a changed avatar is a new URL:
           // safe to keep in the browser for a year. Still private (never CDN).

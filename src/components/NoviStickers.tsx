@@ -72,7 +72,7 @@ export function NoviSticker({ kind, size = 72, className = "" }: { kind: NoviSti
       className={className}
       style={{ position: "relative", width: size, height: size, flex: "none", transform: tilted ? "rotate(-7deg)" : undefined, filter: "drop-shadow(0 4px 8px rgba(2,6,23,.45))" }}
     >
-      <Image src="/brand/novi-stellar-avatar.png" width={size} height={size} alt="" className="h-full w-full rounded-full object-cover" />
+      <Image src="/brand/novi-stellar-avatar.png" width={size} height={size} sizes={`${size}px`} alt="" className="h-full w-full rounded-full object-cover" />
       <svg
         width={size}
         height={size}

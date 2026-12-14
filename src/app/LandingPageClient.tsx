@@ -81,7 +81,7 @@ const MAINTENANCE_CATEGORY_TONE: Record<MaintenanceState["category"], string> = 
 export default function LandingPageClient({ maintenance }: { maintenance?: MaintenanceState | null }) {
   const [ready, setReady] = useState(false);
   // 首頁公告：只顯示管理員已發布、排程已到、且勾選「顯示在首頁」的公告；沒有公告時整個區塊不出現，不放假內容。
-  const homeAnnouncements = useApi<{ announcements: HomeAnnouncementItem[] }>("/announcements?home=true");
+  const homeAnnouncements = useApi<{ announcements: HomeAnnouncementItem[] }>("/announcements?home=true&summary=1");
   const homeItems = homeAnnouncements.data?.announcements ?? [];
 
   // 維護期間（2026-12-11, Wei）：訪客頁頂部顯示大大的維護公告，註冊與

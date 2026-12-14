@@ -44,7 +44,7 @@ export default function AiJobsPage() {
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void reload();
-    }, 5_000);
+    }, 8_000);
     return () => window.clearInterval(timer);
   }, [reload]);
 

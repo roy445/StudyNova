@@ -76,7 +76,7 @@ export function AIStudyWorkspace({ onNavigate }: { onNavigate: (tab: string) => 
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       void apiGet<{ package: LearningPackageView }>(`/learning-packages/${latestPackage.id}`, { fresh: true }).then((result) => setWorkspace((current) => current ? { ...current, latestPackage: result.package } : current)).catch(() => undefined);
-    }, 4000);
+    }, 6000);
     return () => window.clearInterval(timer);
   }, [latestPackage?.id, latestPackage?.status]);
 

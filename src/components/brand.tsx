@@ -75,7 +75,7 @@ export function Wordmark({ size = 26, variant = "default" }: { size?: number; va
       alt="StudyNova"
       width={Math.round(size * 7.4)}
       height={Math.round(size * 7.4 / 3.487)}
-      sizes="(max-width: 640px) 72vw, 360px"
+      sizes={`${Math.round(size * 7.4)}px`}
       className="h-auto max-h-20 w-auto max-w-full bg-transparent object-contain object-left"
     />
   );

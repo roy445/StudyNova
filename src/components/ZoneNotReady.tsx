@@ -19,7 +19,7 @@ export default function ZoneNotReady({ zone }: { zone: "ielts" | "toeic" }) {
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col items-center justify-center bg-white px-5 py-10 text-center">
       <div className="w-full rounded-[24px] border-[1.5px] border-dashed border-[var(--mint-line-strong)] bg-[var(--mint-teal-softer)] px-6 py-10">
         <img
-          src={isIelts ? "/ielts-zone-logo.webp" : "/toeic-zone-logo.webp"}
+          src={`/_next/image?url=${encodeURIComponent(isIelts ? "/ielts-zone-logo.webp" : "/toeic-zone-logo.webp")}&w=160&q=75`} loading="lazy" decoding="async"
           alt={`${zoneName} 專區`}
           className="mx-auto h-20 w-20 rounded-[16px] border-2 border-[#e2e8f0] bg-white object-contain"
         />

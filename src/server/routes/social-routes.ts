@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { and, desc, eq, inArray, isNull, ne, or, sql, gte, lte, asc } from "drizzle-orm";
 import { db } from "@/db";
-import { canViewAnnouncement, filterAnnouncementsForViewer, publicAnnouncement, type AnnouncementViewer } from "../announcement-visibility";
+import { canViewAnnouncement, filterAnnouncementsForViewer, publicAnnouncement, publicAnnouncementSummary, type AnnouncementViewer } from "../announcement-visibility";
 import {
   users,
   friends,
@@ -895,16 +895,28 @@ export const routes: RouteDef[] = [
       // Wei 規則：公告給登入使用者；訪客只看 showHome=true 且 audience=all。
       // ?home=true 是公開首頁，一律套訪客規則；不帶參數時依登入狀態與 audience 過濾。
       const homeOnly = ctx.query.get("home") === "true";
+      const summary = ctx.query.get("summary") === "1";
       let rows;
+      let primaryQueryOk = false;
       try {
         rows = await db.select().from(announcements).where(and(eq(announcements.status, "published"), lte(announcements.startsAt, now), sql`(${announcements.endsAt} is null or ${announcements.endsAt} >= now())`)).orderBy(desc(announcements.pinned), asc(announcements.sortOrder), desc(announcements.startsAt)).limit(50);
+        primaryQueryOk = true;
       } catch (error) {
         console.error("[StudyNova][announcements] fallback query", error);
         rows = await db.select({ id: announcements.id, title: announcements.title, body: announcements.body, link: announcements.link, status: announcements.status, startsAt: announcements.startsAt, endsAt: announcements.endsAt, pinned: announcements.pinned, sortOrder: announcements.sortOrder }).from(announcements).where(and(eq(announcements.status, "published"), lte(announcements.startsAt, now))).orderBy(desc(announcements.pinned), asc(announcements.sortOrder)).limit(50);
       }
       const viewer = await announcementViewer(ctx.user, rows.some((row) => "audience" in row && row.audience === "group"));
       const visible = filterAnnouncementsForViewer(rows, viewer, now, { homeOnly }).slice(0, 20);
-      return { announcements: visible.map((row) => publicAnnouncement(row as unknown as Record<string, unknown>)) };
+      const list = visible.map((row) => (summary ? publicAnnouncementSummary : publicAnnouncement)(row as unknown as Record<string, unknown>));
+      // ?home=true content is provably public (showHome + audience=all,
+      // identical for guests and logged-in users), so it can sit on the CDN.
+      // Never cache the fallback-query result: it lacks showHome/audience
+      // columns, so its filtering is weaker. Non-home lists vary by viewer
+      // and stay private, no-store via the router default.
+      if (homeOnly && primaryQueryOk) {
+        return Response.json({ ok: true, data: { announcements: list } }, { headers: { "cache-control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600" } });
+      }
+      return { announcements: list };
     },
   }),
 

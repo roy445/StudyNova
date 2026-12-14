@@ -654,7 +654,7 @@ export default function ExamHubDetailPage() {
             <div className="mb-3 space-y-2">
               {(timedQuestions[timedIndex].images ?? []).map((img) => (
                 // eslint-disable-next-line @next/next/no-img-element -- 題目圖片是原卷圖檔（Wei 上傳的靜態 png），不需要 next/image 的最佳化管線
-                <img key={img.src} src={img.src} alt={img.alt} className="max-w-full rounded-xl border border-[#e2e8f0]" onError={(event) => { (event.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                <img key={img.src} src={img.src} alt={img.alt} loading="lazy" decoding="async" className="max-w-full rounded-xl border border-[#e2e8f0]" onError={(event) => { (event.currentTarget as HTMLImageElement).style.display = "none"; }} />
               ))}
             </div>
           )}
