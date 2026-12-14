@@ -753,7 +753,7 @@ export default function ExamHubDetailPage() {
 
       <Modal open={confirmEnd} onClose={() => { if (!ending) setConfirmEnd(false); }} title="結束測驗？">
         <p className="text-sm leading-6 text-[#64748b]">
-          現在結束，這次測驗不會被記錄：管理員分析不會有這次的分數，你的學習紀錄也不會留下這次作答，已經作答的題目同樣不會保存。確定要結束嗎？
+          你這次的作答將不會被記錄
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" disabled={ending} onClick={() => setConfirmEnd(false)}>繼續作答</Button>

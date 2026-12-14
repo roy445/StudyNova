@@ -16,6 +16,8 @@
 export const GSAT_ENGLISH_TIME_LIMIT_SECONDS = 100 * 60;
 export const SCHOOL_EXAM_TIME_LIMIT_SECONDS = 60 * 60;
 export const LISTENING_FINISH_GRACE_SECONDS = 60;
+/** Wei 2026-12-14: every listening exam is fixed 50 minutes. */
+export const LISTENING_EXAM_SECONDS = 50 * 60;
 
 export type ExamKind = "gsat" | "school" | "listening";
 

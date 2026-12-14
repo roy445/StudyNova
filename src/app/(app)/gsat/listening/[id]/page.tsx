@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ZoneHeader } from "@/components/brand";
 import { Button, Card, Confirm, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { ExamHeader, ExamNotice, ExamOptionImage, ExamQuestionImage, QuestionNumberButton, QuestionNumberLegend, useExamMode, type QuestionNumberState } from "@/components/exam-mode";
-import { formatExamClock, isImageOption, LISTENING_FINISH_GRACE_SECONDS } from "@/lib/exam-mode";
+import { isImageOption, LISTENING_EXAM_SECONDS } from "@/lib/exam-mode";
 import { useApi } from "@/lib/api";
 import { announceNovaBalance } from "@/lib/nova-balance";
 
@@ -104,6 +104,10 @@ function ListeningPlayer({ src, durationSec, onDuration }: {
   durationSec: number | null;
   onDuration: (seconds: number) => void;
 }) {
+  // Freeze the first signed URL for the whole exam: detail refetches
+  // (60s cache expiry / shell sync) return a NEW signed URL, and swapping
+  // <audio src> mid-play reloads the file from 0:00 — the restart bug.
+  const [stableSrc] = useState(src);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastPlayedRef = useRef(0);
   const revertingRef = useRef(false);
@@ -124,7 +128,7 @@ function ListeningPlayer({ src, durationSec, onDuration }: {
     };
     const onTime = () => {
       // 正常播放才更新「最後播放位置」；跳轉造成的 timeupdate 不採用。
-      if (!revertingRef.current && Math.abs(audio.currentTime - lastPlayedRef.current) < 2) {
+      if (!revertingRef.current && audio.currentTime >= lastPlayedRef.current - 0.5) {
         lastPlayedRef.current = audio.currentTime;
       }
       setCurrent(lastPlayedRef.current);
@@ -164,6 +168,21 @@ function ListeningPlayer({ src, durationSec, onDuration }: {
       }
     };
     const onEnded = () => { endedRef.current = true; setEnded(true); setPlaying(false); setInterrupted(false); };
+    const onError = () => {
+      // Stream hiccup: reload the SAME frozen URL and seek back to the
+      // last played position instead of restarting from 0:00.
+      if (endedRef.current) return;
+      const at = lastPlayedRef.current;
+      revertingRef.current = true;
+      audio.load();
+      const restore = () => {
+        try { audio.currentTime = at; } catch { /* metadata not ready */ }
+        revertingRef.current = false;
+        tryPlay();
+      };
+      audio.addEventListener("loadedmetadata", restore, { once: true });
+      window.setTimeout(() => { revertingRef.current = false; }, 3000);
+    };
     audio.addEventListener("timeupdate", onTime);
     audio.addEventListener("seeking", onSeeking);
     audio.addEventListener("loadedmetadata", onMeta);
@@ -171,6 +190,7 @@ function ListeningPlayer({ src, durationSec, onDuration }: {
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
     audio.addEventListener("ended", onEnded);
+    audio.addEventListener("error", onError);
     // 自動播放：掛載緊接在注意事項「開始」點擊之後（使用者手勢內）。
     tryPlay();
     return () => {
@@ -181,10 +201,11 @@ function ListeningPlayer({ src, durationSec, onDuration }: {
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("error", onError);
     };
     // onDuration is a stable callback from the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src]);
+  }, [stableSrc]);
 
   const resume = () => {
     const audio = audioRef.current;
@@ -202,7 +223,7 @@ function ListeningPlayer({ src, durationSec, onDuration }: {
       aria-label="聽力播放器（音檔自動播放，不能暫停、快轉或下載）"
     >
       {/* 隱藏的 audio：沒有 controls，來源是簽名代理 URL，不是 Blob 直連。 */}
-      <audio ref={audioRef} src={src} preload="auto" onContextMenu={(e) => e.preventDefault()} />
+      <audio ref={audioRef} src={stableSrc} preload="auto" onContextMenu={(e) => e.preventDefault()} />
       <div className="flex items-center gap-3">
         <span
           aria-live="polite"
@@ -280,21 +301,16 @@ export default function GsatListeningPage() {
     const now = Date.now();
     startedAtRef.current = now;
     autoSubmittedRef.current = false;
-    if (set?.audioDurationSec) {
-      const totalSec = set.audioDurationSec + LISTENING_FINISH_GRACE_SECONDS;
-      setDeadline(now + totalSec * 1000);
-      setRemaining(totalSec);
-    }
+    // Wei 2026-12-14: every listening exam is fixed 50 minutes.
+    setDeadline(now + LISTENING_EXAM_SECONDS * 1000);
+    setRemaining(LISTENING_EXAM_SECONDS);
     setPhase("practice");
   };
 
   // If the stored duration was missing, the player's metadata fills it in
   // and the deadline is anchored to the original start click.
-  const handleAudioDuration = useCallback((seconds: number) => {
-    setDeadline((current) => {
-      if (current !== null || startedAtRef.current === null) return current;
-      return startedAtRef.current + (seconds + LISTENING_FINISH_GRACE_SECONDS) * 1000;
-    });
+  const handleAudioDuration = useCallback((_seconds: number) => {
+    // Timer is fixed 50 minutes; audio metadata no longer moves it.
   }, []);
 
   const q = questions[current];
@@ -316,7 +332,6 @@ export default function GsatListeningPage() {
     setAnswers(nextAnswers);
     setSelected([]);
     if (current + 1 < total) setCurrent(current + 1);
-    else void submitAll(nextAnswers);
   };
 
   const skipQuestion = () => {
@@ -324,7 +339,6 @@ export default function GsatListeningPage() {
     setSkipped((prev) => new Set(prev).add(current));
     setSelected([]);
     if (current + 1 < total) setCurrent(current + 1);
-    else void submitAll(answers);
   };
 
   const submitAll = async (finalAnswers: Record<number, string>) => {
@@ -377,9 +391,7 @@ export default function GsatListeningPage() {
     : [];
 
   const hasImageOptions = Boolean(q && q.options.some((option) => isImageOption(option)));
-  const listeningDurationLabel = set?.audioDurationSec
-    ? `約 ${Math.ceil((set.audioDurationSec + LISTENING_FINISH_GRACE_SECONDS) / 60)} 分鐘（音檔 ${formatExamClock(set.audioDurationSec)}＋${LISTENING_FINISH_GRACE_SECONDS} 秒）`
-    : "依音檔長度";
+  const listeningDurationLabel = "50 分鐘";
 
   return (
     <div className="zone-theme-gsat space-y-4">
@@ -407,7 +419,7 @@ export default function GsatListeningPage() {
           durationLabel={listeningDurationLabel}
           startLabel="我已閱讀，開始聽力考試"
           extraRules={[
-            `全部 ${total} 題都答過（或跳過）後，系統會自動送出並顯示成績與等級；時間到也會自動交卷，未作答以未作答計分。`,
+            `全部 ${total} 題都作答後才能送出試卷；考試時間固定 50 分鐘，時間到會自動交卷，未作答以未作答計分。`,
             ...(set.audioReady ? [] : ["注意：這份的音檔尚未上傳，現在只能看題目作答；音檔上傳後再回來聽一次。"]),
           ]}
           onStart={startPractice}
@@ -484,6 +496,10 @@ export default function GsatListeningPage() {
               <Button variant="secondary" onClick={skipQuestion} disabled={isLocked(current) || submitting}>
                 跳過這題
               </Button>
+              <Button onClick={() => void submitAll(answers)} disabled={doneCount < total || submitting}>
+                送出試卷（{doneCount}/{total}）
+              </Button>
+              {doneCount < total ? <span className="text-xs text-muted">全部 {total} 題作答後才能送出，還剩 {total - doneCount} 題</span> : null}
               {selected.length > 0 && selected.length < pickCount ? (
                 <span className="text-xs text-muted">再選 {pickCount - selected.length} 個</span>
               ) : null}
@@ -503,7 +519,7 @@ export default function GsatListeningPage() {
       <Confirm
         open={confirmExit}
         title="離開聽力考試？"
-        description="現在離開，這次作答不會送出、也不會記錄成績。音檔和計時不會暫停，確定要離開嗎？"
+        description="你這次的作答將不會被記錄"
         onCancel={() => setConfirmExit(false)}
         onConfirm={() => { setConfirmExit(false); router.push("/gsat/listening"); }}
         danger
