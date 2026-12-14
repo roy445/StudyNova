@@ -44,7 +44,6 @@ describe("branding batch: logo rendering mechanism (SN asset)", () => {
     const zones: Array<[string, string]> = [
       ["src/app/(app)/question-bank/page.tsx", 'zone="question-bank"'],
       ["src/app/(app)/exam-hubs/[id]/page.tsx", 'zone="exam-hub"'],
-      ["src/app/(app)/exam-vocabulary/page.tsx", 'zone="exam-vocabulary"'],
       ["src/app/(app)/ai/page.tsx", 'zone="ai"'],
     ];
     for (const [file, marker] of zones) {
@@ -52,6 +51,11 @@ describe("branding batch: logo rendering mechanism (SN asset)", () => {
       expect(source).toContain("ZoneHeader");
       expect(source).toContain(marker);
     }
+    // 單字總匯三明治 2026-12-14 改 B 三明治疊層式 hero，不再用 ZoneHeader，
+    // 但 zone theme class 保留。
+    const vocab = read("src/app/(app)/exam-vocabulary/page.tsx");
+    expect(vocab).toContain("zone-theme-exam-vocabulary");
+    expect(vocab).toContain("VOCABULARY SANDWICH");
   });
 
   it("zone theme variables exist in globals.css and hidden zones are not themed", () => {
