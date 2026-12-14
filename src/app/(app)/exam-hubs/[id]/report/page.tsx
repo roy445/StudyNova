@@ -9,7 +9,8 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { BarChart, DonutChart } from "@/components/charts";
 import { Button, Card } from "@/components/ui";
-import { useApi } from "@/lib/api";
+import { apiPost, useApi } from "@/lib/api";
+import { PostExamReviewSection, type PostExamQuota } from "@/components/post-exam-review";
 import { formatTaipeiDateTime } from "@/lib/date-time";
 import type { LearningReport } from "@/server/learning-report";
 
@@ -21,22 +22,6 @@ type AttemptRow = {
   score: number | null;
   total: number | null;
 };
-
-const TYPE_LABELS: Record<string, string> = {
-  single: "單選題",
-  multiple: "多選題",
-  fill: "填空題",
-  truefalse: "是非題",
-  short: "簡答題",
-  reading: "閱讀題",
-  translation: "翻譯題",
-  essay: "作文",
-};
-
-function formatAnswer(value: string | string[] | undefined): string {
-  if (Array.isArray(value)) return value.filter(Boolean).join("、") || "未作答";
-  return value && value.trim() ? value : "未作答";
-}
 
 function exportUrl(hubId: string, sessionId: string, format: string, card?: string): string {
   const params = new URLSearchParams({ format });
@@ -58,9 +43,11 @@ function LearningReportContent() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const sessionId = searchParams.get("session") ?? "";
-  const api = useApi<{ report: LearningReport }>(sessionId ? `/exam-hubs/${params.id}/my-attempt/${sessionId}/report` : null);
+  const api = useApi<{ report: LearningReport; analysisQuota?: PostExamQuota }>(sessionId ? `/exam-hubs/${params.id}/my-attempt/${sessionId}/report` : null);
   const attemptsApi = useApi<{ attempts: AttemptRow[] }>(`/exam-hubs/${params.id}/my-attempts`);
-  const [showAllWrong, setShowAllWrong] = useState(false);
+  const [generatingAnalysis, setGeneratingAnalysis] = useState(false);
+  const [analysisNotice, setAnalysisNotice] = useState<string | null>(null);
+  const [analysisQuota, setAnalysisQuota] = useState<PostExamQuota>(null);
   const report = api.data?.report ?? null;
 
   // Image-card keys (same set the server renders): overview, charts,
@@ -110,7 +97,23 @@ function LearningReportContent() {
 
   const attempt = report.attempt;
   const totals = report.totals;
-  const wrongVisible = showAllWrong ? report.wrongQuestions : report.wrongQuestions.slice(0, 10);
+  const quota = analysisQuota ?? api.data?.analysisQuota ?? null;
+
+  async function generateAnalysis() {
+    if (generatingAnalysis) return;
+    setGeneratingAnalysis(true);
+    setAnalysisNotice(null);
+    try {
+      const result = await apiPost<{ pendingCount: number; quota: PostExamQuota; notice: string | null }>(`/exam-hubs/${params.id}/timed-analysis`, { sessionId });
+      setAnalysisQuota(result.quota);
+      setAnalysisNotice(result.notice);
+      api.reload();
+    } catch (err) {
+      setAnalysisNotice(err instanceof Error ? err.message : "產生解析失敗，請稍後再試。");
+    } finally {
+      setGeneratingAnalysis(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -210,42 +213,21 @@ function LearningReportContent() {
         )}
       </Card>
 
-      <Card title={`錯題檢討（${report.wrongQuestions.length} 題）`} subtitle="每題的作答、正確答案與詳解">
-        {report.wrongQuestions.length === 0 ? (
+      {report.wrongQuestions.length === 0 ? (
+        <Card title="錯題檢討（0 題）" subtitle="每題的作答、正確答案、解析與評語">
           <p className="text-sm leading-7 text-muted">這次沒有答錯的題目，表現非常好。</p>
-        ) : (
-          <div className="space-y-4">
-            {wrongVisible.map((item) => (
-              <div key={item.questionId} className="rounded-2xl border border-[var(--mint-line)] p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-bold">第 {item.number} 題 · {TYPE_LABELS[item.type] ?? item.type}</p>
-                  {item.isFreePoint && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-[#92400e]">此題送分</span>}
-                </div>
-                <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7">{item.stem}</p>
-                <div className="mt-3 space-y-1 text-sm leading-7">
-                  <p><span className="text-xs font-bold text-muted">你的答案：</span><span className="font-semibold text-[#b91c1c]">{formatAnswer(item.studentAnswer)}</span></p>
-                  <p><span className="text-xs font-bold text-muted">正確答案：</span><span className="font-semibold">{item.blankAnswers ? item.blankAnswers.map((answers) => answers.join(" 或 ")).join("；") : formatAnswer(item.correctAnswer)}</span></p>
-                </div>
-                <div className="mt-3">
-                  <p className="text-xs font-bold text-muted">詳解</p>
-                  {item.hasDetailedExplanation ? (
-                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-7">{item.explanation}</p>
-                  ) : item.explanation.trim() ? (
-                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-7">{item.explanation}</p>
-                  ) : (
-                    <p className="mt-1 text-sm leading-7 text-muted">尚無詳細解析</p>
-                  )}
-                </div>
-              </div>
-            ))}
-            {report.wrongQuestions.length > 10 && (
-              <Button variant="outline" onClick={() => setShowAllWrong((value) => !value)}>
-                {showAllWrong ? "收起" : `查看全部 ${report.wrongQuestions.length} 題`}
-              </Button>
-            )}
-          </div>
-        )}
-      </Card>
+        </Card>
+      ) : (
+        <PostExamReviewSection
+          items={report.wrongQuestions}
+          title={`錯題檢討（${report.wrongQuestions.length} 題）`}
+          quota={quota}
+          generating={generatingAnalysis}
+          notice={analysisNotice}
+          onGenerate={() => void generateAnalysis()}
+          wrongOnlyNote="這裡只列錯題；產生時會先處理錯題與未作答，再處理答對的題目，產生的解析與評語會保存，下次打開報表直接看。"
+        />
+      )}
 
       {report.translations.length > 0 && (
         <Card title="翻譯題">

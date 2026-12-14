@@ -15,13 +15,20 @@ import { recordQuestionAnswer, recordQuestionAppearance } from "../question-stat
 import { normalizeKkPhonetic } from "../pronunciation";
 import { essayMaxPoints, essayRubric, fillBlanksFromMetadata, scoreTimedQuestion, translationMaxPoints, translationReferenceAnswer } from "../exam-scoring";
 import { judgeTranslation, type TranslationJudgment } from "../translation-judging";
-import { consumeFeature } from "../economy";
+import { consumeFeature, featureState, refundFeatureUnit } from "../economy";
 import { grantPaperCompletionReward } from "../question-bank-rewards";
 import { AI_SOLUTION_FEATURE } from "../quota-policy";
 import { isWeisPaperHub, parseAvailableGradeParam } from "@/lib/question-bank";
 import { resolveExamDurationSeconds } from "@/lib/exam-mode";
 import { analysisExportResponse, loadHubUsageExport, parseAnalysisFormat } from "../analysis-export";
-import { hasDetailedExplanation, learningReportExportResponse, loadLearningReport, parseReportFormat, type StoredPerQuestion } from "../learning-report";
+import { analysisUnavailableNote, learningReportExportResponse, loadLearningReport, parseReportFormat, type StoredPerQuestion } from "../learning-report";
+import { questionExplanationFingerprint, resolveExplanation } from "@/lib/explanation-source";
+import {
+  POST_EXAM_BATCH_SIZE,
+  generatePostExamAnalysis,
+  parseStoredPostExamAnalysis,
+  type PostExamQuestionInput,
+} from "../post-exam-analysis";
 
 function openWindow() {
   const now = new Date();
@@ -62,6 +69,63 @@ async function matchingUserHubs(userId: string, opts?: { grade?: number | null }
   if (grade !== null) conditions.push(eq(examHubs.grade, grade));
   const hubs = await db.select().from(examHubs).where(and(...conditions)).orderBy(asc(examHubs.openAt), desc(examHubs.createdAt));
   return { settings, hubs };
+}
+
+type PostExamQuestionRow = {
+  id: string;
+  type: string;
+  topic: string | null;
+  stem: string;
+  options: string[] | null;
+  answer: string[] | null;
+  explanation: string | null;
+  metadata: Record<string, unknown> | null;
+};
+
+/** One 逐題檢討 row: stored result + resolved 解析 (official / cached
+ *  AI生成 / none) + this attempt's 評語. */
+function postExamItem(row: StoredPerQuestion, question: PostExamQuestionRow | undefined, comment: string | null) {
+  const metadata = (question?.metadata ?? {}) as Record<string, unknown>;
+  const resolved = question
+    ? resolveExplanation({
+        type: question.type,
+        stem: question.stem,
+        options: question.options ?? [],
+        answer: question.answer ?? [],
+        explanation: question.explanation ?? "",
+        metadata,
+      })
+    : { text: "", source: "none" as const, hasDetailed: false };
+  const rawImages = metadata.images;
+  const images = Array.isArray(rawImages)
+    ? rawImages.filter((img): img is { src: string; alt: string } => typeof img === "object" && img !== null && typeof (img as { src?: unknown }).src === "string")
+    : [];
+  return {
+    ...row,
+    stem: question?.stem ?? "",
+    explanation: resolved.text,
+    hasDetailedExplanation: resolved.hasDetailed,
+    explanationSource: resolved.source,
+    comment,
+    analysisUnavailable:
+      row.type === "translation" || row.type === "essay" || !question
+        ? null
+        : analysisUnavailableNote({ stem: question.stem, images }),
+  };
+}
+
+/** Real ask-AI quota numbers for the generate button (never hardcoded). */
+async function postExamQuota(userId: string) {
+  try {
+    const state = await featureState(userId, AI_SOLUTION_FEATURE);
+    return {
+      limit: state.limit,
+      remaining: state.unlimited ? state.limit : Math.min(state.remaining, Math.max(state.limit, 0)),
+      unlimited: state.unlimited,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export const routes: RouteDef[] = [
@@ -245,15 +309,14 @@ export const routes: RouteDef[] = [
     // that fact as 「正確答案」 and 「尚無詳細解析」 when there is no
     // detailed text. Gated on allowScoreAnalysis like the score itself.
     const questionById = new Map(rows.map(({ question }) => [question.id, question]));
+    // Cached AI解析 (from an earlier student) shows immediately, labelled
+    // AI生成； 評語 does not exist yet for this attempt.
     const perQuestionReview = hub.allowScoreAnalysis
-      ? perQuestion.map((row) => {
-          const question = questionById.get(row.questionId);
-          const explanation = question?.explanation ?? "";
-          return { ...row, stem: question?.stem ?? "", explanation, hasDetailedExplanation: hasDetailedExplanation(explanation) };
-        })
+      ? perQuestion.map((row) => postExamItem(row, questionById.get(row.questionId), null))
       : null;
+    const analysisQuota = hub.allowScoreAnalysis ? await postExamQuota(user.userId) : null;
     const novaReward = await grantPaperCompletionReward({ userId: user.userId, paperTitle: hub.name, answered: answeredCount, percentage: total ? Math.round((score / total) * 100) : 0, priorCompletions: priorRows[0]?.c ?? 0, attemptKey: `paper:${body.sessionId}`, paperGrade: hub.grade }).catch(() => null);
-    return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt, translations, translationTotal, essays, freePoints, perQuestion: perQuestionReview, novaReward };
+    return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt, translations, translationTotal, essays, freePoints, perQuestion: perQuestionReview, analysisQuota, novaReward };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-judge", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
@@ -305,6 +368,110 @@ export const routes: RouteDef[] = [
     const translationTotal = judgments.reduce((sum, row) => sum + row.maxPoints, 0);
     await db.update(examHubUsageLogs).set({ metadata: { ...meta, translationJudgments: judgments, ...(allJudged ? { combinedScore: (session.score ?? 0) + translationScore, combinedTotal: (session.total ?? 0) + translationTotal } : {}) } }).where(eq(examHubUsageLogs.id, session.id));
     return { judgments };
+  }}),
+  route({ method: "POST", path: "/exam-hubs/:id/timed-analysis", auth: "user", rate: { limit: 10, windowSec: 3600, key: "post-exam-analysis" }, handler: async (ctx) => {
+    // Post-exam 解析 + 評語 (Wei 2026-12-14). Explicit tap only: one call
+    // generates up to POST_EXAM_BATCH_SIZE questions (wrong + unanswered
+    // first) for exactly 1 ask-AI quota unit, no Nova — the same quota
+    // precedent as translation judging. Official 詳解 and cached AI解析
+    // are reused; stored 評語 are returned as-is. When nothing is left
+    // to generate, nothing is charged. When the AI produces nothing at
+    // all, the quota unit is refunded.
+    const user = ctx.requireUser();
+    const body = await ctx.json(z.object({ sessionId: z.string().uuid() }));
+    const hub = (await matchingUserHubs(user.userId, { grade: null })).hubs.find((item) => item.id === ctx.params.id);
+    if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的限時段考題庫");
+    if (!hub.allowScoreAnalysis) throw fail("QUOTA_FEATURE_DISABLED", { message: "本段考專區目前未開放成績分析。" });
+    // Only the student's own completed attempt: questions and answers come
+    // from the stored per-question results, never from client input.
+    const session = (await db.select().from(examHubUsageLogs).where(and(eq(examHubUsageLogs.sessionId, body.sessionId), eq(examHubUsageLogs.hubId, hub.id), eq(examHubUsageLogs.userId, user.userId), eq(examHubUsageLogs.action, "completed"))).limit(1))[0];
+    if (!session) throw notFound("找不到已完成的限時段考紀錄");
+    const meta = (session.metadata ?? {}) as Record<string, unknown>;
+    const storedRows = (Array.isArray(meta.perQuestion) ? meta.perQuestion : []) as StoredPerQuestion[];
+    const autoRows = storedRows.filter((row) => row.type !== "translation" && row.type !== "essay");
+    if (!autoRows.length) {
+      return { items: [], pendingCount: 0, charged: false, quota: await postExamQuota(user.userId), notice: "這次作答沒有記錄逐題結果，無法產生解析與評語；下次作答後就可以產生。" };
+    }
+    const qrows = await db.select().from(questions).where(inArray(questions.id, autoRows.map((row) => row.questionId)));
+    const qById = new Map(qrows.map((q) => [q.id, q]));
+    const comments = parseStoredPostExamAnalysis(meta).items;
+    const items = autoRows.map((row) => postExamItem(row, qById.get(row.questionId), comments[row.questionId]?.comment ?? null));
+    const pending = items
+      .filter((item) => !item.analysisUnavailable && (!item.comment || item.explanationSource === "none"))
+      .sort((a, b) => Number(a.correct === true) - Number(b.correct === true) || Number(a.answered) - Number(b.answered) || a.number - b.number);
+    if (!pending.length) {
+      return { items, pendingCount: 0, charged: false, quota: await postExamQuota(user.userId), notice: null };
+    }
+    const batch = pending.slice(0, POST_EXAM_BATCH_SIZE);
+    try {
+      await consumeFeature(user.userId, AI_SOLUTION_FEATURE, 1, `post-exam-analysis:${body.sessionId}:${randomUUID()}`, { chargeNova: false });
+    } catch (err) {
+      // Quota exhausted / feature off: say so plainly, keep showing what
+      // is already generated, never fake the rest.
+      const message = err instanceof Error ? err.message : "AI 解題額度不足";
+      return { items, pendingCount: pending.length, charged: false, quota: await postExamQuota(user.userId), notice: `${message}。已產生的解析與評語仍可查看，額度重置後可再產生剩下的 ${pending.length} 題。` };
+    }
+    const inputs: PostExamQuestionInput[] = batch.map((item) => {
+      const q = qById.get(item.questionId)!;
+      return {
+        questionId: item.questionId,
+        number: item.number,
+        type: item.type,
+        topic: item.topic,
+        stem: q.stem,
+        options: q.options ?? [],
+        correctAnswer: item.blankAnswers ? item.blankAnswers.map((answers) => answers[0] ?? "") : item.correctAnswer,
+        studentAnswer: item.studentAnswer,
+        answered: item.answered,
+        correct: item.correct,
+        needExplanation: item.explanationSource === "none",
+        knownExplanation: item.explanationSource === "none" ? "" : item.explanation,
+      };
+    });
+    const generated = await generatePostExamAnalysis({ inputs, userId: user.userId });
+    if (!generated.length) {
+      await refundFeatureUnit(user.userId, AI_SOLUTION_FEATURE);
+      return { items, pendingCount: pending.length, charged: false, quota: await postExamQuota(user.userId), notice: "AI 暫時無法產生解析與評語，這次沒有扣額度，請稍後再試。" };
+    }
+    const now = new Date().toISOString();
+    // Cache each new AI解析 on its question for every later student.
+    // Conditional merge: a concurrent generation for the same question
+    // content wins once and is never overwritten by a second copy; a
+    // stale cache (question edited since) is replaced.
+    for (const gen of generated) {
+      if (!gen.explanation) continue;
+      const q = qById.get(gen.questionId);
+      if (!q) continue;
+      const fingerprint = questionExplanationFingerprint({ type: q.type, stem: q.stem, options: q.options ?? [], answer: q.answer ?? [] });
+      const cached = JSON.stringify({ text: gen.explanation, fingerprint, generatedAt: now, version: 1 });
+      await db
+        .update(questions)
+        .set({ metadata: sql`coalesce(${questions.metadata}, '{}'::jsonb) || jsonb_build_object('aiExplanation', ${cached}::jsonb)` })
+        .where(and(eq(questions.id, gen.questionId), sql`coalesce(${questions.metadata} -> 'aiExplanation' ->> 'fingerprint', '') <> ${fingerprint}`))
+        .catch(() => undefined);
+    }
+    // Store 評語 on this attempt only. Re-read metadata first so a
+    // concurrent translation-judging write is not clobbered.
+    const fresh = (await db.select().from(examHubUsageLogs).where(eq(examHubUsageLogs.id, session.id)).limit(1))[0];
+    const freshMeta = ((fresh?.metadata ?? meta) as Record<string, unknown>);
+    const freshComments = parseStoredPostExamAnalysis(freshMeta).items;
+    for (const gen of generated) {
+      if (gen.comment) freshComments[gen.questionId] = { comment: gen.comment, generatedAt: now };
+    }
+    await db.update(examHubUsageLogs).set({ metadata: { ...freshMeta, postExamAnalysis: { items: freshComments, updatedAt: now } } }).where(eq(examHubUsageLogs.id, session.id));
+    // Rebuild items from fresh question rows so cached 解析 (ours or a
+    // concurrent student's) is what the client sees, labelled AI生成.
+    const freshQrows = await db.select().from(questions).where(inArray(questions.id, autoRows.map((row) => row.questionId)));
+    const freshQById = new Map(freshQrows.map((q) => [q.id, q]));
+    const nextItems = autoRows.map((row) => postExamItem(row, freshQById.get(row.questionId), freshComments[row.questionId]?.comment ?? null));
+    const nextPending = nextItems.filter((item) => !item.analysisUnavailable && (!item.comment || item.explanationSource === "none")).length;
+    return {
+      items: nextItems,
+      pendingCount: nextPending,
+      charged: true,
+      quota: await postExamQuota(user.userId),
+      notice: nextPending > 0 ? `已產生 ${generated.length} 題，還剩 ${nextPending} 題；再按一次可繼續產生（每批使用 1 次 AI 解題額度）。` : null,
+    };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-abandon", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();
@@ -367,7 +534,7 @@ export const routes: RouteDef[] = [
     const hub = (await matchingUserHubs(user.userId, { grade: null })).hubs.find((item) => item.id === ctx.params.id);
     if (!hub || !hub.questionBankId) throw notFound("找不到目前開放的段考專區");
     const { report } = await loadLearningReport({ hubId: hub.id, sessionId: ctx.params.sessionId, userId: user.userId });
-    return { report };
+    return { report, analysisQuota: await postExamQuota(user.userId) };
   }}),
   route({ method: "GET", path: "/exam-hubs/:id/my-attempt/:sessionId/report/export", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser();

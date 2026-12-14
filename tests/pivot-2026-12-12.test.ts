@@ -300,7 +300,7 @@ describe("grade-first question bank (2026-12-12, Wei: 題庫都先整合)", () =
   it("empty grade+semester views show honest empty states", () => {
     const src = read("src/app/(app)/question-bank/page.tsx");
     expect(src).toContain("目前還沒有題目");
-    expect(src).toContain("這個學期目前沒有開放的段考專區");
+    expect(src).toContain("這個學期目前沒有開放的段考試卷");
     expect(src).not.toContain("段考衝刺活動");
   });
 });
@@ -364,7 +364,7 @@ describe("semester split in the question bank (2026-12-12, Wei: 還要分上下�
 
   it("semester views show honest empty states", () => {
     const src = read("src/app/(app)/question-bank/page.tsx");
-    expect(src).toContain("這個學期目前沒有開放的段考專區");
+    expect(src).toContain("這個學期目前沒有開放的段考試卷");
     expect(src).not.toContain("段考衝刺活動");
     expect(src).toContain("目前沒有不分學期的練習");
   });

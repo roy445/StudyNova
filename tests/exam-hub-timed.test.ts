@@ -189,7 +189,7 @@ describe("Hub timed exam: end early without recording (Wei 2026-12-12)", () => {
   it("confirming ends without calling submitTimed and navigates back to the hubs list", () => {
     expect(hubPage).toContain("async function endTimed()");
     expect(hubPage).toContain("`/exam-hubs/${params.id}/timed-abandon`");
-    expect(hubPage).toContain('router.push("/exam-hubs")');
+    expect(hubPage).toContain('router.push("/question-bank")');
     expect(hubPage).toContain("setTimed(null);");
     // endTimed itself never submits and never writes a result.
     const endFn = hubPage.slice(hubPage.indexOf("async function endTimed()"), hubPage.indexOf("useEffect(() => { if (!timed || remaining <= 0 || confirmEnd)"));

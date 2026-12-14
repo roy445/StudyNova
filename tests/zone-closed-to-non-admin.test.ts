@@ -192,10 +192,11 @@ describe("zone closure: 功能總覽 (features page)", () => {
     expect(features).not.toContain("reserved");
   });
 
-  it("features page shows 刷題區 and 單字區 to students (vocab restored 2026-12-12)", () => {
-    expect(features).toContain('title: "刷題區"');
+  it("features page shows 題庫大雜燴 and 單字區 to students (vocab restored 2026-12-12)", () => {
+    expect(features).toContain('title: "題庫大雜燴"');
     expect(features).toContain('title: "單字區"');
-    expect(features).toContain('href: "/exam-hubs"');
+    expect(features).toContain('href: "/question-bank"');
+    expect(features).not.toContain('href: "/exam-hubs"');
     expect(features).toContain('href: "/exam-vocabulary"');
   });
 

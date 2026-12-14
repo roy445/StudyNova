@@ -2,6 +2,7 @@ import { z } from "zod";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { signGsatListeningAudioUrl } from "../audio-proxy";
+import { directSignedAudioUrl } from "../direct-audio";
 import { fail, notFound } from "../core";
 import { listListeningSets, listeningAttempts, listeningQuestions, listeningSets, recordListeningAttempt, toClientQuestionIndex } from "../listening";
 import { grantPaperCompletionReward } from "../question-bank-rewards";
@@ -109,9 +110,9 @@ export const routes: RouteDef[] = [
           example: typeof meta.example === "number" ? meta.example : null,
           audioDurationSec: typeof meta.audioDurationSec === "number" ? meta.audioDurationSec : null,
           audioReady: Boolean(set.audioUrl),
-          // Signed set-level proxy URL (or null until the mp3 is uploaded).
-          // The raw Blob URL is never returned.
-          audioUrl: set.audioUrl ? signGsatListeningAudioUrl(set.id, user.userId) : null,
+          // Direct short-lived signed Blob URL (65m, GET-only): audio bytes
+          // bypass Functions/Fast Origin. Fallback to signed proxy if signing fails.
+          audioUrl: set.audioUrl ? await directSignedAudioUrl(set.audioUrl).catch(() => null) ?? signGsatListeningAudioUrl(set.id, user.userId) : null,
           gradeScale: typeof meta.gradeScale === "string" ? meta.gradeScale : "",
           questions,
         },

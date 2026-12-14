@@ -28,19 +28,19 @@ import {
 
 /**
  * 題庫大雜燴：Wei 給的英文試卷都在這裡選，先選年級、再選學期、再挑題目。
- * 只列真實資料：段考專區（exam hubs）。段考衝刺已於 2026-12-14 移除
+ * 只列真實資料：段考試卷（exam hubs）。段考衝刺已於 2026-12-14 移除
  * （Wei：現在根本就沒有段考衝刺的東西），不再列活動。
  * 英文專用（Wei 2026-12-12：整個網站都是英文為主，不會有其他科目的題目）：
- * 段考專區只收 Wei 給的英文試卷（formalScope.subject === "英文"），由
+ * 段考試卷只收 Wei 給的英文試卷（formalScope.subject === "英文"），由
  * /exam-hubs/available 在伺服器端濾掉，這裡再濾一次。
  * 單字已於 2026-12-12 隱藏，不再是題庫的資料來源。隱藏功能不列：
  * IELTS / TOEIC 專區（非管理員不可見）、每週小考、挑戰 PK、線上學習、
- * 公民段考專區與非英文試卷。題庫不分科目——全部都是英文試卷。
+ * 公民段考試卷與非英文試卷。題庫不分科目——全部都是英文試卷。
  * 年級與學期一律來自資料本身的真實欄位（見 src/lib/question-bank.ts），絕不推測：
- * - 年級：段考專區看 hub.grade／formalScope.grade。
- * - 學期：段考專區看 formalScope.semester（1＝上學期，2＝下學期）。
- *   還沒有學期資料的段考專區進「不分學期」區。
- * - 段：段考專區再按 hub.examNumber 分一段／二段／三段（見 src/lib/question-bank.ts
+ * - 年級：段考試卷看 hub.grade／formalScope.grade。
+ * - 學期：段考試卷看 formalScope.semester（1＝上學期，2＝下學期）。
+ *   還沒有學期資料的段考試卷進「不分學期」區。
+ * - 段：段考試卷再按 hub.examNumber 分一段／二段／三段（見 src/lib/question-bank.ts
  *   hubSectionValue：期末考＝三段，名字有「第幾次」就按那個次數）；認不得的進
  *   「未分類」區另列，絕不丟掉。
  * 年級／學期選擇用 ?grade=1&semester=1，可分享、可加書籤；不存設定，每次進來重新選。
@@ -71,7 +71,7 @@ function QuestionBankInner() {
   const hubsApi = useApi<HubsResponse>("/exam-hubs/available?grade=all");
   const loading = hubsApi.loading;
   const error = hubsApi.error;
-  // 段考專區只收 Wei 給的英文試卷（伺服器端已濾過，這裡再濾一次）。
+  // 段考試卷只收 Wei 給的英文試卷（伺服器端已濾過，這裡再濾一次）。
   const hubs = (hubsApi.data?.hubs ?? []).filter((hub) => isWeisPaperHub(hub));
 
   const reloadAll = () => { hubsApi.reload(); };
@@ -82,7 +82,7 @@ function QuestionBankInner() {
       hubs.filter((hub) => hubGradeMatchesOrUngraded(hub, g)).length;
     return (
       <div className="zone-theme-question-bank space-y-6">
-        <ZoneHeader zone="question-bank" kicker="StudyNova / Question Bank" title="題庫大雜燴" subtitle="段考專區再按一段、二段、三段分開列；學測歷屆試題也在這裡。" />
+        <ZoneHeader zone="question-bank" kicker="StudyNova / Question Bank" title="題庫大雜燴" subtitle="段考試卷再按一段、二段、三段分開列；學測歷屆試題也在這裡。" />
 
         {loading && <Card><Skeleton lines={6} /></Card>}
         {error && <ErrorState message={error} onRetry={reloadAll} />}
@@ -124,7 +124,7 @@ function QuestionBankInner() {
                 <span className="shrink-0 text-lg text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#4338ca]" aria-hidden="true">→</span>
               </span>
             </Link>
-            <p className="text-xs leading-5 text-muted">段考專區只顯示該年級的內容。</p>
+            <p className="text-xs leading-5 text-muted">段考試卷只顯示該年級的內容。</p>
           </>
         )}
       </div>
@@ -178,7 +178,7 @@ function QuestionBankInner() {
                 </Link>
               ))}
             </div>
-            <p className="text-xs leading-5 text-muted">不分學期的練習（例如尚未標示學期的段考專區）兩個學期都能看到。</p>
+            <p className="text-xs leading-5 text-muted">不分學期的練習（例如尚未標示學期的段考試卷）兩個學期都能看到。</p>
           </>
         )}
       </div>
@@ -197,7 +197,7 @@ function QuestionBankInner() {
       <ZoneHeader zone="question-bank" kicker="StudyNova / Question Bank" title={`${gradeSemesterTitle}英文題庫`} subtitle="先選年級、再選學期、再挑題目。">
         {!loading && !error && (
           <p className="mt-2 text-xs font-semibold text-muted">
-            共 {semesterHubs.length} 個段考專區
+            共 {semesterHubs.length} 份段考試卷
           </p>
         )}
       </ZoneHeader>
@@ -236,9 +236,9 @@ function QuestionBankInner() {
 
       {!loading && !error && hasAnything && (
         <>
-          <section aria-label="段考專區" className="space-y-3">
-            <h2 className="text-lg font-black text-[#1e293b]">段考專區</h2>
-            {!semesterHubs.length && <EmptyState icon="⌁" title="這個學期目前沒有開放的段考專區" hint="管理員開放符合這個年級與學期的段考專區後，這裡會自動顯示。" />}
+          <section aria-label="段考試卷" className="space-y-3">
+            <h2 className="text-lg font-black text-[#1e293b]">段考試卷</h2>
+            {!semesterHubs.length && <EmptyState icon="⌁" title="這個學期目前沒有開放的段考試卷" hint="管理員開放符合這個年級與學期的段考試卷後，這裡會自動顯示。" />}
             {semesterHubs.length > 0 && (
               <>
                 {SECTION_CHOICES.map((section) => {

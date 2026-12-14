@@ -71,9 +71,9 @@ describe("Task 2 — no vocabulary on the exam hub", () => {
     expect(hubPage).toContain("useApi<{ hub: HubControls }>");
   });
 
-  it("hub list page no longer points at vocabulary", () => {
+  it("hub list page is removed and redirects to 題庫大雜燴 (Wei 2026-12-14)", () => {
     expect(hubListPage).not.toContain("查看本次段考單字");
-    expect(hubListPage).toContain("開始限時段考 →");
+    expect(hubListPage).toContain('redirect("/question-bank")');
   });
 
   it("student word routes are gone from the server", () => {

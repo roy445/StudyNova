@@ -103,7 +103,7 @@ describe("Symbols, navigation and logos", () => {
     expect(symbol).toContain("toeic:");
   });
 
-  it("features page no longer lists the zones (hide, not delete): 刷題區 and 單字區", () => {
+  it("features page no longer lists the zones (hide, not delete): 題庫大雜燴 and 單字區", () => {
     // Hide batch (Wei 2026-12-10): student surfaces show only 刷題區 and
     // 單字區. The zones stay in code and stay admin-gated at the route
     // level, but no longer appear on 功能總覽 at all — not even as reserved.
@@ -114,7 +114,7 @@ describe("Symbols, navigation and logos", () => {
     expect(features).not.toContain("IELTS 專區");
     expect(features).not.toContain("TOEIC 專區");
     expect(features).not.toContain("預留");
-    expect(features).toContain('{ href: "/exam-hubs", icon: "school", title: "刷題區"');
+    expect(features).toContain('{ href: "/question-bank", icon: "archive", title: "題庫大雜燴"');
     expect(features).toContain('{ href: "/exam-vocabulary", icon: "tag", title: "單字區"');
   });
 

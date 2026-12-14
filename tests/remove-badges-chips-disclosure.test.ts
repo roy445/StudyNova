@@ -220,7 +220,8 @@ describe("question-bank hub 題庫大雜燴 (2026-12-12, Wei)", () => {
     // Vocab hidden 2026-12-12 (Wei: 單字也是，先隱藏）: no vocab fetch,
     // no vocab section, no vocab links in the question bank.
     expect(page).not.toContain("/exam-vocabulary/catalog");
-    expect(page).toContain("段考專區");
+    expect(page).toContain("段考試卷");
+    expect(page).not.toContain("段考專區");
     expect(page).toContain("段考衝刺");
     expect(page).not.toContain("單字模擬考");
     expect(page).toContain("`/exam-hubs/${hub.id}`");

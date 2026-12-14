@@ -115,6 +115,7 @@ const nextConfig: NextConfig = {
     // generated variants at 1920: stops w=3840 optimizer variants of the
     // 680KB Novi / 5MB announcement PNGs from ever being produced.
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
+    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
   },
   experimental: {
     proxyClientMaxBodySize: "100mb",

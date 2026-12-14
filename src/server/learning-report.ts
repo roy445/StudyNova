@@ -13,7 +13,11 @@
 //   when there is no detailed text. Detailed 詳解 live in the source
 //   PDFs (GSAT 參考答案暨詳解 / mock-exam 詳解) but were never imported
 //   into the DB — importing them is a separate data job, not done here.
-//   AI-generated explanations are NOT shipped without Wei's approval.
+//   Since Wei 2026-12-14, a missing detailed 詳解 can be AI-generated on
+//   the student's explicit tap, cached on the question and labelled
+//   「AI生成」 in every surface (page, cards, PDF, MD/TXT) — see
+//   post-exam-analysis.ts. Per-attempt 評語 live in
+//   metadata.postExamAnalysis.
 // - Weakness analysis needs enough data (>= 3 answered questions in a
 //   group); otherwise the report says the sample is too small.
 // - Charts are drawn from the real attempt numbers; a chart with too
@@ -41,6 +45,13 @@ import { wrapLine } from "./note-text";
 import { essayMaxPoints, translationMaxPoints, translationReferenceAnswer } from "./exam-scoring";
 import type { TranslationJudgment } from "./translation-judging";
 import { gradeLabel } from "./analysis-export";
+import {
+  hasDetailedExplanation as hasDetailedExplanationText,
+  isMinimalExplanation as isMinimalExplanationText,
+  resolveExplanation,
+  type ExplanationSource,
+} from "@/lib/explanation-source";
+import { parseStoredPostExamAnalysis } from "./post-exam-analysis";
 
 export const REPORT_MIN_GROUP_SIZE = 3;
 export const REPORT_WEAKNESS_THRESHOLD = 60;
@@ -81,6 +92,14 @@ export type ReportQuestion = StoredPerQuestion & {
   images: Array<{ src: string; alt: string }>;
   explanation: string;
   hasDetailedExplanation: boolean;
+  // Where the detailed text came from: official 詳解, cached AI生成, or
+  // none (only the minimal answer fact). Always labelled for students.
+  explanationSource: ExplanationSource;
+  // Per-student 評語 for this attempt (AI-generated, stored on the
+  // attempt); null until generated.
+  comment: string | null;
+  // Set when AI 解析 cannot be generated reliably (image-only question).
+  analysisUnavailable: string | null;
   section: string;
   // Translation questions: official reference answer from the key.
   referenceAnswer?: string;
@@ -167,18 +186,29 @@ export type LearningReport = {
   generatedAt: string;
 };
 
-/** The stored explanation is only a minimal answer fact, e.g.
- *  "正確答案：(B)delivered。" — a real detailed explanation is longer and
- *  does not match this exact shape. */
-export function isMinimalExplanation(text: string): boolean {
-  const trimmed = (text ?? "").trim();
-  if (!trimmed) return false;
-  return /^正確答案：[^。]{1,80}。?$/.test(trimmed);
+export const isMinimalExplanation = isMinimalExplanationText;
+export const hasDetailedExplanation = hasDetailedExplanationText;
+
+/** Image-only questions cannot be AI-explained reliably (the AI cannot
+ *  see the figure), so generation is refused with this honest note. */
+export const ANALYSIS_IMAGE_ONLY_NOTE =
+  "這題需要看原卷圖片才能解析，AI 無法可靠產生解析；請對照正確答案與原卷檢討。";
+
+export function analysisUnavailableNote(question: {
+  stem: string;
+  images: Array<{ src: string; alt: string }>;
+}): string | null {
+  if (!question.stem.trim()) return ANALYSIS_IMAGE_ONLY_NOTE;
+  if (question.images.length > 0 && question.stem.trim().length < 40) return ANALYSIS_IMAGE_ONLY_NOTE;
+  return null;
 }
 
-export function hasDetailedExplanation(text: string): boolean {
-  const trimmed = (text ?? "").trim();
-  return Boolean(trimmed) && !isMinimalExplanation(trimmed);
+/** Export label: AI text is always marked AI生成， official as 官方詳解. */
+export function labelledExplanation(q: Pick<ReportQuestion, "explanation" | "explanationSource" | "hasDetailedExplanation" | "analysisUnavailable">): string {
+  if (q.explanationSource === "ai") return `解析（AI生成）：${q.explanation}`;
+  if (q.explanationSource === "official") return `解析（官方詳解）：${q.explanation}`;
+  if (q.analysisUnavailable) return q.analysisUnavailable;
+  return q.explanation.trim() ? `尚無詳細解析（${q.explanation.trim()}）` : "尚無詳細解析";
 }
 
 export function escapeXml(value: string): string {
@@ -331,6 +361,7 @@ export function buildLearningReport(input: BuildReportInput): LearningReport {
   const storedById = new Map(stored.map((row) => [row.questionId, row]));
   const judgments = (Array.isArray(attempt.metadata.translationJudgments) ? attempt.metadata.translationJudgments : []) as TranslationJudgment[];
   const judgmentById = new Map(judgments.map((row) => [row.questionId, row]));
+  const postExamComments = parseStoredPostExamAnalysis(attempt.metadata).items;
   const storedEssays = (Array.isArray(attempt.metadata.essays) ? attempt.metadata.essays : []) as Array<{ questionId: string; studentAnswer: string }>;
   const essayAnswerById = new Map(storedEssays.map((row) => [row.questionId, String(row.studentAnswer ?? "")]));
 
@@ -339,6 +370,7 @@ export function buildLearningReport(input: BuildReportInput): LearningReport {
     const section = typeof question.metadata.section === "string" ? (question.metadata.section as string) : "";
     const scoringInput = { type: question.type, points: question.points, answer: question.answer, options: question.options, metadata: question.metadata };
     const rubricRaw = question.metadata.rubric;
+    const resolved = resolveExplanation(question);
     return {
       questionId: question.id,
       number: row?.number ?? index + 1,
@@ -355,8 +387,14 @@ export function buildLearningReport(input: BuildReportInput): LearningReport {
       stem: question.stem,
       options: question.options,
       images: question.images,
-      explanation: question.explanation,
-      hasDetailedExplanation: hasDetailedExplanation(question.explanation),
+      explanation: resolved.text,
+      hasDetailedExplanation: resolved.hasDetailed,
+      explanationSource: resolved.source,
+      comment: postExamComments[question.id]?.comment ?? null,
+      analysisUnavailable:
+        question.type === "translation" || question.type === "essay"
+          ? null
+          : analysisUnavailableNote(question),
       section,
       referenceAnswer: question.type === "translation" ? translationReferenceAnswer(scoringInput, question.explanation) : undefined,
       translationMaxPoints: question.type === "translation" ? translationMaxPoints(scoringInput) : undefined,
@@ -770,15 +808,15 @@ ${wrapSvgLines(`橫條越短，代表該部分的正確率越低、越需要加�
       const yourAnswer = `你的答案：${formatAnswer(q.studentAnswer)}`;
       const correctAnswer = q.isFreePoint ? `正確答案：${formatAnswer(q.correctAnswer)}（此題送分）` : `正確答案：${formatAnswer(q.correctAnswer)}`;
       const explanationLines = wrapSvgLines(
-        q.hasDetailedExplanation ? q.explanation : q.explanation ? q.explanation : "尚無詳細解析",
+        q.comment ? `${labelledExplanation(q)} 評語（AI生成）：${q.comment}` : labelledExplanation(q),
         37,
         3,
       );
       return `<g>
 <rect x="56" y="${y}" width="968" height="296" rx="24" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
 ${stemLines.map((line, li) => `<text x="84" y="${y + 48 + li * 38}" font-size="28" font-weight="700" fill="#1e293b">${escapeXml(line)}</text>`).join("")}
-<text x="84" y="${y + 140}" font-size="26" fill="#ff7a6b">${escapeXml(truncateText(`你的答案：${yourAnswer}`, 40))}</text>
-<text x="84" y="${y + 178}" font-size="26" fill="#0e9f8a">${escapeXml(truncateText(`正確答案：${correctAnswer}`, 40))}</text>
+<text x="84" y="${y + 140}" font-size="26" fill="#ff7a6b">${escapeXml(truncateText(yourAnswer, 40))}</text>
+<text x="84" y="${y + 178}" font-size="26" fill="#0e9f8a">${escapeXml(truncateText(correctAnswer, 40))}</text>
 ${explanationLines.map((line, li) => `<text x="84" y="${y + 220 + li * 34}" font-size="24" fill="#64748b">${escapeXml(line)}</text>`).join("")}
 </g>`;
     });
@@ -1003,14 +1041,9 @@ export async function renderLearningReportPdf(report: LearningReport): Promise<B
       pdfText(c, q.stem, 11);
       pdfText(c, `你的答案：${formatAnswer(q.studentAnswer)}`, 11, rgb(0.9, 0.35, 0.3));
       pdfText(c, q.isFreePoint ? `正確答案：${formatAnswer(q.correctAnswer)}（此題送分）` : `正確答案：${formatAnswer(q.correctAnswer)}`, 11, rgb(0.05, 0.62, 0.54));
-      if (q.hasDetailedExplanation) {
-        pdfText(c, `詳解：${q.explanation}`, 11);
-      } else if (q.explanation.trim()) {
-        // The stored fact already reads "正確答案：…" — show it as-is.
-        pdfText(c, q.explanation, 11);
-      } else {
-        pdfText(c, "尚無詳細解析", 11, rgb(0.4, 0.46, 0.55));
-      }
+      if (q.hasDetailedExplanation) pdfText(c, labelledExplanation(q), 11);
+      else pdfText(c, labelledExplanation(q), 11, rgb(0.4, 0.46, 0.55));
+      if (q.comment) pdfText(c, `評語（AI生成）：${q.comment}`, 11);
       c.y -= 6;
     }
   });
@@ -1092,9 +1125,8 @@ export function renderLearningReportText(report: LearningReport, markdown: boole
       lines.push(`第 ${q.number} 題（${questionTypeLabel(q.type)}）：${q.stem}`);
       lines.push(`你的答案：${formatAnswer(q.studentAnswer)}`);
       lines.push(q.isFreePoint ? `正確答案：${formatAnswer(q.correctAnswer)}（此題送分）` : `正確答案：${formatAnswer(q.correctAnswer)}`);
-      if (q.hasDetailedExplanation) lines.push(`詳解：${q.explanation}`);
-      else if (q.explanation.trim()) lines.push(q.explanation);
-      else lines.push("尚無詳細解析");
+      lines.push(labelledExplanation(q));
+      if (q.comment) lines.push(`評語（AI生成）：${q.comment}`);
       lines.push("");
     }
   }

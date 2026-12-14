@@ -41,10 +41,10 @@ describe("restore 單字總匯: visible again on student surfaces", () => {
     expect(sectionAt).toBeGreaterThan(annAt);
   });
 
-  it("the features page lists 單字區 next to 刷題區", () => {
+  it("the features page lists 單字區 next to 題庫大雜燴", () => {
     const features = read("src/app/(app)/features/page.tsx");
     expect(features).toContain('{ href: "/exam-vocabulary", icon: "tag", title: "單字區"');
-    expect(features).toContain("目前開放刷題區與單字區");
+    expect(features).toContain("目前開放題庫大雜燴與單字區");
   });
 
   it("the guest landing lists 單字區 and covers 刷題 + 背單字 in hero, steps, preview and CTA", () => {

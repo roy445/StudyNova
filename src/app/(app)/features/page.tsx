@@ -8,12 +8,13 @@ import { NAV_GROUPS } from "@/app/admin/nav-sections";
 
 type Feature = { href: string; icon: SymbolName; image?: string; title: string; description: string; tone: string };
 
-// 目前開放刷題區與單字區（單字區於 2026-12-12 恢復，Wei：單字總匯要留著；
+// 目前開放題庫大雜燴與單字區（單字區於 2026-12-12 恢復，Wei：單字總匯要留著；
+// 段考專區列表頁已於 2026-12-14 移除，試卷都在題庫大雜燴裡；
 // 線上課程卡片已於 2026-12-12 隱藏）。
 // 其他學生端功能只是隱藏、沒有刪除，程式碼與路由都還在，
 // 日後 Wei 說要加回時再把卡片加回來。
 const FEATURES: Feature[] = [
-  { href: "/exam-hubs", icon: "school", title: "刷題區", description: "依學校、學制與年級顯示目前開放的段考刷題內容", tone: "teal" },
+  { href: "/question-bank", icon: "archive", title: "題庫大雜燴", description: "依年級、學期與段別顯示目前開放的段考試卷，學測歷屆也在這裡", tone: "teal" },
   { href: "/exam-vocabulary", icon: "tag", title: "單字區", description: "段考單字範圍，記憶卡、測驗與模擬考", tone: "sky" },
 ];
 
@@ -57,7 +58,7 @@ export default function FeaturesPage() {
       <header className="mb-4 border-b border-[#E2E8F0] pb-4">
         <p className="text-[11px] font-semibold uppercase tracking-[.22em] text-[#0B6FA4]/80">StudyNova</p>
         <h1 className="mt-1 text-2xl font-black tracking-tight text-[#1E293B] sm:text-3xl">功能總覽</h1>
-        <p className="mt-1 text-sm text-muted">目前開放刷題區與單字區。</p>
+        <p className="mt-1 text-sm text-muted">目前開放題庫大雜燴與單字區。</p>
       </header>
       <section aria-label="StudyNova 功能列表" className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
         {FEATURES.map((feature) => (

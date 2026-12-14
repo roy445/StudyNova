@@ -70,10 +70,14 @@ function buildStudentNav(): StudentNavItem[] {
 
 
 
-/** 學測歷屆在題庫裡面，所以在 /gsat 時亮的是「題庫大雜燴」。 */
+/**
+ * 學測歷屆與單份段考試卷都在題庫裡面，所以在 /gsat 或
+ * /exam-hubs/:id（試卷頁／學習報表）時亮的是「題庫大雜燴」。
+ * 段考專區列表頁已移除（Wei 2026-12-14），導覽列本來就沒有它的入口。
+ */
 function isStudentNavActive(pathname: string, href: string): boolean {
   if (pathname === href || pathname.startsWith(`${href}/`)) return true;
-  return href === "/question-bank" && (pathname === "/gsat" || pathname.startsWith("/gsat/"));
+  return href === "/question-bank" && (pathname === "/gsat" || pathname.startsWith("/gsat/") || pathname.startsWith("/exam-hubs/"));
 }
 
 const FEATURE_BY_PATH: Record<string, string> = { "/learning": "learning", "/solve": "solve", "/ai": "ai", "/compress": "compress", "/export": "export", "/essay": "essay", "/study": "study", "/learning-workspace": "learning-workspace", "/study-plan": "study-plan", "/english-reader": "english-reader", "/weekly": "weekly", "/challenge": "challenge", "/online-pk": "online-pk", "/grades": "grades", "/report": "report", "/admin": "admin", "/profile": "profile", "/dashboard": "dashboard" };

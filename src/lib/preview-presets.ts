@@ -86,7 +86,7 @@ export const PREVIEW_PRESET_GROUPS: PreviewPresetGroup[] = [
     label: "考試與活動",
     description: "段考、隨堂考、挑戰與 PK",
     items: [
-      { label: "段考專區", path: "/exam-hubs" },
+      { label: "題庫大雜燴", path: "/question-bank" },
       { label: "歷屆試題", path: "/previous-exams" },
       { label: "每週小考", path: "/weekly" },
       { label: "好友挑戰", path: "/challenge" },

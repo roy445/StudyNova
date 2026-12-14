@@ -267,7 +267,7 @@ const handlers: Record<JobName, (payload: JobPayload) => Promise<string>> = {
           kind: "exam_date_reminder",
           title: examDay ? "今天考試，祝你拿高分" : "你應該準備好了吧？",
           body: examDay ? `${student.displayName}，今天是「${policy.examName}」的考試日。相信你的準備，祝你考試順利、穩穩拿高分！` : `${student.displayName}，明天就是「${policy.examName}」了。再複習一次重點、早點休息，你應該準備好了吧？`,
-          link: "/exam-hubs",
+          link: "/question-bank",
           dedupeKey: `exam-date:${policy.id}:${student.userId}:${policy.examDate}:${examDay ? "day" : "eve"}`,
           push: true,
         });

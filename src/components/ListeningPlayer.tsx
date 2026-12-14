@@ -482,7 +482,7 @@ export default function ListeningPlayer({
     <div className="space-y-3" onContextMenu={(e) => e.preventDefault()}>
       <audio
         ref={audioRef}
-        preload="metadata"
+        preload="none"
         controlsList="nodownload"
         onEnded={handleAudioEnded}
         onTimeUpdate={handleAudioTimeUpdate}

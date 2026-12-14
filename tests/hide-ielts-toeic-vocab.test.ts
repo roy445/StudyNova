@@ -93,12 +93,12 @@ describe("restore vocabulary (2026-12-12, Wei: 單字總匯要留著）: 單字�
     expect(dashboard).toContain('variant="game-gold"');
   });
 
-  it("the features page shows 刷題區 and 單字區", () => {
+  it("the features page shows 題庫大雜燴 and 單字區", () => {
     const features = read("src/app/(app)/features/page.tsx");
-    expect(features).toContain('title: "刷題區"');
+    expect(features).toContain('title: "題庫大雜燴"');
     expect(features).toContain('title: "單字區"');
     expect(features).toContain("/exam-vocabulary");
-    expect(features).toContain("目前開放刷題區與單字區");
+    expect(features).toContain("目前開放題庫大雜燴與單字區");
   });
 
   it("the guest landing has the vocab card and 背單字 copy again", () => {

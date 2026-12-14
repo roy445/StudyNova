@@ -106,9 +106,10 @@ describe("question bank all-grades wiring (server + page)", () => {
   it("opening a single hub (detail / questions / timed / export) resolves any grade — otherwise bank cards 404", () => {
     const routes = read("src/server/routes/exam-hub-routes.ts");
     const anyGrade = routes.match(/matchingUserHubs\(user\.userId, \{ grade: null \}\)/g) ?? [];
-    // detail, questions, timed-start, timed-attempt, timed-judge, timed-abandon,
-    // my-usage/export, my-attempts, my-attempt report, my-attempt report export
-    expect(anyGrade.length).toBe(10);
+    // detail, questions, timed-start, timed-attempt, timed-judge, timed-analysis,
+    // timed-abandon, my-usage/export, my-attempts, my-attempt report,
+    // my-attempt report export
+    expect(anyGrade.length).toBe(11);
   });
 
   it("the default (no ?grade=) still scopes the list to the viewer's own grade", () => {

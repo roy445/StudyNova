@@ -30,31 +30,16 @@ import { ZoneHeader } from "@/components/brand";
 import { FILL_BLANK_MARKER, type FillBlankClient } from "@/lib/question-types";
 import { ExamHeader, ExamNotice, ExamOptionImage, ExamQuestionImage, QuestionNumberButton, QuestionNumberLegend, useExamMode } from "@/components/exam-mode";
 import { examKindForHub, formatExamClock, isImageOption, resolveExamDurationSeconds } from "@/lib/exam-mode";
+import { PostExamReviewSection, type PostExamQuota, type PostExamReviewItem } from "@/components/post-exam-review";
 
 type Question = { id: string; type: string; stem: string; options: string[]; points: number; estimatedSeconds: number; images?: Array<{ src: string; alt: string }>; pickCount?: number; blanks?: FillBlankClient[]; wordBank?: string[] };
 type HubControls = { name: string; examNumber: string; targetScore: number; announcement: string; allowTimedExam: boolean; allowScoreAnalysis: boolean; formalScope?: { kind?: string; timeLimitSeconds?: number } | null };
 type TranslationResult = { questionId: string; studentAnswer: string; referenceAnswer: string; maxPoints: number; status: "judging" | "judged" | "unjudged" | "unanswered"; score?: number | null; reason?: string | null; comment?: string | null; wrongWords?: Array<{ written: string; correct: string }>; suggestions?: string[] };
 type EssayResult = { questionId: string; studentAnswer: string; rubric: string; maxPoints: number };
-type PerQuestionReview = {
-  questionId: string;
-  number: number;
-  type: string;
-  topic: string;
-  stem: string;
-  answered: boolean;
-  correct: boolean | null;
-  earnedPoints: number;
-  points: number;
-  studentAnswer: string | string[];
-  correctAnswer: string[];
-  blankAnswers?: string[][];
-  isFreePoint?: boolean;
-  explanation: string;
-  hasDetailedExplanation: boolean;
-};
+type PerQuestionReview = PostExamReviewItem;
 
 type NovaReward = { earned: number; balance: number; dailyCapReached: boolean } | null;
-type TimedResult = { novaReward?: NovaReward; score: number | null; total: number | null; percentage: number | null; analysisEnabled: boolean; translations?: TranslationResult[]; translationTotal?: number; essays?: EssayResult[]; freePoints?: Array<{ questionNumber: number; letter: string; answer: string; points: number }>; perQuestion?: PerQuestionReview[] | null };
+type TimedResult = { novaReward?: NovaReward; analysisQuota?: PostExamQuota; score: number | null; total: number | null; percentage: number | null; analysisEnabled: boolean; translations?: TranslationResult[]; translationTotal?: number; essays?: EssayResult[]; freePoints?: Array<{ questionNumber: number; letter: string; answer: string; points: number }>; perQuestion?: PerQuestionReview[] | null };
 
 type PaletteState = "current" | "answered" | "skipped" | "unanswered";
 
@@ -347,77 +332,6 @@ function EssayReviewSection({ items }: { items: EssayResult[] }) {
   );
 }
 
-const TYPE_LABELS: Record<string, string> = {
-  single: "單選題",
-  multiple: "多選題",
-  fill: "填空題",
-  truefalse: "是非題",
-  short: "簡答題",
-  reading: "閱讀題",
-  translation: "翻譯題",
-  essay: "作文",
-};
-
-function formatReviewAnswer(value: string | string[] | undefined): string {
-  if (Array.isArray(value)) return value.filter(Boolean).join("、") || "未作答";
-  return value && value.trim() ? value : "未作答";
-}
-
-/**
- * 逐題檢討 (Wei 2026-12-13): every auto-scored question with the student's
- * answer, the correct answer, and its 詳解. The stored explanation is
- * only a minimal answer fact for the papers imported so far, so the
- * section shows that fact as 「正確答案」 and honestly says
- * 「尚無詳細解析」 when there is no detailed text — never a fabricated
- * explanation. Translation/essay rows are not listed here (they have
- * their own review sections); only their per-question rows are skipped.
- */
-function PerQuestionReviewSection({ items }: { items: PerQuestionReview[] }) {
-  const reviewable = items.filter((item) => item.type !== "translation" && item.type !== "essay");
-  const [showAll, setShowAll] = useState(false);
-  if (!reviewable.length) return null;
-  const wrongFirst = [...reviewable].sort((a, b) => Number(a.correct === true) - Number(b.correct === true) || a.number - b.number);
-  const visible = showAll ? wrongFirst : wrongFirst.slice(0, 10);
-  return (
-    <Card title="逐題檢討" subtitle="每題的作答、正確答案與詳解">
-      <div className="space-y-4">
-        {visible.map((item) => (
-          <div key={item.questionId} className="rounded-2xl border border-[var(--mint-line)] p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-bold">第 {item.number} 題 · {TYPE_LABELS[item.type] ?? item.type}</p>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${item.correct === true ? "bg-[var(--mint-teal-soft)] text-[#0b6e5d]" : item.answered ? "bg-red-50 text-[#b91c1c]" : "bg-slate-100 text-muted"}`}>
-                {item.correct === true ? `答對（${item.earnedPoints}/${item.points} 分）` : item.answered ? `答錯（${item.earnedPoints}/${item.points} 分）` : `未作答（0/${item.points} 分）`}
-              </span>
-              {item.isFreePoint && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-[#92400e]">此題送分</span>}
-            </div>
-            <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7">{item.stem}</p>
-            <div className="mt-3 space-y-1 text-sm leading-7">
-              <p><span className="text-xs font-bold text-muted">你的答案：</span><span className={item.correct === true ? "" : "font-semibold text-[#b91c1c]"}>{formatReviewAnswer(item.studentAnswer)}</span></p>
-              <p><span className="text-xs font-bold text-muted">正確答案：</span><span className="font-semibold">{item.blankAnswers ? item.blankAnswers.map((answers) => answers.join(" 或 ")).join("；") : formatReviewAnswer(item.correctAnswer)}</span></p>
-            </div>
-            <div className="mt-3">
-              <p className="text-xs font-bold text-muted">詳解</p>
-              {item.hasDetailedExplanation ? (
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-7">{item.explanation}</p>
-              ) : item.explanation.trim() ? (
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-7">{item.explanation}</p>
-              ) : (
-                <p className="mt-1 text-sm leading-7 text-muted">尚無詳細解析</p>
-              )}
-            </div>
-          </div>
-        ))}
-        {wrongFirst.length > 10 && (
-          <Button variant="outline" onClick={() => setShowAll((value) => !value)}>
-            {showAll ? "收起" : `查看全部 ${wrongFirst.length} 題`}
-          </Button>
-        )}
-      </div>
-    </Card>
-  );
-}
-
-
 export default function ExamHubDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -436,6 +350,10 @@ export default function ExamHubDetailPage() {
   const [exportFormat, setExportFormat] = useState("csv");
   const [translationResults, setTranslationResults] = useState<TranslationResult[] | null>(null);
   const [judgingTranslations, setJudgingTranslations] = useState(false);
+  const [analysisItems, setAnalysisItems] = useState<PostExamReviewItem[] | null>(null);
+  const [analysisQuota, setAnalysisQuota] = useState<PostExamQuota>(null);
+  const [generatingAnalysis, setGeneratingAnalysis] = useState(false);
+  const [analysisNotice, setAnalysisNotice] = useState<string | null>(null);
   const [lastSessionId, setLastSessionId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -527,6 +445,23 @@ export default function ExamHubDetailPage() {
     }
   }
 
+  /** Generate AI 解析 + 評語 for the next batch (explicit tap, 1 quota unit). */
+  async function generateAnalysis() {
+    if (!lastSessionId || generatingAnalysis) return;
+    setGeneratingAnalysis(true);
+    setAnalysisNotice(null);
+    try {
+      const result = await apiPost<{ items: PostExamReviewItem[]; pendingCount: number; charged: boolean; quota: PostExamQuota; notice: string | null }>(`/exam-hubs/${params.id}/timed-analysis`, { sessionId: lastSessionId });
+      setAnalysisItems(result.items);
+      setAnalysisQuota(result.quota);
+      setAnalysisNotice(result.notice);
+    } catch (err) {
+      setAnalysisNotice(err instanceof Error ? err.message : "產生解析失敗，請稍後再試。");
+    } finally {
+      setGeneratingAnalysis(false);
+    }
+  }
+
   async function startTimed() {
     if (starting || timed) return;
     setStarting(true);
@@ -550,6 +485,9 @@ export default function ExamHubDetailPage() {
       setTimedResult(null);
       setTranslationResults(null);
       setJudgingTranslations(false);
+      setAnalysisItems(null);
+      setAnalysisQuota(null);
+      setAnalysisNotice(null);
     } catch (err) {
       toast.push("error", err instanceof Error ? err.message : "無法開始限時段考");
     } finally {
@@ -564,6 +502,9 @@ export default function ExamHubDetailPage() {
     try {
       const response = await apiPost<TimedResult>(`/exam-hubs/${params.id}/timed-attempt`, { sessionId, answers: timedAnswers, durationSeconds: timed.timeLimitSeconds - remaining });
       setTimedResult(response);
+      setAnalysisItems((response.perQuestion ?? []).filter((item) => item.type !== "translation" && item.type !== "essay"));
+      setAnalysisQuota(response.analysisQuota ?? null);
+      setAnalysisNotice(null);
       if (response.novaReward) announceNovaBalance(response.novaReward.balance);
       setTimed(null);
       setLastSessionId(sessionId);
@@ -595,7 +536,7 @@ export default function ExamHubDetailPage() {
       await apiPost(`/exam-hubs/${params.id}/timed-abandon`, { sessionId: timed.sessionId });
       setTimed(null);
       setConfirmEnd(false);
-      router.push("/exam-hubs");
+      router.push("/question-bank");
     } catch (err) {
       toast.push("error", err instanceof Error ? err.message : "無法結束測驗，請再試一次");
     } finally {
@@ -815,8 +756,14 @@ export default function ExamHubDetailPage() {
         </Card>
       )}
 
-      {timedResult?.perQuestion && timedResult.perQuestion.length > 0 && (
-        <PerQuestionReviewSection items={timedResult.perQuestion} />
+      {analysisItems && analysisItems.length > 0 && (
+        <PostExamReviewSection
+          items={analysisItems}
+          quota={analysisQuota}
+          generating={generatingAnalysis}
+          notice={analysisNotice}
+          onGenerate={() => void generateAnalysis()}
+        />
       )}
 
       {translationResults && translationResults.length > 0 && (

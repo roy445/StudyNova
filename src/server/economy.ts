@@ -406,6 +406,19 @@ export async function consumeFeature(userId: string, feature: string, units = 1,
   return featureState(userId, feature);
 }
 
+/**
+ * Give back one unit consumed by consumeFeature when the work it paid
+ * for produced nothing (e.g. post-exam AI analysis generated zero
+ * questions). Best-effort and clamped at zero; never throws.
+ */
+export async function refundFeatureUnit(userId: string, feature: string): Promise<void> {
+  await db
+    .update(featureUsage)
+    .set({ count: sql`greatest(0, ${featureUsage.count} - 1)` })
+    .where(and(eq(featureUsage.userId, userId), eq(featureUsage.feature, feature), eq(featureUsage.usageDate, todayStr())))
+    .catch(() => undefined);
+}
+
 /* ------------------------------------------------------- AVATAR CHANGE LIMIT */
 
 /** Feature key used to count avatar changes in feature_usage (Taipei day). */

@@ -113,7 +113,7 @@ export function Leaderboard({ data, loading, error, onRetry, board, onBoardChang
         {error && <ErrorState message={error} onRetry={onRetry} />}
         {!loading && !error && data && (data.entries.length === 0 ? (
           <EmptyState icon="🏆" title="這個榜還沒有人上榜" hint="完成題庫、每日簽到、分享好友都能累積積分。"
-            action={<Link href="/exam-hubs"><Button>去刷題</Button></Link>} />
+            action={<Link href="/question-bank"><Button>去刷題</Button></Link>} />
         ) : (
           <>
             <p className="mb-3 text-xs text-muted tabular-nums">共 {data.totalUsers} 位同學上榜</p>
