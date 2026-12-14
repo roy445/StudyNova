@@ -23,7 +23,7 @@ export default function CustomizationRuntime() {
     let cancelled = false;
     const apply = async () => {
       try {
-        const response = await fetch("/api/v1/customization/active", { credentials: "same-origin", cache: "no-store", headers: clientVersionHeaders() });
+        const response = await fetch("/api/v1/customization/active", { credentials: "same-origin", headers: clientVersionHeaders() });
         if (!response.ok) return;
         const payload = (await response.json()) as { categories?: ActiveCategory[] };
         if (cancelled) return;

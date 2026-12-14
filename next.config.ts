@@ -142,6 +142,10 @@ const nextConfig: NextConfig = {
       // The service worker must always revalidate so PWA updates land.
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "public, max-age=0, must-revalidate" }] },
       { source: "/manifest.webmanifest", headers: [{ key: "Cache-Control", value: "public, max-age=3600" }] },
+      // Root-level public images/PDFs (exam figures, zone logos, TOEIC photos)
+      // were NOT covered by the folder rules above and revalidated at origin
+      // on every view (2026-12-14 emergency audit).
+      { source: "/:file(.*\\.(?:png|jpg|jpeg|webp|avif|svg|ico|pdf))", headers: [{ key: "Cache-Control", value: PUBLIC_ASSET_CACHE }] },
     ];
   },
 };

@@ -45,7 +45,7 @@ export default function GiftRain() {
       if (stopped) return;
       void check();
     }, 3000);
-    const poll = window.setInterval(() => void check(), 60_000);
+    const poll = window.setInterval(() => { if (document.visibilityState === "visible") void check(); }, 300_000);
     return () => {
       stopped = true;
       cancelIdle();

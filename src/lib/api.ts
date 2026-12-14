@@ -37,6 +37,11 @@ export class ApiRequestError extends Error {
 // fresh. Explicit reloads bypass the cache (see useApi.reload) so a user
 // who taps "再試一次" always gets a live answer.
 const GET_CACHE_TTL_MS = 60_000;
+// Slow-changing catalogues stay client-cached 5 minutes: every refetch is a
+// function invocation + origin transfer, and these lists do not change
+// minute-to-minute. Balances/notifications keep the 60s default.
+const LONG_CACHE_PREFIXES = ["/announcements", "/exam-hubs", "/exam-vocabulary", "/vocabulary", "/feature-gates", "/releases", "/support/faq", "/customization", "/giftbox/live", "/leaderboard"];
+function ttlFor(path: string) { return LONG_CACHE_PREFIXES.some((p) => path.startsWith(p)) ? 300_000 : GET_CACHE_TTL_MS; }
 const GET_CACHE = new Map<string, { expiresAt: number; value: unknown }>();
 const GET_INFLIGHT = new Map<string, Promise<unknown>>();
 const LAST_SHELL_REFRESH = new Map<string, number>();
@@ -103,9 +108,9 @@ export async function apiGet<T>(path: string, options: { fresh?: boolean } = {})
   const inflight = fresh ? undefined : GET_INFLIGHT.get(path);
   if (inflight) return inflight as Promise<T>;
   const request = (async () => {
-    const res = await fetch(`/api/v1${path}`, { credentials: "same-origin", cache: "no-store", headers: clientVersionHeaders() });
+    const res = await fetch(`/api/v1${path}`, { credentials: "same-origin", headers: clientVersionHeaders() });
     const value = await parse<T>(res);
-    if (!fresh) GET_CACHE.set(path, { expiresAt: Date.now() + GET_CACHE_TTL_MS, value });
+    if (!fresh) GET_CACHE.set(path, { expiresAt: Date.now() + ttlFor(path), value });
     return value;
   })();
   if (!fresh) GET_INFLIGHT.set(path, request);
@@ -116,8 +121,10 @@ export async function apiGet<T>(path: string, options: { fresh?: boolean } = {})
   }
 }
 
-export async function apiSend<T>(path: string, method: "POST" | "PATCH" | "PUT" | "DELETE", body?: unknown): Promise<T> {
-  GET_CACHE.clear();
+export async function apiSend<T>(path: string, method: "POST" | "PATCH" | "PUT" | "DELETE", body?: unknown, options: { keepCache?: boolean } = {}): Promise<T> {
+  // Analytics/presence beacons must not wipe the GET cache: they fire on
+  // page views and forced every shell panel to refetch from origin.
+  if (!options.keepCache) GET_CACHE.clear();
   const headers = new Headers(clientVersionHeaders());
   if (!(body instanceof FormData)) headers.set("content-type", "application/json");
   const res = await fetch(`/api/v1${path}`, {
@@ -139,7 +146,7 @@ export function trackAnalytics(eventName: string, data: { route?: string; durati
   try {
     const sessionKey = clientSessionKey();
     if (!sessionKey) return;
-    void apiPost("/analytics/events", { events: [{ eventName, sessionKey, route: data.route ?? window.location.pathname, durationMs: data.durationMs ?? null, metadata: data.metadata ?? {} }] }).catch(() => undefined);
+    void apiSend("/analytics/events", "POST", { events: [{ eventName, sessionKey, route: data.route ?? window.location.pathname, durationMs: data.durationMs ?? null, metadata: data.metadata ?? {} }] }, { keepCache: true }).catch(() => undefined);
   } catch {
     /* analytics must never affect the learning experience */
   }

@@ -162,7 +162,7 @@ export default function AnnouncementDetail({ id, guest = false }: { id: string; 
         {image && !imageBroken && (
           // eslint-disable-next-line @next/next/no-img-element -- 公告圖片是後台填的任意網址，無法用 next/image 最佳化
           <img
-            src={image}
+            src={image.startsWith("/") ? `/_next/image?url=${encodeURIComponent(image)}&w=1080&q=75` : image}
             alt={item.title}
             className="max-h-80 w-full bg-[#f4faf9] object-contain"
             loading="lazy"

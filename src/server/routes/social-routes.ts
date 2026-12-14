@@ -791,10 +791,12 @@ export const routes: RouteDef[] = [
       if (!objectId) throw notFound("這個分享沒有檔案產物");
       const owner = await objectOwner(objectId);
       if (!owner || owner.userId !== row.userId) throw forbidden("分享檔案權限不正確");
+      const etag = `"${objectId}"`;
+      if ((row.visibility === "public" || row.visibility === "link") && ctx.req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: { etag, "cache-control": "public, max-age=86400, s-maxage=604800, immutable" } });
       const object = await readObject(objectId);
       await db.insert(shareAnalytics).values({ shareId: row.id, eventType: "imageDownloaded", userId: ctx.user?.userId ?? null, metadata: { mimeType: object.mimeType } });
-      const cacheControl = row.visibility === "public" || row.visibility === "link" ? "public, max-age=300" : "private, no-store";
-      return new Response(new Uint8Array(object.data), { headers: { "content-type": object.mimeType, "cache-control": cacheControl, "content-disposition": `inline; filename="${encodeURIComponent(object.filename)}"`, "x-content-type-options": "nosniff" } });
+      const cacheControl = row.visibility === "public" || row.visibility === "link" ? "public, max-age=86400, s-maxage=604800, immutable" : "private, no-store";
+      return new Response(new Uint8Array(object.data), { headers: { etag, "content-type": object.mimeType, "cache-control": cacheControl, "content-disposition": `inline; filename="${encodeURIComponent(object.filename)}"`, "x-content-type-options": "nosniff" } });
     },
   }),
 

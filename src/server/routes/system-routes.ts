@@ -51,6 +51,7 @@ export const routes: RouteDef[] = [
     // Published theme tokens are non-sensitive public configuration. This must
     // remain readable while the application is restoring an expired session.
     auth: "none",
+    cacheControl: "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
     handler: async () => {
       const categories = await db.select().from(customizationCategories).where(and(eq(customizationCategories.enabled, true), eq(customizationCategories.status, "published"))).orderBy(customizationCategories.sortOrder);
       const versions = await db.select().from(customizationVersions).where(eq(customizationVersions.status, "published"));

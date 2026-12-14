@@ -1,5 +1,5 @@
 /* StudyNova service worker – push notifications + offline-first learning shell */
-const CACHE = "studynova-v5";
+const CACHE = "studynova-v6";
 const API_CACHE = "studynova-api-v1";
 const QUEUE_DB = "studynova-offline-queue";
 const QUEUE_STORE = "requests";
@@ -105,6 +105,18 @@ self.addEventListener("fetch", (event) => {
   // offline queue (IndexedDB) and never replay them later.
   if (url.pathname.startsWith("/api/v1/auth/") && request.method !== "GET") {
     event.respondWith(fetch(request, { cache: "no-store" }).catch(() => new Response(JSON.stringify({ ok: false, error: { code: "SN-OFFLINE-001", message: "目前離線，請連線後再試。" } }), { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } })));
+    return;
+  }
+  // Hashed build assets + public images: cache-first so repeat visits and
+  // PWA launches do not re-download from origin (Fast Origin Transfer).
+  if (request.method === "GET" && (url.pathname.startsWith("/_next/static/") || /\.(?:png|jpg|jpeg|webp|avif|svg|ico|woff2?)$/.test(url.pathname))) {
+    event.respondWith(caches.open(CACHE).then(async (cache) => {
+      const hit = await cache.match(request);
+      if (hit) return hit;
+      const response = await fetch(request);
+      if (response.ok) void cache.put(request, response.clone());
+      return response;
+    }));
     return;
   }
   if (url.pathname.startsWith("/api/v1/") && ["POST", "PUT", "PATCH"].includes(request.method)) {

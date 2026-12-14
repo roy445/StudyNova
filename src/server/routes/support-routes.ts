@@ -63,6 +63,7 @@ export const routes: RouteDef[] = [
     method: "GET",
     path: "/support/error-codes",
     auth: "none",
+    cacheControl: "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
     handler: async (ctx) => {
       const code = ctx.query.get("code");
       if (code) {
@@ -86,6 +87,7 @@ export const routes: RouteDef[] = [
     method: "GET",
     path: "/support/faq",
     auth: "none",
+    cacheControl: "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
     handler: async (ctx) => {
       const q = (ctx.query.get("q") ?? "").trim();
       const like = `%${q}%`;

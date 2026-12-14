@@ -25,11 +25,14 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
   if (!signedOk && !ownerOk && !adminOk) return new Response("Forbidden", { status: 403 });
 
+  const etag = `"${id}"`;
+  if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: { etag, "cache-control": "private, max-age=86400, immutable" } });
   const obj = await readObject(id);
   return new Response(new Uint8Array(obj.data), {
     headers: {
       "content-type": obj.mimeType,
-      "cache-control": "private, max-age=300",
+      etag,
+      "cache-control": "private, max-age=86400, immutable",
       "content-disposition": `inline; filename="${encodeURIComponent(obj.filename)}"`,
       "x-content-type-options": "nosniff",
     },
