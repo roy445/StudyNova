@@ -165,11 +165,11 @@ describe("canvas note images", () => {
     expect(colors.has("255,255,255")).toBe(true); // 白底
     expect(colors.has("30,41,59")).toBe(true); // 墨色文字 #1e293b
     expect(colors.has("14,159,138")).toBe(true); // 薄荷綠徽章 #0e9f8a
-    expect(colors.has("226,232,240")).toBe(true); // 橫線 #e2e8f0
-    // 標準螢光黃 #fff3a6 以 0.72 透明度畫在白底上 → (255,246,191) 附近
+    expect(colors.has("234,247,245")).toBe(true); // 分區淡薄荷底 #eaf7f5（Wei 2026-12-14 分大區）
+    // 標準螢光黃 #fff3a6 畫在重點詞上（分區版面）
     const hasYellowBand = [...colors.keys()].some((c) => {
       const [r, g, b] = c.split(",").map(Number);
-      return r === 255 && g >= 244 && g <= 248 && b >= 189 && b <= 193;
+      return r >= 250 && g >= 238 && g <= 248 && b >= 160 && b <= 185;
     });
     expect(hasYellowBand).toBe(true);
     // 舊暖紙底 #fffef7 (255,254,247) 不再是大面積底色；螢光帶圓角抗鋸齒可能殘留極少量

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { shouldShowArtifactPreview } from "@/lib/novi-output-intent";
 
 /**
  * AI 產物（手寫筆記／心智圖／PDF）的結果顯示。
@@ -37,9 +38,27 @@ export function getArtifactView(payload: ArtifactResultPayload) {
     typeof metadata.filename === "string" && metadata.filename
       ? metadata.filename
       : "studynova-單字圖片卡.png";
+  const images = Array.isArray(p.images)
+    ? p.images.flatMap((item) => {
+        const image = item as { openUrl?: unknown; filename?: unknown; title?: unknown };
+        return typeof image.openUrl === "string" && image.openUrl
+          ? [{ openUrl: image.openUrl, filename: typeof image.filename === "string" ? image.filename : filename, title: typeof image.title === "string" ? image.title : cardTitle }]
+          : [];
+      })
+    : openUrl && isImage
+      ? [{ openUrl, filename, title: cardTitle }]
+      : [];
   return {
     /** 是不是圖片產物（PNG 手寫筆記／心智圖）；PDF 不是。 */
     isImage,
+    /** 分頁圖片清單（內容多時多張，依序顯示）。 */
+    images,
+    /** 圖片結果不顯示內文預覽，避免圖片下面再倒一份文字。 */
+    showPreview: shouldShowArtifactPreview({
+      isImage,
+      intent: typeof p.outputIntent === "string" ? p.outputIntent : null,
+      preview: typeof p.preview === "string" ? p.preview : null,
+    }),
     /** Pro 才能下載／讀取檔案（/api/files 會對非 Pro 回 402）。 */
     downloadable: p.downloadable === true,
     openUrl,
@@ -139,5 +158,29 @@ export function ArtifactImageCard({
         點一下圖片可以分享或下載
       </span>
     </button>
+  );
+}
+
+
+/** 分頁圖片依序顯示，每張點一下分享或下載，沒有額外按鈕。 */
+export function ArtifactImageGallery({
+  images,
+  onShare,
+}: {
+  images: Array<{ openUrl: string; filename: string; title: string }>;
+  onShare: (imageUrl: string, filename: string) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      {images.map((image) => (
+        <ArtifactImageCard
+          key={image.openUrl}
+          imageUrl={image.openUrl}
+          filename={image.filename}
+          title={image.title}
+          onShare={onShare}
+        />
+      ))}
+    </div>
   );
 }

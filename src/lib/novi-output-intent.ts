@@ -1,0 +1,118 @@
+/**
+ * Novi 輸出意圖判斷（Wei 2026-12-14）。
+ *
+ * 學生只說「生成圖片」時，Novi 卻同時丟出一整張文字重點卡；圖片裡又是
+ * 塞滿小字的編號清單。意圖不能只靠提示詞拜託模型自律，伺服器要在存訊息
+ * 前強制收斂：只要圖片就只給圖片＋一句話，只要文字就不要偷做產物，
+ * 沒指定格式的文章分析先給精簡重點並詢問要不要圖片，不要兩份都倒出來。
+ */
+
+export type NoviOutputIntentKind =
+  | "image_only"
+  | "text_only"
+  | "image_and_text"
+  | "pdf"
+  | "note"
+  | "mind_map"
+  | "unspecified";
+
+export type NoviOutputIntent = {
+  kind: NoviOutputIntentKind;
+  wantsImage: boolean;
+  wantsText: boolean;
+  wantsPdf: boolean;
+  wantsSummary: boolean;
+  wantsTranslation: boolean;
+  wantsStandards: boolean;
+  articleAnalysis: boolean;
+};
+
+const IMAGE_PATTERN = /生成圖片|做成圖片|圖片就好|只要圖片|給我圖片|圖片卡|做成圖|生圖|生成圖|畫一張|手寫.*圖|手繪|插圖|圖像|\bimage\b/i;
+const NO_IMAGE_PATTERN = /不要圖片|不用圖片|別做圖片|不要做圖|不用做圖|不要圖|no image/i;
+const TEXT_ONLY_PATTERN = /只要文字|文字就好|文字版|用文字(?:就好|回答|整理)?|直接打字|打字就好|不要檔案|不用檔案/i;
+const BOTH_PATTERN = /(圖片|圖).{0,8}(和|跟|加|以及|也要|都要).{0,8}(文字|說明|重點)|文字.{0,8}(和|跟|加|以及|也要|都要).{0,8}(圖片|圖)|兩個都要|圖片和文字|文字和圖片/i;
+const PDF_PATTERN = /PDF|ＰＤＦ|做成檔案|匯出檔案|下載檔案/i;
+const MIND_MAP_PATTERN = /心智圖|思維導圖|mind\s*map/i;
+const NOTE_PATTERN = /整理成筆記|做成筆記|存成筆記|加入筆記|筆記就好/i;
+const SUMMARY_PATTERN = /摘要|總結|重點整理|翻譯摘要|大意/i;
+const TRANSLATION_PATTERN = /翻譯|譯文|翻成中文|英翻中|translate/i;
+const STANDARDS_PATTERN = /數字標準|體能標準|檢測標準|運動科學標準|標準數字/i;
+const ARTICLE_PATTERN = /文章|這篇|整篇|全文|passage|article/i;
+const ANALYSIS_PATTERN = /分析|重點|單字|片語|文法|整理|講解|說明/i;
+
+export function detectNoviOutputIntent(userText: string): NoviOutputIntent {
+  const text = userText ?? "";
+  const noImage = NO_IMAGE_PATTERN.test(text);
+  const wantsImage = !noImage && (IMAGE_PATTERN.test(text) || BOTH_PATTERN.test(text));
+  const wantsPdf = PDF_PATTERN.test(text);
+  const wantsText = TEXT_ONLY_PATTERN.test(text) || noImage;
+  const both = wantsImage && (BOTH_PATTERN.test(text) || (wantsText && /也要|都要|加上|另外/.test(text)));
+  const articleAnalysis = ARTICLE_PATTERN.test(text) && ANALYSIS_PATTERN.test(text);
+
+  let kind: NoviOutputIntentKind = "unspecified";
+  if (MIND_MAP_PATTERN.test(text)) kind = "mind_map";
+  else if (both) kind = "image_and_text";
+  else if (wantsImage && wantsPdf) kind = "image_and_text";
+  else if (wantsImage) kind = "image_only";
+  else if (wantsPdf) kind = "pdf";
+  else if (wantsText) kind = "text_only";
+  else if (NOTE_PATTERN.test(text)) kind = "note";
+
+  return {
+    kind,
+    wantsImage,
+    wantsText: both || wantsText,
+    wantsPdf,
+    wantsSummary: SUMMARY_PATTERN.test(text),
+    wantsTranslation: TRANSLATION_PATTERN.test(text),
+    wantsStandards: STANDARDS_PATTERN.test(text),
+    articleAnalysis,
+  };
+}
+
+export type NoviActionLike = { type?: string; payload?: Record<string, unknown>; preview?: string } | null;
+
+const SHORT_DOING_REPLY = "好，我現在就做。";
+const IMAGE_OFFER = "需要我把重點做成分區圖片嗎？";
+
+/**
+ * 伺服器端強制收斂模型回覆。模型把整份重點同時寫進 reply 和產物 body 時，
+ * 這裡直接把 reply 收成一句話；文字-only 時拿掉偷做的產物 action；
+ * 沒指定格式的文章分析不自動做產物，改成精簡文字＋詢問要不要圖片。
+ */
+export function enforceNoviOutputIntent<T extends NoviActionLike>(params: {
+  userText: string;
+  reply: string;
+  action: T;
+}): { reply: string; action: T; intent: NoviOutputIntent } {
+  const intent = detectNoviOutputIntent(params.userText);
+  let reply = params.reply;
+  let action = params.action;
+  const isArtifact = action?.type === "create_artifact";
+
+  if ((intent.kind === "image_only" || intent.kind === "pdf" || intent.kind === "mind_map") && isArtifact) {
+    reply = SHORT_DOING_REPLY;
+  } else if (intent.kind === "text_only" && isArtifact) {
+    action = null as T;
+    if (/^好，我現在就做/.test(reply.trim()) || reply.trim().length < 12) {
+      reply = "好，我直接用文字整理。";
+    }
+  } else if (intent.kind === "unspecified" && intent.articleAnalysis && isArtifact) {
+    action = null as T;
+    if (!reply.includes("圖片")) reply = `${reply.trim()}\n\n${IMAGE_OFFER}`;
+  }
+
+  return { reply, action, intent };
+}
+
+/** 圖片產物在聊天室不顯示內文預覽，避免圖片下面再倒一份文字。 */
+export function shouldShowArtifactPreview(params: {
+  isImage: boolean;
+  intent?: string | null;
+  preview?: string | null;
+}): boolean {
+  if (!params.preview?.trim()) return false;
+  if (params.isImage) return false;
+  if (params.intent === "image_only" || params.intent === "image_and_text") return false;
+  return true;
+}

@@ -38,6 +38,9 @@ import {
   type NoteLine,
 } from "./note-text";
 import { ARTIFACT_STICKERS_ENABLED, NOVI_STICKER_CATALOG, type NoviStickerKind } from "./novi-sticker-catalog";
+import { parseArtifactImageZones, type ArtifactImageZone, type ParseArtifactImageZonesOptions } from "./artifact-image-zones";
+export { parseArtifactImageZones } from "./artifact-image-zones";
+export type { ArtifactImageZone, ArtifactImageZoneItem, ArtifactImageZoneKind } from "./artifact-image-zones";
 
 export {
   assertArtifactBodyComplete,
@@ -396,89 +399,257 @@ const NOTE_COLORS = ["#fff3a6", "#d9f2ee", "#e3f3fb", "#fef3c7"]; // 網站配�
 const MINDMAP_NODE_COLORS = ["#e3f3fb", "#d9f2ee", "#fef3c7", "#ffe4e0", "#eaf7f5", "#fff3a6"]; // 心智圖節點：網站淡色循環
 
 /**
- * 手寫風格筆記圖（canvas 版）。
- * 螢光底寬度 = 實測文字寬度 + 留白；長句自動換行，不再截斷到 62 字；
- * 畫布高度依內容增長，最少 1600。
+ * 分大區筆記圖（Wei 2026-12-14）。
+ * 每個主題一個大區：彩色標題帶（WordBank／Phrase Vault／Grammar Lab／
+ * 易混淆提醒）在上，詳細條目在下。字級以手機可讀為準（內文 31px 起，
+ * 畫布 1080 寬），內容放不下就分頁成多張圖，絕不縮小字體硬塞。
+ */
+export const NOTE_IMAGE_WIDTH = 1080;
+export const NOTE_IMAGE_MAX_HEIGHT = 1350;
+export const NOTE_IMAGE_MIN_BODY_FONT = 31;
+
+type MeasuredZoneItem = {
+  zone: ArtifactImageZone;
+  termLines: string[];
+  detailLines: string[];
+  exampleLines: string[];
+  height: number;
+};
+
+function measureZoneItems(zones: ArtifactImageZone[]): MeasuredZoneItem[] {
+  const measure = createCanvas(10, 10).getContext("2d");
+  const items: MeasuredZoneItem[] = [];
+  for (const zone of zones) {
+    for (const item of zone.items) {
+      measure.font = '700 34px "StudyNova CJK"';
+      const termLines = item.term ? wrapCanvasText(measure, stripEmoji(item.term), 880) : [];
+      measure.font = '31px "StudyNova CJK"';
+      const detailLines = item.detail ? wrapCanvasText(measure, stripEmoji(item.detail), 880) : [];
+      measure.font = '28px "StudyNova CJK"';
+      const exampleLines = item.example ? wrapCanvasText(measure, stripEmoji(item.example), 840) : [];
+      const height =
+        28 +
+        termLines.length * 44 +
+        detailLines.length * 42 +
+        (exampleLines.length ? 10 + exampleLines.length * 38 : 0) +
+        18;
+      items.push({ zone, termLines, detailLines, exampleLines, height });
+    }
+  }
+  return items;
+}
+
+export function renderZonedNoteImages(
+  title: string,
+  zones: ArtifactImageZone[],
+  options: { maxPages?: number } = {},
+): { images: Buffer[]; omittedCount: number } {
+  ensureCanvasFont();
+  const cleanTitle = stripEmoji(title) || "StudyNova 重點整理";
+  const maxPages = options.maxPages ?? 6;
+  const measured = measureZoneItems(zones);
+  const headerHeight = 150;
+  const footerHeight = 72;
+  const zoneHeaderHeight = 84;
+  const zoneGap = 28;
+  const usable = NOTE_IMAGE_MAX_HEIGHT - headerHeight - footerHeight;
+
+  type PageSegment = { zone: ArtifactImageZone; items: MeasuredZoneItem[]; continued: boolean };
+  const pages: PageSegment[][] = [];
+  let page: PageSegment[] = [];
+  let used = 0;
+  let omittedCount = 0;
+
+  for (const item of measured) {
+    const last = page[page.length - 1];
+    const sameZone = last?.zone.kind === item.zone.kind;
+    const needed = item.height + (sameZone ? 0 : zoneHeaderHeight + (page.length ? zoneGap : 0));
+    if (page.length && used + needed > usable) {
+      if (pages.length + 1 >= maxPages) {
+        omittedCount += 1;
+        continue;
+      }
+      pages.push(page);
+      page = [];
+      used = 0;
+    }
+    const current = page[page.length - 1];
+    if (current?.zone.kind === item.zone.kind) {
+      current.items.push(item);
+      used += item.height;
+    } else {
+      const continued = pages.some((segments) => segments.some((segment) => segment.zone.kind === item.zone.kind));
+      page.push({ zone: item.zone, items: [item], continued });
+      used += zoneHeaderHeight + (page.length > 1 ? zoneGap : 0) + item.height;
+    }
+  }
+  if (page.length) pages.push(page);
+  if (!pages.length) pages.push([]);
+
+  const images = pages.map((segments, pageIndex) => {
+    const contentHeight = segments.reduce(
+      (sum, segment, index) =>
+        sum + zoneHeaderHeight + segment.items.reduce((itemSum, item) => itemSum + item.height, 0) + (index ? zoneGap : 0),
+      0,
+    );
+    const height = Math.min(
+      NOTE_IMAGE_MAX_HEIGHT,
+      Math.max(pages.length === 1 ? 900 : 720, headerHeight + contentHeight + footerHeight),
+    );
+    const canvas = createCanvas(NOTE_IMAGE_WIDTH, height);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#F7FBFA";
+    ctx.fillRect(0, 0, NOTE_IMAGE_WIDTH, height);
+
+    // 標題列：SN 標誌感的薄荷膠囊＋標題，頁碼在右側。
+    ctx.fillStyle = "#0E9F8A";
+    ctx.beginPath();
+    ctx.roundRect(64, 48, 92, 56, 18);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '700 30px "StudyNova CJK"';
+    ctx.textAlign = "center";
+    ctx.fillText("SN", 110, 86);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#1e293b";
+    ctx.font = '700 42px "StudyNova CJK"';
+    const titleLines = wrapCanvasText(ctx, cleanTitle, 700).slice(0, 2);
+    titleLines.forEach((line, index) => ctx.fillText(line, 176, 72 + index * 48));
+    if (pages.length > 1) {
+      ctx.fillStyle = "#64748b";
+      ctx.font = '28px "StudyNova CJK"';
+      ctx.textAlign = "right";
+      ctx.fillText(`${pageIndex + 1} / ${pages.length}`, NOTE_IMAGE_WIDTH - 64, 84);
+      ctx.textAlign = "left";
+    }
+
+    let y = headerHeight;
+    segments.forEach((segment, segmentIndex) => {
+      if (segmentIndex) y += zoneGap;
+      const zoneHeight =
+        zoneHeaderHeight + segment.items.reduce((sum, item) => sum + item.height, 0);
+      // 大區外框與淡色底。
+      ctx.fillStyle = segment.zone.softColor;
+      ctx.strokeStyle = segment.zone.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(56, y, NOTE_IMAGE_WIDTH - 112, zoneHeight, 28);
+      ctx.fill();
+      ctx.stroke();
+      // 標題帶。
+      ctx.fillStyle = segment.zone.color;
+      ctx.beginPath();
+      ctx.roundRect(56, y, NOTE_IMAGE_WIDTH - 112, 76, 28);
+      ctx.fill();
+      ctx.fillRect(56, y + 48, NOTE_IMAGE_WIDTH - 112, 28);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = '700 36px "StudyNova CJK"';
+      ctx.fillText(
+        `${segment.zone.title}｜${segment.zone.subtitle}${segment.continued ? "（續）" : ""}`,
+        92,
+        y + 52,
+      );
+      ctx.font = '26px "StudyNova CJK"';
+      ctx.textAlign = "right";
+      ctx.fillText(`${segment.items.length} 項`, NOTE_IMAGE_WIDTH - 92, y + 50);
+      ctx.textAlign = "left";
+      y += zoneHeaderHeight;
+
+      segment.items.forEach((item, itemIndex) => {
+        let itemY = y + 42;
+        item.termLines.forEach((line) => {
+          // 螢光筆只上在重點詞上（標準螢光黃）。
+          ctx.font = '700 34px "StudyNova CJK"';
+          const textWidth = ctx.measureText(line).width;
+          ctx.fillStyle = "#fff3a6";
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath();
+          ctx.roundRect(88, itemY - 32, Math.min(900, textWidth + 24), 42, 10);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = "#1e293b";
+          ctx.fillText(line, 100, itemY);
+          itemY += 44;
+        });
+        ctx.font = '31px "StudyNova CJK"';
+        ctx.fillStyle = "#334155";
+        item.detailLines.forEach((line) => {
+          ctx.fillText(line, 100, itemY);
+          itemY += 42;
+        });
+        if (item.exampleLines.length) {
+          itemY += 4;
+          ctx.strokeStyle = segment.zone.color;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(100, itemY - 28);
+          ctx.lineTo(100, itemY - 28 + item.exampleLines.length * 38);
+          ctx.stroke();
+          ctx.font = '28px "StudyNova CJK"';
+          ctx.fillStyle = "#64748b";
+          item.exampleLines.forEach((line) => {
+            ctx.fillText(line, 124, itemY);
+            itemY += 38;
+          });
+        }
+        y += item.height;
+        if (itemIndex < segment.items.length - 1) {
+          ctx.strokeStyle = "rgba(100,116,139,0.22)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(92, y - 8);
+          ctx.lineTo(NOTE_IMAGE_WIDTH - 92, y - 8);
+          ctx.stroke();
+        }
+      });
+    });
+
+    ctx.fillStyle = "#0B7A6B";
+    ctx.font = '700 26px "StudyNova CJK"';
+    ctx.fillText("StudyNova", 64, height - 34);
+    if (omittedCount && pageIndex === pages.length - 1) {
+      ctx.fillStyle = "#64748b";
+      ctx.font = '24px "StudyNova CJK"';
+      ctx.textAlign = "right";
+      ctx.fillText(`另有 ${omittedCount} 項未放進圖片`, NOTE_IMAGE_WIDTH - 64, height - 34);
+      ctx.textAlign = "left";
+    }
+    return canvas.toBuffer("image/png");
+  });
+
+  return { images, omittedCount };
+}
+
+/** 從產物 body 直接渲染分區圖片（文章預設只放單字／片語／文法／易混淆）。 */
+export function renderNoteImagesFromBody(
+  title: string,
+  body: string,
+  options: ParseArtifactImageZonesOptions = {},
+): { images: Buffer[]; zones: ArtifactImageZone[]; omittedCount: number } {
+  const zones = parseArtifactImageZones(body, options);
+  const rendered = renderZonedNoteImages(title, zones);
+  return { ...rendered, zones };
+}
+
+/**
+ * 相容舊呼叫：純條目清單也走分區版面（重點整理區），不再是編號小字清單。
  */
 export function renderNoteImageCanvas(title: string, items: string[]): Buffer {
-  ensureCanvasFont();
-  const cleanTitle = stripEmoji(title);
   const cleanItems = items.map((item) => stripEmoji(collapseSplitDigits(item))).filter(Boolean);
-  const width = 1200;
-  const titleFont = '38px "StudyNova CJK"';
-  const bodyFont = '28px "StudyNova CJK"';
-
-  // 先量好所有行，才能決定畫布高度。
-  const measure = createCanvas(10, 10).getContext("2d");
-  measure.font = titleFont;
-  const titleLines = wrapCanvasText(measure, cleanTitle, 760);
-  measure.font = bodyFont;
-  const itemLines = cleanItems.map((item) => wrapCanvasText(measure, item, 1020));
-  const bodyHeight = itemLines.reduce((sum, lines) => sum + lines.length * 62 + 24, 0);
-  const height = Math.max(1600, 210 + titleLines.length * 52 + bodyHeight + 140);
-
-  // 先算出每一行文字的 baseline，讓橫線對齊文字，不再用固定 100px 格線亂切文字。
-  const textLineYs: number[] = [];
-  titleLines.forEach((_, index) => textLineYs.push(80 + index * 52));
-  let bodyY = 210 + titleLines.length * 52;
-  itemLines.forEach((lines) => {
-    lines.forEach(() => {
-      textLineYs.push(bodyY);
-      bodyY += 62;
-    });
-    bodyY += 24;
-  });
-
-  const canvas = createCanvas(width, height);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, width, height);
-  for (const lineY of textLineYs) {
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(80, lineY + 24);
-    ctx.lineTo(1120, lineY + 24);
-    ctx.stroke();
-  }
-
-  ctx.font = titleFont;
-  ctx.fillStyle = "#1e293b";
-  titleLines.forEach((line, index) => ctx.fillText(line, 80, 80 + index * 52));
-
-  ctx.font = bodyFont;
-  let y = 210 + titleLines.length * 52;
-  cleanItems.forEach((item, index) => {
-    const lines = itemLines[index];
-    lines.forEach((line, lineIndex) => {
-      const text = lineIndex === 0 ? `${index + 1}. ${line}` : line;
-      const textWidth = ctx.measureText(text).width;
-      ctx.fillStyle = NOTE_COLORS[index % NOTE_COLORS.length];
-      ctx.globalAlpha = 0.72;
-      ctx.beginPath();
-      ctx.roundRect(88, y - 34, Math.min(1010, textWidth + 30), 36, 10);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "#1e293b";
-      ctx.fillText(text, 100, y);
-      y += 62;
-    });
-    y += 24;
-  });
-
-  ctx.fillStyle = "#0e9f8a";
-  ctx.strokeStyle = "#1e293b";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(870, 42, 240, 58, 28);
-  ctx.fill();
-  ctx.stroke();
-  ctx.font = '24px "StudyNova CJK"';
-  ctx.fillStyle = "#ffffff";
-  ctx.textAlign = "center";
-  ctx.fillText("StudyNova", 990, 78);
-  ctx.textAlign = "left";
-  return canvas.toBuffer("image/png");
+  const { images } = renderZonedNoteImages(title, [
+    {
+      kind: "keypoints",
+      title: "重點整理",
+      subtitle: "Key Points",
+      color: "#0E9F8A",
+      softColor: "#EAF7F5",
+      items: cleanItems.map((item) => {
+        const colon = item.match(/^(.{1,48}?)\s*[：:]\s*(.+)$/);
+        return colon ? { term: colon[1], detail: colon[2] } : { term: "", detail: item };
+      }),
+    },
+  ]);
+  return images[0];
 }
 
 /** 心智圖（canvas 版）：中央主題 + 最多 6 個節點，文字換行不截斷。 */

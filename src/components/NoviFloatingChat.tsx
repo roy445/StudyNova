@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { NoviAvatar } from "@/components/brand";
 import { Button } from "@/components/ui";
 import { ChatRichText } from "@/components/ChatRichText";
+import { ArtifactImageGallery, getArtifactView } from "@/components/ArtifactResult";
 import { apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api";
 import {
   collectPageText,
@@ -68,6 +69,28 @@ export default function NoviFloatingChat() {
   const [actionBusy, setActionBusy] = useState<Record<string, boolean>>({});
   const [actionFailed, setActionFailed] = useState<Record<string, string>>({});
   const listRef = useRef<HTMLDivElement>(null);
+
+  /** 點圖片分享或下載，跟 /ai 聊天室同一套行為，不加額外按鈕。 */
+  async function shareArtifactImage(imageUrl: string, filename: string) {
+    try {
+      const response = await fetch(imageUrl);
+      if (!response.ok) throw new Error("圖片載入失敗");
+      const blob = await response.blob();
+      const file = new File([blob], filename, { type: blob.type || "image/png" });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: "StudyNova 重點圖片" });
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError("圖片分享失敗，請重新整理後再試。");
+    }
+  }
   const inputRef = useRef<HTMLInputElement>(null);
 
   const pageAllowed = conv?.allowContext.includes("page") ?? false;
@@ -285,7 +308,7 @@ export default function NoviFloatingChat() {
                     {m.action && (
                       <div className="mt-2 rounded-xl border border-[#7CC7E8]/60 bg-[#E3F3FB] p-2 text-xs">
                         <p className="font-bold text-[#0B7A6B]">{ACTION_LABEL[m.action.type] ?? m.action.type}</p>
-                        {m.action.preview && <p className="mt-0.5 text-muted">{m.action.preview}</p>}
+                        {m.action.preview && !(m.action.type === "create_artifact" && m.actionStatus === "applied") && <p className="mt-0.5 text-muted">{m.action.preview}</p>}
                         {actionBusy[m.id] ? (
                           <p className="mt-1 text-[#0B7A6B]">執行中…</p>
                         ) : actionFailed[m.id] ? (
@@ -296,11 +319,22 @@ export default function NoviFloatingChat() {
                         ) : m.actionStatus === "applied" ? (
                           <div className="mt-1 flex flex-wrap items-center gap-2">
                             <span className="rounded-full bg-[#0E9F8A] px-2 py-0.5 text-[11px] font-bold text-white">已完成</span>
-                            {typeof m.action.payload?.openUrl === "string" && m.action.payload.downloadable ? (
-                              <a className="text-xs text-[#0b6fa4] underline" href={m.action.payload.openUrl} target="_blank" rel="noreferrer" download>開啟／下載</a>
-                            ) : typeof m.action.payload?.studyCenterUrl === "string" ? (
-                              <a className="text-xs text-[#0B7A6B] underline" href={m.action.payload.studyCenterUrl}>前往查看</a>
-                            ) : null}
+                            {(() => {
+                              const view = getArtifactView(m.action.payload);
+                              const images = view.isImage && view.downloadable ? view.images : [];
+                              if (images.length) {
+                                return (
+                                  <div className="basis-full">
+                                    <ArtifactImageGallery images={images} onShare={(url, name) => void shareArtifactImage(url, name)} />
+                                  </div>
+                                );
+                              }
+                              return view.downloadable && view.openUrl ? (
+                                <a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer" download>開啟／下載</a>
+                              ) : (
+                                <a className="text-xs text-[#0B7A6B] underline" href={view.studyCenterUrl}>前往查看</a>
+                              );
+                            })()}
                           </div>
                         ) : m.actionStatus === "rejected" ? (
                           <span className="mt-1 inline-block rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-bold text-muted">已拒絕</span>

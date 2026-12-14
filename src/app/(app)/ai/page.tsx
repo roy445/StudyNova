@@ -8,7 +8,7 @@ import { ApiRequestError, apiDelete, apiGet, apiPatch, apiPost, errorMessage, us
 import { ChatRichText } from "@/components/ChatRichText";
 import { MAX_AI_SOLUTION_FILES, uploadAiSolutionFiles } from "@/lib/ai-solution-upload";
 import { NoviSticker } from "@/components/NoviStickers";
-import { ArtifactImageCard, ArtifactPreviewText, getArtifactView } from "@/components/ArtifactResult";
+import { ArtifactImageGallery, ArtifactPreviewText, getArtifactView } from "@/components/ArtifactResult";
 
 type Conversation = { id: string; title: string; mode: string; archived: boolean; allowContext: string[]; contextMaterialId: string | null; updatedAt: string; contextIds?: string[]; attachments?: Array<{ id: string; originalName: string; status: string; uploadBatch: number }> };
 type Message = { id: string; conversationId?: string; role: string; content: string; attachment?: { name: string; previewUrl: string }; importance?: "normal" | "important" | "critical" | string; action: { type: string; preview?: string; payload?: Record<string, unknown> } | null; actionStatus: string; createdAt: string };
@@ -510,7 +510,7 @@ export default function AiPage() {
                       <div className="mt-2 rounded-2xl border border-[#7CC7E8]/60 bg-[#E3F3FB] p-2.5 text-xs">
                         <p className="font-medium text-[#0B7A6B]">{ACTION_LABEL[m.action.type] ?? m.action.type} {m.action.type === "create_note" && <Badge tone="gold">Nova Pro 專屬</Badge>}</p>
                         {m.action.type === "create_note" && <p className="mt-0.5 text-[11px] text-[#0B7A6B]/80">AI 建立筆記需要有效的 Nova Pro 資格，系統會在執行時再次驗證。</p>}
-                        {m.action.preview && <p className="mt-0.5 text-muted">{m.action.preview}</p>}
+                        {m.action.preview && !(m.action.type === "create_artifact" && m.actionStatus === "applied") && <p className="mt-0.5 text-muted">{m.action.preview}</p>}
                         {actionStage?.messageId === m.id ? (
                           <p className="mt-1 flex items-center gap-1.5 text-[#0B7A6B]"><span className="h-2 w-2 animate-ping rounded-full bg-[#0E9F8A]" />{actionStage.label}…</p>
                         ) : failedActions[m.id] ? (
@@ -521,11 +521,11 @@ export default function AiPage() {
                         ) : m.actionStatus === "applied" ? (
                           <div className="flex flex-wrap items-center gap-2"><Badge tone="green">已完成</Badge>{m.action.type === "create_artifact" && (() => {
                             const view = getArtifactView(m.action.payload);
-                            const imageUrl = view.isImage && view.downloadable ? view.openUrl : null;
+                            const images = view.isImage && view.downloadable ? view.images : [];
                             return (<>
-                              {imageUrl ? (<div className="basis-full"><ArtifactImageCard imageUrl={imageUrl} filename={view.filename} title={view.cardTitle} onShare={(url, name) => void shareArtifactImage(url, name)} /></div>) : null}
-                              <ArtifactPreviewText text={String(m.action.payload?.preview ?? "已完成產物整理")} />
-                              {imageUrl ? null : view.downloadable && view.openUrl ? (<a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer" download>開啟／下載</a>) : (<a className="text-xs text-[#0B7A6B] underline" href={view.studyCenterUrl}>前往學習中心預覽</a>)}
+                              {images.length ? (<div className="basis-full"><ArtifactImageGallery images={images} onShare={(url, name) => void shareArtifactImage(url, name)} /></div>) : null}
+                              {view.showPreview ? <ArtifactPreviewText text={String(m.action.payload?.preview ?? "")} /> : null}
+                              {images.length ? null : view.downloadable && view.openUrl ? (<a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer" download>開啟／下載</a>) : (<a className="text-xs text-[#0B7A6B] underline" href={view.studyCenterUrl}>前往學習中心預覽</a>)}
                               {m.action.payload?.watermarked === true && <p className="basis-full text-xs text-muted">免費預覽版含有 StudyNova 浮水印。</p>}
                             </>);
                           })()}</div>

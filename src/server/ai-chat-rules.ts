@@ -11,6 +11,9 @@
  * 2) 寫進系統提示詞的翻譯／產物規則文字。
  */
 
+import { detectNoviOutputIntent } from "@/lib/novi-output-intent";
+export { detectNoviOutputIntent, enforceNoviOutputIntent } from "@/lib/novi-output-intent";
+export type { NoviOutputIntent, NoviOutputIntentKind } from "@/lib/novi-output-intent";
 
 /** 翻譯規則：整篇翻完，不加前言、摘要、解說或分段「未完待續」。 */
 export const CHAT_TRANSLATION_RULE =
@@ -134,11 +137,33 @@ const ARTIFACT_QUALITY_RULE =
 const ARTIFACT_CLARIFY_RULE =
   "要求不清楚時先問清楚：當不知道要翻哪篇文章、要做成什麼格式、要哪些單字、要不要加什麼時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好，不要跳出確認框）。可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才直接生成。不要為了問而問，也不要因為怕浪費次數而不敢問——問清楚再做，才不會浪費生成次數。建立筆記時如果需要確認，也只用文字問，不要跳出確認框。";
 
+
+const ARTIFACT_IMAGE_ONLY_RULE =
+  "圖片-only 規則（學生只說生成圖片）：reply 只寫「好，我現在就做。」一句話，絕對不要在 reply 裡重複重點、翻譯摘要、單字表或任何長文字；內容全部只放進 create_artifact 的 body，系統只會顯示圖片。";
+
+const ARTIFACT_IMAGE_ZONE_RULE =
+  "分大區圖片規則：body 必須分成大區，每區用標題分開，順序固定為「## WordBank 單字區」「## Phrase Vault 片語寶庫」「## Grammar Lab 文法區」「## 易混淆提醒」。單字區只放單一單字，多詞片語一律放 Phrase Vault，不要混在一起；文法區放文法結構與句型；每區標題底下才是詳細條目。文章做成圖片時只放重點單字、片語、文法和相關的易混淆，不要放全文翻譯、長摘要、翻譯摘要或數字標準，除非學生明確要求摘要、翻譯或標準。條目要精簡但完整，寧可少而清楚，不要塞滿小字。";
+
+const ARTIFACT_TEXT_ONLY_RULE =
+  "文字-only 規則（學生只要文字）：不要提出 create_artifact，不要做圖片或檔案，直接用文字回答。";
+
+const ARTIFACT_BOTH_RULE =
+  "圖片＋文字規則（學生兩個都要）：reply 只放精簡文字重點，不要把圖片 body 整份複製到 reply；圖片內容放 create_artifact body 並遵守分大區規則。";
+
+const ARTIFACT_UNSPECIFIED_ARTICLE_RULE =
+  "未指定格式的文章分析規則：先用精簡文字給重點單字、片語、文法，不要自動做圖片或檔案，也不要同時倒出完整文字版和圖片版；最後問一句「需要我把重點做成分區圖片嗎？」。";
+
 /** 依學生最新一句話，產生本次產物內文的規則文字（取代寫死的產物規則段落）。 */
 export function artifactBodyRules(userText: string): string {
   const text = userText ?? "";
+  const intent = detectNoviOutputIntent(text);
   const parts = [
-    "產物規則：當學生要求把本次內容做成 PDF、手寫風格圖片、手繪重點或心智圖時，先確認要求夠不夠清楚，再決定要直接做還是先問清楚。",
+    "產物規則：當學生要求把本次內容做成 PDF、手寫風格圖片、手繪重點或心智圖時，先確認要求夠不夠清楚，再決定要直接做還是先問清楚。先判斷學生要的輸出格式並照做，不要自己加碼：只要圖片就只給圖片，只要文字就只給文字，兩個都要才兩個都給。",
+    intent.kind === "image_only" ? ARTIFACT_IMAGE_ONLY_RULE : "",
+    intent.wantsImage ? ARTIFACT_IMAGE_ZONE_RULE : "",
+    intent.kind === "text_only" ? ARTIFACT_TEXT_ONLY_RULE : "",
+    intent.kind === "image_and_text" ? ARTIFACT_BOTH_RULE : "",
+    intent.kind === "unspecified" && intent.articleAnalysis ? ARTIFACT_UNSPECIFIED_ARTICLE_RULE : "",
     ARTIFACT_KIND_RULES,
     isTranslationArtifactRequest(text) ? ARTIFACT_TRANSLATION_MODE_RULE : ARTIFACT_NOTE_MODE_RULE,
     ARTIFACT_ONE_TOPIC_RULE,
@@ -152,7 +177,7 @@ export function artifactBodyRules(userText: string): string {
     ARTIFACT_CLARIFY_RULE,
     ARTIFACT_QUALITY_RULE,
   ];
-  return parts.join("");
+  return parts.filter(Boolean).join("");
 }
 
 /**
