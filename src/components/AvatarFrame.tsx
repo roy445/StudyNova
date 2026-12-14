@@ -10,25 +10,44 @@ type AvatarFrameProps = {
   className?: string;
 };
 
-const RING: Record<string, [string, string]> = {
-  "mint-ring": ["#34d399", "#0e9f8a"],
-  "gold-ring": ["#fde68a", "#d97706"],
-  "sakura-ring": ["#fbcfe8", "#f472b6"],
-  "strawberry-sticker": ["#fecdd3", "#e11d48"],
-  "ocean-ring": ["#7dd3fc", "#2563eb"],
-  "violet-ring": ["#ddd6fe", "#7c3aed"],
-  "cat-ears-sticker": ["#fde68a", "#f59e0b"],
-  "bow-ribbon": ["#fbcfe8", "#ec4899"],
-  shimmer: ["#f9a8d4", "#38bdf8"],
-  "lightning-sticker": ["#fde047", "#f59e0b"],
-  "glow-pulse": ["#bae6fd", "#38bdf8"],
-  "rainbow-flow": ["#f9a8d4", "#a78bfa"],
-  "aurora-crown-sticker": ["#6ee7b7", "#7c3aed"],
-  "galaxy-party-sticker": ["#38bdf8", "#db2777"],
-  "champion-gold": ["#fef3c7", "#b45309"],
-  "champion-silver": ["#f8fafc", "#64748b"],
-  "champion-bronze": ["#fed7aa", "#92400e"],
+/** 金屬琺瑯色票：[高光, 主色, 深色, 點綴]，多段漸層才有高級感。 */
+const RING: Record<string, [string, string, string, string]> = {
+  "mint-ring": ["#d1fae5", "#34d399", "#047857", "#065f46"],
+  "gold-ring": ["#fef3c7", "#f59e0b", "#92400e", "#b45309"],
+  "sakura-ring": ["#fdf2f8", "#f9a8d4", "#be185d", "#9d174d"],
+  "strawberry-sticker": ["#ffe4e6", "#fb7185", "#9f1239", "#881337"],
+  "ocean-ring": ["#e0f2fe", "#38bdf8", "#1e40af", "#1e3a8a"],
+  "violet-ring": ["#ede9fe", "#a78bfa", "#6d28d9", "#4c1d95"],
+  "cat-ears-sticker": ["#fef3c7", "#fbbf24", "#b45309", "#92400e"],
+  "bow-ribbon": ["#fdf2f8", "#f472b6", "#be185d", "#831843"],
+  shimmer: ["#fdf2f8", "#f9a8d4", "#0284c7", "#7c3aed"],
+  "lightning-sticker": ["#fef9c3", "#facc15", "#b45309", "#92400e"],
+  "glow-pulse": ["#f0f9ff", "#7dd3fc", "#0369a1", "#075985"],
+  "rainbow-flow": ["#fdf2f8", "#e879f9", "#7c3aed", "#db2777"],
+  "aurora-crown-sticker": ["#ecfdf5", "#34d399", "#6d28d9", "#065f46"],
+  "galaxy-party-sticker": ["#e0f2fe", "#38bdf8", "#db2777", "#4c1d95"],
+  "champion-gold": ["#fffbeb", "#f59e0b", "#92400e", "#b45309"],
+  "champion-silver": ["#ffffff", "#cbd5e1", "#475569", "#64748b"],
+  "champion-bronze": ["#fff7ed", "#d97706", "#7c2d12", "#92400e"],
 };
+
+function Gem({ x, y, s = 1, fill = "#10b981" }: { x: number; y: number; s?: number; fill?: string }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`} stroke="#ffffff" strokeWidth="1.8" strokeLinejoin="round">
+      <path d="M0-9l7 6-7 12L-7-3z" fill={fill} />
+      <path d="M-7-3h14M0-9L-3-3l3 12 3-12z" fill="none" stroke="#ffffff" strokeWidth="1.2" opacity="0.75" />
+    </g>
+  );
+}
+
+function Pearl({ x, y, r = 4.5 }: { x: number; y: number; r?: number }) {
+  return (
+    <g>
+      <circle cx={x} cy={y} r={r} fill="#fff7ed" stroke="#e7c9a9" strokeWidth="1.4" />
+      <circle cx={x - r * 0.35} cy={y - r * 0.35} r={r * 0.32} fill="#ffffff" />
+    </g>
+  );
+}
 
 function Flower({ x, y, s = 1, fill = "#f9a8d4" }: { x: number; y: number; s?: number; fill?: string }) {
   return (
@@ -74,9 +93,9 @@ function Paw({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
   );
 }
 
-function Bow({ x, y, s = 1, fill = "#f472b6" }: { x: number; y: number; s?: number; fill?: string }) {
+function Bow({ x, y, s = 1, fill = "#f472b6", animated = true }: { x: number; y: number; s?: number; fill?: string; animated?: boolean }) {
   return (
-    <g transform={`translate(${x} ${y}) scale(${s})`} stroke="#ffffff" strokeWidth="2.6" strokeLinejoin="round"><g className="avatar-sticker-sway">
+    <g transform={`translate(${x} ${y}) scale(${s})`} stroke="#ffffff" strokeWidth="2.6" strokeLinejoin="round"><g className={animated ? "avatar-sticker-sway" : undefined}>
       <path d="M-4 0C-18-13-28-6-25 3c2 8 14 7 21 1z" fill={fill} />
       <path d="M4 0c14-13 24-6 21 3-2 8-14 7-21 1z" fill={fill} />
       <path d="M-5 5l-7 15 9-3 4 6 2-13z" fill="#f9a8d4" />
@@ -137,21 +156,21 @@ function Laurel({ side, fill }: { side: "left" | "right"; fill: string }) {
 function Decorations({ code }: { code: string }) {
   switch (code) {
     case "mint-ring":
-      return <g><Leaf x={24} y={24} rotate={-35} /><Leaf x={96} y={28} s={0.9} rotate={35} /><Leaf x={20} y={88} s={0.85} rotate={-70} /><Leaf x={100} y={90} rotate={70} /><Star x={60} y={10} s={0.55} fill="#a7f3d0" /></g>;
+      return <g><Leaf x={27} y={25} s={0.82} rotate={-35} /><Leaf x={93} y={25} s={0.82} rotate={35} /><Gem x={60} y={108} s={0.9} fill="#059669" /></g>;
     case "gold-ring":
-      return <g><Star x={24} y={24} /><Star x={97} y={30} s={0.8} /><Star x={18} y={88} s={0.75} /><Star x={101} y={91} s={0.9} /><Star x={60} y={9} s={0.6} fill="#fde68a" /></g>;
+      return <g><Star x={60} y={11} s={0.95} fill="#f59e0b" /><Pearl x={13} y={60} r={3.6} /><Pearl x={107} y={60} r={3.6} /></g>;
     case "sakura-ring":
-      return <g><Flower x={24} y={24} /><Flower x={97} y={28} s={0.9} fill="#fbcfe8" /><Flower x={19} y={89} s={0.85} /><Flower x={101} y={92} s={0.95} fill="#fda4af" /><circle cx="60" cy="10" r="4" fill="#f9a8d4" stroke="#fff" strokeWidth="2" /></g>;
+      return <g><Flower x={26} y={24} s={0.9} /><Flower x={94} y={24} s={0.9} fill="#fbcfe8" /><Pearl x={60} y={109} /></g>;
     case "strawberry-sticker":
-      return <g><Strawberry x={24} y={25} rotate={-12} /><Strawberry x={97} y={27} s={0.9} rotate={12} /><Strawberry x={19} y={90} s={0.85} rotate={-20} /><Strawberry x={101} y={92} s={0.95} rotate={18} /></g>;
+      return <g><Strawberry x={94} y={26} s={0.92} rotate={12} /><Gem x={24} y={94} s={0.9} fill="#e11d48" /></g>;
     case "ocean-ring":
-      return <g><Bubble x={24} y={25} r={10} /><Bubble x={97} y={29} r={8} /><Bubble x={18} y={88} r={7} /><Bubble x={102} y={91} r={11} /><Bubble x={60} y={10} r={5} /></g>;
+      return <g><Bubble x={94} y={24} r={8} /><Bubble x={104} y={42} r={5.5} /><Bubble x={86} y={40} r={4} /><Gem x={60} y={108} s={0.9} fill="#0284c7" /></g>;
     case "violet-ring":
-      return <g><path d="M88 8a20 20 0 1 0 14 30A24 24 0 0 1 88 8z" fill="#fde68a" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /><Cloud x={24} y={96} s={0.9} fill="#ede9fe" /><Star x={22} y={28} s={0.75} fill="#ddd6fe" /><Star x={101} y={88} s={0.65} fill="#fde68a" /></g>;
+      return <g><path d="M90 7a19 19 0 1 0 13 29A23 23 0 0 1 90 7z" fill="#fde68a" stroke="#fff" strokeWidth="2.6" strokeLinejoin="round" /><Gem x={28} y={94} s={0.9} fill="#7c3aed" /></g>;
     case "cat-ears-sticker":
-      return <g stroke="#fff" strokeWidth="3" strokeLinejoin="round"><path d="M28 24L22 4l20 12z" fill="#fbbf24" /><path d="M92 24l6-20-20 12z" fill="#fbbf24" /><path d="M29 18l-3-8 9 5zM91 18l3-8-9 5z" fill="#fbcfe8" stroke="none" /><Paw x={18} y={88} s={0.9} /><Paw x={102} y={88} s={0.9} /></g>;
+      return <g stroke="#fff" strokeWidth="2.8" strokeLinejoin="round"><path d="M30 23L25 6l18 11z" fill="#f59e0b" /><path d="M90 23l5-17-18 11z" fill="#f59e0b" /><path d="M31 18l-2-7 8 5zM89 18l2-7-8 5z" fill="#fbcfe8" stroke="none" /><Paw x={100} y={92} s={0.82} /><Pearl x={20} y={92} r={3.8} /></g>;
     case "bow-ribbon":
-      return <g><Bow x={60} y={13} s={0.95} /><Star x={20} y={88} s={0.6} fill="#fbcfe8" /><Star x={101} y={88} s={0.6} fill="#fbcfe8" /></g>;
+      return <g><Bow x={60} y={13} s={0.9} animated={false} /><Pearl x={60} y={109} /></g>;
     case "shimmer":
       return <g fill="none" strokeLinecap="round"><path d="M18 42a48 48 0 0 1 84 0" stroke="#f472b6" strokeWidth="9" /><path d="M24 42a42 42 0 0 1 72 0" stroke="#facc15" strokeWidth="8" /><path d="M31 42a35 35 0 0 1 58 0" stroke="#38bdf8" strokeWidth="8" /><Cloud x={18} y={45} s={0.9} fill="#ffffff" /><Cloud x={102} y={45} s={0.9} fill="#ffffff" /></g>;
     case "lightning-sticker":
@@ -176,8 +195,9 @@ function Decorations({ code }: { code: string }) {
 }
 
 /**
- * 貼圖頭像框：外框總尺寸固定等於 size，內層頭像縮小到約 80%，
- * SVG 貼圖裝飾疊在圓環上，不會撐大導覽列／排行榜列高。
+ * 精緻頭像框：外框總尺寸固定等於 size，內層頭像縮小到約 80%。
+ * 低價靜態金屬琺瑯環（少裝飾、單一主題），高價才有動態裝飾；
+ * 排行榜專屬框維持原設計。裝飾不撐大導覽列／排行榜列高。
  */
 export function AvatarFrame({ frameCode, size = 40, children, className = "" }: AvatarFrameProps) {
   const frame = getAvatarFrame(frameCode);
@@ -186,12 +206,13 @@ export function AvatarFrame({ frameCode, size = 40, children, className = "" }: 
   const badge = frameRankBadge(frame.code);
   const badgeSymbol = frame.code === "champion-gold" ? "♛" : frame.code === "champion-silver" ? "☾" : frame.code === "champion-bronze" ? "▤" : "";
   const badgeSize = Math.max(14, Math.round(size * 0.38));
-  const [from, to] = RING[frame.code] ?? ["#a7f3d0", "#0e9f8a"];
+  const [light, mid, deep, accent] = RING[frame.code] ?? ["#d1fae5", "#34d399", "#047857", "#065f46"];
   const gradId = `avatar-frame-${frame.code}-${rawId}`;
   return (
     <span
       className={`avatar-frame avatar-frame-${frame.code} relative inline-grid shrink-0 place-items-center ${className}`}
       data-frame-code={frame.code}
+      data-kind={frame.kind}
       data-animation-tier={frame.animationTier}
       data-motion={frame.motion}
       data-size-tier={size < 40 ? "small" : "regular"}
@@ -203,13 +224,19 @@ export function AvatarFrame({ frameCode, size = 40, children, className = "" }: 
       <svg aria-hidden="true" viewBox="0 0 120 120" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible drop-shadow-sm" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible", pointerEvents: "none" }}>
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor={from} />
-            <stop offset="100%" stopColor={to} />
+            <stop offset="0%" stopColor={light} />
+            <stop offset="38%" stopColor={mid} />
+            <stop offset="72%" stopColor={deep} />
+            <stop offset="100%" stopColor={accent} />
           </linearGradient>
         </defs>
-        <circle cx="60" cy="60" r="51" fill="none" stroke="#ffffff" strokeWidth="9" />
-        <circle cx="60" cy="60" r="51" fill="none" stroke={`url(#${gradId})`} strokeWidth="6" />
-        <g className={`avatar-sticker-animated avatar-motion-tier-${frame.animationTier} avatar-motion-${frame.motion}`}>
+        <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(30,41,59,0.22)" strokeWidth="10" />
+        <circle cx="60" cy="60" r="51" fill="none" stroke="#ffffff" strokeWidth="8.5" />
+        <circle cx="60" cy="60" r="51" fill="none" stroke={`url(#${gradId})`} strokeWidth="6.5" />
+        <circle cx="60" cy="60" r="47.2" fill="none" stroke="#ffffff" strokeWidth="1.4" opacity="0.75" />
+        <circle cx="60" cy="60" r="54.8" fill="none" stroke={accent} strokeWidth="1.2" opacity="0.55" />
+        <path d="M24 34a46 46 0 0 1 34-22" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" opacity="0.65" />
+        <g className={frame.kind === "animated" ? `avatar-sticker-animated avatar-motion-tier-${frame.animationTier} avatar-motion-${frame.motion}` : "avatar-frame-static"}>
           <Decorations code={frame.code} />
         </g>
         {frame.animationTier >= 2 && (

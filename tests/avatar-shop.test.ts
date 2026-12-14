@@ -93,7 +93,7 @@ function fakeStore(opts: { aggregates: WeeklyAggregate[]; alreadySettled?: boole
 }
 
 describe("frame catalog (no fake frames, real prices)", () => {
-  it("has 14 sticker shop frames, all with a positive Nova price and purchasable", () => {
+  it("has 14 premium shop frames, all with a positive Nova price and purchasable", () => {
     expect(SHOP_FRAMES).toHaveLength(14);
     for (const f of SHOP_FRAMES) {
       expect(f.priceNova).toBeGreaterThan(0);
@@ -117,15 +117,25 @@ describe("frame catalog (no fake frames, real prices)", () => {
     }
   });
 
-  it("every frame is animated and pricier frames animate more", () => {
+  it("only expensive shop frames are animated; cheap/mid frames are refined static", () => {
     expect(ALL_FRAMES).toHaveLength(17);
-    for (const f of ALL_FRAMES) expect(f.kind).toBe("animated");
     const sorted = [...SHOP_FRAMES].sort((a, b) => a.priceNova - b.priceNova);
+    for (const f of sorted) {
+      if (f.priceNova < 260) {
+        expect(f.kind, f.code).toBe("static");
+        expect(f.animationTier, f.code).toBe(0);
+        expect(f.motion, f.code).toBe("static");
+      } else {
+        expect(f.kind, f.code).toBe("animated");
+        expect(f.animationTier, f.code).toBeGreaterThanOrEqual(2);
+      }
+    }
     for (let i = 1; i < sorted.length; i += 1) {
       expect(sorted[i].animationTier).toBeGreaterThanOrEqual(sorted[i - 1].animationTier);
     }
-    expect(SHOP_FRAMES[0].animationLabel).toBe("輕柔動態");
-    expect(SHOP_FRAMES.at(-1)?.animationLabel).toBe("豪華動態");
+    expect(SHOP_FRAMES[0].animationLabel).toBe("精緻靜態");
+    expect(SHOP_FRAMES.at(-1)?.animationLabel).toBe("旗艦動態");
+    for (const f of EXCLUSIVE_FRAMES) expect(f.kind).toBe("animated");
     // Exclusive top-3 are animated and clearly different motions.
     expect(new Set(EXCLUSIVE_FRAMES.map((f) => f.motion)).size).toBe(3);
     expect(EXCLUSIVE_FRAMES.map((f) => f.motion)).toEqual(["crown-bounce-shine", "moon-star-orbit", "book-flip-medal-swing"]);
@@ -456,6 +466,13 @@ describe("Wei 2026-12-14 batch wiring", () => {
     expect(shell).toContain('{ href: "/profile", label: "個人設定", icon: "profile" }');
     expect(shell).not.toContain('label: "我的 Nova"');
     expect(shell).toContain('<ShareInviteButton source="header" variant="header" />');
+    // Top-right header avatar is bigger (Wei 2026-12-14).
+    expect(shell).toContain("size={38}");
+    expect(shell).not.toContain("size={24}");
+    const shop = read("src/app/(app)/shop/page.tsx");
+    expect(shop).toContain("精緻頭像框");
+    expect(shop).toContain("260 Nova 起才有豪華動態");
+    expect(shop).not.toContain("全部都會動");
     expect(shell).not.toContain('href="/features"');
     expect(read("src/app/(app)/dashboard/page.tsx")).not.toContain("ShareInviteButton");
     expect(read("src/lib/support-form.ts")).toContain("在「個人設定」頁面可以找到");

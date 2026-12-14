@@ -9,7 +9,7 @@ import { NAME_STYLE_COSMETICS, TITLE_COSMETICS, getCosmetic, type CosmeticKind }
 import { isMissingColumnError, isMissingRelationError } from "../db-diagnostics";
 
 /**
- * 商店（貼圖頭像框 + 稱號 + 名稱流動樣式）。
+ * 商店（精緻頭像框 + 稱號 + 名稱流動樣式；低價靜態、高價動態）。
  *
  * Wei 2026-12-14：頭像不提供可選內建圖案，使用者自己上傳
  * （/account/avatar）；沒有上傳時顯示預設機器人。舊的
@@ -31,8 +31,8 @@ export type ShopFrameView = {
   name: string;
   description: string;
   priceNova: number;
-  kind: "animated";
-  animationTier: 1 | 2 | 3;
+  kind: "static" | "animated";
+  animationTier: 0 | 2 | 3;
   animationLabel: string;
   motion: string;
   source: "shop" | "weekly_top3";

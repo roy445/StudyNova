@@ -14,6 +14,7 @@ import { classifyAuditPath, writeAudit } from "./audit";
 import { assertCsrfSafe } from "./csrf";
 import { classifyDatabaseError, databaseErrorMessage, databaseTarget, extractDatabaseDiagnostics } from "./db-diagnostics";
 import { requireTesterBeta } from "./tester";
+import { isBrowserIdentityMediaRoute, isBrowserMediaRoute, isExpectedClientGateError } from "./browser-media-routes";
 
 export type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 export type AuthMode = "none" | "optional" | "user" | "admin";
@@ -219,7 +220,13 @@ export async function handleApiRequest(req: Request, pathSegments: string[]): Pr
     else if (def.auth === "optional") user = (await getSession())?.user ?? null;
     if (user) void touchLastSeen(user.userId);
 
-    const versionExempt = def.path.startsWith("/auth") || def.path.startsWith("/releases") || def.path.startsWith("/admin/releases") || def.path.startsWith("/support") || def.path === "/health" || def.path === "/system/cron" || def.path === "/admin/exam-prep/activities/:id/imports/blob-upload" || def.path === "/admin/exam-prep/activities/:id/imports/blob-complete" || def.path === "/exam-vocabulary/:id/pdf";
+    // Browser-media routes (<img>/<video>/EventSource/download navigation)
+    // cannot send x-studynova-version, so they are exempt from both the
+    // app-version gate and the feature-version gate below. Auth, rate
+    // limits and handler ownership checks still apply. See
+    // browser-media-routes.ts for the explicit allowlist.
+    const browserMedia = isBrowserMediaRoute(def.method, def.path);
+    const versionExempt = browserMedia || def.path.startsWith("/auth") || def.path.startsWith("/releases") || def.path.startsWith("/admin/releases") || def.path.startsWith("/support") || def.path === "/health" || def.path === "/system/cron" || def.path === "/admin/exam-prep/activities/:id/imports/blob-upload" || def.path === "/admin/exam-prep/activities/:id/imports/blob-complete";
     if (user && !versionExempt) {
       const minimum = await minimumSupportedVersion();
       if (compareSemVer(minimum, "1.0.0") > 0) {
@@ -230,7 +237,7 @@ export async function handleApiRequest(req: Request, pathSegments: string[]): Pr
     }
 
     const enforcedFeatureKey = def.featureGate ?? featureKeyForApiPath(def.path);
-    if (user && enforcedFeatureKey) {
+    if (user && enforcedFeatureKey && !browserMedia) {
       const gate = await featureVersionGate(enforcedFeatureKey);
       const now = new Date();
       if (gate) {
@@ -242,14 +249,15 @@ export async function handleApiRequest(req: Request, pathSegments: string[]): Pr
       }
     }
 
-    if (def.auth !== "admin" && !def.path.startsWith("/auth") && def.path !== "/health" && def.path !== "/system/cron" && !canAccessDuringMaintenance(user?.role)) {
+    const identityMedia = isBrowserIdentityMediaRoute(def.method, def.path);
+    if (def.auth !== "admin" && !identityMedia && !def.path.startsWith("/auth") && def.path !== "/health" && def.path !== "/system/cron" && !canAccessDuringMaintenance(user?.role)) {
       const control = await serviceControl();
       if (!control.enabled) throw fail("SERVICE_MAINTENANCE", { message: control.message, details: { estimatedRecoveryAt: control.estimatedRecoveryAt } });
     }
 
     if (user && def.testerFeature) await requireTesterBeta(user, def.testerFeature);
 
-    if (user && def.auth !== "admin" && !def.path.startsWith("/auth") && !def.path.startsWith("/support/legal") && def.path !== "/analytics/events" && def.path !== "/health" && !(await hasCurrentUsageConsent(user.userId))) {
+    if (user && def.auth !== "admin" && !identityMedia && !def.path.startsWith("/auth") && !def.path.startsWith("/support/legal") && def.path !== "/analytics/events" && def.path !== "/health" && !(await hasCurrentUsageConsent(user.userId))) {
       throw fail("AUTH_USAGE_RULES_REQUIRED");
     }
 
@@ -302,7 +310,8 @@ export async function handleApiRequest(req: Request, pathSegments: string[]): Pr
     return response;
   } catch (err) {
     if (err instanceof AppError) {
-      console.warn("[StudyNova][api-error]", JSON.stringify({
+      const expectedClientError = isExpectedClientGateError(err.code, err.status, def.method, def.path);
+      if (!expectedClientError) console.warn("[StudyNova][api-error]", JSON.stringify({
         requestId: err.requestId,
         code: err.code,
         status: err.status,
@@ -312,11 +321,11 @@ export async function handleApiRequest(req: Request, pathSegments: string[]): Pr
         details: err.details,
         hint: err.hint,
       }));
-      if (user) {
+      if (user && !expectedClientError) {
         const audit = classifyAuditPath(def.path);
         await writeAudit({ userId: user.userId, eventType: audit.eventType, module: audit.module, action: audit.action, resourceId: params.id, outcome: "failure", errorCategory: err.code, ip, userAgent: req.headers.get("user-agent") ?? "", metadata: { status: err.status, httpStatus: err.status, route: def.path, method: def.method, errorCode: err.code } });
       }
-      await logSystemError(`api:${def.method} ${def.path}`, err.message, { ip, code: err.code, hint: err.hint, requestId: err.requestId, route: def.path, method: def.method, stage: "route_handler", details: err.details ?? null }, user?.userId ?? null);
+      if (!expectedClientError) await logSystemError(`api:${def.method} ${def.path}`, err.message, { ip, code: err.code, hint: err.hint, requestId: err.requestId, route: def.path, method: def.method, stage: "route_handler", details: err.details ?? null }, user?.userId ?? null);
       return errorResponse(err);
     }
     const requestId = newRequestId();

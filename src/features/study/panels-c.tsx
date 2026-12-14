@@ -963,7 +963,7 @@ export function PlanPanel() {
                 checked={t.done}
                 onChange={async (e) => {
                   await apiPost(`/tasks/${t.id}`, { done: e.target.checked }).catch(async () => {
-                    await fetch(`/api/v1/tasks/${t.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ done: e.target.checked }) });
+                    await apiPatch(`/tasks/${t.id}`, { done: e.target.checked });
                   });
                   await tasks.reload();
                 }}

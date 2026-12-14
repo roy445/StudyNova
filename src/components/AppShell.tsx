@@ -534,7 +534,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         </nav>
         <div className="rounded-2xl border-2 border-[#1e293b] bg-white p-3 text-xs shadow-[0_3px_0_#1e293b]">
           <div className="flex items-center gap-2">
-            <UserAvatar userId={user.userId} avatarSeed={effectiveAvatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={32} />
+            <UserAvatar userId={user.userId} avatarSeed={effectiveAvatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={36} />
             <div className="min-w-0">
               <p className="truncate font-medium"><CosmeticName name={user.displayName} nameStyleCode={user.equippedNameStyleCode} className={!user.equippedNameStyleCode && user.isPro ? "pro-name" : !user.equippedNameStyleCode && user.isTester ? "tester-name" : ""} /></p>
               <p className="truncate text-muted">{user.novaId}</p>
@@ -576,9 +576,9 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 aria-label="開啟帳號選單"
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
-                className={`focus-ring flex items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-[#F4FAF9] ${user.isPro ? "border-2 border-[#0E9F8A]" : "border-[var(--line)]"}`}
+                className={`focus-ring flex items-center gap-1.5 rounded-xl border px-1.5 py-1 text-left text-xs transition hover:bg-[#F4FAF9] sm:gap-2 sm:px-2 ${user.isPro ? "border-2 border-[#0E9F8A]" : "border-[var(--line)]"}`}
               >
-                <UserAvatar userId={user.userId} avatarSeed={effectiveAvatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={24} className={user.isTester ? "tester-avatar" : ""} />
+                <UserAvatar userId={user.userId} avatarSeed={effectiveAvatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={38} className={user.isTester ? "tester-avatar" : ""} />
                 <span className="hidden max-w-[90px] truncate font-semibold sm:inline"><CosmeticName name={user.displayName} nameStyleCode={user.equippedNameStyleCode} className={!user.equippedNameStyleCode && user.isPro ? "pro-name" : !user.equippedNameStyleCode && user.isTester ? "tester-name" : ""} /></span>
                 <span className="text-[10px] text-muted" aria-hidden="true">⌄</span>
               </button>

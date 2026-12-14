@@ -64,7 +64,7 @@ function clientSessionKey() {
   }
 }
 
-function clientVersionHeaders(): Record<string, string> {
+export function clientVersionHeaders(): Record<string, string> {
   const headers: Record<string, string> = { "x-studynova-version": APP_VERSION };
   const session = clientSessionKey();
   if (session) headers["x-studynova-session"] = session;

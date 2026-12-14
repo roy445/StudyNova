@@ -15,7 +15,7 @@ type MeResponse = {
 };
 
 /**
- * 商店：自己上傳頭像 + 貼圖頭像框 + 稱號 + 名稱流動樣式。
+ * 商店：自己上傳頭像 + 精緻頭像框 + 稱號 + 名稱流動樣式。
  * Wei 2026-12-14：頭像不提供可選圖案，自己上傳就好；沒有上傳時
  * 顯示預設機器人。框／稱號／名稱樣式都用自己的頭像與名字即時預覽。
  */
@@ -124,7 +124,7 @@ export default function ShopPage() {
     <div className="space-y-4">
       <header>
         <h1 className="text-xl font-bold sm:text-2xl">🛍️ 商店</h1>
-        <p className="text-xs text-muted sm:text-sm">上傳自己的頭像，再用 Nova 點數買貼圖頭像框、稱號與名稱流動樣式。稱號與名稱樣式會顯示在排行榜上。</p>
+        <p className="text-xs text-muted sm:text-sm">上傳自己的頭像，再用 Nova 點數買精緻頭像框、稱號與名稱流動樣式。稱號與名稱樣式會顯示在排行榜上。</p>
       </header>
 
       {shop.loading && <Skeleton lines={6} />}
@@ -173,7 +173,7 @@ export default function ShopPage() {
             </div>
           </Card>
 
-          <Card title="🖼️ 貼圖頭像框" subtitle="全部都會動，越貴動得越明顯；每個框都用你的頭像即時預覽">
+          <Card title="🖼️ 精緻頭像框" subtitle="低價是精緻靜態金屬環，260 Nova 起才有豪華動態；每個框都用你的頭像即時預覽">
             {shopFrames.length === 0 ? (
               <EmptyState icon="🖼️" title="目前沒有頭像框" hint="請稍後再來看看。" />
             ) : (
@@ -188,7 +188,7 @@ export default function ShopPage() {
                       <div>
                         <p className="text-sm font-bold">{frame.name}</p>
                         <p className="mt-0.5 text-xs text-muted">{frame.description}</p>
-                        <p className="mt-1"><span className="rounded-full bg-[var(--mint-teal-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--mint-teal-dark)]">{frame.animationLabel}・越貴越會動</span></p>
+                        <p className="mt-1"><span className="rounded-full bg-[var(--mint-teal-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--mint-teal-dark)]">{frame.animationLabel}{frame.kind === "animated" ? "・會動" : ""}</span></p>
                       </div>
                       <div className="mt-auto w-full">
                         {isEquipped ? (

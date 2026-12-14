@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { BarChart, LineChart } from "@/components/charts";
 import { Badge, Button, Card, Field, Input, Stat, Textarea, useToast } from "@/components/ui";
-import { apiPatch, apiPut, errorMessage, useApi } from "@/lib/api";
+import { apiPatch, apiPut, clientVersionHeaders, errorMessage, useApi } from "@/lib/api";
 
 type Member = { userId: string; novaId: string; displayName: string; email: string; status: string };
 type SearchUser = { userId: string; novaId: string; displayName: string; email: string; role: string; status: string };
@@ -57,7 +57,7 @@ export default function TesterAdminPage() {
   async function exportFeedbackCsv() {
     setExporting(true);
     try {
-      const response = await fetch("/api/v1/admin/testers/export", { credentials: "same-origin", cache: "no-store" });
+      const response = await fetch("/api/v1/admin/testers/export", { credentials: "same-origin", cache: "no-store", headers: clientVersionHeaders() });
       if (!response.ok) throw new Error("無法匯出測試回報 CSV");
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Select, Skeleton, Stat, Tabs, useToast } from "@/components/ui";
 import { BarChart } from "@/components/charts";
-import { apiGet, apiPatch, apiPost, apiPut, errorMessage, useApi } from "@/lib/api";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, errorMessage, useApi } from "@/lib/api";
 import { SymbolIcon, type SymbolName } from "@/components/Symbol";
 import { NAV_GROUPS, PINNED_NAV, filterAdminSections } from "./nav-sections";
 
@@ -711,7 +711,7 @@ export default function AdminOverviewPage() {
             {challengeAdmin.data?.challenges.map((c) => (
               <div key={c.id} className="glass-soft flex flex-wrap items-center justify-between gap-3 p-3 text-xs">
                 <div><p className="font-medium">{c.title}</p><p className="text-muted">{c.kind}・發起人 {c.creatorName}・{c.participants} 人・截止 {formatTaipeiDateTime(c.expiresAt)}</p></div>
-                <div className="flex gap-1.5"><Badge tone={c.status === "open" ? "green" : "muted"}>{c.status}</Badge><Button size="sm" variant="ghost" onClick={async () => { await apiPatch(`/admin/challenges/${c.id}`, { status: "paused" }); await challengeAdmin.reload(); }}>暫停</Button><Button size="sm" variant="ghost" onClick={async () => { if (!confirm("關閉這個挑戰？參與紀錄會保留。")) return; await fetch(`/api/v1/admin/challenges/${c.id}`, { method: "DELETE", credentials: "same-origin" }); await challengeAdmin.reload(); }}>關閉</Button></div>
+                <div className="flex gap-1.5"><Badge tone={c.status === "open" ? "green" : "muted"}>{c.status}</Badge><Button size="sm" variant="ghost" onClick={async () => { await apiPatch(`/admin/challenges/${c.id}`, { status: "paused" }); await challengeAdmin.reload(); }}>暫停</Button><Button size="sm" variant="ghost" onClick={async () => { if (!confirm("關閉這個挑戰？參與紀錄會保留。")) return; await apiDelete(`/admin/challenges/${c.id}`); await challengeAdmin.reload(); }}>關閉</Button></div>
               </div>
             ))}
             {!challengeAdmin.loading && !challengeAdmin.data?.challenges.length && <EmptyState icon={<SymbolIcon name="challenge" size={28} />} title="目前沒有挑戰" />}

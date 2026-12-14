@@ -1938,10 +1938,9 @@ button:not(:disabled):active { transform: translateY(2px); }
   .app-nav-link:active { transform: none; }
 }
 
-/* ------------------------------------------- avatar sticker frames (2026-12-14)
-   貼圖頭像框：AvatarFrame 以 SVG 畫圓環與裝飾（櫻花、星星、月亮、
-   草莓、貓耳、蝴蝶結、泡泡、薄荷、閃電、雲朵、糖果；排行榜專屬
-   金冠／銀月／銅書）。外框總尺寸固定，裝飾不撐大版面。 */
+/* ------------------------------------------- avatar premium frames (2026-12-14)
+   精緻頭像框：低價靜態金屬琺瑯環（少裝飾），高價才有動態；
+   排行榜專屬金冠／銀月／銅書維持原設計。外框總尺寸固定。 */
 .avatar-frame { display: inline-grid; place-items: center; border-radius: 9999px; }
 .avatar-frame-badge { line-height: 1; }
 .avatar-frame-mint-ring, .avatar-frame-gold-ring, .avatar-frame-sakura-ring,
@@ -1959,8 +1958,8 @@ button:not(:disabled):active { transform: translateY(2px); }
   transform-box: fill-box;
   transform-origin: center;
 }
-/* 全部框都會動：便宜輕柔、越貴越明顯（Wei 2026-12-14）。 */
-.avatar-motion-tier-1 { animation: avatar-motion-gentle 3.6s ease-in-out infinite; }
+/* 只有高價框會動（Wei 2026-12-14：貴的才需要動態）。靜態框不加任何動畫。 */
+.avatar-frame { filter: drop-shadow(0 2px 5px rgba(30, 41, 59, 0.22)); }
 .avatar-motion-tier-2 { animation: avatar-motion-sway-bob 2.4s ease-in-out infinite; }
 .avatar-motion-tier-3 { animation: avatar-motion-party 1.9s ease-in-out infinite; }
 .avatar-motion-twinkle { animation: avatar-motion-twinkle 1.5s ease-in-out infinite; }
@@ -1974,10 +1973,6 @@ button:not(:disabled):active { transform: translateY(2px); }
 .avatar-sticker-float { animation: avatar-sticker-float 3.2s ease-in-out infinite; }
 .avatar-sticker-sway { animation: avatar-sticker-sway 2.8s ease-in-out infinite; }
 .avatar-sticker-sparkle { animation: avatar-sticker-sparkle 1.2s ease-in-out infinite; }
-@keyframes avatar-motion-gentle {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-2px) rotate(1.2deg); }
-}
 @keyframes avatar-motion-sway-bob {
   0%, 100% { transform: translateY(0) rotate(-2.4deg) scale(1); }
   50% { transform: translateY(-3.5px) rotate(2.4deg) scale(1.025); }
@@ -2026,7 +2021,7 @@ button:not(:disabled):active { transform: translateY(2px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .avatar-sticker-animated, .avatar-sticker-float, .avatar-sticker-sway, .avatar-sticker-sparkle,
-  .avatar-motion-tier-1, .avatar-motion-tier-2, .avatar-motion-tier-3,
+  .avatar-motion-tier-2, .avatar-motion-tier-3,
   .avatar-motion-twinkle, .avatar-motion-orbit, .avatar-motion-shine,
   .avatar-motion-crown, .avatar-motion-book, .avatar-frame-badge {
     animation: none;

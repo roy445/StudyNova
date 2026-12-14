@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { apiGet, apiPatch, apiPost, errorMessage, useApi } from "@/lib/api";
+import { apiGet, apiPatch, apiPost, clientVersionHeaders, errorMessage, useApi } from "@/lib/api";
 import { Badge, Button, Card, Field, Input, Select, Textarea, useToast } from "@/components/ui";
 
 type TokenMap = Record<string, string>;
@@ -28,7 +28,7 @@ export default function CustomizationPage() {
   async function saveDraft() { if (!draft) return; try { await apiPatch(`/admin/customization/versions/${draft.id}`, { tokens, responsive: { mobile: previewDevice }, changeNote: "客製化中心編輯" }); await state.reload(); toast.push("success", "草稿已儲存"); } catch (error) { toast.push("error", errorMessage(error)); } }
   async function publish() { if (!draft) return; try { await apiPost(`/admin/customization/versions/${draft.id}/publish`, {}); await state.reload(); toast.push("success", "版本已發布，正式頁面會套用新風格"); } catch (error) { toast.push("error", errorMessage(error)); } }
   async function restore(version: Version) { try { await apiPost(`/admin/customization/versions/${version.id}/restore`, {}); await state.reload(); toast.push("success", `已從 v${version.versionNo} 建立新的草稿`); } catch (error) { toast.push("error", errorMessage(error)); } }
-  async function exportJson(version: Version) { const response = await fetch(`/api/v1/admin/customization/versions/${version.id}/export`, { credentials: "same-origin" }); if (!response.ok) return toast.push("error", "匯出失敗"); const blob = await response.blob(); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `studynova-customization-v${version.versionNo}.json`; link.click(); URL.revokeObjectURL(url); }
+  async function exportJson(version: Version) { const response = await fetch(`/api/v1/admin/customization/versions/${version.id}/export`, { credentials: "same-origin", headers: clientVersionHeaders() }); if (!response.ok) return toast.push("error", "匯出失敗"); const blob = await response.blob(); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `studynova-customization-v${version.versionNo}.json`; link.click(); URL.revokeObjectURL(url); }
   async function importJson() { try { const payload = JSON.parse(importText); const result = await apiPost<{ summary: { name: string; tokenCount: number; versionNo: number } }>("/admin/customization/import", { mode: "new", payload }); setImportText(""); await state.reload(); toast.push("success", `已匯入 ${result.summary.name}，建立 v${result.summary.versionNo} 草稿`); } catch (error) { toast.push("error", error instanceof SyntaxError ? "JSON 格式錯誤" : errorMessage(error)); } }
   async function createCategory() { try { await apiPost("/admin/customization/categories", newCategory); setNewCategoryOpen(false); setNewCategory({ slug: "", name: "", description: "", routePath: "", icon: "spark" }); await state.reload(); toast.push("success", "客製化分類已建立"); } catch (error) { toast.push("error", errorMessage(error)); } }
   return <div className="mx-auto max-w-7xl space-y-4 p-3 sm:p-5">

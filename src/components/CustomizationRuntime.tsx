@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { onIdle } from "@/lib/idle";
+import { clientVersionHeaders } from "@/lib/api";
 
 // Mint rebuild (2026-12-10): the old --custom-* tokens (dark violet/cyan
 // + glow) would overwrite the new light mint tokens, so colour overrides
@@ -22,7 +23,7 @@ export default function CustomizationRuntime() {
     let cancelled = false;
     const apply = async () => {
       try {
-        const response = await fetch("/api/v1/customization/active", { credentials: "same-origin", cache: "no-store" });
+        const response = await fetch("/api/v1/customization/active", { credentials: "same-origin", cache: "no-store", headers: clientVersionHeaders() });
         if (!response.ok) return;
         const payload = (await response.json()) as { categories?: ActiveCategory[] };
         if (cancelled) return;
