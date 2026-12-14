@@ -20,17 +20,24 @@ describe("marquee overflow text", () => {
   });
 });
 
-describe("homepage sandwich swipe", () => {
-  it("swipe, buttons, dots, counter, keyboard, fade animation", () => {
+describe("homepage sandwich deck", () => {
+  it("real stacked deck: drag follows finger, layers rise, snap back, buttons/keyboard", () => {
     const src = read("src/features/study/exam-vocabulary-review-section.tsx");
-    expect(src).toContain("onPointerUp");
-    expect(src).toContain("Math.abs(delta) < 48");
-    expect(src).toContain("sandwich-card-enter");
+    expect(src).toContain("onPointerMove");
+    expect(src).toContain("setPointerCapture");
+    expect(src).toContain("Math.abs(delta) >= 72");
+    expect(src).toContain("data-deck-position");
+    expect(src).toContain("DECK_POSITIONS");
+    expect(src).toContain("lerp(from.y, to.y, progress)");
     expect(src).toContain("上一集");
     expect(src).toContain("下一集");
     expect(src).toContain("ArrowRight");
     expect(src).toContain("{safeIndex + 1} / {sets.length}");
-    expect(read("src/app/globals.css")).toContain("sandwich-card-in");
+    expect(src).not.toContain("sandwich-card-enter");
+    const css = read("src/app/globals.css");
+    expect(css).toContain("sandwich-deck-card");
+    expect(css).toContain('[data-deck-phase="dragging"]');
+    expect(css).toMatch(/prefers-reduced-motion[\s\S]*sandwich-deck-card/);
   });
 });
 

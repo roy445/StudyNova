@@ -2214,7 +2214,7 @@ nav.bottom-nav.floating-bottom-nav-hidden {
   .marquee-text { text-overflow: ellipsis; }
 }
 
-/* Homepage vocab sandwich swipe: current card fades/slides in. */
-@keyframes sandwich-card-in { from { opacity: 0; transform: translateX(var(--sandwich-from, 36px)) rotateX(4deg); } to { opacity: 1; transform: translateX(0) rotateX(4deg); } }
-.sandwich-card-enter { animation: sandwich-card-in .38s ease both; }
-@media (prefers-reduced-motion: reduce) { .sandwich-card-enter { animation: none; } }
+/* Homepage vocab sandwich deck: top card drags/fades out while layers beneath rise into place. */
+.sandwich-deck-card { transition: transform .34s cubic-bezier(.22,1.2,.36,1), opacity .3s ease; will-change: transform, opacity; }
+[data-deck-phase="dragging"] .sandwich-deck-card { transition: none; }
+@media (prefers-reduced-motion: reduce) { .sandwich-deck-card { transition: none; } }
