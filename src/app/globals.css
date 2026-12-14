@@ -1,10 +1,8 @@
-@font-face {
-  font-family: "StudyNova CJK";
-  src: url("/api/fonts/cjk") format("truetype");
-  font-display: swap;
-  font-weight: 100 900;
-}
-
+/* CJK webfont removed 2026-12-14: the full 16MB NotoSansCJKTC TTF was
+   downloaded by every visitor (76 requests = 1.03GB Fast Data Transfer,
+   main Fast Origin Transfer driver). System CJK fonts on TW devices
+   (PingFang TC / Microsoft JhengHei / Noto Sans TC) render nearly
+   identically. Server-side PDF/canvas still embeds the font file. */
 @import "tailwindcss";
 
 @theme {
@@ -39,7 +37,7 @@
   --color-mint-amber-bg: #fef3c7;
   --color-mint-red: #e5484d;
   --color-mint-red-soft: #ffdfe0;
-  --font-sans: "Nunito", "StudyNova CJK", "Noto Sans TC", "Noto Sans CJK TC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Nunito", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 :root {
@@ -558,7 +556,7 @@ html[data-motion="reduced"] *::after {
   #printable-handout th, #printable-handout td { border: 1px solid #94a3b8 !important; padding: 6px 8px !important; }
   #printable-handout th { background-color: #d9f2ee !important; }
 
-  .learning-handout { color: #172033; font-family: "StudyNova CJK", "Noto Sans TC", sans-serif; line-height: 1.75; display: block !important; }
+  .learning-handout { color: #172033; font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; line-height: 1.75; display: block !important; }
   .learning-handout .handout-cover { border-bottom: 3px solid #0e9f8a; margin-bottom: 1.5rem; padding-bottom: 1.2rem; }
   .learning-handout .handout-kicker { color: #0b7a6b; font-size: 10pt; font-weight: 800; letter-spacing: .16em; }
   .learning-handout h1 { margin: .35rem 0 .7rem; color: #1e293b; font-size: 24pt; line-height: 1.25; }
@@ -1509,7 +1507,7 @@ html[data-theme="dark"] {
   --bg: #ffffff; --surface: #ffffff; --surface-solid: #ffffff;
   --line: #e2e8f0; --text: #1e293b; --muted: #64748b;
 }
-body { background: #ffffff; color: #1e293b; font-family: "Nunito", "StudyNova CJK", "Noto Sans TC", "Noto Sans CJK TC", system-ui, sans-serif; }
+body { background: #ffffff; color: #1e293b; font-family: "Nunito", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Noto Sans CJK TC", system-ui, sans-serif; }
 body::before { background: linear-gradient(180deg, #d9f2ee 0, #eaf7f5 3px, transparent 3px); }
 h1, h2, h3 { font-weight: 800; }
 

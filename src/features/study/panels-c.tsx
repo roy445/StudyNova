@@ -1131,17 +1131,10 @@ export function VisualNotesPanel() {
   async function embeddedSvg() {
     const text = svgText();
     if (!text) return null;
-    // Standalone SVG/Canvas output cannot assume the viewer has a CJK font installed.
-    const response = await fetch("/api/fonts/cjk");
-    if (!response.ok) throw new Error("CJK 字型載入失敗，無法匯出心智圖");
-    await document.fonts.load('16px "StudyNova CJK"');
-    await document.fonts.ready;
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    let binary = "";
-    const chunk = 0x8000;
-    for (let index = 0; index < bytes.length; index += chunk) binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
-    const font = btoa(binary);
-    return text.replace(/<svg([^>]*)>/, `<svg$1><style>@font-face{font-family:'StudyNova CJK';src:url(data:font/ttf;base64,${font}) format('truetype')}text{font-family:'StudyNova CJK','Noto Sans TC',sans-serif}</style>`);
+    // Do NOT embed the 16MB CJK TTF (was 1.03GB/76 requests). Reference
+    // system CJK font names; TW devices all ship one, and PNG rasterize
+    // uses the viewer's local fonts.
+    return text.replace(/<svg([^>]*)>/, `<svg$1><style>text{font-family:'PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif}</style>`);
   }
   async function downloadSvg() {
     try { const text = await embeddedSvg(); if (!text) return; const blob = new Blob([text], { type: "image/svg+xml;charset=utf-8" }); const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = `${title || "StudyNova-心智圖"}.svg`; link.click(); URL.revokeObjectURL(url); } catch (error) { toast.push("error", errorMessage(error)); }

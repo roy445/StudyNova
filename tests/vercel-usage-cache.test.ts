@@ -67,3 +67,13 @@ describe("vercel usage: polling is visible-only and slower", () => {
     expect(status).toContain("BULK_SEND_POLL_MAX_ROUNDS = 12");
   });
 });
+
+describe("CJK webfont emergency removal", () => {
+  it("globals.css does not download the 16MB CJK TTF as a webfont", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).not.toContain("/api/fonts/cjk");
+    expect(css).toContain("PingFang TC");
+    expect(css).toContain("Microsoft JhengHei");
+  });
+});
