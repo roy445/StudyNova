@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { MarqueeText } from "@/components/MarqueeText";
 import { Button, Card, EmptyState, ErrorState, Modal, Select, Skeleton, useToast } from "@/components/ui";
 import { apiPost, clientVersionHeaders, useApi } from "@/lib/api";
 import { buildClozeQuestion, buildClozeQuestions, CLOZE_BLANK, examDurationSec, formatExamCountdown, mistakeItemIds, remainingSeconds, scoreExam, sortVocabItemsByDue, type ClozeQuestion, type VocabReviewProgress } from "@/lib/vocab-review";
@@ -167,7 +168,7 @@ function ExamVocabularyPageContent() {
       const isSelected = selectedSet === set.id;
       return <button key={set.id} type="button" onClick={() => selectSet(set.id)} aria-pressed={isSelected} style={{ "--layer": layerColor } as CSSProperties} className={`flex min-w-0 items-center gap-3 rounded-[17px] border-[1.5px] p-[15px] text-left transition hover:-translate-y-0.5 ${isSelected ? "border-[#0e9f8a] bg-[#effaf6] shadow-[0_5px_0_#0e9f8a,0_12px_22px_rgba(14,159,138,.14)]" : "border-[#eee3cb] bg-white shadow-[0_5px_0_var(--layer),0_10px_18px_rgba(120,90,20,.06)]"}`}>
         <span className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--layer)] px-2 py-1 text-[11px] font-black text-[#44403c]">{set.examLabel}</span>
-        <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-bold text-[#1e293b]">{set.title}</span><span className="mt-0.5 block text-xs text-[#a8a29e]">{set.unitCount} 單元</span></span>
+        <span className="min-w-0 flex-1"><MarqueeText text={set.title} className="text-[15px] font-bold text-[#1e293b]" /><span className="mt-0.5 block text-xs text-[#a8a29e]">{set.unitCount} 單元</span></span>
         <span className="shrink-0 text-[#1e293b]"><strong className="text-lg font-black">{set.itemCount.toLocaleString()}</strong><span className="ml-0.5 text-[11px] text-[#a8a29e]">字</span></span>
         {isSelected ? <span aria-hidden="true" className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full bg-[#0e9f8a] text-sm font-black text-white">✓</span> : <span aria-hidden="true" className="shrink-0 text-xl leading-none text-[#d6d3d1]">›</span>}
       </button>;

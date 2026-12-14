@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Progress } from "@/components/ui";
+import { MarqueeText } from "@/components/MarqueeText";
 import { SymbolIcon } from "@/components/Symbol";
 import { useApi } from "@/lib/api";
 import {
@@ -27,7 +28,7 @@ function ExamVocabSetRow({ set }: { set: ExamVocabCatalog["sets"][number] }) {
           <SymbolIcon name="tag" size={22} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-black text-[#1E293B] sm:text-base">{set.title}</p>
+          <MarqueeText text={set.title} className="text-sm font-black text-[#1E293B] sm:text-base" />
           <p className="mt-0.5 text-xs text-muted">
             {set.examLabel}・{set.unitCount} 單元・{set.itemCount} 字
           </p>
@@ -75,6 +76,25 @@ function ExamVocabSetRow({ set }: { set: ExamVocabCatalog["sets"][number] }) {
 export function ExamVocabularyReviewSection() {
   const catalog = useApi<ExamVocabCatalog>("/exam-vocabulary/catalog");
   const [expanded, setExpanded] = useState(false);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [swipeFrom, setSwipeFrom] = useState(36);
+  const dragStartX = useRef<number | null>(null);
+  const sets = catalog.data?.sets ?? [];
+  const safeIndex = sets.length ? Math.min(currentIndex, sets.length - 1) : 0;
+  const goTo = (next: number) => {
+    if (!sets.length) return;
+    const wrapped = ((next % sets.length) + sets.length) % sets.length;
+    setSwipeFrom(next >= currentIndex ? 36 : -36);
+    setCurrentIndex(wrapped);
+  };
+  const onPointerDown = (e: ReactPointerEvent) => { dragStartX.current = e.clientX; };
+  const onPointerUp = (e: ReactPointerEvent) => {
+    if (dragStartX.current === null) return;
+    const delta = e.clientX - dragStartX.current;
+    dragStartX.current = null;
+    if (Math.abs(delta) < 48) return;
+    goTo(safeIndex + (delta < 0 ? 1 : -1));
+  };
   return (
     <section aria-label="單字總匯三明治" className="space-y-3">
       <div className="flex items-end justify-between gap-3">
@@ -115,10 +135,35 @@ export function ExamVocabularyReviewSection() {
               <div aria-hidden="true" className="absolute inset-x-6 top-10 h-40 rotate-[3.5deg] rounded-[28px] border-2 border-[#1e293b] bg-[#fde68a] shadow-[0_10px_0_rgba(30,41,59,0.9)]" />
               <div aria-hidden="true" className="absolute inset-x-4 top-7 h-40 -rotate-[2.5deg] rounded-[28px] border-2 border-[#1e293b] bg-[#bbf7d0] shadow-[0_8px_0_rgba(30,41,59,0.9)]" />
               <div aria-hidden="true" className="absolute inset-x-3 top-5 h-40 rotate-[1.2deg] rounded-[28px] border-2 border-[#1e293b] bg-[#fbcfe8] shadow-[0_6px_0_rgba(30,41,59,0.9)]" />
-              <div className="relative [transform:rotateX(4deg)]">
-                {catalog.data.sets[0] && <ExamVocabSetRow set={catalog.data.sets[0]} />}
+              <div
+                className="relative touch-pan-y select-none"
+                role="group"
+                aria-roledescription="可滑動的單字集"
+                aria-label={`第 ${safeIndex + 1} 集，共 ${sets.length} 集，左右滑動切換`}
+                tabIndex={0}
+                onPointerDown={onPointerDown}
+                onPointerUp={onPointerUp}
+                onKeyDown={(e) => { if (e.key === "ArrowRight") goTo(safeIndex + 1); if (e.key === "ArrowLeft") goTo(safeIndex - 1); }}
+              >
+                {sets[safeIndex] && (
+                  <div key={sets[safeIndex].id} className="sandwich-card-enter" style={{ "--sandwich-from": `${swipeFrom}px` } as CSSProperties}>
+                    <ExamVocabSetRow set={sets[safeIndex]} />
+                  </div>
+                )}
               </div>
-              <div className="relative mt-5 flex flex-wrap items-center justify-center gap-2">
+              {sets.length > 1 && (
+                <div className="relative z-10 mt-6 flex items-center justify-center gap-3">
+                  <button type="button" aria-label="上一集" onClick={() => goTo(safeIndex - 1)} className="focus-ring grid h-9 w-9 place-items-center rounded-full border-2 border-[#1e293b] bg-white text-sm font-black shadow-[0_3px_0_#1e293b]">‹</button>
+                  <span className="flex items-center gap-1.5" aria-hidden="true">
+                    {sets.map((set, i) => (
+                      <span key={set.id} className={`h-2 rounded-full transition-all ${i === safeIndex ? "w-5 bg-[#0e9f8a]" : "w-2 bg-[#cbd5e1]"}`} />
+                    ))}
+                  </span>
+                  <span className="text-xs font-black text-[#475569]">{safeIndex + 1} / {sets.length}</span>
+                  <button type="button" aria-label="下一集" onClick={() => goTo(safeIndex + 1)} className="focus-ring grid h-9 w-9 place-items-center rounded-full border-2 border-[#1e293b] bg-white text-sm font-black shadow-[0_3px_0_#1e293b]">›</button>
+                </div>
+              )}
+              <div className="relative z-10 mt-5 flex flex-wrap items-center justify-center gap-2">
                 <span className="rounded-full border-2 border-[#1e293b] bg-white px-3 py-1 text-xs font-black shadow-[0_3px_0_#1e293b]">
                   🥪 疊了 {catalog.data.sets.length} 層・共 {catalog.data.totalItems} 字
                 </span>

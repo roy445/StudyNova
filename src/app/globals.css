@@ -2204,3 +2204,17 @@ nav.bottom-nav.floating-bottom-nav-hidden {
   .mobile-nav-progress > span { transition: none; }
   .mobile-nav-scroll { scroll-behavior: auto; }
 }
+
+/* MarqueeText: scrolls only when overflowing (component measures). */
+@keyframes marquee-text-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.marquee-text-track { animation: marquee-text-scroll linear infinite; will-change: transform; }
+.marquee-text:hover .marquee-text-track, .marquee-text:focus-within .marquee-text-track, .marquee-text:active .marquee-text-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .marquee-text-track { animation: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+  .marquee-text { text-overflow: ellipsis; }
+}
+
+/* Homepage vocab sandwich swipe: current card fades/slides in. */
+@keyframes sandwich-card-in { from { opacity: 0; transform: translateX(var(--sandwich-from, 36px)) rotateX(4deg); } to { opacity: 1; transform: translateX(0) rotateX(4deg); } }
+.sandwich-card-enter { animation: sandwich-card-in .38s ease both; }
+@media (prefers-reduced-motion: reduce) { .sandwich-card-enter { animation: none; } }

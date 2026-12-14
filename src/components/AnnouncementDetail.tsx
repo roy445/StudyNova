@@ -169,8 +169,8 @@ export default function AnnouncementDetail({ id, guest = false }: { id: string; 
           />
         )}
         <div className="p-5 sm:p-8">
-          <div className="mb-5 flex items-center gap-3">
-            <Wordmark size={28} />
+          <div className="mb-5 flex flex-wrap items-center gap-3">
+            <div className="max-w-[200px] shrink"><Wordmark size={26} /></div>
             <span className="text-xs font-bold tracking-[.18em] text-[#0b6fa4]">{announcementTypeLabel(item.announcementType)}</span>
           </div>
 

@@ -38,9 +38,9 @@ export default function AnnouncementList({ guest = false }: { guest?: boolean })
   const announcements = result.data?.announcements ?? [];
   return (
     <main className="mx-auto w-full max-w-4xl space-y-4 pb-28 pt-2 sm:py-6 sm:pb-10">
-      <header className="glass-soft flex items-center gap-4 p-4">
-        <Wordmark size={32} />
-        <div>
+      <header className="glass-soft flex flex-col items-start gap-3 overflow-hidden p-4 sm:flex-row sm:items-center sm:gap-4">
+        <div className="max-w-[220px] shrink-0 sm:max-w-[240px]"><Wordmark size={28} /></div>
+        <div className="min-w-0">
           <p className="text-xs font-bold tracking-[.2em] text-[#0b6fa4]">ANNOUNCEMENTS</p>
           <h1 className="mt-1 text-2xl font-black sm:text-3xl">公告</h1>
           <p className="mt-2 text-sm text-muted">{guest ? "這裡是公開公告；登入後可以看到全部公告。" : "新功能、使用體驗改善與節慶活動，都會在這裡告訴你。"}</p>
