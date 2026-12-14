@@ -2,15 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { announcementExcerpt } from "@/lib/announcement-display";
 
 export type MarqueeAnnouncement = { id: string; title: string; body?: string; importance?: string; pinned?: boolean };
 
 /** 公告內文的第一段摘要（單行顯示用）：空白壓成一個空格，最多約 120 字。 */
 export function marqueeExcerpt(body: string | undefined): string {
-  if (!body) return "";
-  const flat = body.replace(/\s+/g, " ").trim();
-  if (flat.length <= 120) return flat;
-  return `${flat.slice(0, 120).replace(/\s+\S*$/, "")}…`;
+  return announcementExcerpt(body, 120);
 }
 
 /**
@@ -62,7 +60,7 @@ export default function AnnouncementMarquee({ announcements }: { announcements: 
           key={announcement.id}
           href={`/announcements/${announcement.id}`}
           tabIndex={hidden ? -1 : undefined}
-          className={`mx-2 inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 py-1 text-sm font-semibold hover:underline ${important ? "bg-[#FDECEC] text-[#991B1B]" : "text-[#1e293b]"}`}
+          className={`focus-ring mx-2 inline-flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3 py-1 text-sm font-semibold hover:underline ${important ? "bg-[#FDECEC] text-[#991B1B]" : "text-[#1e293b]"}`}
         >
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white ${important ? "bg-[#DC2626]" : "bg-[#0E9F8A]"}`}>{important ? "重要" : "公告"}</span>
           <span className="whitespace-nowrap">{announcement.title}</span>

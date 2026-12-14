@@ -23,10 +23,10 @@ describe("announcement visibility model: logged-in users vs visitor page", () =>
   });
 });
 
-describe("dashboard feed: all live announcements, no showHome filter", () => {
+describe("dashboard feed: live announcements for this viewer, no showHome filter", () => {
   it("the dashboard query drops the showHome filter and orders pinned first", () => {
     const source = readFileSync("src/server/routes/learning-routes.ts", "utf8");
-    const start = source.indexOf("const anns = await db");
+    const start = source.indexOf("const annRows = await db");
     expect(start).toBeGreaterThan(-1);
     const end = source.indexOf(";", source.indexOf(".limit(", start));
     const query = source.slice(start, end);
@@ -34,7 +34,8 @@ describe("dashboard feed: all live announcements, no showHome filter", () => {
     expect(query).toContain("lte(announcements.startsAt, now)");
     expect(query).not.toContain("showHome");
     expect(query).toContain("desc(announcements.pinned)");
-    expect(query).toContain(".limit(20)");
+    expect(query).toContain(".limit(50)");
+    expect(source).toContain("filterAnnouncementsForViewer(annRows");
   });
 });
 
@@ -87,12 +88,12 @@ describe("dashboard page: the hero carries a marquee announcement strip (Wei 202
     expect(source).toContain('role="marquee"');
   });
 
-  it("the AnnouncementCarousel component is untouched (still used on the landing page)", () => {
+  it("the AnnouncementCarousel component links straight to the detail page", () => {
     const source = readFileSync("src/components/AnnouncementCarousel.tsx", "utf8");
     expect(source).toContain("directLinks");
     expect(source).toContain("`/announcements/${active.id}`");
-    // The visitor (landing) link still goes through login.
-    expect(source).toContain("/login?next=");
+    // Home announcements are showHome=true: guests read the detail directly.
+    expect(source).toContain("directLinks = true");
   });
 });
 
@@ -104,10 +105,11 @@ describe("visitor page: only explicitly showHome announcements", () => {
     expect(source).toContain("<AnnouncementCarousel items={homeItems} />");
   });
 
-  it("the public API only applies the showHome filter for ?home=true", () => {
+  it("the public API enforces showHome/audience visibility for guests and ?home=true", () => {
     const source = readFileSync("src/server/routes/social-routes.ts", "utf8");
     expect(source).toContain('const homeOnly = ctx.query.get("home") === "true"');
-    expect(source).toContain("...(homeOnly ? [eq(announcements.showHome, true)] : [])");
+    expect(source).toContain("filterAnnouncementsForViewer(rows, viewer, now, { homeOnly })");
+    expect(source).toContain("canViewAnnouncement(row, viewer, now)");
   });
 });
 

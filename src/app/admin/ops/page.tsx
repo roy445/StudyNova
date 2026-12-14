@@ -120,7 +120,7 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
 
   const [annOpen, setAnnOpen] = useState(false);
   const [selectedAnnouncementTemplate, setSelectedAnnouncementTemplate] = useState("");
-  const [annForm, setAnnForm] = useState({ title: "", body: "", link: "/dashboard", targetFeature: "all", category: "general", announcementType: "general", importance: "normal", tags: "", audience: "all", pinned: false, marquee: false, notify: true, push: false, email: false, showHome: false, showPwa: false, ctaLabel: "", ctaUrl: "", status: "published", startsAt: "", endsAt: "" });
+  const [annForm, setAnnForm] = useState({ title: "", body: "", link: "/dashboard", targetFeature: "all", category: "general", announcementType: "general", importance: "normal", tags: "", audience: "all", pinned: false, marquee: false, notify: true, push: false, email: false, showHome: false, showPwa: false, ctaLabel: "", ctaUrl: "", image: "", status: "published", startsAt: "", endsAt: "" });
   const [pushForm, setPushForm] = useState({ title: "🐦 Novi 測試提醒", message: "你再不來複習，我就要拿望遠鏡找你啦 🔭", link: "/dashboard", audience: "all" });
   const [pushResult, setPushResult] = useState<{ targets: number; subscribedUsers: number; pushAttempted: number; pushFailed: number; notified: number; pushSent: number; configured: boolean } | null>(null);
   const [actOpen, setActOpen] = useState(false);
@@ -902,6 +902,7 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
             <Field label="重要程度"><Select value={annForm.importance} onChange={(e) => setAnnForm({ ...annForm, importance: e.target.value })}><option value="low">低</option><option value="normal">一般</option><option value="high">重要</option><option value="critical">關鍵</option></Select></Field>
             <Field label="CTA 文字"><Input value={annForm.ctaLabel} onChange={(e) => setAnnForm({ ...annForm, ctaLabel: e.target.value })} placeholder="例如：查看詳情" /></Field>
             <Field label="CTA URL"><Input value={annForm.ctaUrl} onChange={(e) => setAnnForm({ ...annForm, ctaUrl: e.target.value })} placeholder="留空則沿用跳轉頁面" /></Field>
+            <Field label="公告圖片網址" hint="站內路徑或 https 網址，留空不顯示"><Input value={annForm.image} onChange={(e) => setAnnForm({ ...annForm, image: e.target.value })} placeholder="/brand/… 或 https://…" /></Field>
           </div>
           <div className="rounded-xl border border-[#1cb0f6]/20 bg-[#1cb0f6]/5 p-3 text-xs leading-5 text-muted">排程說明：開始時間前不會顯示公告，也不會發送通知；留空代表立即發布。結束時間後公告會自動隱藏。Web Push／Email 會在開始時間到達時送出。</div>
           <div className="grid gap-3 sm:grid-cols-2"><Field label="開始時間（台灣）" hint="留空＝立即發布"><Input type="datetime-local" value={annForm.startsAt} onChange={(e) => setAnnForm({ ...annForm, startsAt: e.target.value })} /></Field><Field label="結束時間（台灣）" hint="留空＝不自動結束"><Input type="datetime-local" value={annForm.endsAt} onChange={(e) => setAnnForm({ ...annForm, endsAt: e.target.value })} /></Field></div>

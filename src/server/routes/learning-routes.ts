@@ -16,6 +16,7 @@ import {
   quizAttempts,
   userSettings,
   announcements,
+  groupMembers,
   activities,
   novaAccounts,
   assistantProfiles,
@@ -33,6 +34,7 @@ import {
   knowledgeNodes,
 } from "@/db/schema";
 import { route, zDate, type RouteDef } from "../router";
+import { filterAnnouncementsForViewer, publicAnnouncement } from "../announcement-visibility";
 import { addDaysStr, badRequest, daysBetween, fail, notFound, randomToken, round1, todayStr, trend, toCsv } from "../core";
 import {
   bumpAchievement,
@@ -371,14 +373,21 @@ export const routes: RouteDef[] = [
           .then((rows) => rows[0] ?? null),
       ]);
 
-      // 儀表板是給已登入使用者的公告：全部已發布、排程內公告都顯示（置頂優先），
-      // 不用首頁旗標過濾 —— 該旗標現在只是訪客頁（公開首頁）用的。
-      const anns = await db
+      // 儀表板是給已登入使用者的公告：已發布、排程內、且符合 audience 的公告
+      // 都顯示（置頂優先），不用首頁旗標過濾 —— 該旗標只是訪客頁用的。
+      // audience 不符的公告不上跑馬燈，免得點進詳細頁變 404。
+      const annRows = await db
         .select()
         .from(announcements)
         .where(and(eq(announcements.status, "published"), lte(announcements.startsAt, now), sql`(${announcements.endsAt} is null or ${announcements.endsAt} >= now())`))
         .orderBy(desc(announcements.pinned), asc(announcements.sortOrder), desc(announcements.startsAt))
-        .limit(20);
+        .limit(50);
+      const groupIds = annRows.some((row) => row.audience === "group")
+        ? (await db.select({ groupId: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, user.userId))).map((row) => row.groupId)
+        : [];
+      const anns = filterAnnouncementsForViewer(annRows, { userId: user.userId, isPro: user.isPro, role: user.role, groupIds }, now)
+        .slice(0, 20)
+        .map((row) => publicAnnouncement(row as unknown as Record<string, unknown>));
 
       const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Taipei", hour: "numeric", hour12: false }).format(now));
       const greeting = `${hour < 11 ? "早安" : hour < 14 ? "午安" : hour < 18 ? "下午好" : "晚上好"}，${user.displayName}！`;

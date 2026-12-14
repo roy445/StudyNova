@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { announcementExcerpt, formatAnnouncementDateOnly, isImportantAnnouncement } from "@/lib/announcement-display";
 import {
   CAROUSEL_ROTATE_MS,
   clampCarouselIndex,
@@ -17,6 +18,7 @@ export type HomeAnnouncementItem = {
   body: string;
   startsAt: string;
   pinned: boolean;
+  importance?: string;
 };
 
 /**
@@ -27,11 +29,12 @@ export type HomeAnnouncementItem = {
  * hovering, focusing or touching pauses rotation; swiping changes slides.
  * With one announcement it is a static card; with none the parent renders
  * nothing at all. Reduced motion disables auto-rotation (manual only).
- * Slides link through login on the visitor page (directLinks=false); on the
- * dashboard the user is already logged in, so directLinks=true links
- * straight to /announcements/:id.
+ * Slides link straight to /announcements/:id: home announcements are
+ * showHome=true, so guests can read the detail without logging in
+ * (the API enforces showHome/audience). directLinks=false is kept only
+ * for callers that explicitly want the login detour.
  */
-export default function AnnouncementCarousel({ items, directLinks = false }: { items: HomeAnnouncementItem[]; directLinks?: boolean }) {
+export default function AnnouncementCarousel({ items, directLinks = true }: { items: HomeAnnouncementItem[]; directLinks?: boolean }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -123,10 +126,11 @@ export default function AnnouncementCarousel({ items, directLinks = false }: { i
           <div className="flex flex-wrap items-center gap-2">
             {active.pinned && <span className="rounded-full bg-[#D9F2EE] px-2 py-0.5 text-[11px] font-bold text-[#0B3D36]">置頂</span>}
             {safeIndex === 0 && <span className="rounded-full bg-[#FFE4E0] px-2 py-0.5 text-[11px] font-bold text-[#7A2E25]">最新</span>}
-            <span className="text-[11px] text-[#64748B]">{new Date(active.startsAt).toLocaleDateString("zh-TW")}</span>
+            {isImportantAnnouncement(active) && <span className="rounded-full bg-[#DC2626] px-2 py-0.5 text-[11px] font-bold text-white">重要</span>}
+            <span className="text-[11px] text-[#64748B]">{formatAnnouncementDateOnly(active.startsAt)}</span>
           </div>
-          <h3 className="mt-2 text-base font-bold text-[#1e293b]">{active.title}</h3>
-          <p className="mt-1 line-clamp-2 text-sm leading-6 text-[#64748B]">{active.body}</p>
+          <h3 className="mt-2 break-words text-base font-bold text-[#1e293b] [overflow-wrap:anywhere]">{active.title}</h3>
+          <p className="mt-1 line-clamp-2 break-words text-sm leading-6 text-[#64748B]">{announcementExcerpt(active.body)}</p>
           <p className="mt-2 text-xs font-bold text-[#0B7A6B]">查看完整詳情 →</p>
         </Link>
       </div>

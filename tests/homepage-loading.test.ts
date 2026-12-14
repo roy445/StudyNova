@@ -49,11 +49,12 @@ describe("GET /dashboard is trimmed to what the dashboard shows", () => {
     expect(handler).toContain("novi:");
   });
 
-  it("keeps the announcements query shape (pinned first, no showHome filter, limit 20)", () => {
-    expect(handler).toContain("const anns = await db");
+  it("keeps the announcements query shape (pinned first, audience-filtered, fetch 50 then slice 20)", () => {
+    expect(handler).toContain("const annRows = await db");
     expect(handler).toContain('eq(announcements.status, "published")');
     expect(handler).toContain("desc(announcements.pinned)");
-    expect(handler).toContain(".limit(20)");
+    expect(handler).toContain(".limit(50)");
+    expect(handler).toContain("filterAnnouncementsForViewer(annRows");
     expect(handler).not.toContain("showHome");
   });
 });

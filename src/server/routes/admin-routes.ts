@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAINTENANCE_CATEGORIES, normalizeMaintenanceCategory } from "@/lib/maintenance";
+import { safeAnnouncementUrl } from "@/lib/announcement-display";
 import { and, asc, desc, eq, ilike, isNull, or, sql, gte, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
@@ -199,6 +200,10 @@ export function resolveMaintenanceCompletionCopy(args: {
       : MAINTENANCE_COMPLETION_BODY;
   return { title, body };
 }
+
+// 公告連結欄位是自由文字：只允許站內路徑或 http(s)，擋 javascript:/data:。
+const announcementUrl = (max: number) =>
+  z.string().max(max).refine((value) => value.trim() === "" || safeAnnouncementUrl(value) !== null, "連結只能是站內路徑（/ 開頭）或 http(s) 網址");
 
 export const routes: RouteDef[] = [
   route({
@@ -916,7 +921,7 @@ export const routes: RouteDef[] = [
     path: "/admin/announcement-templates",
     auth: "admin",
     handler: async (ctx) => {
-      const body = await ctx.json(z.object({ name: z.string().min(1).max(120), title: z.string().min(1).max(120), body: z.string().max(4000).default(""), announcementType: z.string().max(30).default("general"), icon: z.string().max(20).default("▤"), ctaLabel: z.string().max(80).default(""), ctaUrl: z.string().max(400).default(""), defaultSettings: z.record(z.string(), z.unknown()).default({}) }));
+      const body = await ctx.json(z.object({ name: z.string().min(1).max(120), title: z.string().min(1).max(120), body: z.string().max(4000).default(""), announcementType: z.string().max(30).default("general"), icon: z.string().max(20).default("▤"), ctaLabel: z.string().max(80).default(""), ctaUrl: announcementUrl(400).default(""), defaultSettings: z.record(z.string(), z.unknown()).default({}) }));
       const template = (await db.insert(announcementTemplates).values(body).returning())[0];
       return { template };
     },
@@ -926,7 +931,7 @@ export const routes: RouteDef[] = [
     path: "/admin/announcement-templates/:id",
     auth: "admin",
     handler: async (ctx) => {
-      const body = await ctx.json(z.object({ name: z.string().min(1).max(120).optional(), title: z.string().min(1).max(120).optional(), body: z.string().max(4000).optional(), announcementType: z.string().max(30).optional(), icon: z.string().max(20).optional(), ctaLabel: z.string().max(80).optional(), ctaUrl: z.string().max(400).optional(), defaultSettings: z.record(z.string(), z.unknown()).optional(), enabled: z.boolean().optional() }));
+      const body = await ctx.json(z.object({ name: z.string().min(1).max(120).optional(), title: z.string().min(1).max(120).optional(), body: z.string().max(4000).optional(), announcementType: z.string().max(30).optional(), icon: z.string().max(20).optional(), ctaLabel: z.string().max(80).optional(), ctaUrl: announcementUrl(400).optional(), defaultSettings: z.record(z.string(), z.unknown()).optional(), enabled: z.boolean().optional() }));
       const template = (await db.update(announcementTemplates).set({ ...body, updatedAt: new Date() }).where(eq(announcementTemplates.id, ctx.params.id)).returning())[0];
       if (!template) throw notFound("找不到公告範例");
       return { template };
@@ -952,7 +957,7 @@ export const routes: RouteDef[] = [
         z.object({
           title: z.string().min(1).max(120),
           body: z.string().max(4000).default(""),
-          link: z.string().max(300).default("/dashboard"),
+          link: announcementUrl(300).default("/dashboard"),
           targetFeature: z.string().min(1).max(60).default("all"),
           category: z.string().min(1).max(40).default("general"),
           // The database column is text and templates may introduce new types.
@@ -960,7 +965,7 @@ export const routes: RouteDef[] = [
           announcementType: z.string().trim().min(1).max(30).default("general"),
           importance: z.enum(["low", "normal", "high", "critical"]).default("normal"),
           tags: z.union([z.array(z.string().max(30)), z.string()]).transform((value) => (Array.isArray(value) ? value : value.split(",")).map((tag) => tag.trim()).filter(Boolean).slice(0, 12)),
-          image: z.string().max(400).default(""),
+          image: announcementUrl(400).default(""),
           audience: z.enum(["all", "pro", "users", "group"]).default("all"),
           audienceIds: z.array(z.string().uuid()).max(500).default([]),
           pinned: z.boolean().default(false),
@@ -972,7 +977,7 @@ export const routes: RouteDef[] = [
           showHome: z.boolean().default(false),
           showPwa: z.boolean().default(false),
           ctaLabel: z.string().max(80).default(""),
-          ctaUrl: z.string().max(400).default(""),
+          ctaUrl: announcementUrl(400).default(""),
           status: z.enum(["draft", "scheduled", "published", "archived"]).default("published"),
           sortOrder: z.number().int().min(0).max(999).default(0),
           startsAt: z.string().datetime().optional(),
@@ -1049,7 +1054,7 @@ export const routes: RouteDef[] = [
     auth: "admin",
     handler: async (ctx) => {
       const body = await ctx.json(
-      z.object({ pinned: z.boolean().optional(), marquee: z.boolean().optional(), sortOrder: z.number().int().min(0).max(999).optional(), title: z.string().min(1).max(120).optional(), body: z.string().max(4000).optional(), link: z.string().max(300).optional(), targetFeature: z.string().min(1).max(60).optional(), category: z.string().min(1).max(40).optional(), announcementType: z.string().max(30).optional(), importance: z.enum(["low", "normal", "high", "critical"]).optional(), showHome: z.boolean().optional(), showPwa: z.boolean().optional(), ctaLabel: z.string().max(80).optional(), ctaUrl: z.string().max(400).optional(), status: z.enum(["draft", "scheduled", "published", "archived"]).optional(), startsAt: z.string().datetime().nullable().optional(), endsAt: z.string().datetime().nullable().optional() }),
+      z.object({ pinned: z.boolean().optional(), marquee: z.boolean().optional(), sortOrder: z.number().int().min(0).max(999).optional(), title: z.string().min(1).max(120).optional(), body: z.string().max(4000).optional(), link: announcementUrl(300).optional(), targetFeature: z.string().min(1).max(60).optional(), category: z.string().min(1).max(40).optional(), announcementType: z.string().max(30).optional(), importance: z.enum(["low", "normal", "high", "critical"]).optional(), showHome: z.boolean().optional(), showPwa: z.boolean().optional(), image: announcementUrl(400).optional(), tags: z.array(z.string().max(30)).max(12).optional(), audience: z.enum(["all", "pro", "users", "group"]).optional(), audienceIds: z.array(z.string().uuid()).max(500).optional(), ctaLabel: z.string().max(80).optional(), ctaUrl: announcementUrl(400).optional(), status: z.enum(["draft", "scheduled", "published", "archived"]).optional(), startsAt: z.string().datetime().nullable().optional(), endsAt: z.string().datetime().nullable().optional() }),
       );
       const { startsAt, endsAt, ...patch } = body;
       const rows = await db.update(announcements).set({ ...patch, ...(startsAt !== undefined ? { startsAt: startsAt ? new Date(startsAt) : new Date() } : {}), ...(endsAt !== undefined ? { endsAt: endsAt ? new Date(endsAt) : null } : {}) }).where(eq(announcements.id, ctx.params.id)).returning();

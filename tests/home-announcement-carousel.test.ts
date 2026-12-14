@@ -99,7 +99,7 @@ describe("carousel wiring", () => {
     expect(source).toContain("AnnouncementCarousel");
     expect(source).toContain("<AnnouncementCarousel items={homeItems} />");
     expect(source).not.toContain("homeItems.slice(0, 4)");
-    expect(source).toContain('href="/login?next=%2Fannouncements"');
+    expect(source).toContain('href="/announcements"');
     expect(source).toContain("查看全部");
     expect(source).toContain("homeItems.length > 0");
   });

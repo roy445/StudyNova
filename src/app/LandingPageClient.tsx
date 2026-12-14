@@ -181,7 +181,7 @@ export default function LandingPageClient({ maintenance }: { maintenance?: Maint
 
         {homeItems.length > 0 && (
           <section id="announcements" className="landing-section" aria-label="最新公告">
-            <div className="landing-section-heading"><div><p className="landing-kicker">ANNOUNCEMENTS</p><h2>最新公告</h2></div>{!inMaintenance && <Link href="/login?next=%2Fannouncements" className="landing-nav-link focus-ring">查看全部 →</Link>}</div>
+            <div className="landing-section-heading"><div><p className="landing-kicker">ANNOUNCEMENTS</p><h2>最新公告</h2></div>{!inMaintenance && <Link href="/announcements" className="landing-nav-link focus-ring">查看全部 →</Link>}</div>
             <AnnouncementCarousel items={homeItems} />
           </section>
         )}

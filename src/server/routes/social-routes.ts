@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { and, desc, eq, inArray, isNull, ne, or, sql, gte, lte, asc } from "drizzle-orm";
 import { db } from "@/db";
-import { isAnnouncementLive, isHomeAnnouncement } from "../announcement-visibility";
+import { canViewAnnouncement, filterAnnouncementsForViewer, publicAnnouncement, type AnnouncementViewer } from "../announcement-visibility";
 import {
   users,
   friends,
@@ -40,6 +40,18 @@ import { badRequest, conflict, fail, forbidden, fingerprint, joinCode, notFound,
 import { grantLearningReward } from "../economy";
 import { notify } from "../notify";
 import { objectOwner, readObject } from "../storage";
+
+
+/** 公告觀看者：登入者帶 Pro/角色，group 公告需要時才查群組。 */
+async function announcementViewer(user: { userId: string; isPro: boolean; role: string } | null, needsGroups: boolean): Promise<AnnouncementViewer> {
+  if (!user) return null;
+  let groupIds: string[] = [];
+  if (needsGroups) {
+    const rows = await db.select({ groupId: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, user.userId));
+    groupIds = rows.map((row) => row.groupId);
+  }
+  return { userId: user.userId, isPro: user.isPro, role: user.role, groupIds };
+}
 
 async function friendIds(userId: string) {
   const rows = await db.select({ friendId: friends.friendId }).from(friends).where(eq(friends.userId, userId));
@@ -878,18 +890,19 @@ export const routes: RouteDef[] = [
     auth: "optional",
     handler: async (ctx) => {
       const now = new Date();
-      // ?home=true：首頁（訪客落地頁）只顯示勾選「顯示在首頁」的公告；不帶參數時行為不變（公告列表頁）。
+      // Wei 規則：公告給登入使用者；訪客只看 showHome=true 且 audience=all。
+      // ?home=true 是公開首頁，一律套訪客規則；不帶參數時依登入狀態與 audience 過濾。
       const homeOnly = ctx.query.get("home") === "true";
       let rows;
       try {
-        rows = await db.select().from(announcements).where(and(eq(announcements.status, "published"), ...(homeOnly ? [eq(announcements.showHome, true)] : []), lte(announcements.startsAt, now), sql`(${announcements.endsAt} is null or ${announcements.endsAt} >= now())`)).orderBy(desc(announcements.pinned), asc(announcements.sortOrder)).limit(20);
+        rows = await db.select().from(announcements).where(and(eq(announcements.status, "published"), lte(announcements.startsAt, now), sql`(${announcements.endsAt} is null or ${announcements.endsAt} >= now())`)).orderBy(desc(announcements.pinned), asc(announcements.sortOrder), desc(announcements.startsAt)).limit(50);
       } catch (error) {
         console.error("[StudyNova][announcements] fallback query", error);
-        rows = await db.select({ id: announcements.id, title: announcements.title, body: announcements.body, link: announcements.link, status: announcements.status, startsAt: announcements.startsAt, endsAt: announcements.endsAt, pinned: announcements.pinned, sortOrder: announcements.sortOrder }).from(announcements).where(and(eq(announcements.status, "published"), lte(announcements.startsAt, now))).orderBy(desc(announcements.pinned), asc(announcements.sortOrder)).limit(20);
-        // fallback 查詢不帶 showHome 欄位：用同一套可見性判斷在記憶體內過濾（showHome 未提供時視為顯示，不讓舊資料消失）。
-        rows = rows.filter((row) => (homeOnly ? isHomeAnnouncement(row, now) : isAnnouncementLive(row, now)));
+        rows = await db.select({ id: announcements.id, title: announcements.title, body: announcements.body, link: announcements.link, status: announcements.status, startsAt: announcements.startsAt, endsAt: announcements.endsAt, pinned: announcements.pinned, sortOrder: announcements.sortOrder }).from(announcements).where(and(eq(announcements.status, "published"), lte(announcements.startsAt, now))).orderBy(desc(announcements.pinned), asc(announcements.sortOrder)).limit(50);
       }
-      return { announcements: rows };
+      const viewer = await announcementViewer(ctx.user, rows.some((row) => "audience" in row && row.audience === "group"));
+      const visible = filterAnnouncementsForViewer(rows, viewer, now, { homeOnly }).slice(0, 20);
+      return { announcements: visible.map((row) => publicAnnouncement(row as unknown as Record<string, unknown>)) };
     },
   }),
 
@@ -900,20 +913,25 @@ export const routes: RouteDef[] = [
     handler: async (ctx) => {
       const now = new Date();
       const row = (await db.select().from(announcements).where(and(eq(announcements.id, ctx.params.id), eq(announcements.status, "published"), lte(announcements.startsAt, now), sql`(${announcements.endsAt} is null or ${announcements.endsAt} >= now())`)).limit(1))[0];
+      // 看不到與不存在回同一種 404，不洩露「有這則公告但你沒權限」。
       if (!row) throw notFound("找不到這則公告，或公告已結束");
-      return { announcement: row };
+      const viewer = await announcementViewer(ctx.user, row.audience === "group");
+      if (!canViewAnnouncement(row, viewer, now)) throw notFound("找不到這則公告，或公告已結束");
+      return { announcement: publicAnnouncement(row as unknown as Record<string, unknown>) };
     },
   }),
   route({
     method: "GET",
     path: "/pwa/announcements",
     auth: "optional",
-    handler: async () => {
+    handler: async (ctx) => {
       const now = new Date();
       let rows;
-      try { rows = await db.select().from(announcements).where(and(eq(announcements.status, "published"), eq(announcements.showPwa, true), eq(announcements.pinned, true), lte(announcements.startsAt, now), sql`(${announcements.endsAt} is null or ${announcements.endsAt} >= now())`)).orderBy(desc(announcements.importance), asc(announcements.sortOrder), desc(announcements.startsAt)).limit(20); }
-      catch (error) { console.error("[StudyNova][pwa-announcements] fallback query", error); rows = await db.select({ id: announcements.id, title: announcements.title, body: announcements.body, link: announcements.link, status: announcements.status, startsAt: announcements.startsAt, endsAt: announcements.endsAt, pinned: announcements.pinned, sortOrder: announcements.sortOrder }).from(announcements).where(and(eq(announcements.status, "published"), eq(announcements.pinned, true), lte(announcements.startsAt, now))).orderBy(desc(announcements.sortOrder), desc(announcements.startsAt)).limit(20); }
-      return { announcements: rows };
+      try { rows = await db.select().from(announcements).where(and(eq(announcements.status, "published"), eq(announcements.showPwa, true), eq(announcements.pinned, true), lte(announcements.startsAt, now), sql`(${announcements.endsAt} is null or ${announcements.endsAt} >= now())`)).orderBy(desc(announcements.importance), asc(announcements.sortOrder), desc(announcements.startsAt)).limit(50); }
+      catch (error) { console.error("[StudyNova][pwa-announcements] fallback query", error); rows = await db.select({ id: announcements.id, title: announcements.title, body: announcements.body, link: announcements.link, status: announcements.status, startsAt: announcements.startsAt, endsAt: announcements.endsAt, pinned: announcements.pinned, sortOrder: announcements.sortOrder }).from(announcements).where(and(eq(announcements.status, "published"), eq(announcements.pinned, true), lte(announcements.startsAt, now))).orderBy(desc(announcements.sortOrder), desc(announcements.startsAt)).limit(50); }
+      const viewer = await announcementViewer(ctx.user, rows.some((row) => "audience" in row && row.audience === "group"));
+      const visible = filterAnnouncementsForViewer(rows, viewer, now).slice(0, 20);
+      return { announcements: visible.map((row) => publicAnnouncement(row as unknown as Record<string, unknown>)) };
     },
   }),
 
