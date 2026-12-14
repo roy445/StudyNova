@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { Progress } from "@/components/ui";
 import { SymbolIcon } from "@/components/Symbol";
 import { useApi } from "@/lib/api";
@@ -73,6 +74,7 @@ function ExamVocabSetRow({ set }: { set: ExamVocabCatalog["sets"][number] }) {
  */
 export function ExamVocabularyReviewSection() {
   const catalog = useApi<ExamVocabCatalog>("/exam-vocabulary/catalog");
+  const [expanded, setExpanded] = useState(false);
   return (
     <section aria-label="單字總匯三明治" className="space-y-3">
       <div className="flex items-end justify-between gap-3">
@@ -105,13 +107,50 @@ export function ExamVocabularyReviewSection() {
       {isCatalogReady(catalog.data) && (
         <>
           <p className="text-xs leading-5 text-muted">
-            記憶卡翻面背誦・單字卡・中翻英・英翻中・克漏字・模擬考 — 共 {catalog.data.totalItems} 字
+            記憶卡翻面背誦・單字卡・中翻英・英翻中・克漏字・模擬考 — 共 {catalog.data.sets.length} 集、{catalog.data.totalItems} 字
           </p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {catalog.data.sets.map((set) => (
-              <ExamVocabSetRow key={set.id} set={set} />
-            ))}
-          </div>
+          {!expanded ? (
+            <div data-sandwich-stack="collapsed" className="relative mx-auto w-full max-w-xl px-2 pb-8 pt-3 [perspective:900px]">
+              {/* 三明治堆疊：後面的卡只露出邊，像一層一層疊起來的三明治。 */}
+              <div aria-hidden="true" className="absolute inset-x-6 top-10 h-40 rotate-[3.5deg] rounded-[28px] border-2 border-[#1e293b] bg-[#fde68a] shadow-[0_10px_0_rgba(30,41,59,0.9)]" />
+              <div aria-hidden="true" className="absolute inset-x-4 top-7 h-40 -rotate-[2.5deg] rounded-[28px] border-2 border-[#1e293b] bg-[#bbf7d0] shadow-[0_8px_0_rgba(30,41,59,0.9)]" />
+              <div aria-hidden="true" className="absolute inset-x-3 top-5 h-40 rotate-[1.2deg] rounded-[28px] border-2 border-[#1e293b] bg-[#fbcfe8] shadow-[0_6px_0_rgba(30,41,59,0.9)]" />
+              <div className="relative [transform:rotateX(4deg)]">
+                {catalog.data.sets[0] && <ExamVocabSetRow set={catalog.data.sets[0]} />}
+              </div>
+              <div className="relative mt-5 flex flex-wrap items-center justify-center gap-2">
+                <span className="rounded-full border-2 border-[#1e293b] bg-white px-3 py-1 text-xs font-black shadow-[0_3px_0_#1e293b]">
+                  🥪 疊了 {catalog.data.sets.length} 層・共 {catalog.data.totalItems} 字
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setExpanded(true)}
+                  aria-expanded={expanded}
+                  className="focus-ring rounded-full bg-[#1e293b] px-4 py-2 text-xs font-black text-white shadow-[0_3px_0_rgba(30,41,59,0.45)] hover:bg-[#0b7a6b]"
+                >
+                  展開全部 {catalog.data.sets.length} 集 ↓
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div data-sandwich-stack="expanded" className="space-y-3">
+              <div className="grid gap-2 sm:grid-cols-2">
+                {catalog.data.sets.map((set) => (
+                  <ExamVocabSetRow key={set.id} set={set} />
+                ))}
+              </div>
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => setExpanded(false)}
+                  aria-expanded={expanded}
+                  className="focus-ring rounded-full border-2 border-[#1e293b] bg-white px-4 py-2 text-xs font-black shadow-[0_3px_0_#1e293b] hover:bg-[#d9f2ee]"
+                >
+                  收起，疊回三明治 ↑
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>

@@ -9,7 +9,7 @@ import { Badge, Button, Card, EmptyState, Field, Input, Progress, Select, Skelet
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useApi } from "@/lib/api";
 import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
-import { prepareAvatarImage } from "@/lib/avatar-upload";
+import { prepareAvatarImage, verifyAvatarImageLoads } from "@/lib/avatar-upload";
 
 type Novi = {
   profile: { name: string; level: number; xp: number; skin: string; core: string; effect: string; float: string; voice: string; title: string; badge: string; frame: string } | null;
@@ -47,6 +47,9 @@ function ProfileInner() {
 
   const [displayName, setDisplayName] = useState("");
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarSeedOverride, setAvatarSeedOverride] = useState<string | null>(null);
+  const [avatarLoadError, setAvatarLoadError] = useState<string | null>(null);
+  const effectiveAvatarSeed = avatarSeedOverride ?? me.data?.user.avatarSeed;
   const avatarInput = useRef<HTMLInputElement>(null);
   const [coupon, setCoupon] = useState("");
   const [renewalReason, setRenewalReason] = useState("");
@@ -81,7 +84,10 @@ function ProfileInner() {
       const prepared = await prepareAvatarImage(file)
       const form = new FormData()
       form.append("file", prepared.blob, prepared.filename)
-      await apiPost("/account/avatar", form)
+      const res = await apiPost<{ avatarSeed: string; avatarUrl?: string }>("/account/avatar", form)
+      setAvatarSeedOverride(res.avatarSeed)
+      setAvatarLoadError(null)
+      if (res.avatarUrl) await verifyAvatarImageLoads(res.avatarUrl)
       await me.reload()
       toast.push("success", "個人頭像已更新；其他 StudyNova 使用者也能看到。")
     } catch (err) {
@@ -124,7 +130,7 @@ function ProfileInner() {
     <div className="space-y-4">
       <Card className="!p-0 overflow-hidden">
         <div className="flex flex-col items-center gap-3 bg-[#D9F2EE] p-5 sm:flex-row">
-          <UserAvatar userId={me.data?.user.userId} avatarSeed={me.data?.user.avatarSeed} displayName={me.data?.user.displayName} avatarChoice={me.data?.user.avatarChoice} frameCode={me.data?.user.equippedFrameCode} size={92} className="ring-2 ring-white/15" />
+          <UserAvatar userId={me.data?.user.userId} avatarSeed={effectiveAvatarSeed} displayName={me.data?.user.displayName} avatarChoice={me.data?.user.avatarChoice} frameCode={me.data?.user.equippedFrameCode} size={92} className="ring-2 ring-white/15" />
           <div className="min-w-0 flex-1 text-center sm:text-left">
             <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
               <h1 className="flex flex-wrap items-center gap-2 text-lg font-bold"><CosmeticName name={me.data?.user.displayName ?? ""} nameStyleCode={me.data?.user.equippedNameStyleCode} className={!me.data?.user.equippedNameStyleCode && me.data?.user.isPro ? "pro-name" : ""} /><TitleBadge titleCode={me.data?.user.equippedTitleCode} className="max-w-[10rem]" /></h1>
@@ -191,11 +197,12 @@ function ProfileInner() {
           <Card title="◎ 個人資料">
             <div className="space-y-3">
               <div className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-white p-3">
-                <UserAvatar userId={me.data?.user.userId} avatarSeed={me.data?.user.avatarSeed} displayName={me.data?.user.displayName} avatarChoice={me.data?.user.avatarChoice} frameCode={me.data?.user.equippedFrameCode} size={56} className="ring-2 ring-white/15" />
+                <UserAvatar userId={me.data?.user.userId} avatarSeed={effectiveAvatarSeed} displayName={me.data?.user.displayName} avatarChoice={me.data?.user.avatarChoice} frameCode={me.data?.user.equippedFrameCode} size={56} onImageError={() => setAvatarLoadError("你上傳的頭像圖片載入失敗，所以暫時顯示預設機器人。請重新整理；若還是失敗，請重新上傳一次。")} className="ring-2 ring-white/15" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="ghost" loading={avatarBusy} onClick={() => avatarInput.current?.click()}>上傳／更換頭像</Button>
-                    {me.data?.user.avatarSeed.startsWith("upload:") && <Button size="sm" variant="ghost" disabled={avatarBusy} onClick={async () => { setAvatarBusy(true); try { await apiDelete("/account/avatar"); await me.reload(); toast.push("success", "已移除自訂頭像"); } catch (err) { toast.push("error", errorMessage(err)); } finally { setAvatarBusy(false); } }}>移除</Button>}
+                    {avatarLoadError && <p role="alert" className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{avatarLoadError}</p>}
+                    {effectiveAvatarSeed?.startsWith("upload:") && <Button size="sm" variant="ghost" disabled={avatarBusy} onClick={async () => { setAvatarBusy(true); try { await apiDelete("/account/avatar"); setAvatarSeedOverride("nova"); setAvatarLoadError(null); await me.reload(); toast.push("success", "已移除自訂頭像"); } catch (err) { toast.push("error", errorMessage(err)); } finally { setAvatarBusy(false); } }}>移除</Button>}
                   </div>
                   <input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label="選擇個人頭像圖片" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadAvatar(file); }} />
                   {!me.data?.user.isPro && <p className="mt-1 text-xs text-muted">免費版每天最多更換 2 次頭像；Nova Pro 不限次數。</p>}

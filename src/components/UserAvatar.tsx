@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { AvatarFrame } from "./AvatarFrame";
 import { DefaultRobotAvatar } from "./DefaultRobotAvatar";
+import { uploadedAvatarUrl } from "@/lib/avatar-upload";
 
 type UserAvatarProps = {
   userId?: string | null;
@@ -12,6 +13,10 @@ type UserAvatarProps = {
   /** 舊 API 相容欄位；Wei 2026-12-14 起不再提供可選內建頭像，顯示時忽略。 */
   avatarChoice?: string | null;
   frameCode?: string | null;
+  /** 伺服器直接給的上傳頭像 URL（排行榜用，不暴露 userId）。 */
+  avatarUrl?: string | null;
+  /** 上傳頭像載入失敗（重試後仍失敗）時通知父層顯示錯誤，不再默默變機器人。 */
+  onImageError?: () => void;
   size?: number;
   className?: string;
 };
@@ -20,11 +25,13 @@ type UserAvatarProps = {
  * 使用者頭像：自己上傳的圖片優先；沒有上傳時顯示依使用者固定分配的
  * 簡單機器人（3 種，不可選）。舊的內建 emoji／名字首字選擇不再顯示。
  */
-export function UserAvatar({ userId, avatarSeed, displayName, frameCode, size = 40, className = "" }: UserAvatarProps) {
-  const objectId = /^upload:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.exec(avatarSeed ?? "")?.[1];
-  const imageUrl = userId && objectId ? `/api/v1/account/avatar/${encodeURIComponent(userId)}?v=${objectId}` : null;
-  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
-  const showImage = Boolean(imageUrl && failedImageUrl !== imageUrl);
+export function UserAvatar({ userId, avatarSeed, displayName, frameCode, avatarUrl, onImageError, size = 40, className = "" }: UserAvatarProps) {
+  const baseImageUrl = avatarUrl ?? uploadedAvatarUrl(userId, avatarSeed);
+  const [retryCount, setRetryCount] = useState(0);
+  const [failedBaseUrl, setFailedBaseUrl] = useState<string | null>(null);
+  const imageUrl = baseImageUrl ? (retryCount > 0 ? `${baseImageUrl}${baseImageUrl.includes("?") ? "&" : "?"}retry=${retryCount}` : baseImageUrl) : null;
+  const imageFailed = Boolean(baseImageUrl && failedBaseUrl === baseImageUrl);
+  const showImage = Boolean(imageUrl && !imageFailed);
   const robotSeed = userId || avatarSeed || displayName || "studynova";
 
   const inner = (
@@ -44,10 +51,20 @@ export function UserAvatar({ userId, avatarSeed, displayName, frameCode, size = 
           sizes={`${size}px`}
           unoptimized
           className="h-full w-full rounded-full object-cover"
-          onError={() => setFailedImageUrl(imageUrl)}
+          onError={() => {
+            if (retryCount < 1) {
+              setRetryCount(1);
+            } else if (baseImageUrl) {
+              setFailedBaseUrl(baseImageUrl);
+              onImageError?.();
+            }
+          }}
         />
       ) : (
         <DefaultRobotAvatar seed={robotSeed} size={size} />
+      )}
+      {imageFailed && (
+        <span aria-label="上傳頭像載入失敗" title="上傳頭像載入失敗，請重新整理或重新上傳" className="absolute bottom-0 right-0 grid h-4 w-4 place-items-center rounded-full bg-[#e5484d] text-[10px] font-black text-white">!</span>
       )}
     </span>
   );

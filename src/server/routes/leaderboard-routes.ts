@@ -2,6 +2,7 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { examHubUsageLogs, users } from "@/db/schema";
 import { fetchAvatarDisplays, type AvatarDisplay } from "../avatar-display";
+import { uploadedAvatarUrl } from "@/lib/avatar-upload";
 import { route, type RouteDef } from "../router";
 
 /**
@@ -14,7 +15,8 @@ import { route, type RouteDef } from "../router";
  * 限時段考交卷（timed-attempt）會把該列寫成 completed；中途結束
  * （timed-abandon）只會刪除仍是 started 的列，所以放棄的測驗永遠
  * 不會出現在排行榜。排行榜只顯示 displayName 與排名指標，不暴露
- * 其他使用者的任何私人資料，也不回傳其他使用者的 userId。
+ * 其他使用者的任何私人資料，也不回傳其他使用者的 userId；
+ * 上傳頭像改回傳 avatarUrl（圖片網址），前端不用 userId 也能顯示。
  */
 export const LEADERBOARD_TOP_N = 20;
 export const LEADERBOARD_MAX_RANKED = 500;
@@ -33,6 +35,8 @@ export type LeaderboardEntry = {
   rank: number;
   displayName: string;
   avatarSeed: string;
+  /** 上傳頭像圖片 URL；沒上傳時為 null（顯示預設機器人）。 */
+  avatarUrl: string | null;
   /** 舊欄位相容；顯示層忽略，沒上傳頭像時顯示預設機器人。 */
   avatarChoice: string;
   /** 裝備中的頭像框代碼（未裝框時為 null）。 */
@@ -84,6 +88,7 @@ export function rankLeaderboardRows(
       rank: index + 1,
       displayName: row.displayName,
       avatarSeed: row.avatarSeed,
+      avatarUrl: uploadedAvatarUrl(row.userId, row.avatarSeed),
       avatarChoice: avatar?.avatarChoice ?? "initial",
       equippedFrameCode: avatar?.equippedFrameCode ?? null,
       equippedTitleCode: avatar?.equippedTitleCode ?? null,

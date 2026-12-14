@@ -100,6 +100,19 @@ describe("rankLeaderboardRows (pure ranking, real aggregates only)", () => {
   });
 });
 
+describe("uploaded avatar on leaderboard", () => {
+  it("returns avatarUrl for uploaded avatars without exposing userId", () => {
+    const objectId = "123e4567-e89b-42d3-a456-426614174000";
+    const result = rankLeaderboardRows(
+      [agg({ userId: "u-1", displayName: "甲", avatarSeed: `upload:${objectId}`, completedQuestions: 9, correctAnswers: 9 })],
+      "u-1",
+    );
+    expect(result.entries[0]?.avatarUrl).toBe(`/api/v1/account/avatar/u-1?v=${objectId}`);
+    expect(result.entries[0]).not.toHaveProperty("userId");
+    expect(componentSrc).toContain("avatarUrl={entry.avatarUrl}");
+  });
+});
+
 describe("GET /exam-leaderboard handler (mocked db, real aggregation shape)", () => {
   beforeEach(() => {
     dbSelect.mockReset();
@@ -115,10 +128,10 @@ describe("GET /exam-leaderboard handler (mocked db, real aggregation shape)", ()
     expect(response).toEqual({
       metric: "completedQuestions",
       entries: [
-        { rank: 1, displayName: "小華", avatarSeed: "nova", avatarChoice: "initial", equippedFrameCode: null, completedQuestions: 88, correctAnswers: 70, attempts: 2, isMe: false },
-        { rank: 2, displayName: "小明", avatarSeed: "nova", avatarChoice: "initial", equippedFrameCode: null, completedQuestions: 50, correctAnswers: 40, attempts: 1, isMe: true },
+        { rank: 1, displayName: "小華", avatarSeed: "nova", avatarUrl: null, avatarChoice: "initial", equippedFrameCode: null, equippedTitleCode: null, equippedNameStyleCode: null, completedQuestions: 88, correctAnswers: 70, attempts: 2, isMe: false },
+        { rank: 2, displayName: "小明", avatarSeed: "nova", avatarUrl: null, avatarChoice: "initial", equippedFrameCode: null, equippedTitleCode: null, equippedNameStyleCode: null, completedQuestions: 50, correctAnswers: 40, attempts: 1, isMe: true },
       ],
-      myRank: { rank: 2, displayName: "小明", avatarSeed: "nova", avatarChoice: "initial", equippedFrameCode: null, completedQuestions: 50, correctAnswers: 40, attempts: 1, isMe: true },
+      myRank: { rank: 2, displayName: "小明", avatarSeed: "nova", avatarUrl: null, avatarChoice: "initial", equippedFrameCode: null, equippedTitleCode: null, equippedNameStyleCode: null, completedQuestions: 50, correctAnswers: 40, attempts: 1, isMe: true },
       totalUsers: 2,
     });
     // One select for the aggregates, one for the avatar displays (frames/choices).

@@ -23,6 +23,8 @@ const RING: Record<string, [string, string]> = {
   "lightning-sticker": ["#fde047", "#f59e0b"],
   "glow-pulse": ["#bae6fd", "#38bdf8"],
   "rainbow-flow": ["#f9a8d4", "#a78bfa"],
+  "aurora-crown-sticker": ["#6ee7b7", "#7c3aed"],
+  "galaxy-party-sticker": ["#38bdf8", "#db2777"],
   "champion-gold": ["#fef3c7", "#b45309"],
   "champion-silver": ["#f8fafc", "#64748b"],
   "champion-bronze": ["#fed7aa", "#92400e"],
@@ -158,12 +160,16 @@ function Decorations({ code }: { code: string }) {
       return <g className="avatar-sticker-float"><Cloud x={25} y={26} fill="#bae6fd" /><Cloud x={96} y={30} s={0.9} fill="#dbeafe" /><Cloud x={20} y={91} s={0.9} fill="#e0f2fe" /><Cloud x={101} y={93} fill="#bfdbfe" /></g>;
     case "rainbow-flow":
       return <g><Candy x={24} y={25} fill="#f472b6" /><Candy x={97} y={28} s={0.9} fill="#38bdf8" /><Candy x={19} y={90} s={0.9} fill="#a78bfa" /><Candy x={101} y={92} fill="#fb923c" /><path d="M60 92v14" stroke="#fff" strokeWidth="5" strokeLinecap="round" /><circle cx="60" cy="88" r="10" fill="#f43f5e" stroke="#fff" strokeWidth="3" /><path d="M53 84c5 5 9 3 14 7" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" /></g>;
+    case "aurora-crown-sticker":
+      return <g><path d="M14 44a52 52 0 0 1 92-18" fill="none" stroke="#34d399" strokeWidth="10" strokeLinecap="round" opacity="0.75" /><path d="M18 56a52 52 0 0 1 86-28" fill="none" stroke="#a78bfa" strokeWidth="8" strokeLinecap="round" opacity="0.7" /><g className="avatar-motion-crown" transform="translate(60 14)" stroke="#fff" strokeWidth="2.6" strokeLinejoin="round"><path d="M-22 11L-17-9l12 9L0-15l5 15 12-9 5 20z" fill="#facc15" /><circle cx="0" cy="2" r="5" fill="#38bdf8" /></g><Star x={20} y={90} s={0.75} fill="#6ee7b7" /><Star x={101} y={90} s={0.75} fill="#c4b5fd" /></g>;
+    case "galaxy-party-sticker":
+      return <g><circle cx="60" cy="60" r="54" fill="none" stroke="#7c3aed" strokeWidth="3" strokeDasharray="4 9" opacity="0.65" /><Star x={18} y={34} fill="#fde047" /><Candy x={101} y={32} s={0.9} fill="#38bdf8" /><Star x={20} y={94} s={0.85} fill="#f9a8d4" /><Candy x={100} y={94} fill="#a78bfa" /><circle cx="60" cy="7" r="7" fill="#38bdf8" stroke="#fff" strokeWidth="3" /><path d="M49 10a15 6 0 0 0 22-4" fill="none" stroke="#fde047" strokeWidth="3.5" strokeLinecap="round" /></g>;
     case "champion-gold":
-      return <g><Laurel side="left" fill="#d97706" /><Laurel side="right" fill="#d97706" /><g transform="translate(60 13)" stroke="#fff" strokeWidth="2.6" strokeLinejoin="round"><path d="M-24 12L-19-10l13 10L0-17l6 17 13-10 5 22z" fill="#f59e0b" /><circle cx="-19" cy="-13" r="4" fill="#fde68a" /><circle cx="0" cy="-20" r="4.5" fill="#fde68a" /><circle cx="19" cy="-13" r="4" fill="#fde68a" /><circle cx="0" cy="3" r="5" fill="#e11d48" /></g><Bow x={60} y={106} s={0.78} fill="#f59e0b" /><Star x={24} y={28} s={0.65} /><Star x={97} y={28} s={0.65} /></g>;
+      return <g><Laurel side="left" fill="#d97706" /><Laurel side="right" fill="#d97706" /><g className="avatar-motion-crown" transform="translate(60 13)" stroke="#fff" strokeWidth="2.6" strokeLinejoin="round"><path d="M-24 12L-19-10l13 10L0-17l6 17 13-10 5 22z" fill="#f59e0b" /><circle cx="-19" cy="-13" r="4" fill="#fde68a" /><circle cx="0" cy="-20" r="4.5" fill="#fde68a" /><circle cx="19" cy="-13" r="4" fill="#fde68a" /><circle cx="0" cy="3" r="5" fill="#e11d48" /></g><Bow x={60} y={106} s={0.78} fill="#f59e0b" /><Star x={24} y={28} s={0.65} /><Star x={97} y={28} s={0.65} /></g>;
     case "champion-silver":
       return <g><path d="M31 6a24 24 0 1 0 17 36A29 29 0 0 1 31 6z" fill="#e2e8f0" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /><path d="M93 8a18 18 0 1 1-13 27 22 22 0 0 0 13-27z" fill="#cbd5e1" stroke="#fff" strokeWidth="3" strokeLinejoin="round" /><Star x={24} y={88} s={0.8} fill="#e2e8f0" /><Star x={98} y={88} s={0.7} fill="#f8fafc" /><Bow x={60} y={106} s={0.72} fill="#94a3b8" /></g>;
     case "champion-bronze":
-      return <g><Laurel side="left" fill="#b45309" /><Laurel side="right" fill="#b45309" /><g transform="translate(60 102)" stroke="#fff" strokeWidth="2.6" strokeLinejoin="round"><path d="M0-8c-9-7-22-7-32-2v20c10-5 23-5 32 2 9-7 22-7 32-2V-10c-10-5-23-5-32 2z" fill="#fff7ed" /><path d="M0-8v20" stroke="#b45309" strokeWidth="3" /><path d="M-25-3c7-2 14-1 20 2M25-3c-7-2-14-1-20 2" fill="none" stroke="#d6a05a" strokeWidth="2.4" strokeLinecap="round" /></g><circle cx="60" cy="14" r="10" fill="#d97706" stroke="#fff" strokeWidth="3" /><Star x={60} y={14} s={0.62} fill="#fde68a" /></g>;
+      return <g><Laurel side="left" fill="#b45309" /><Laurel side="right" fill="#b45309" /><g className="avatar-motion-book" transform="translate(60 102)" stroke="#fff" strokeWidth="2.6" strokeLinejoin="round"><path d="M0-8c-9-7-22-7-32-2v20c10-5 23-5 32 2 9-7 22-7 32-2V-10c-10-5-23-5-32 2z" fill="#fff7ed" /><path d="M0-8v20" stroke="#b45309" strokeWidth="3" /><path d="M-25-3c7-2 14-1 20 2M25-3c-7-2-14-1-20 2" fill="none" stroke="#d6a05a" strokeWidth="2.4" strokeLinecap="round" /></g><circle cx="60" cy="14" r="10" fill="#d97706" stroke="#fff" strokeWidth="3" /><Star x={60} y={14} s={0.62} fill="#fde68a" /></g>;
     default:
       return null;
   }
@@ -178,6 +184,7 @@ export function AvatarFrame({ frameCode, size = 40, children, className = "" }: 
   const rawId = useId().replace(/[^a-zA-Z0-9]/g, "");
   if (!frame) return <>{children}</>;
   const badge = frameRankBadge(frame.code);
+  const badgeSymbol = frame.code === "champion-gold" ? "♛" : frame.code === "champion-silver" ? "☾" : frame.code === "champion-bronze" ? "▤" : "";
   const badgeSize = Math.max(14, Math.round(size * 0.38));
   const [from, to] = RING[frame.code] ?? ["#a7f3d0", "#0e9f8a"];
   const gradId = `avatar-frame-${frame.code}-${rawId}`;
@@ -185,6 +192,8 @@ export function AvatarFrame({ frameCode, size = 40, children, className = "" }: 
     <span
       className={`avatar-frame avatar-frame-${frame.code} relative inline-grid shrink-0 place-items-center ${className}`}
       data-frame-code={frame.code}
+      data-animation-tier={frame.animationTier}
+      data-motion={frame.motion}
       data-size-tier={size < 40 ? "small" : "regular"}
       style={{ width: size, height: size, position: "relative", display: "inline-grid", placeItems: "center", flexShrink: 0 }}
       title={frame.name}
@@ -200,9 +209,26 @@ export function AvatarFrame({ frameCode, size = 40, children, className = "" }: 
         </defs>
         <circle cx="60" cy="60" r="51" fill="none" stroke="#ffffff" strokeWidth="9" />
         <circle cx="60" cy="60" r="51" fill="none" stroke={`url(#${gradId})`} strokeWidth="6" />
-        <g className={frame.kind === "animated" ? "avatar-sticker-animated" : undefined}>
+        <g className={`avatar-sticker-animated avatar-motion-tier-${frame.animationTier} avatar-motion-${frame.motion}`}>
           <Decorations code={frame.code} />
         </g>
+        {frame.animationTier >= 2 && (
+          <g className="avatar-motion-twinkle" aria-hidden="true">
+            <Star x={14} y={58} s={0.42} fill="#ffffff" />
+            <Star x={106} y={58} s={0.42} fill="#ffffff" />
+          </g>
+        )}
+        {frame.animationTier >= 3 && (
+          <g className="avatar-motion-orbit" aria-hidden="true">
+            <circle cx="60" cy="5" r="3.2" fill="#fde047" stroke="#fff" strokeWidth="1.6" />
+            <circle cx="115" cy="60" r="2.6" fill="#f9a8d4" stroke="#fff" strokeWidth="1.4" />
+            <circle cx="60" cy="115" r="3" fill="#67e8f9" stroke="#fff" strokeWidth="1.6" />
+            <circle cx="5" cy="60" r="2.6" fill="#a7f3d0" stroke="#fff" strokeWidth="1.4" />
+          </g>
+        )}
+        {(frame.source === "weekly_top3" || frame.animationTier >= 3) && (
+          <path className="avatar-motion-shine" d="M22 88a54 54 0 0 1 76-64" fill="none" stroke="#ffffff" strokeWidth="5" strokeLinecap="round" opacity="0.55" />
+        )}
       </svg>
       {badge && (
         <span
@@ -219,14 +245,15 @@ export function AvatarFrame({ frameCode, size = 40, children, className = "" }: 
             borderRadius: 9999,
             border: "2px solid #fff",
             color: "#fff",
-            fontWeight: 900, boxSizing: "border-box", lineHeight: 1, textAlign: "center",
+            fontWeight: 900, boxSizing: "border-box", lineHeight: 1, textAlign: "center", flexDirection: "column",
             width: badgeSize,
             height: badgeSize,
             fontSize: Math.round(badgeSize * 0.58),
             background: frame.code === "champion-gold" ? "linear-gradient(135deg,#f59e0b,#b45309)" : frame.code === "champion-silver" ? "linear-gradient(135deg,#94a3b8,#475569)" : "linear-gradient(135deg,#d97706,#92400e)",
           }}
         >
-          {badge}
+          <span aria-hidden="true" style={{ fontSize: Math.round(badgeSize * 0.42), lineHeight: 0.8 }}>{badgeSymbol}</span>
+          <span>{badge}</span>
         </span>
       )}
     </span>

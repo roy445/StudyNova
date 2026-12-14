@@ -7,7 +7,7 @@ import { CosmeticName, TitleBadge } from "@/components/CosmeticName";
 import { Button, Card, EmptyState, Skeleton, useToast } from "@/components/ui";
 import { UserAvatar } from "@/components/UserAvatar";
 import { apiDelete, apiPost, errorMessage, useApi } from "@/lib/api";
-import { prepareAvatarImage } from "@/lib/avatar-upload";
+import { prepareAvatarImage, verifyAvatarImageLoads } from "@/lib/avatar-upload";
 import type { ShopCosmeticView, ShopState } from "@/server/routes/avatar-shop-routes";
 
 type MeResponse = {
@@ -25,12 +25,15 @@ export default function ShopPage() {
   const toast = useToast();
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarSeedOverride, setAvatarSeedOverride] = useState<string | null>(null);
+  const [avatarLoadError, setAvatarLoadError] = useState<string | null>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
 
   const state = shop.data;
   const user = me.data?.user;
   const balance = state?.balance ?? 0;
-  const hasUpload = Boolean(user?.avatarSeed?.startsWith("upload:"));
+  const effectiveAvatarSeed = avatarSeedOverride ?? user?.avatarSeed;
+  const hasUpload = Boolean(effectiveAvatarSeed?.startsWith("upload:"));
 
   async function run(code: string, fn: () => Promise<unknown>, okMsg: string) {
     setBusyCode(code);
@@ -51,7 +54,10 @@ export default function ShopPage() {
       const prepared = await prepareAvatarImage(file);
       const form = new FormData();
       form.append("file", prepared.blob, prepared.filename);
-      await apiPost("/account/avatar", form);
+      const res = await apiPost<{ avatarSeed: string; avatarUrl?: string }>("/account/avatar", form);
+      setAvatarSeedOverride(res.avatarSeed);
+      setAvatarLoadError(null);
+      if (res.avatarUrl) await verifyAvatarImageLoads(res.avatarUrl);
       await Promise.all([me.reload(), shop.reload()]);
       toast.push("success", "個人頭像已更新；其他 StudyNova 使用者也能看到。");
     } catch (err) {
@@ -65,6 +71,8 @@ export default function ShopPage() {
     setAvatarBusy(true);
     try {
       await apiDelete("/account/avatar");
+      setAvatarSeedOverride("nova");
+      setAvatarLoadError(null);
       await Promise.all([me.reload(), shop.reload()]);
       toast.push("success", "已移除自訂頭像，會顯示預設機器人");
     } catch (err) {
@@ -146,13 +154,14 @@ export default function ShopPage() {
 
           <Card title="😊 我的頭像" subtitle="自己上傳就好；沒有上傳時會顯示預設機器人">
             <div className="flex flex-wrap items-center gap-4">
-              <UserAvatar userId={user?.userId} avatarSeed={user?.avatarSeed} displayName={user?.displayName} frameCode={equipped} size={84} />
+              <UserAvatar userId={user?.userId} avatarSeed={effectiveAvatarSeed} displayName={user?.displayName} frameCode={equipped} size={84} onImageError={() => setAvatarLoadError("你上傳的頭像圖片載入失敗，所以暫時顯示預設機器人。請重新整理；若還是失敗，請重新上傳一次。")} />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2 font-bold">
                   <CosmeticName name={user?.displayName ?? "同學"} nameStyleCode={state.equippedNameStyleCode} className="max-w-full truncate" />
                   <TitleBadge titleCode={state.equippedTitleCode} className="max-w-[10rem]" />
                 </p>
                 <p className="mt-1 text-xs text-muted">{hasUpload ? "目前使用你上傳的頭像。" : "目前是預設機器人，上傳自己的照片就會換成你的頭像。"}</p>
+                {avatarLoadError && <p role="alert" className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{avatarLoadError}</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button size="sm" loading={avatarBusy} onClick={() => avatarInput.current?.click()}>上傳／更換頭像</Button>
                   {hasUpload && <Button size="sm" variant="outline" disabled={avatarBusy} onClick={() => void removeAvatar()}>移除，換回預設機器人</Button>}
@@ -164,7 +173,7 @@ export default function ShopPage() {
             </div>
           </Card>
 
-          <Card title="🖼️ 貼圖頭像框" subtitle="每個框都用你的頭像即時預覽；買了之後點「裝備」就能戴上">
+          <Card title="🖼️ 貼圖頭像框" subtitle="全部都會動，越貴動得越明顯；每個框都用你的頭像即時預覽">
             {shopFrames.length === 0 ? (
               <EmptyState icon="🖼️" title="目前沒有頭像框" hint="請稍後再來看看。" />
             ) : (
@@ -174,12 +183,12 @@ export default function ShopPage() {
                   return (
                     <div key={frame.code} className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--line)] bg-white p-3 text-center">
                       <AvatarFrame frameCode={frame.code} size={84}>
-                        <UserAvatar userId={user?.userId} avatarSeed={user?.avatarSeed} displayName={user?.displayName} size={84} />
+                        <UserAvatar userId={user?.userId} avatarSeed={effectiveAvatarSeed} displayName={user?.displayName} size={84} />
                       </AvatarFrame>
                       <div>
                         <p className="text-sm font-bold">{frame.name}</p>
                         <p className="mt-0.5 text-xs text-muted">{frame.description}</p>
-                        <p className="mt-1"><span className="rounded-full bg-[var(--mint-teal-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--mint-teal-dark)]">{frame.kind === "animated" ? "動態貼圖" : "靜態貼圖"}</span></p>
+                        <p className="mt-1"><span className="rounded-full bg-[var(--mint-teal-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--mint-teal-dark)]">{frame.animationLabel}・越貴越會動</span></p>
                       </div>
                       <div className="mt-auto w-full">
                         {isEquipped ? (
@@ -207,7 +216,7 @@ export default function ShopPage() {
               {state.titles.map((item) => (
                 <div key={item.code} className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--line)] bg-white p-3 text-center">
                   <div className="flex min-h-16 flex-col items-center justify-center gap-1.5">
-                    <UserAvatar userId={user?.userId} avatarSeed={user?.avatarSeed} displayName={user?.displayName} frameCode={equipped} size={44} />
+                    <UserAvatar userId={user?.userId} avatarSeed={effectiveAvatarSeed} displayName={user?.displayName} frameCode={equipped} size={44} />
                     <TitleBadge titleCode={item.code} className="max-w-full" />
                   </div>
                   <div>
@@ -247,12 +256,12 @@ export default function ShopPage() {
                 return (
                   <div key={frame.code} className="flex flex-col items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3 text-center">
                     <AvatarFrame frameCode={frame.code} size={92}>
-                      <UserAvatar userId={user?.userId} avatarSeed={user?.avatarSeed} displayName={user?.displayName} size={92} />
+                      <UserAvatar userId={user?.userId} avatarSeed={effectiveAvatarSeed} displayName={user?.displayName} size={92} />
                     </AvatarFrame>
                     <div>
                       <p className="text-sm font-bold">{frame.name}{frame.rank === 1 ? " 🥇" : frame.rank === 2 ? " 🥈" : " 🥉"}</p>
                       <p className="mt-0.5 text-xs text-muted">{frame.description}</p>
-                      <p className="mt-1"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">每週第 {frame.rank} 名專屬</span></p>
+                      <p className="mt-1"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">每週第 {frame.rank} 名專屬・{frame.animationLabel}</span></p>
                     </div>
                     <div className="mt-auto w-full">
                       {frame.owned ? (

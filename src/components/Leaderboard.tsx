@@ -9,6 +9,7 @@ export type LeaderboardEntry = {
   rank: number;
   displayName: string;
   avatarSeed: string;
+  avatarUrl?: string | null;
   avatarChoice: string;
   equippedFrameCode: string | null;
   equippedTitleCode?: string | null;
@@ -48,7 +49,7 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
       >
         #{entry.rank}
       </span>
-      <UserAvatar avatarSeed={entry.avatarSeed} avatarChoice={entry.avatarChoice} frameCode={entry.equippedFrameCode} displayName={name} size={36} />
+      <UserAvatar avatarSeed={entry.avatarSeed} avatarUrl={entry.avatarUrl} avatarChoice={entry.avatarChoice} frameCode={entry.equippedFrameCode} displayName={name} size={36} />
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <CosmeticName name={entry.isMe ? "你" : name} nameStyleCode={entry.equippedNameStyleCode} className="max-w-full truncate font-semibold" />
         <TitleBadge titleCode={entry.equippedTitleCode} className="max-w-[9rem] shrink" />

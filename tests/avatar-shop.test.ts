@@ -93,14 +93,14 @@ function fakeStore(opts: { aggregates: WeeklyAggregate[]; alreadySettled?: boole
 }
 
 describe("frame catalog (no fake frames, real prices)", () => {
-  it("has 12 sticker shop frames, all with a positive Nova price and purchasable", () => {
-    expect(SHOP_FRAMES).toHaveLength(12);
+  it("has 14 sticker shop frames, all with a positive Nova price and purchasable", () => {
+    expect(SHOP_FRAMES).toHaveLength(14);
     for (const f of SHOP_FRAMES) {
       expect(f.priceNova).toBeGreaterThan(0);
       expect(isPurchasableFrame(f)).toBe(true);
       expect(f.source).toBe("shop");
     }
-    expect(new Set(SHOP_FRAMES.map((f) => f.code)).size).toBe(12);
+    expect(new Set(SHOP_FRAMES.map((f) => f.code)).size).toBe(14);
     // Existing owners keep their frames: the original 8 codes are preserved.
     for (const code of ["mint-ring", "gold-ring", "sakura-ring", "ocean-ring", "violet-ring", "shimmer", "glow-pulse", "rainbow-flow"]) {
       expect(getAvatarFrame(code), code).not.toBeNull();
@@ -117,11 +117,18 @@ describe("frame catalog (no fake frames, real prices)", () => {
     }
   });
 
-  it("has both static and animated frames in the shop", () => {
-    const kinds = new Set(SHOP_FRAMES.map((f) => f.kind));
-    expect(kinds.has("static")).toBe(true);
-    expect(kinds.has("animated")).toBe(true);
-    expect(ALL_FRAMES).toHaveLength(15);
+  it("every frame is animated and pricier frames animate more", () => {
+    expect(ALL_FRAMES).toHaveLength(17);
+    for (const f of ALL_FRAMES) expect(f.kind).toBe("animated");
+    const sorted = [...SHOP_FRAMES].sort((a, b) => a.priceNova - b.priceNova);
+    for (let i = 1; i < sorted.length; i += 1) {
+      expect(sorted[i].animationTier).toBeGreaterThanOrEqual(sorted[i - 1].animationTier);
+    }
+    expect(SHOP_FRAMES[0].animationLabel).toBe("輕柔動態");
+    expect(SHOP_FRAMES.at(-1)?.animationLabel).toBe("豪華動態");
+    // Exclusive top-3 are animated and clearly different motions.
+    expect(new Set(EXCLUSIVE_FRAMES.map((f) => f.motion)).size).toBe(3);
+    expect(EXCLUSIVE_FRAMES.map((f) => f.motion)).toEqual(["crown-bounce-shine", "moon-star-orbit", "book-flip-medal-swing"]);
   });
 
   it("no selectable builtin avatars; default robot is deterministic", () => {
@@ -344,7 +351,7 @@ describe("GET /shop + equip (mocked db)", () => {
     };
     expect(res.balance).toBe(200);
     expect(res.migrationMissing).toBe(false);
-    expect(res.frames).toHaveLength(15);
+    expect(res.frames).toHaveLength(17);
     expect((res as { builtinAvatars?: unknown }).builtinAvatars).toBeUndefined();
     expect(res.titles).toHaveLength(TITLE_COSMETICS.length);
     expect(res.nameStyles).toHaveLength(NAME_STYLE_COSMETICS.length);
@@ -458,14 +465,14 @@ describe("Wei 2026-12-14 batch wiring", () => {
   it("shop is upload-only with titles and name styles, no builtin picker", () => {
     const shop = read("src/app/(app)/shop/page.tsx");
     expect(shop).toContain("自己上傳就好；沒有上傳時會顯示預設機器人");
-    expect(shop).toContain('apiPost("/account/avatar", form)');
+    expect(shop).toContain('"/account/avatar", form');
     expect(shop).toContain("🏷️ 稱號");
     expect(shop).toContain("✨ 名稱流動樣式");
     expect(shop).not.toContain("builtinAvatars");
     expect(shop).not.toContain("pickAvatar");
     const userAvatar = read("src/components/UserAvatar.tsx");
     expect(userAvatar).toContain("DefaultRobotAvatar");
-    expect(userAvatar).toContain('upload:');
+    expect(userAvatar).toContain("uploadedAvatarUrl");
   });
 
   it("leaderboard API + row carry title and name style", () => {
@@ -541,5 +548,40 @@ describe("cosmetics buy/equip/unequip + avatar pick rejection (mocked db)", () =
   it("avatar pick endpoint rejects builtin selection", async () => {
     await expect(pickRoute?.handler({ requireUser: () => ({ userId: "u-1" }), params: { choice: "fox" } } as never))
       .rejects.toMatchObject({ message: expect.stringContaining("不提供可選圖案") });
+  });
+});
+
+
+describe("avatar upload display + name style + sandwich (Wei 2026-12-14 14:43)", () => {
+  it("leaderboard returns avatarUrl and passes it to UserAvatar", () => {
+    expect(read("src/server/routes/leaderboard-routes.ts")).toContain("avatarUrl: uploadedAvatarUrl(row.userId, row.avatarSeed)");
+    expect(read("src/components/Leaderboard.tsx")).toContain("avatarUrl={entry.avatarUrl}");
+  });
+
+  it("uploaded image failure retries once then surfaces an error, not silent robot", () => {
+    const src = read("src/components/UserAvatar.tsx");
+    expect(src).toContain("retryCount < 1");
+    expect(src).toContain("onImageError?.()");
+    expect(src).toContain("上傳頭像載入失敗");
+    expect(read("src/app/(app)/shop/page.tsx")).toContain("verifyAvatarImageLoads");
+    expect(read("src/app/(app)/profile/page.tsx")).toContain("avatarSeedOverride");
+    expect(read("src/components/AppShell.tsx")).toContain("effectiveAvatarSeed");
+    expect(read("src/server/routes/auth-routes.ts")).toContain("儲存後讀取驗證失敗");
+  });
+
+  it("name styles are bold, flashing and flowing", () => {
+    const css = read("src/app/globals.css");
+    expect(css).toContain("font-weight: 900");
+    expect(css).toContain("cosmetic-name-flash");
+    expect(css).toContain("cosmetic-name-underline");
+  });
+
+  it("homepage sandwich is a collapsed 3D stack with expand toggle", () => {
+    const src = read("src/features/study/exam-vocabulary-review-section.tsx");
+    expect(src).toContain('data-sandwich-stack="collapsed"');
+    expect(src).toContain('data-sandwich-stack="expanded"');
+    expect(src).toContain("展開全部");
+    expect(src).toContain("收起，疊回三明治");
+    expect(src).toContain("useState(false)");
   });
 });

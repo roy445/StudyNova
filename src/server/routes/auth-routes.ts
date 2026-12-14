@@ -613,6 +613,16 @@ export const routes: RouteDef[] = [
       const extension = mimeType === "image/jpeg" ? "jpg" : mimeType === "image/png" ? "png" : "webp";
       try {
         const stored = await putObject({ userId: user.userId, filename: `profile-avatar.${extension}`, mimeType, data, allow: ["image"] });
+        // 存完立刻讀回來確認真的可讀，避免「上傳成功卻顯示預設機器人」。
+        try {
+          const verified = await readObject(stored.id);
+          if (verified.userId !== user.userId || verified.mimeType !== mimeType || verified.data.byteLength !== data.byteLength) {
+            throw fail("FILE_READ_FAILED", { message: "頭像儲存後讀取驗證失敗，請重新上傳一次。" });
+          }
+        } catch (error) {
+          await deleteObject(stored.id, user.userId, false).catch(() => undefined);
+          throw error;
+        }
         const nextSeed = `upload:${stored.id}`;
         try {
           await db.update(users).set({ avatarSeed: nextSeed, updatedAt: new Date() }).where(eq(users.userId, user.userId));
@@ -622,7 +632,7 @@ export const routes: RouteDef[] = [
         }
         const previousId = uploadedAvatarObjectId(current.avatarSeed);
         if (previousId && previousId !== stored.id) await deleteObject(previousId, user.userId, false).catch(() => undefined);
-        return { avatarSeed: nextSeed };
+        return { avatarSeed: nextSeed, avatarUrl: `/api/v1/account/avatar/${encodeURIComponent(user.userId)}?v=${stored.id}` };
       } catch (error) {
         await reservation.release();
         throw error;

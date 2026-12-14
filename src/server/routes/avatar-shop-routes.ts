@@ -31,7 +31,10 @@ export type ShopFrameView = {
   name: string;
   description: string;
   priceNova: number;
-  kind: "static" | "animated";
+  kind: "animated";
+  animationTier: 1 | 2 | 3;
+  animationLabel: string;
+  motion: string;
   source: "shop" | "weekly_top3";
   rank?: 1 | 2 | 3;
   owned: boolean;
@@ -168,6 +171,9 @@ export const routes: RouteDef[] = [
         description: f.description,
         priceNova: f.priceNova,
         kind: f.kind,
+        animationTier: f.animationTier,
+        animationLabel: f.animationLabel,
+        motion: f.motion,
         source: f.source,
         rank: f.rank,
         owned: owned.has(f.code),

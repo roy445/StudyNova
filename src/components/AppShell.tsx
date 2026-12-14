@@ -15,7 +15,7 @@ import { MaintenanceNotice } from "@/components/MaintenanceNotice";
 import { UserAvatar } from "@/components/UserAvatar";
 import ShareInviteButton from "@/components/ShareInviteButton";
 import { CosmeticName, TitleBadge } from "@/components/CosmeticName";
-import { prepareAvatarImage } from "@/lib/avatar-upload";
+import { prepareAvatarImage, verifyAvatarImageLoads } from "@/lib/avatar-upload";
 import GiftEventPopup from "@/components/GiftEventPopup";
 import NoviFloatingChat from "@/components/NoviFloatingChat";
 import GiftRain from "@/components/GiftRain";
@@ -98,6 +98,8 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarSeedOverride, setAvatarSeedOverride] = useState<string | null>(null);
+  const effectiveAvatarSeed = avatarSeedOverride ?? user.avatarSeed;
   const [redeemOpen, setRedeemOpen] = useState(false);
   const [redeemCode, setRedeemCode] = useState("");
   const [redeeming, setRedeeming] = useState(false);
@@ -368,7 +370,9 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       const prepared = await prepareAvatarImage(file);
       const form = new FormData();
       form.append("file", prepared.blob, prepared.filename);
-      await apiPost("/account/avatar", form);
+      const res = await apiPost<{ avatarSeed: string; avatarUrl?: string }>("/account/avatar", form);
+      setAvatarSeedOverride(res.avatarSeed);
+      if (res.avatarUrl) await verifyAvatarImageLoads(res.avatarUrl);
       setAccountMenuOpen(false);
       // Shell 的 user 是 server-rendered：refresh 後 layout 重新取回新的 avatarSeed。
       router.refresh();
@@ -530,7 +534,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         </nav>
         <div className="rounded-2xl border-2 border-[#1e293b] bg-white p-3 text-xs shadow-[0_3px_0_#1e293b]">
           <div className="flex items-center gap-2">
-            <UserAvatar userId={user.userId} avatarSeed={user.avatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={32} />
+            <UserAvatar userId={user.userId} avatarSeed={effectiveAvatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={32} />
             <div className="min-w-0">
               <p className="truncate font-medium"><CosmeticName name={user.displayName} nameStyleCode={user.equippedNameStyleCode} className={!user.equippedNameStyleCode && user.isPro ? "pro-name" : !user.equippedNameStyleCode && user.isTester ? "tester-name" : ""} /></p>
               <p className="truncate text-muted">{user.novaId}</p>
@@ -574,7 +578,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 aria-haspopup="menu"
                 className={`focus-ring flex items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-xs transition hover:bg-[#F4FAF9] ${user.isPro ? "border-2 border-[#0E9F8A]" : "border-[var(--line)]"}`}
               >
-                <UserAvatar userId={user.userId} avatarSeed={user.avatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={24} className={user.isTester ? "tester-avatar" : ""} />
+                <UserAvatar userId={user.userId} avatarSeed={effectiveAvatarSeed} displayName={user.displayName} avatarChoice={user.avatarChoice} frameCode={user.equippedFrameCode} size={24} className={user.isTester ? "tester-avatar" : ""} />
                 <span className="hidden max-w-[90px] truncate font-semibold sm:inline"><CosmeticName name={user.displayName} nameStyleCode={user.equippedNameStyleCode} className={!user.equippedNameStyleCode && user.isPro ? "pro-name" : !user.equippedNameStyleCode && user.isTester ? "tester-name" : ""} /></span>
                 <span className="text-[10px] text-muted" aria-hidden="true">⌄</span>
               </button>
