@@ -6,6 +6,7 @@ import { errorDebugRuns, systemLogs, users, userSettings } from "@/db/schema";
 import { route, type RouteDef } from "../router";
 import { assertCjkGlyphCoverage, embedCjkFont } from "../cjk-font";
 import { wrapLine } from "../note-text";
+import { formatTaipeiDate, formatTaipeiDateTime } from "@/lib/date-time";
 import { runAiJson } from "../ai";
 import { notFound } from "../core";
 
@@ -90,21 +91,21 @@ export const routes: RouteDef[] = [
           y -= size >= 14 ? 24 : 14;
         }
       };
-      add("StudyNova Error Log Report", 16, rgb(0.1, 0.35, 0.5));
-      add(`Range: ${from || "all"} - ${to || "all"}; Level: ${level}; Rows: ${rows.length}`);
+      add("StudyNova 高中英文題庫・錯誤日誌報告", 16, rgb(0.043, 0.478, 0.42));
+      add(`匯出範圍：${from || "全部"} 至 ${to || "全部"}・等級：${level === "all" ? "全部" : level}・共 ${rows.length} 筆・匯出時間：${formatTaipeiDateTime(new Date())}（台灣時間）`);
       y -= 8;
       for (const row of rows) {
         const meta = (row.meta ?? {}) as Record<string, unknown>;
         const grade = typeof row.userGrade === "number" ? (row.userSchoolLevel === "senior" ? `高${["一", "二", "三"][row.userGrade - 1] ?? row.userGrade}` : row.userSchoolLevel === "junior" ? `國${["一", "二", "三"][row.userGrade - 1] ?? row.userGrade}` : `${row.userGrade} 年級`) : "";
-        add(`${new Date(row.createdAt).toISOString()} [${row.level}] ${row.scope}`, 9, rgb(0.1, 0.35, 0.5));
-        add(row.message);
+        add(`發生時間：${formatTaipeiDateTime(row.createdAt)}・等級：${row.level}・範圍：${row.scope}`, 9, rgb(0.043, 0.478, 0.42));
+        add(`錯誤訊息：${row.message}`);
         add(`使用者：${row.userName ?? "系統／排程"}${row.userNovaId ? `（${row.userNovaId}${grade ? `・${grade}` : ""}）` : ""}・錯誤代碼：${String(meta.code ?? "未提供")}・追蹤編號：${String(meta.requestId ?? "未提供")}`);
         add(`API：${String(meta.method ?? "—")} ${String(meta.route ?? "—")}・出現 ${row.occurrenceCount ?? 1} 次・指紋：${row.fingerprint || "無"}`);
-        add(JSON.stringify(meta));
+        add(`詳細資料：${JSON.stringify(meta)}`);
         y -= 5;
       }
       const data = await pdf.save();
-      return new Response(new Uint8Array(data) as unknown as BodyInit, { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="StudyNova_Error_Logs_${new Date().toISOString().slice(0, 10)}.pdf"` } });
+      return new Response(new Uint8Array(data) as unknown as BodyInit, { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="StudyNova_錯誤日誌_${formatTaipeiDate(new Date()).replaceAll("/", "-")}.pdf"` } });
     },
   }),
   route({

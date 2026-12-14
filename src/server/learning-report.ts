@@ -777,8 +777,8 @@ ${wrapSvgLines(`橫條越短，代表該部分的正確率越低、越需要加�
       return `<g>
 <rect x="56" y="${y}" width="968" height="296" rx="24" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
 ${stemLines.map((line, li) => `<text x="84" y="${y + 48 + li * 38}" font-size="28" font-weight="700" fill="#1e293b">${escapeXml(line)}</text>`).join("")}
-<text x="84" y="${y + 140}" font-size="26" fill="#ff7a6b">${escapeXml(truncateText(yourAnswer, 34))}</text>
-<text x="84" y="${y + 178}" font-size="26" fill="#0e9f8a">${escapeXml(truncateText(correctAnswer, 34))}</text>
+<text x="84" y="${y + 140}" font-size="26" fill="#ff7a6b">${escapeXml(truncateText(`你的答案：${yourAnswer}`, 40))}</text>
+<text x="84" y="${y + 178}" font-size="26" fill="#0e9f8a">${escapeXml(truncateText(`正確答案：${correctAnswer}`, 40))}</text>
 ${explanationLines.map((line, li) => `<text x="84" y="${y + 220 + li * 34}" font-size="24" fill="#64748b">${escapeXml(line)}</text>`).join("")}
 </g>`;
     });

@@ -40,31 +40,36 @@ async function getSet(id: string, publicOnly = false) {
   if (!row) throw notFound("找不到段考單字總範圍");
   return row;
 }
-async function createPdf(set: typeof examVocabularySets.$inferSelect, units: Array<typeof examVocabularyUnits.$inferSelect>, items: Array<typeof examVocabularyItems.$inferSelect>) {
+export async function createExamVocabularyPdf(set: typeof examVocabularySets.$inferSelect, units: Array<typeof examVocabularyUnits.$inferSelect>, items: Array<typeof examVocabularyItems.$inferSelect>) {
   const { PDFDocument, rgb, degrees } = await import("pdf-lib");
   const pdf = await PDFDocument.create();
   const font = await embedCjkFont(pdf);
   const mathFont = await embedMathFont(pdf);
-  const logoPath = path.join(process.cwd(), "public", "brand", "studynova-logo-square-192.png");
+  const logoPath = path.join(process.cwd(), "public", "brand", "studynova-logo-sn-mark.png");
   const logo = fs.existsSync(logoPath) ? await pdf.embedPng(fs.readFileSync(logoPath)) : null;
   const unitNames = new Map(units.map((unit) => [unit.id, unit.title]));
   const safe = (value: string) => sanitizeTextForCjkPdf(value).text;
+  // Landscape A4 study sheet. Every field carries its Chinese field name
+  // (Wei 2026-12-14): 英文單字/詞性/音標/中文意思/相關片語/片語中文/
+  // 英文例句/例句中文/補充・小提點 (metadata.importantInfo, previously
+  // dropped from the PDF entirely).
   const pageWidth = 842;
   const pageHeight = 595;
-  const left = 30;
-  const tableTop = 438;
+  const left = 28;
+  const tableTop = 440;
   const columns = [
-    { key: "no", label: "#", width: 32 },
-    { key: "word", label: "單字／片語", width: 125 },
-    { key: "meaning", label: "中文意思", width: 155 },
-    { key: "phrase", label: "片語與片語意思", width: 165 },
-    { key: "example", label: "例句／例句翻譯", width: 335 },
+    { key: "no", label: "項次", width: 30 },
+    { key: "word", label: "英文單字", width: 118 },
+    { key: "meaning", label: "中文意思", width: 128 },
+    { key: "phrase", label: "相關片語", width: 140 },
+    { key: "example", label: "例句", width: 232 },
+    { key: "tips", label: "補充／小提點", width: 138 },
   ] as const;
   const fontSize = 8.5;
-  const lineHeight = 11;
+  const lineHeight = 11.5;
   const cellPadding = 6;
   const tableWidth = columns.reduce((sum, column) => sum + column.width, 0);
-  const wrapText = (value: string, width: number, maxLines = 5) => {
+  const wrapText = (value: string, width: number, maxLines = 6) => {
     const text = safe(value || "—").replace(/\r/g, "");
     const lines: string[] = [];
     for (const paragraph of text.split("\n")) {
@@ -88,67 +93,101 @@ async function createPdf(set: typeof examVocabularySets.$inferSelect, units: Arr
     }
     return lines.length ? lines : ["—"];
   };
+  const generatedAt = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
   let pageNumber = 0;
   let page = pdf.addPage([pageWidth, pageHeight]);
   const drawHeader = () => {
     pageNumber += 1;
-    if (logo) page.drawImage(logo, { x: left, y: 535, width: 28, height: 28 });
-    page.drawText(safe("StudyNova AI"), { x: left + 38, y: 547, size: 14, font, color: rgb(0.043, 0.478, 0.42) });
-    page.drawText(safe(`${set.examLabel}｜${set.title}`), { x: left, y: 505, size: 18, font, color: rgb(0.118, 0.161, 0.231) });
-    page.drawText(safe(`英文段考單字總覽・共 ${items.length} 字・表格版`), { x: left, y: 486, size: 9, font, color: rgb(0.35, 0.4, 0.5) });
-    page.drawRectangle({ x: left, y: 472, width: tableWidth, height: 2.5, color: rgb(0.055, 0.624, 0.541) });
-    page.drawText("STUDYNOVA", { x: 300, y: 250, size: 48, font: mathFont, color: rgb(0.055, 0.624, 0.541), rotate: degrees(25), opacity: 0.08 });
-    page.drawText(safe(`第 ${pageNumber} 頁`), { x: pageWidth - 70, y: 24, size: 8, font, color: rgb(0.4, 0.45, 0.55) });
+    page.drawRectangle({ x: 0, y: pageHeight - 64, width: pageWidth, height: 64, color: rgb(0.85, 0.95, 0.93) });
+    if (logo) page.drawImage(logo, { x: left, y: pageHeight - 54, width: 44, height: 44 });
+    page.drawText(safe("StudyNova 高中英文題庫"), { x: left + 54, y: pageHeight - 34, size: 14, font, color: rgb(0.043, 0.478, 0.42) });
+    page.drawText(safe("單字總匯三明治・單字總覽表"), { x: left + 54, y: pageHeight - 50, size: 9, font, color: rgb(0.35, 0.4, 0.5) });
+    page.drawText(safe(`${set.examLabel}｜${set.title}`), { x: left, y: 502, size: 18, font, color: rgb(0.118, 0.161, 0.231) });
+    page.drawText(safe(`共 ${items.length} 個單字／片語・${units.length} 個單元・匯出時間 ${generatedAt}（台灣時間）`), { x: left, y: 484, size: 9, font, color: rgb(0.35, 0.4, 0.5) });
+    page.drawRectangle({ x: left, y: 470, width: tableWidth, height: 3, color: rgb(0.055, 0.624, 0.541) });
+    page.drawRectangle({ x: left, y: 465, width: 120, height: 3, color: rgb(0.98, 0.78, 0.25) });
+    page.drawText("STUDYNOVA", { x: 300, y: 250, size: 48, font: mathFont, color: rgb(0.055, 0.624, 0.541), rotate: degrees(25), opacity: 0.06 });
+    page.drawText(safe(`第 ${pageNumber} 頁`), { x: pageWidth - 70, y: 20, size: 8, font, color: rgb(0.4, 0.45, 0.55) });
+    page.drawText(safe("StudyNova 高中英文題庫"), { x: left, y: 20, size: 8, font, color: rgb(0.4, 0.45, 0.55) });
   };
   drawHeader();
   let y = tableTop;
   const drawTableHeader = () => {
     let x = left;
-    page.drawRectangle({ x: left, y: y - 25, width: tableWidth, height: 25, color: rgb(0.055, 0.624, 0.541), borderColor: rgb(0.043, 0.478, 0.42), borderWidth: 0.8 });
+    page.drawRectangle({ x: left, y: y - 25, width: tableWidth, height: 25, color: rgb(0.043, 0.478, 0.42), borderColor: rgb(0.03, 0.38, 0.33), borderWidth: 0.8 });
     for (const column of columns) {
-      page.drawText(safe(column.label), { x: x + cellPadding, y: y - 17, size: 8.5, font, color: rgb(0.92, 0.98, 1) });
+      page.drawText(safe(column.label), { x: x + cellPadding, y: y - 17, size: 9, font, color: rgb(1, 1, 1) });
       x += column.width;
-      page.drawLine({ start: { x, y: y - 25 }, end: { x, y }, thickness: 0.6, color: rgb(0.043, 0.478, 0.42) });
+      page.drawLine({ start: { x, y: y - 25 }, end: { x, y }, thickness: 0.6, color: rgb(0.03, 0.38, 0.33) });
     }
     y -= 25;
   };
   drawTableHeader();
+  const newPage = () => {
+    page = pdf.addPage([pageWidth, pageHeight]);
+    drawHeader();
+    y = tableTop;
+    drawTableHeader();
+  };
+  let currentUnit = "";
   for (const [index, item] of items.entries()) {
+    const unit = unitNames.get(item.unitId) ?? "未分類單元";
+    if (unit !== currentUnit) {
+      currentUnit = unit;
+      if (y - 24 < 38) newPage();
+      page.drawRectangle({ x: left, y: y - 22, width: tableWidth, height: 22, color: rgb(1, 0.95, 0.82), borderColor: rgb(0.9, 0.8, 0.55), borderWidth: 0.5 });
+      page.drawText(safe(`單元：${unit}`), { x: left + cellPadding, y: y - 15, size: 9.5, font, color: rgb(0.45, 0.32, 0.05) });
+      y -= 22;
+    }
+    const importantInfo = typeof item.metadata?.importantInfo === "string" ? item.metadata.importantInfo.trim() : "";
     const cells = [
       String(index + 1),
-      `${item.word}${item.phonetic ? `\n${item.phonetic}` : ""}${item.partOfSpeech ? `\n${item.partOfSpeech}` : ""}`,
-      item.meaning,
-      item.phrase ? `${item.phrase}${item.phraseMeaning ? `\n${item.phraseMeaning}` : ""}` : "—",
-      item.example ? `${item.example}${item.exampleZh ? `\n${item.exampleZh}` : ""}` : "—",
+      [item.word, item.partOfSpeech ? `詞性：${item.partOfSpeech}` : "", item.phonetic ? `音標：${item.phonetic}` : ""].filter(Boolean).join("\n"),
+      item.meaning || "—",
+      item.phrase ? [`片語：${item.phrase}`, item.phraseMeaning ? `片語中文：${item.phraseMeaning}` : ""].filter(Boolean).join("\n") : "—",
+      item.example ? [`英文例句：${item.example}`, item.exampleZh ? `例句中文：${item.exampleZh}` : ""].filter(Boolean).join("\n") : "—",
+      importantInfo || "—",
     ];
     const wrapped = cells.map((value, cellIndex) => wrapText(value, columns[cellIndex].width - cellPadding * 2));
-    const rowHeight = Math.max(34, ...wrapped.map((lines) => lines.length * lineHeight + cellPadding * 2));
-    if (y - rowHeight < 38) {
-      page = pdf.addPage([pageWidth, pageHeight]);
-      drawHeader();
-      y = tableTop;
-      drawTableHeader();
+    const rowHeight = Math.max(36, ...wrapped.map((lines) => lines.length * lineHeight + cellPadding * 2));
+    if (y - rowHeight < 34) {
+      newPage();
+      page.drawRectangle({ x: left, y: y - 22, width: tableWidth, height: 22, color: rgb(1, 0.95, 0.82), borderColor: rgb(0.9, 0.8, 0.55), borderWidth: 0.5 });
+      page.drawText(safe(`單元：${unit}（續）`), { x: left + cellPadding, y: y - 15, size: 9.5, font, color: rgb(0.45, 0.32, 0.05) });
+      y -= 22;
     }
-    const unit = unitNames.get(item.unitId) ?? "未分類單元";
     let x = left;
-    page.drawRectangle({ x: left, y: y - rowHeight, width: tableWidth, height: rowHeight, color: index % 2 === 0 ? rgb(0.96, 0.99, 0.98) : rgb(0.91, 0.97, 0.95), borderColor: rgb(0.79, 0.88, 0.86), borderWidth: 0.5 });
+    page.drawRectangle({ x: left, y: y - rowHeight, width: tableWidth, height: rowHeight, color: index % 2 === 0 ? rgb(1, 1, 1) : rgb(0.94, 0.98, 0.97), borderColor: rgb(0.79, 0.88, 0.86), borderWidth: 0.5 });
+    // Highlighter accent behind the Chinese meaning column.
+    page.drawRectangle({ x: left + columns[0].width + columns[1].width + 3, y: y - rowHeight + 3, width: columns[2].width - 6, height: rowHeight - 6, color: rgb(1, 0.96, 0.72), opacity: 0.55 });
     wrapped.forEach((lines, cellIndex) => {
       lines.forEach((line, lineIndex) => {
-        // Noto Sans CJK TC renders the Chinese table correctly but does not
-        // contain every KK/IPA extension glyph. Select the embedded DejaVu
-        // Sans face for a line made of phonetic/math glyphs instead of letting
-        // PDF viewers replace them with tofu boxes.
-        const lineFont = Array.from(line).some((character) => !hasCjkGlyph(character) && hasMathGlyph(character)) ? mathFont : font;
-        page.drawText(line, { x: x + cellPadding, y: y - cellPadding - lineIndex * lineHeight - fontSize, size: fontSize, font: lineFont, color: cellIndex === 0 ? rgb(0.043, 0.478, 0.42) : rgb(0.08, 0.12, 0.2) });
+        const isWord = cellIndex === 1 && lineIndex === 0;
+        const size = isWord ? 10.5 : fontSize;
+        // Mixed runs: CJK label text uses the CJK font, phonetic symbols the
+        // math font — drawing a whole mixed line in one font turned the
+        // Chinese 音標 label into boxes.
+        let cursor = x + cellPadding;
+        let run = ""; let runMath: boolean | null = null;
+        const flush = () => { if (!run) return; const runFont = runMath ? mathFont : font; page.drawText(run, { x: cursor, y: y - cellPadding - lineIndex * lineHeight - fontSize, size, font: runFont, color: cellIndex === 0 ? rgb(0.043, 0.478, 0.42) : rgb(0.08, 0.12, 0.2) }); cursor += runFont.widthOfTextAtSize(run, size); run = ""; };
+        for (const character of line) {
+          const useMath = !hasCjkGlyph(character) && hasMathGlyph(character);
+          if (runMath !== null && useMath !== runMath) flush();
+          runMath = useMath; run += character;
+        }
+        flush();
       });
       x += columns[cellIndex].width;
-      page.drawLine({ start: { x, y: y - rowHeight }, end: { x, y }, thickness: 0.45, color: rgb(0.68, 0.78, 0.86) });
+      page.drawLine({ start: { x, y: y - rowHeight }, end: { x, y }, thickness: 0.45, color: rgb(0.79, 0.88, 0.86) });
     });
-    page.drawText(safe(`單元：${unit}`), { x: left + columns[0].width + cellPadding, y: y - rowHeight + 5, size: 6.5, font, color: rgb(0.11, 0.48, 0.42) });
     y -= rowHeight;
+  }
+  if (!items.length) {
+    page.drawText(safe("這個單字集目前沒有單字。"), { x: left, y: y - 30, size: 11, font, color: rgb(0.35, 0.4, 0.5) });
   }
   return Buffer.from(await pdf.save());
 }
+const createPdf = createExamVocabularyPdf;
 
 export const routes: RouteDef[] = [
   route({ method: "GET", path: "/exam-vocabulary/catalog", auth: "user", handler: async (ctx) => {
@@ -258,9 +297,11 @@ export const routes: RouteDef[] = [
     const set = await getSet(ctx.params.id, true);
     const rawUnits = await db.select().from(examVocabularyUnits).where(eq(examVocabularyUnits.setId, set.id)).orderBy(asc(examVocabularyUnits.sortOrder));
     const units = uniqueUnits(rawUnits);
-    const items = await db.select().from(examVocabularyItems).where(eq(examVocabularyItems.setId, set.id)).orderBy(asc(examVocabularyItems.sortOrder), asc(examVocabularyItems.word));
-    const pdf = await createPdf(set, units, items);
-    return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="studynova-exam-vocabulary-${set.id}.pdf"` } });
+    const requestedUnit = ctx.query.get("unitId");
+    const unitFilter = requestedUnit && units.some((item) => item.id === requestedUnit) ? requestedUnit : null;
+    const items = await db.select().from(examVocabularyItems).where(and(eq(examVocabularyItems.setId, set.id), unitFilter ? eq(examVocabularyItems.unitId, unitFilter) : undefined)).orderBy(asc(examVocabularyItems.sortOrder), asc(examVocabularyItems.word));
+    const pdf = await createPdf(set, unitFilter ? units.filter((item) => item.id === unitFilter) : units, items);
+    return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`StudyNova_單字總匯_${set.title}.pdf`)}` } });
   }}),
   route({ method: "GET", path: "/admin/exam-vocabulary", auth: "admin", handler: async () => {
     // Consume a few pending OCR jobs on page load/manual refresh so old queued jobs cannot remain stuck forever.
@@ -432,6 +473,6 @@ export const routes: RouteDef[] = [
     const units = await db.select().from(examVocabularyUnits).where(eq(examVocabularyUnits.setId, set.id)).orderBy(asc(examVocabularyUnits.sortOrder));
     const items = await db.select().from(examVocabularyItems).where(and(eq(examVocabularyItems.setId, set.id), body.unitId ? eq(examVocabularyItems.unitId, body.unitId) : undefined)).orderBy(asc(examVocabularyItems.sortOrder), asc(examVocabularyItems.word));
     const pdf = await createPdf(set, units, items);
-    return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="studynova-exam-vocabulary-${set.id}.pdf"` } });
+    return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`StudyNova_單字總匯_${set.title}.pdf`)}` } });
   }}),
 ];

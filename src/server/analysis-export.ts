@@ -22,6 +22,7 @@ import { assertCjkGlyphCoverage, embedCjkFont, sanitizeTextForCjkPdf } from "./c
 import { fail, notFound } from "./core";
 import { isLogoWatermarkEnabled, logoBuffer, type WatermarkScope } from "./logo-watermark";
 import { wrapLine } from "./note-text";
+import { EXPORT_BRAND, styleExportHeaderRow } from "./export-brand";
 
 /** Cosmetic logo only: if the watermark config cannot be read (e.g. the
  *  database is briefly unavailable), the export still works — it just
@@ -235,15 +236,15 @@ export async function renderAnalysisXlsx(data: AnalysisExportData, userId: strin
     const [key, ...rest] = line.split("：");
     summarySheet.addRow([key, rest.join("：")]);
   }
-  summarySheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-  summarySheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF245A78" } };
+  styleExportHeaderRow(summarySheet.getRow(1));
   summarySheet.columns = [{ width: 18 }, { width: 64 }];
   const { headers, rows } = analysisToTable(data);
   const sheet = workbook.addWorksheet("作答紀錄");
   sheet.addRow(headers);
   rows.forEach((row) => sheet.addRow(row));
-  sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-  sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF245A78" } };
+  styleExportHeaderRow(sheet.getRow(1));
+  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: headers.length } };
+  sheet.views = [{ state: "frozen", ySplit: 1 }];
   const widths = [6, 38, 12, 12, 8, 8, 12, 20, 20, 10, 8, 8, 8];
   sheet.columns.forEach((column, index) => { column.width = widths[index] ?? 14; });
   const logoBytes = await watermarkLogo(userId, "xlsx-exports");
@@ -257,7 +258,8 @@ export async function renderAnalysisXlsx(data: AnalysisExportData, userId: strin
 export async function renderAnalysisDocx(data: AnalysisExportData, userId: string): Promise<Buffer> {
   const lines = analysisToLines(data);
   const children = [
-    new Paragraph({ children: [new TextRun({ text: `作答分析：${data.hub.name}`, bold: true, size: 30 })] }),
+    new Paragraph({ children: [new TextRun({ text: `${EXPORT_BRAND.name}・作答分析`, bold: true, size: 24, color: "0B7A6B" })] }),
+    new Paragraph({ children: [new TextRun({ text: `試卷：${data.hub.name}`, bold: true, size: 30 })] }),
     ...lines.map((line) => new Paragraph({ children: [new TextRun({ text: line, bold: /^\d+\. /.test(line), size: 20 })] })),
   ];
   const logoBytes = await watermarkLogo(userId, "docx-exports");

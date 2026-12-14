@@ -11,6 +11,8 @@ import { hubSectionValue, hubSemesterValue, isGsatHub, isWeisPaperHub, sectionLa
 import { listeningAttempts, listeningQuestions, listeningSets } from "./listening";
 import { loadLearningReport } from "./learning-report";
 import { notFound } from "./core";
+import { EXPORT_BRAND, styleExportHeaderRow } from "./export-brand";
+import { wrapLine } from "./note-text";
 
 /**
  * 題庫分析 (Wei 2026-12-14): per-paper analysis + attempt records for
@@ -403,7 +405,7 @@ type DetailData = Awaited<ReturnType<typeof paperDetail>>;
 function reportLines(detail: DetailData): string[] {
   const s = detail.summary;
   const lines = [
-    `StudyNova 題庫分析報告`,
+    `${EXPORT_BRAND.name}・題庫分析報告`,
     `試卷：${detail.paper.title}（${detail.paper.categoryLabel}）`,
     `匯出時間：${formatTaipeiDateTime(new Date())}（台灣時間）`,
     ``,
@@ -442,7 +444,7 @@ export async function paperReportExport(kind: PaperKind, id: string, formatValue
   const format: AnalysisFormat = parseAnalysisFormat(formatValue);
   const detail = await paperDetail(kind, id, filters);
   const lines = reportLines(detail);
-  const filename = `${detail.paper.title}-題庫分析報告.${format}`;
+  const filename = `StudyNova_題庫分析_${detail.paper.title}.${format}`;
   const headers = (body: BodyInit) => new Response(body, { headers: { "content-type": ANALYSIS_MIME[format], "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(filename)}` } });
   if (format === "json") return headers(JSON.stringify(detail, null, 2));
   if (format === "txt") return headers(lines.join("\n"));
@@ -459,28 +461,46 @@ export async function paperReportExport(kind: PaperKind, id: string, formatValue
     const summarySheet = wb.addWorksheet("分析報告");
     summarySheet.addRows(lines.map((l) => [l]));
     summarySheet.getColumn(1).width = 110;
+    summarySheet.getRow(1).font = { bold: true, size: 14, color: { argb: EXPORT_BRAND.tealDark } };
     const attemptsSheet = wb.addWorksheet("作答記錄");
     attemptsSheet.addRow(["學生", "NOVA ID", "狀態", "完成時間", "用時秒數", "得分", "總分", "百分比"]);
-    for (const a of detail.attempts) attemptsSheet.addRow([a.studentName, a.novaId, a.status, a.completedAt ? formatTaipeiDateTime(a.completedAt) : "", a.durationSeconds ?? "", a.score ?? "", a.total ?? "", a.percent ?? ""]);
+    for (const a of detail.attempts) attemptsSheet.addRow([a.studentName, a.novaId, a.status === "completed" ? "已完成" : "作答中", a.completedAt ? formatTaipeiDateTime(a.completedAt) : "", a.durationSeconds ?? "", a.score ?? "", a.total ?? "", a.percent ?? ""]);
+    styleExportHeaderRow(attemptsSheet.getRow(1));
+    attemptsSheet.columns.forEach((c) => { c.width = 16; });
+    attemptsSheet.views = [{ state: "frozen", ySplit: 1 }];
     const perQuestionSheet = wb.addWorksheet("逐題分析");
     perQuestionSheet.addRow(["題號", "題型", "主題", "作答人次", "答對人次", "答對率%", "鑑別度", "選項分布"]);
     for (const q of detail.perQuestion) perQuestionSheet.addRow([q.number, q.type, q.topic, q.answered, q.correct, q.correctRate ?? "", q.discrimination ?? "資料不足", q.optionDistribution.map((o) => `${o.letter}${o.isCorrect ? "*" : ""}:${o.count}`).join(" ")]);
+    styleExportHeaderRow(perQuestionSheet.getRow(1));
+    perQuestionSheet.columns.forEach((c) => { c.width = 16; });
+    perQuestionSheet.views = [{ state: "frozen", ySplit: 1 }];
     return headers(new Uint8Array(await wb.xlsx.writeBuffer()));
   }
   if (format === "docx") {
-    const doc = new Document({ sections: [{ children: lines.map((l) => new Paragraph({ children: [new TextRun({ text: l, bold: l.startsWith("【") || l.startsWith("StudyNova") })] })) }] });
+    const doc = new Document({ sections: [{ children: lines.map((l) => new Paragraph({ children: [new TextRun({ text: l, bold: l.startsWith("【") || l.startsWith("StudyNova"), color: l.startsWith("【") || l.startsWith("StudyNova") ? "0B7A6B" : undefined, size: l.startsWith("StudyNova") ? 30 : 21 })] })) }] });
     return headers(new Uint8Array(await Packer.toBuffer(doc)));
   }
-  // pdf
+  // pdf — wrapped lines (never sliced), mint headings, footer + page numbers
   const pdf = await PDFDocument.create();
   const font = await embedCjkFont(pdf);
   let page = pdf.addPage([595, 842]);
+  let pageNumber = 1;
   let y = 800;
+  const footer = () => {
+    page.drawText(sanitizeTextForCjkPdf(EXPORT_BRAND.name).text, { x: 40, y: 28, size: 8, font, color: rgb(0.4, 0.45, 0.55) });
+    page.drawText(sanitizeTextForCjkPdf(`第 ${pageNumber} 頁`).text, { x: 510, y: 28, size: 8, font, color: rgb(0.4, 0.45, 0.55) });
+  };
+  footer();
   for (const line of lines) {
     const text = sanitizeTextForCjkPdf(line).text;
-    if (y < 50) { page = pdf.addPage([595, 842]); y = 800; }
-    if (text) page.drawText(text.slice(0, 90), { x: 40, y, size: line.startsWith("【") ? 12 : 10, font, color: rgb(0.1, 0.15, 0.2) });
-    y -= line.startsWith("【") ? 20 : 15;
+    const size = line.startsWith("StudyNova") ? 17 : line.startsWith("【") ? 12.5 : 10;
+    const wrapped = text ? wrapLine(text, font, size, 515) : [""];
+    for (const part of wrapped) {
+      if (y < 52) { page = pdf.addPage([595, 842]); pageNumber += 1; y = 800; footer(); }
+      if (part) page.drawText(part, { x: 40, y, size, font, color: line.startsWith("【") || line.startsWith("StudyNova") ? rgb(0.043, 0.478, 0.42) : rgb(0.1, 0.15, 0.2) });
+      y -= size + 5;
+    }
+    if (line.startsWith("【")) y -= 4;
   }
   return headers(new Uint8Array(await pdf.save()));
 }

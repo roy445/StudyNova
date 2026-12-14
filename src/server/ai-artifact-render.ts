@@ -162,8 +162,11 @@ export async function renderArtifactPdf(title: string, rawBody: string, options:
   let y = 800;
 
   /** 每頁右下角的淡淡 StudyNova 標誌浮水印（跟資料匯出 PDF 同一套做法）。 */
+  let artifactPageNumber = 0;
   const stampWatermark = (target: ReturnType<PDFDocument["addPage"]>) => {
+    artifactPageNumber += 1;
     if (logoImage) target.drawImage(logoImage, { x: 485, y: 34, width: 72, height: 72, opacity: 0.2 });
+    target.drawText(sanitizeTextForCjkPdf(`StudyNova 高中英文題庫・第 ${artifactPageNumber} 頁`).text, { x: margin, y: 28, size: 8, font, color: rgb(0.4, 0.45, 0.55) });
   };
   stampWatermark(page);
   const newPage = () => {
@@ -341,7 +344,7 @@ export async function renderArtifactPdf(title: string, rawBody: string, options:
 
   // 標題行：太長會自動換到第二行，不再被頁面右緣切掉。有貼圖時標題寬度
   // 讓出右邊的貼圖區，標題和貼圖不會疊在一起。
-  y = drawWrappedText(page, font, `StudyNova · ${safeTitle}`, margin, y, 16, titleWidth, rgb(0.043, 0.478, 0.42), 26, () => {
+  y = drawWrappedText(page, font, `StudyNova 高中英文題庫 · ${safeTitle}`, margin, y, 16, titleWidth, rgb(0.043, 0.478, 0.42), 26, () => {
     newPage();
     return page;
   });

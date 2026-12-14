@@ -92,6 +92,7 @@ import { finishPkMatch } from "./pk-routes";
 import { publishPkEvent } from "../pk-realtime";
 import { renderCjkHealthPng } from "../image-rendering/renderer";
 import { NVIDIA_DEFAULT_TASK_MODELS, NVIDIA_MODEL_REGISTRY, getNvidiaRoutingSettings, nvidiaModelDefinition } from "../nvidia-ai";
+import { labelledExportRows } from "../export-brand";
 
 function validateCustomizationTokens(tokens: Record<string, string>) {
   const allowed = new Set(["primary", "secondary", "accent", "surface", "line", "radius", "shadow", "glow", "buttonRadius", "motion", "pageBackground", "fontSize", "fontWeight", "spacing"]);
@@ -104,7 +105,7 @@ function validateCustomizationTokens(tokens: Record<string, string>) {
 }
 
 function csvResponse(filename: string, rows: Array<Record<string, unknown>>) {
-  return new Response(toCsv(rows), {
+  return new Response(toCsv(labelledExportRows(rows)), {
     headers: {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": `attachment; filename="${filename}"`,

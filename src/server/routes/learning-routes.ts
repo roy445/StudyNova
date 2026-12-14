@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { labelledExportRows } from "../export-brand";
 import { and, asc, count, desc, eq, gte, sql, isNull, lte, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -249,7 +250,7 @@ async function buildLearningExport(userId: string, kind: ExportKind) {
   const rows = kind === "wrong"
     ? await db.select({ subject: wrongQuestions.subject, wrongCount: wrongQuestions.wrongCount, mastery: wrongQuestions.mastery, reason: wrongQuestions.reason, nextReviewAt: wrongQuestions.nextReviewAt }).from(wrongQuestions).where(eq(wrongQuestions.userId, userId)).orderBy(desc(wrongQuestions.wrongCount))
     : await db.select({ word: userVocabularies.word, meaning: userVocabularies.meaning, partOfSpeech: userVocabularies.partOfSpeech, phonetic: userVocabularies.phonetic, example: userVocabularies.example, exampleZh: userVocabularies.exampleZh, familiarity: userVocabularies.familiarity, reviewCount: userVocabularies.reviewCount }).from(userVocabularies).where(eq(userVocabularies.userId, userId)).orderBy(asc(userVocabularies.word));
-  const csv = toCsv(rows as Array<Record<string, unknown>>);
+  const csv = toCsv(labelledExportRows(rows as Array<Record<string, unknown>>));
   const bytes = Buffer.byteLength(csv, "utf8");
   return { csv, bytes };
 }
