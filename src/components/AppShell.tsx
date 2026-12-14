@@ -96,6 +96,14 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const mobileNavScrollRef = useRef<HTMLUListElement>(null);
+  const [mobileNavScroll, setMobileNavScroll] = useState({ canLeft: false, canRight: true, progress: 0, thumb: 0.45 });
+  const [mobileNavHiddenState, setMobileNavHiddenState] = useState<{ path: string; hidden: boolean }>({ path: "", hidden: false });
+  const mobileNavHidden = mobileNavHiddenState.path === pathname && mobileNavHiddenState.hidden;
+  const setMobileNavHidden = useCallback((hidden: boolean) => {
+    setMobileNavHiddenState((prev) => (prev.path === pathname && prev.hidden === hidden ? prev : { path: pathname, hidden }));
+  }, [pathname]);
+  const mobileNavInteractingRef = useRef(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarSeedOverride, setAvatarSeedOverride] = useState<string | null>(null);
@@ -122,6 +130,64 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       setShellReady(true);
     }, 3000);
   }, []);
+
+  const updateMobileNavScroll = useCallback(() => {
+    const el = mobileNavScrollRef.current;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    setMobileNavScroll({
+      canLeft: el.scrollLeft > 4,
+      canRight: max > 4 && el.scrollLeft < max - 4,
+      progress: max > 0 ? Math.min(1, Math.max(0, el.scrollLeft / max)) : 0,
+      thumb: el.scrollWidth > 0 ? Math.min(1, el.clientWidth / el.scrollWidth) : 1,
+    });
+  }, []);
+
+  // Floating mobile dock (Wei 2026-12-14): keep the active item in view
+  // inside the horizontal scroller without moving the page itself.
+  useEffect(() => {
+    const el = mobileNavScrollRef.current;
+    if (!el) return;
+    const active = el.querySelector<HTMLElement>('[aria-current="page"]');
+    if (active) {
+      const target = active.offsetLeft - (el.clientWidth - active.offsetWidth) / 2;
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollTo({ left: Math.max(0, target), behavior: reduced ? "auto" : "smooth" });
+    }
+    const raf = requestAnimationFrame(updateMobileNavScroll);
+    window.addEventListener("resize", updateMobileNavScroll);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", updateMobileNavScroll); };
+  }, [pathname, updateMobileNavScroll]);
+
+  // Auto-hide floating dock (Wei 2026-12-14 17:08): scrolling down to read
+  // content slides the dock away; scrolling back up (or reaching the top,
+  // changing route, touching/focusing the dock) brings it back. Accumulated
+  // delta + thresholds stop flicker from small movements and rubber-banding.
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let accumulated = 0;
+    const onScroll = () => {
+      const y = Math.max(0, window.scrollY);
+      const delta = y - lastY;
+      lastY = y;
+      if (y < 80 || mobileNavInteractingRef.current) {
+        accumulated = 0;
+        setMobileNavHidden(false);
+        return;
+      }
+      if (Math.abs(delta) < 1) return;
+      accumulated = Math.sign(delta) === Math.sign(accumulated) ? accumulated + delta : delta;
+      if (accumulated > 28 && y > 160) {
+        setMobileNavHidden(true);
+        accumulated = 0;
+      } else if (accumulated < -14) {
+        setMobileNavHidden(false);
+        accumulated = 0;
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [pathname, setMobileNavHidden]);
 
   useEffect(() => {
     void apiGet<{ required: boolean; document: { version: string; title: string; body: string } | null }>("/auth/usage-rules")
@@ -697,32 +763,70 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         </main>
       </div>
 
-      {/* Mobile bottom nav */}
-      <nav aria-label="手機主要導覽" className="print:hidden bottom-nav fixed inset-x-0 bottom-0 z-50 border-t-2 border-[#1e293b] bg-white shadow-[0_-2px_12px_rgba(30,41,59,0.06)] lg:hidden">
-        <ul className="mx-auto flex max-w-lg items-stretch justify-start gap-0 overflow-x-auto overscroll-contain px-1 py-1.5 touch-pan-x sm:px-2">
-          {buildStudentNav(
-            examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ?? false,
-            examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt ?? null,
-          ).map((item) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-            const closingSoon = Boolean(item.special && item.closeAt && new Date(item.closeAt).getTime() - now < 3 * 24 * 60 * 60 * 1000);
-            return (
-              <li key={item.href} className="min-w-[54px] shrink-0 flex-1">
-                <Link
-                  href={item.href}
-                  aria-label={item.label}
-                  aria-current={active ? "page" : undefined}
-                  className={`mobile-nav-item app-nav-link focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[9px] font-medium leading-none sm:px-1 sm:text-[11px] ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : "text-muted"} ${item.special ? "exam-nav-item" : ""} ${active && item.special ? "exam-nav-item-active" : ""}`}
-                >
-                  {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#ffc53d]" aria-hidden="true" />}
-                  <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0 sm:h-5 sm:w-5" /></span>
-                  <span className="max-w-full break-words text-center leading-[1.25]">{item.label}</span>
-                  {closingSoon && <span className="exam-nav-countdown">即將結束</span>}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+      {/* Mobile bottom nav — floating dock (Wei 2026-12-14): detached pill,
+          horizontally scrollable, next item peeks at the edge with fade +
+          chevron + progress hints so it is obvious there is more. */}
+      <nav aria-label="手機主要導覽" className={`print:hidden bottom-nav floating-bottom-nav fixed inset-x-3 z-50 mx-auto max-w-lg lg:hidden ${mobileNavHidden ? "floating-bottom-nav-hidden" : ""}`}
+        inert={mobileNavHidden}
+        onTouchStart={() => { mobileNavInteractingRef.current = true; setMobileNavHidden(false); }}
+        onTouchEnd={() => { mobileNavInteractingRef.current = false; }}
+        onFocus={() => { mobileNavInteractingRef.current = true; setMobileNavHidden(false); }}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) mobileNavInteractingRef.current = false; }}>
+        <div className="relative">
+          <ul
+            ref={mobileNavScrollRef}
+            onScroll={updateMobileNavScroll}
+            aria-label="主要導覽項目，可左右滑動"
+            className="mobile-nav-scroll no-scrollbar flex snap-x snap-proximity items-stretch justify-start gap-1 overflow-x-auto overscroll-x-contain px-2 pb-3.5 pt-2 touch-pan-x"
+          >
+            {buildStudentNav(
+              examPrep.data?.activities.some((activity) => activity.effectiveStatus === "open") ?? false,
+              examPrep.data?.activities.find((activity) => activity.effectiveStatus === "open")?.closeAt ?? null,
+            ).map((item) => {
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const closingSoon = Boolean(item.special && item.closeAt && new Date(item.closeAt).getTime() - now < 3 * 24 * 60 * 60 * 1000);
+              return (
+                <li key={item.href} className="w-[72px] shrink-0 snap-start">
+                  <Link
+                    href={item.href}
+                    aria-label={item.label}
+                    aria-current={active ? "page" : undefined}
+                    onFocus={(event) => event.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" })}
+                    className={`mobile-nav-item app-nav-link focus-ring relative flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 text-[11px] font-medium leading-none ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : "text-muted"} ${item.special ? "exam-nav-item" : ""} ${active && item.special ? "exam-nav-item-active" : ""}`}
+                  >
+                    {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#ffc53d]" aria-hidden="true" />}
+                    <span className={item.special ? "exam-nav-icon" : ""}><SymbolIcon name={item.icon} size={20} active={active} className="shrink-0" /></span>
+                    <span className="max-w-full break-words text-center leading-[1.25]">{item.label}</span>
+                    {closingSoon && <span className="exam-nav-countdown">即將結束</span>}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          {mobileNavScroll.canLeft && (
+            <button
+              type="button"
+              aria-label="向左滑動看前面的導覽項目"
+              onClick={() => mobileNavScrollRef.current?.scrollBy({ left: -180, behavior: "smooth" })}
+              className="mobile-nav-hint mobile-nav-hint-left focus-ring"
+            >
+              <span className="mobile-nav-chevron mobile-nav-chevron-left" aria-hidden="true">‹‹</span>
+            </button>
+          )}
+          {mobileNavScroll.canRight && (
+            <button
+              type="button"
+              aria-label="向右滑動看更多導覽項目"
+              onClick={() => mobileNavScrollRef.current?.scrollBy({ left: 180, behavior: "smooth" })}
+              className="mobile-nav-hint mobile-nav-hint-right focus-ring"
+            >
+              <span className="mobile-nav-chevron" aria-hidden="true">››</span>
+            </button>
+          )}
+          <div className="mobile-nav-progress" aria-hidden="true">
+            <span style={{ width: `${Math.max(18, mobileNavScroll.thumb * 100)}%`, transform: `translateX(${mobileNavScroll.progress * (100 / Math.max(0.18, mobileNavScroll.thumb) - 100)}%)` }} />
+          </div>
+        </div>
       </nav>
 
       {/* Novi dock: the button opens the floating chat directly (Wei 2026-12-13 13:14), no navigation to /ai. Hidden on the /ai page itself, where the full chatroom already is. */}

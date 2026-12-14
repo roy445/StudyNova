@@ -1,0 +1,63 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
+
+describe("floating mobile bottom dock (Wei 2026-12-14)", () => {
+  const shell = read("src/components/AppShell.tsx");
+  const css = read("src/app/globals.css");
+
+  it("is a detached floating pill, not a full-width bar", () => {
+    expect(shell).toContain("floating-bottom-nav fixed inset-x-3");
+    expect(shell).not.toContain("bottom-nav fixed inset-x-0 bottom-0");
+    expect(css).toContain("nav.bottom-nav.floating-bottom-nav");
+    expect(css).toContain("bottom: calc(12px + env(safe-area-inset-bottom, 0px))");
+    expect(css).toContain("border-radius: 28px");
+    expect(css).toContain("backdrop-filter: blur(18px)");
+  });
+
+  it("is visibly scrollable: peek width, fade, chevron, progress", () => {
+    expect(shell).toContain('className="w-[72px] shrink-0 snap-start"');
+    expect(shell).toContain("mobile-nav-hint-right");
+    expect(shell).toContain("向右滑動看更多導覽項目");
+    expect(shell).toContain("mobile-nav-hint-left");
+    expect(shell).toContain("mobile-nav-progress");
+    expect(shell).toContain("canRight");
+    expect(shell).toContain("canLeft");
+    expect(css).toContain("mobile-nav-chevron-nudge");
+    expect(css).toContain("linear-gradient(90deg");
+    expect(css).toContain("-webkit-overflow-scrolling: touch");
+  });
+
+  it("scrolls the active item into view and keeps 48px+ targets", () => {
+    expect(shell).toContain('[aria-current="page"]');
+    expect(shell).toContain("el.scrollTo({ left: Math.max(0, target)");
+    expect(shell).toContain("min-h-[60px]");
+    expect(shell).toContain("text-[11px]");
+    expect(shell).toContain("break-words text-center leading-[1.25]");
+  });
+
+  it("keeps content and the Novi dock clear of the floating dock", () => {
+    expect(css).toContain("padding-bottom: calc(122px + env(safe-area-inset-bottom))");
+    expect(css).toContain("bottom: calc(104px + env(safe-area-inset-bottom))");
+    const examPrep = read("src/app/(app)/exam-prep/[id]/page.tsx");
+    expect(examPrep).toContain("bottom-[calc(104px+env(safe-area-inset-bottom))]");
+  });
+
+  it("auto-hides on scroll down and returns on scroll up (Wei 17:08)", () => {
+    expect(shell).toContain("mobileNavHidden");
+    expect(shell).toContain("accumulated > 28 && y > 160");
+    expect(shell).toContain("accumulated < -14");
+    expect(shell).toContain("if (y < 80 || mobileNavInteractingRef.current)");
+    expect(shell).toContain("floating-bottom-nav-hidden");
+    expect(shell).toContain("inert={mobileNavHidden}");
+    expect(css).toContain("nav.bottom-nav.floating-bottom-nav-hidden");
+    expect(css).toContain("translateY(calc(100% + 28px");
+    expect(css).toContain("pointer-events: none");
+  });
+
+  it("respects reduced motion and stays print-hidden", () => {
+    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(shell).toContain('print:hidden bottom-nav floating-bottom-nav');
+  });
+});
