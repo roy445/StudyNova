@@ -37,6 +37,13 @@ export type RouteDef = {
   featureGate?: string;
   testerFeature?: string;
   rate?: { limit: number; windowSec: number; key?: string };
+  /**
+   * CDN/browser Cache-Control for this response. Honoured ONLY for
+   * auth:"none" GET routes (provably no private data); ignored otherwise
+   * so an authenticated response can never become publicly cacheable
+   * by accident. Everything else defaults to private, no-store.
+   */
+  cacheControl?: string;
   handler: (ctx: Ctx) => Promise<unknown>;
 };
 
@@ -97,7 +104,7 @@ async function serviceControl() {
   if (serviceControlCache && serviceControlCache.expiresAt > Date.now()) return serviceControlCache;
   const row = (await db.select().from(platformSettings).where(eq(platformSettings.key, "service_control")).limit(1))[0];
   const value = (row?.value ?? {}) as { enabled?: boolean; message?: string; description?: string; estimatedRecoveryAt?: string | null };
-  serviceControlCache = { enabled: value.enabled !== false, message: value.message || value.description || "服務目前暫停中，請稍後再試。", estimatedRecoveryAt: value.estimatedRecoveryAt ?? null, expiresAt: Date.now() + 1_000 };
+  serviceControlCache = { enabled: value.enabled !== false, message: value.message || value.description || "服務目前暫停中，請稍後再試。", estimatedRecoveryAt: value.estimatedRecoveryAt ?? null, expiresAt: Date.now() + 10_000 };
   return serviceControlCache;
 }
 
@@ -165,11 +172,20 @@ async function loadRoutes(): Promise<Compiled[]> {
   return compiledRoutes;
 }
 
+// Positive-only consent cache: this runs on EVERY authenticated API call
+// and used to cost 2 DB queries each time. A "yes" is reused for 60s per
+// warm instance (a brand-new usage-rules version therefore takes up to
+// 60s to re-prompt an already-consented user); a "no" is never cached,
+// so consenting takes effect immediately.
+const usageConsentCache = new Map<string, number>();
+
 async function hasCurrentUsageConsent(userId: string) {
+  if ((usageConsentCache.get(userId) ?? 0) > Date.now()) return true;
   const document = (await db.select({ version: legalDocuments.version }).from(legalDocuments).where(eq(legalDocuments.slug, "usage_rules")).limit(1))[0];
   if (!document) return true;
   const consentRows = await db.select({ id: legalConsents.id }).from(legalConsents).where(and(eq(legalConsents.userId, userId), eq(legalConsents.documentSlug, "usage_rules"), eq(legalConsents.documentVersion, document.version))).limit(1);
   const consent = consentRows[0];
+  if (consent) usageConsentCache.set(userId, Date.now() + 60_000);
   return Boolean(consent);
 }
 
@@ -182,7 +198,7 @@ async function minimumSupportedVersion() {
   const rows = await db.select({ version: softwareReleases.version, minimum: softwareReleases.minimumSupportedVersion }).from(softwareReleases).where(eq(softwareReleases.status, "PUBLISHED"));
   const latest = rows.filter((row) => isValidSemVer(row.version)).sort((a, b) => compareSemVer(b.version, a.version))[0];
   const value = latest && isValidSemVer(latest.minimum) ? latest.minimum : "1.0.0";
-  minimumVersionCache = { value, expiresAt: Date.now() + 5_000 };
+  minimumVersionCache = { value, expiresAt: Date.now() + 60_000 };
   return value;
 }
 
@@ -190,7 +206,7 @@ async function featureVersionGate(featureKey: string) {
   const cached = featureVersionCache.get(featureKey);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
   const row = (await db.select({ featureName: featureVersionGates.featureName, requiredVersion: featureVersionGates.requiredVersion, minimumVersion: featureVersionGates.minimumVersion, enabled: featureVersionGates.enabled, releaseStatus: featureVersionGates.releaseStatus, releaseDate: featureVersionGates.releaseDate }).from(featureVersionGates).where(eq(featureVersionGates.featureKey, featureKey)).limit(1))[0] ?? null;
-  featureVersionCache.set(featureKey, { value: row, expiresAt: Date.now() + 5_000 });
+  featureVersionCache.set(featureKey, { value: row, expiresAt: Date.now() + 60_000 });
   return row;
 }
 
@@ -303,6 +319,10 @@ export async function handleApiRequest(req: Request, pathSegments: string[]): Pr
     const startedAt = Date.now();
     const result = await def.handler(ctx);
     const response = result instanceof Response ? result : jsonResponse(result ?? null);
+    if (!response.headers.has("cache-control")) {
+      const publicCache = def.method === "GET" && (def.auth ?? "user") === "none" ? def.cacheControl : undefined;
+      response.headers.set("cache-control", publicCache ?? "private, no-store");
+    }
     if (user && (def.method !== "GET" || def.path.startsWith("/admin") || def.path.includes("/auth"))) {
       const audit = classifyAuditPath(def.path);
       await writeAudit({ userId: user.userId, eventType: audit.eventType, module: audit.module, action: audit.action, resourceId: params.id, ip, userAgent: req.headers.get("user-agent") ?? "", metadata: { status: response.status, httpStatus: response.status, durationMs: Date.now() - startedAt, route: def.path, method: def.method, queryKeys: Array.from(url.searchParams.keys()).join(",") } });

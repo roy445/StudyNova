@@ -18,7 +18,7 @@ export function FeedbackBoard({ admin = false }: Props) {
   const [posting, setPosting] = useState(false);
 
   useEffect(() => {
-    const timer = window.setInterval(() => void board.reload(), 10000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void board.reload(); }, 30000);
     return () => window.clearInterval(timer);
   }, [board.reload]);
 

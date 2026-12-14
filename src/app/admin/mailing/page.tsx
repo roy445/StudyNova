@@ -434,6 +434,9 @@ export default function AdminMailingPage() {
     pollTargetId.current = id;
     pollRounds.current = 0;
     pollTimer.current = setInterval(() => {
+      // Hidden tab: skip this round entirely (not counted) so a backgrounded
+      // admin tab does not burn function invocations; polling resumes on return.
+      if (document.visibilityState !== "visible") return;
       void (async () => {
         const status = await fetchBulkStatus(id);
         if (!status) {

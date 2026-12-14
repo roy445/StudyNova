@@ -16,7 +16,10 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const object = await readObject(id);
     if (!object.mimeType.startsWith("image/")) return new Response("Not found", { status: 404 });
     return new Response(new Uint8Array(object.data), {
-      headers: { "content-type": object.mimeType, "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" },
+      // Addressed by immutable object id (a new cover is a new id), and the
+      // handler only serves images referenced as textbook covers: safe for
+      // long CDN caching. Note a cached cover can outlive maintenance mode.
+      headers: { "content-type": object.mimeType, "cache-control": "public, max-age=604800, s-maxage=2592000, immutable", "x-content-type-options": "nosniff" },
     });
   } catch {
     return new Response("Not found", { status: 404 });

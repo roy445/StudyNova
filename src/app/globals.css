@@ -2031,6 +2031,74 @@ button:not(:disabled):active { transform: translateY(2px); }
   }
 }
 
+/* 寶箱專屬框（Wei 2026-12-14 21:25）：六款各自造型與動畫，不與商店／排行榜框共用。
+   階級越高光暈越強、動畫越明顯。 */
+.avatar-frame-chest-mint-sprout { filter: drop-shadow(0 2px 6px rgba(5, 150, 105, 0.45)); }
+.avatar-frame-chest-silver-bookmark { filter: drop-shadow(0 2px 7px rgba(79, 70, 229, 0.45)); }
+.avatar-frame-chest-sakura-crown { filter: drop-shadow(0 2px 8px rgba(225, 29, 72, 0.45)); }
+.avatar-frame-chest-aurora-crown { filter: drop-shadow(0 0 10px rgba(45, 212, 191, 0.55)); }
+.avatar-frame-chest-galaxy-throne { filter: drop-shadow(0 0 12px rgba(99, 102, 241, 0.65)); }
+.avatar-frame-chest-legend-throne { filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.7)); }
+.chest-anim-sprout, .chest-anim-bookmark, .chest-anim-petal, .chest-anim-aurora,
+.chest-anim-crystal, .chest-anim-moon-glow, .chest-anim-sunburst,
+.chest-anim-wing-left, .chest-anim-wing-right {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.chest-anim-sprout { transform-origin: 50% 100%; animation: chest-sprout-sway 2.8s ease-in-out infinite; }
+.chest-anim-bookmark { transform-origin: 50% 0%; animation: chest-bookmark-swing 2.6s ease-in-out infinite; }
+.chest-anim-moon-glow { animation: chest-moon-glow 3s ease-in-out infinite; }
+.chest-anim-petal { animation: chest-petal-fall 2.4s ease-in-out infinite; }
+.chest-anim-aurora { animation: chest-aurora-wave 2.2s ease-in-out infinite; }
+.chest-anim-crystal { animation: chest-crystal-pulse 1.8s ease-in-out infinite; }
+.chest-anim-orbit { transform-origin: 60px 60px; animation: avatar-motion-orbit 7s linear infinite; }
+.chest-anim-wing-left { transform-origin: 100% 50%; animation: chest-wing-left 2s ease-in-out infinite; }
+.chest-anim-wing-right { transform-origin: 0% 50%; animation: chest-wing-right 2s ease-in-out infinite; }
+.chest-anim-sunburst { animation: chest-sunburst 1.6s ease-in-out infinite; }
+@keyframes chest-sprout-sway {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg) translateY(-1.5px); }
+}
+@keyframes chest-bookmark-swing {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+@keyframes chest-moon-glow {
+  0%, 100% { filter: brightness(1); transform: translateY(0); }
+  50% { filter: brightness(1.14); transform: translateY(-2px); }
+}
+@keyframes chest-petal-fall {
+  0%, 100% { transform: translateY(-3px) rotate(-8deg); opacity: 0.75; }
+  50% { transform: translateY(5px) rotate(10deg); opacity: 1; }
+}
+@keyframes chest-aurora-wave {
+  0%, 100% { transform: translateX(-3px) translateY(0); opacity: 0.65; }
+  50% { transform: translateX(3px) translateY(-2.5px); opacity: 0.95; }
+}
+@keyframes chest-crystal-pulse {
+  0%, 100% { transform: scale(1); filter: brightness(1); }
+  50% { transform: scale(1.07) translateY(-2px); filter: brightness(1.22); }
+}
+@keyframes chest-wing-left {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-4.5deg) translateY(-2px); }
+}
+@keyframes chest-wing-right {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(4.5deg) translateY(-2px); }
+}
+@keyframes chest-sunburst {
+  0%, 100% { opacity: 0.45; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chest-anim-sprout, .chest-anim-bookmark, .chest-anim-petal, .chest-anim-aurora,
+  .chest-anim-crystal, .chest-anim-moon-glow, .chest-anim-orbit, .chest-anim-sunburst,
+  .chest-anim-wing-left, .chest-anim-wing-right {
+    animation: none;
+  }
+}
+
 /* Purchased titles + flowing name styles (Wei 2026-12-14). */
 .title-badge {
   display: inline-flex;

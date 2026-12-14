@@ -703,7 +703,9 @@ export const routes: RouteDef[] = [
         headers: {
           "content-type": image.mimeType,
           "content-length": String(image.data.byteLength),
-          "cache-control": "private, max-age=86400, immutable",
+          // URL is versioned (?v=<objectId>), so a changed avatar is a new URL:
+          // safe to keep in the browser for a year. Still private (never CDN).
+          "cache-control": "private, max-age=31536000, immutable",
           "x-content-type-options": "nosniff",
           "cross-origin-resource-policy": "same-site",
           "referrer-policy": "no-referrer",

@@ -74,8 +74,9 @@ export function AIStudyWorkspace({ onNavigate }: { onNavigate: (tab: string) => 
   useEffect(() => {
     if (!latestPackage || !isPackageActive(latestPackage.status)) return;
     const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       void apiGet<{ package: LearningPackageView }>(`/learning-packages/${latestPackage.id}`, { fresh: true }).then((result) => setWorkspace((current) => current ? { ...current, latestPackage: result.package } : current)).catch(() => undefined);
-    }, 2000);
+    }, 4000);
     return () => window.clearInterval(timer);
   }, [latestPackage?.id, latestPackage?.status]);
 

@@ -57,9 +57,9 @@ export function bulkSendOutcome(
   return null;
 }
 
-/** 自動輪詢：每 5 秒查一次，最多 24 次（約 2 分鐘，queue 每分鐘 drain 一次，正常寄送應在時間內完成）。 */
-export const BULK_SEND_POLL_INTERVAL_MS = 5_000;
-export const BULK_SEND_POLL_MAX_ROUNDS = 24;
+/** 自動輪詢：每 10 秒查一次，最多 12 次（約 2 分鐘，queue 每分鐘 drain 一次，5 秒查一次多半查到同一狀態）。 */
+export const BULK_SEND_POLL_INTERVAL_MS = 10_000;
+export const BULK_SEND_POLL_MAX_ROUNDS = 12;
 /** 任務建立超過 10 分鐘還在排隊：很可能是排程寄送（未到時間）或卡住，不自動輪詢，改由使用者手動查詢。 */
 export const BULK_SEND_POLL_FRESH_WINDOW_MS = 10 * 60_000;
 

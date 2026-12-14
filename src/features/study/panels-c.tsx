@@ -1114,7 +1114,7 @@ export function VisualNotesPanel() {
           setArtifactId(output.artifactId ?? null); setJobId(null); toast.push("success", "背景工作完成，心智圖已保存"); return;
         }
         if (["failed", "cancelled"].includes(result.job.status)) { setJobId(null); toast.push("error", item?.errorMessage || "心智圖背景工作失敗"); return; }
-        if (!stopped) window.setTimeout(() => void poll(), 1800);
+        if (!stopped) window.setTimeout(() => void poll(), document.visibilityState === "visible" ? 3000 : 15000);
       } catch (error) { if (!stopped) { setJobId(null); toast.push("error", errorMessage(error)); } }
     };
     void poll();

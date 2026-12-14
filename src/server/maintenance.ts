@@ -68,11 +68,20 @@ export function normalizeMaintenanceState(value: Record<string, unknown>, hasRow
   };
 }
 
+// Every page layout reads this; cache per warm instance for 10s so a page
+// view is not always a DB query. Toggling maintenance therefore takes up
+// to 10s to appear on already-warm instances (same order as the router's
+// service-control cache). Failures are not cached.
+let maintenanceCache: { state: MaintenanceState; expiresAt: number } | null = null;
+
 export async function getMaintenanceState(): Promise<MaintenanceState> {
+  if (maintenanceCache && maintenanceCache.expiresAt > Date.now()) return maintenanceCache.state;
   try {
     const row = (await db.select().from(platformSettings).where(eq(platformSettings.key, "service_control")).limit(1))[0];
     const value = (row?.value ?? {}) as Record<string, unknown>;
-    return normalizeMaintenanceState(value, Boolean(row), row?.updatedAt?.toISOString?.() ?? null);
+    const state = normalizeMaintenanceState(value, Boolean(row), row?.updatedAt?.toISOString?.() ?? null);
+    maintenanceCache = { state, expiresAt: Date.now() + 10_000 };
+    return state;
   } catch {
     // A settings read failure must not lock the entire site for every user.
     return DEFAULT_STATE;

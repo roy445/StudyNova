@@ -119,6 +119,7 @@ export const routes: RouteDef[] = [
     method: "GET",
     path: "/support/legal/:slug",
     auth: "none",
+    cacheControl: "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
     handler: async (ctx) => {
       const rows = await db.select().from(legalDocuments).where(eq(legalDocuments.slug, ctx.params.slug)).limit(1);
       if (!rows[0]) throw fail("SYS_NOT_FOUND", { message: "找不到這份文件" });

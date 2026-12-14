@@ -27,10 +27,10 @@ export default function CompressPage() {
   useEffect(() => { const timer = window.setTimeout(() => { void refresh(); void apiGet<typeof stats>("/compress/stats?days=30").then(setStats).catch(() => {}); }, 0); return () => window.clearTimeout(timer); }, []);
   useEffect(() => {
     if (!job || ["completed", "completed_with_warning", "failed"].includes(job.status)) return;
-    const timer = window.setInterval(async () => { try { const next = await apiGet<Job>(`/compress/jobs/${job.id}`); setJob(next); if (["completed", "completed_with_warning", "failed"].includes(next.status)) { await refresh(); } } catch { /* keep polling */ } }, 1600);
+    const timer = window.setInterval(async () => { if (document.visibilityState !== "visible") return; try { const next = await apiGet<Job>(`/compress/jobs/${job.id}`); setJob(next); if (["completed", "completed_with_warning", "failed"].includes(next.status)) { await refresh(); } } catch { /* keep polling */ } }, 3000);
     return () => window.clearInterval(timer);
   }, [job]);
-  useEffect(() => { if (!batch || batch.progress >= 100) return; const timer = window.setInterval(async () => { try { const next = await apiGet<Batch>(`/compress/batches/${batch.batchId}`); setBatch(next); if (next.progress >= 100) { await refresh(); const s = await apiGet<typeof stats>("/compress/stats?days=30"); setStats(s); } } catch { /* keep polling */ } }, 1800); return () => window.clearInterval(timer); }, [batch]);
+  useEffect(() => { if (!batch || batch.progress >= 100) return; const timer = window.setInterval(async () => { if (document.visibilityState !== "visible") return; try { const next = await apiGet<Batch>(`/compress/batches/${batch.batchId}`); setBatch(next); if (next.progress >= 100) { await refresh(); const s = await apiGet<typeof stats>("/compress/stats?days=30"); setStats(s); } } catch { /* keep polling */ } }, 3000); return () => window.clearInterval(timer); }, [batch]);
   const warning = useMemo(() => files.some((file) => Number(target) * (unit === "MB" ? 1024 * 1024 : 1024) < 1024 * 1024 && file.type.startsWith("image/")), [files, target, unit]);
   const visibleHistory = history.filter((item) => filter === "all" || (filter === "completed" ? item.status.includes("completed") : item.status === filter));
   async function submit() {

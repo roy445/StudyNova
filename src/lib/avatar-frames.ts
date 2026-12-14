@@ -24,6 +24,8 @@ export type AvatarFrame = {
   motion: string;
   source: AvatarFrameSource;
   rank?: 1 | 2 | 3;
+  /** 寶箱框的終身累計開箱門檻（只有寶箱框有）。 */
+  chestThreshold?: number;
 };
 
 /** 商店頭像框 14 個：260 Nova 以下精緻靜態，260 起豪華動態。舊 code 全保留。 */
@@ -52,14 +54,17 @@ export const EXCLUSIVE_FRAMES: AvatarFrame[] = [
 ];
 
 
-/** 寶箱專屬框：終身累計里程碑開箱取得，不可購買（Wei 2026-12-14）。 */
+/** 寶箱專屬框：終身累計里程碑開箱取得，不可購買（Wei 2026-12-14）。
+ * 六款造型／動畫各自獨立，不與商店框、排行榜框共用（Wei 21:25「頭像框沒做啊」）：
+ * 葉環星芽 → 彎月書籤 → 櫻花冠冕 → 極光緞帶水晶冠 → 星河軌道王座 → 傳說羽翼王座，
+ * 階級越高輪廓越大、動畫越強。 */
 export const CHEST_FRAMES: AvatarFrame[] = [
-  { code: "chest-mint-sprout", name: "薄荷星芽框", description: "薄荷寶箱專屬：星芽與薄荷葉的精緻靜態框。", priceNova: 0, kind: "static", animationTier: 0, animationLabel: "寶箱專屬", motion: "static", source: "chest" },
-  { code: "chest-silver-bookmark", name: "銀月書籤框", description: "銀月寶箱專屬：銀月書籤輕動態框。", priceNova: 0, kind: "animated", animationTier: 2, animationLabel: "寶箱專屬動態", motion: "moon-star-orbit", source: "chest" },
-  { code: "chest-sakura-crown", name: "櫻花冠冕框", description: "櫻花寶箱專屬：櫻花冠冕動態框。", priceNova: 0, kind: "animated", animationTier: 2, animationLabel: "寶箱專屬動態", motion: "crown-bounce-shine", source: "chest" },
-  { code: "chest-aurora-crown", name: "極光皇冠框", description: "極光寶箱專屬：極光皇冠旗艦動態框。", priceNova: 0, kind: "animated", animationTier: 3, animationLabel: "寶箱專屬旗艦", motion: "aurora-sweep", source: "chest" },
-  { code: "chest-galaxy-throne", name: "星河王座框", description: "星河寶箱專屬：星河王座旗艦動態框。", priceNova: 0, kind: "animated", animationTier: 3, animationLabel: "寶箱專屬旗艦", motion: "galaxy-orbit", source: "chest" },
-  { code: "chest-legend-throne", name: "傳說王座框", description: "傳說寶箱專屬：傳說王座旗艦動態框。", priceNova: 0, kind: "animated", animationTier: 3, animationLabel: "寶箱專屬旗艦", motion: "crown-bounce-shine", source: "chest" },
+  { code: "chest-mint-sprout", name: "薄荷星芽框", description: "終身累計 500 分開箱取得：整圈薄荷葉環，頂端星芽輕輕搖曳。", priceNova: 0, kind: "animated", animationTier: 2, animationLabel: "寶箱專屬動態", motion: "leaf-wreath-sway", source: "chest", chestThreshold: 500 },
+  { code: "chest-silver-bookmark", name: "銀月書籤框", description: "終身累計 1,000 分開箱取得：銀色彎月配垂落的書籤緞帶，緩緩擺動。", priceNova: 0, kind: "animated", animationTier: 2, animationLabel: "寶箱專屬動態", motion: "crescent-bookmark-swing", source: "chest", chestThreshold: 1000 },
+  { code: "chest-sakura-crown", name: "櫻花冠冕框", description: "終身累計 2,500 分開箱取得：五朵櫻花排成冠冕，花瓣在兩側飄落。", priceNova: 0, kind: "animated", animationTier: 2, animationLabel: "寶箱專屬動態", motion: "sakura-petal-crown", source: "chest", chestThreshold: 2500 },
+  { code: "chest-aurora-crown", name: "極光皇冠框", description: "終身累計 5,000 分開箱取得：三道極光緞帶流動，水晶皇冠閃耀脈動。", priceNova: 0, kind: "animated", animationTier: 3, animationLabel: "寶箱專屬旗艦", motion: "aurora-ribbon-wave", source: "chest", chestThreshold: 5000 },
+  { code: "chest-galaxy-throne", name: "星河王座框", description: "終身累計 10,000 分開箱取得：行星沿傾斜星軌繞行，王座拱門鎮守頂端。", priceNova: 0, kind: "animated", animationTier: 3, animationLabel: "寶箱專屬旗艦", motion: "galaxy-orbit-throne", source: "chest", chestThreshold: 10000 },
+  { code: "chest-legend-throne", name: "傳說王座框", description: "終身累計 20,000 分開箱取得：金白羽翼展開，傳說王座與紅寶石放射光芒。", priceNova: 0, kind: "animated", animationTier: 3, animationLabel: "寶箱專屬旗艦", motion: "legend-wing-throne", source: "chest", chestThreshold: 20000 },
 ];
 
 export const ALL_FRAMES: AvatarFrame[] = [...SHOP_FRAMES, ...EXCLUSIVE_FRAMES, ...CHEST_FRAMES];

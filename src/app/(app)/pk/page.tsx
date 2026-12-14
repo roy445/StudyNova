@@ -38,7 +38,7 @@ export default function PkPage() {
 
   useEffect(() => {
     if (!searching || matchId) return;
-    const timer = window.setInterval(() => void status.reload(), 1800);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void status.reload(); }, 3000);
     return () => window.clearInterval(timer);
   }, [searching, matchId, status]);
 
@@ -53,7 +53,9 @@ export default function PkPage() {
 
   useEffect(() => {
     if (!matchId) return;
-    const timer = window.setInterval(() => void match.reload(), 1200);
+    // SSE pushes updates when it can; this poll is only the cross-instance
+    // fallback, so 2.5s (and visible-only) is plenty and halves invocations.
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void match.reload(); }, 2500);
     const events = new EventSource(`/api/v1/pk/matches/${matchId}/events`);
     events.onmessage = () => void match.reload();
     events.onerror = () => undefined;

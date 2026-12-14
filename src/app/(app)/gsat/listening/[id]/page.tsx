@@ -41,7 +41,7 @@ type SubmitResult = {
  *  來源格式如 "A = 36+ correct; B = 27–35 correct; C = 13–26 correct;
  *  F = fewer than 13 correct" 或中文 "A 答對題數 36.00 題以上（含）…
  *  F 未滿 13.00 題"。只認「以上／+／– 範圍起點」為下限。 */
-export function levelFromGradeScale(gradeScale: string, score: number): string | null {
+function levelFromGradeScale(gradeScale: string, score: number): string | null {
   if (!gradeScale) return null;
   const mins = new Map<string, number>();
   // 上限等級（「未滿 / fewer than N」）：分數低於 N 時就是這個等級（通常是 F）。

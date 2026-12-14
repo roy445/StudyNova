@@ -77,11 +77,56 @@ function buildCspReportOnly(): string {
   ].join("; ");
 }
 
+// Vercel usage (2026-12-14 audit): the CJK fonts are ~17MB. They were traced
+// into EVERY function ("/*": 132 pages + 14 routes), inflating Functions
+// Storage (5.41/10GB) and every cold start. Only the API dispatcher, the
+// queue-drain cron (which delegates to the same router) and the font route
+// ever read font/logo files from disk; page server components never do
+// (verified: the only process.cwd() reads are in src/server/* + seed).
+const FONT_AND_LOGO_FILES = [
+  "./src/server/fonts/**/*",
+  "./public/brand/studynova-logo-sn-mark.png",
+  "./public/brand/studynova-logo-sn-horizontal.png",
+  "./public/brand/novi-stellar-avatar.png",
+  "./data/english-phrases.txt",
+];
+
+// public/ filenames are NOT content-hashed, so no `immutable` here: a week
+// of CDN caching with stale-while-revalidate. Replacing a file under the
+// same name can therefore take up to a week to reach every visitor; use a
+// new filename when an announcement/brand image must change immediately.
+const PUBLIC_ASSET_CACHE = "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400";
+
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@napi-rs/canvas"],
   // 每週小考可能一次上傳多頁 PDF／圖片；避免 Next proxy 直接回應 413。
   outputFileTracingIncludes: {
-    "/*": ["./src/server/fonts/**/*"],
+    "/api/v1/[...path]": FONT_AND_LOGO_FILES,
+    "/api/cron/queue-drain": FONT_AND_LOGO_FILES,
+    "/api/fonts/cjk": ["./src/server/fonts/**/*"],
+  },
+  // Never bundle repo-only bulk into functions: import work files, promo /
+  // material binaries and docs are served (if at all) as static public
+  // assets, not read by function code.
+  outputFileTracingExcludes: {
+    "/*": [
+      "./work/**/*",
+      "./share-docs/**/*",
+      "./docs/**/*",
+      "./tests/**/*",
+      "./drizzle/**/*",
+      "./public/promos/**/*",
+      "./public/materials/**/*",
+      "./public/reference/**/*",
+      "./public/fonts/**/*",
+    ],
+  },
+  images: {
+    // AVIF/WebP variants + a month of optimizer cache: brand/Novi images are
+    // requested at many small sizes, so each variant should be generated
+    // once and then served from the CDN, not re-fetched from origin.
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 2678400,
   },
   experimental: {
     proxyClientMaxBodySize: "100mb",
@@ -96,6 +141,23 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy-Report-Only", value: buildCspReportOnly() },
         ],
       },
+      // Static public assets: long CDN cache (see PUBLIC_ASSET_CACHE note).
+      { source: "/brand/:path*", headers: [{ key: "Cache-Control", value: PUBLIC_ASSET_CACHE }] },
+      { source: "/promos/:path*", headers: [{ key: "Cache-Control", value: PUBLIC_ASSET_CACHE }] },
+      { source: "/materials/:path*", headers: [{ key: "Cache-Control", value: PUBLIC_ASSET_CACHE }] },
+      { source: "/reference/:path*", headers: [{ key: "Cache-Control", value: PUBLIC_ASSET_CACHE }] },
+      { source: "/assets/:path*", headers: [{ key: "Cache-Control", value: PUBLIC_ASSET_CACHE }] },
+      {
+        source: "/:file(icon.png|icon-192.png|icon-512.png|icon-512-maskable.png|apple-touch-icon.png|favicon.ico)",
+        headers: [{ key: "Cache-Control", value: PUBLIC_ASSET_CACHE }],
+      },
+      {
+        source: "/fonts/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=86400" }],
+      },
+      // The service worker must always revalidate so PWA updates land.
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "public, max-age=0, must-revalidate" }] },
+      { source: "/manifest.webmanifest", headers: [{ key: "Cache-Control", value: "public, max-age=3600" }] },
     ];
   },
 };

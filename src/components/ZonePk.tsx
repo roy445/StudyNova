@@ -100,13 +100,14 @@ export default function ZonePk({ zone, setId, setTitle, attemptId, onStartListen
   }, []);
 
   // Async polling: while the challenge is unfinished, refresh state
-  // every 5s so the other side's submitted score appears. This is
+  // every 8s (visible tab only) so the other side's submitted score appears. This is
   // polling, not a persistent connection.
   useEffect(() => {
     if (!challenge || challenge.status === "finished") return;
     const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       void loadChallenge(challenge.id).catch(() => undefined);
-    }, 5000);
+    }, 8000);
     return () => window.clearInterval(timer);
   }, [challenge, loadChallenge]);
 

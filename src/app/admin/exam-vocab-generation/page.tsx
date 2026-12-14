@@ -45,7 +45,7 @@ export default function AdminExamVocabGenerationPage() {
   const generating = jobs.data?.jobs.some((job) => job.status === "generating");
   useEffect(() => {
     if (!generating) return;
-    const timer = window.setInterval(() => { void jobs.reload(); }, 5000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void jobs.reload(); }, 10000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [generating]);
