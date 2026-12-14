@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ZoneHeader } from "@/components/brand";
 import { Button, Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { useApi } from "@/lib/api";
@@ -9,10 +9,10 @@ import { announceNovaBalance } from "@/lib/nova-balance";
 
 /**
  * GSAT 聽力練習（Wei 2026-12-13）：
- *  1. 考前提醒：先看規則（音檔只能播放不能下載；答過的題不能回頭改；
+ *  1. 考前提醒：先看規則（音檔只能播放不能下載、不能拖動進度；答過的題不能回頭改；
  *     跳過也不能回來補答），按「開始作答」才進測驗。
  *  2. 專屬播放器：自訂播放 UI＋專屬進度條（播放位置／進度、緩衝、
- *     點按／拖曳快轉、目前時間／總長），不用原生 <audio controls>；
+ *     進度只能看不能拖、目前時間／總長），不用原生 <audio controls>；
  *     沒有下載按鈕、不顯示直接檔案連結、播放器上停用右鍵選單。
  *     音檔走簽名代理（/api/audio/gsat-listening），Blob 直連不外洩。
  *  3. 聽力限定、不能回頭：答過（或跳過）的題目鎖定，題號盤只顯示
@@ -94,27 +94,32 @@ const LETTERS = ["A", "B", "C", "D", "E", "F"];
 /** 自訂播放器：沒有原生 controls、沒有下載、右鍵選單停用。 */
 function ListeningPlayer({ src, durationSec }: { src: string; durationSec: number | null }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const draggingRef = useRef(false);
+  const lastPlayedRef = useRef(0);
+  const revertingRef = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(durationSec ?? 0);
   const [buffered, setBuffered] = useState(0);
 
-  const seekToFraction = useCallback((clientX: number) => {
-    const audio = audioRef.current;
-    const track = trackRef.current;
-    if (!audio || !track || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
-    const rect = track.getBoundingClientRect();
-    const frac = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    audio.currentTime = frac * audio.duration;
-    setCurrent(audio.currentTime);
-  }, []);
-
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    const onTime = () => setCurrent(audio.currentTime);
+    const onTime = () => {
+      // 正常播放才更新「最後播放位置」；跳轉造成的 timeupdate 不採用。
+      if (!revertingRef.current && Math.abs(audio.currentTime - lastPlayedRef.current) < 2) {
+        lastPlayedRef.current = audio.currentTime;
+      }
+      setCurrent(lastPlayedRef.current);
+    };
+    const onSeeking = () => {
+      // 任何快轉／倒退（拖曳、鍵盤、媒體鍵）都拉回最後播放位置。
+      if (revertingRef.current) return;
+      if (Math.abs(audio.currentTime - lastPlayedRef.current) > 0.5) {
+        revertingRef.current = true;
+        audio.currentTime = lastPlayedRef.current;
+        window.setTimeout(() => { revertingRef.current = false; }, 0);
+      }
+    };
     const onMeta = () => { if (Number.isFinite(audio.duration)) setDuration(audio.duration); };
     const onProgress = () => {
       try {
@@ -124,12 +129,14 @@ function ListeningPlayer({ src, durationSec }: { src: string; durationSec: numbe
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
     audio.addEventListener("timeupdate", onTime);
+    audio.addEventListener("seeking", onSeeking);
     audio.addEventListener("loadedmetadata", onMeta);
     audio.addEventListener("progress", onProgress);
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
     return () => {
       audio.removeEventListener("timeupdate", onTime);
+      audio.removeEventListener("seeking", onSeeking);
       audio.removeEventListener("loadedmetadata", onMeta);
       audio.removeEventListener("progress", onProgress);
       audio.removeEventListener("play", onPlay);
@@ -166,27 +173,12 @@ function ListeningPlayer({ src, durationSec }: { src: string; durationSec: numbe
         </button>
         <div className="min-w-0 flex-1">
           <div
-            ref={trackRef}
-            role="slider"
-            aria-label="播放進度"
+            role="progressbar"
+            aria-label="播放進度（不能拖動）"
             aria-valuemin={0}
             aria-valuemax={Math.round(duration)}
             aria-valuenow={Math.round(current)}
-            tabIndex={0}
-            onKeyDown={(e) => {
-              const audio = audioRef.current;
-              if (!audio || !Number.isFinite(audio.duration)) return;
-              if (e.key === "ArrowRight") audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
-              if (e.key === "ArrowLeft") audio.currentTime = Math.max(0, audio.currentTime - 5);
-            }}
-            onPointerDown={(e) => {
-              draggingRef.current = true;
-              (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-              seekToFraction(e.clientX);
-            }}
-            onPointerMove={(e) => { if (draggingRef.current) seekToFraction(e.clientX); }}
-            onPointerUp={() => { draggingRef.current = false; }}
-            className="relative h-3 w-full cursor-pointer touch-none rounded-full bg-[#e2e8f0] focus:outline-none focus:ring-2 focus:ring-[#4338ca]/50"
+            className="relative h-3 w-full cursor-not-allowed touch-none select-none rounded-full bg-[#e2e8f0]"
           >
             <div className="absolute inset-y-0 left-0 rounded-full bg-[#c7d2fe]" style={{ width: `${bufferedFrac * 100}%` }} />
             <div className="absolute inset-y-0 left-0 rounded-full bg-[#4338ca]" style={{ width: `${frac * 100}%` }} />
@@ -201,7 +193,7 @@ function ListeningPlayer({ src, durationSec }: { src: string; durationSec: numbe
           </div>
         </div>
       </div>
-      <p className="mt-2 text-[11px] leading-4 text-muted">音檔只能播放，不能下載；進度條可以點按或拖曳快轉。</p>
+      <p className="mt-2 text-[11px] leading-4 text-muted">音檔只能播放，不能下載；進度條不能拖動或快轉。</p>
     </div>
   );
 }
