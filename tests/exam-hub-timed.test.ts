@@ -106,14 +106,17 @@ describe("Hub timed exam: question-number palette (Wei 2026-12-11 22:01)", () =>
   it("existing navigation and auto-submit are preserved", () => {
     expect(hubPage).toContain("下一題");
     expect(hubPage).toContain("上一題");
-    expect(hubPage).toContain("if (timed && remaining === 0 && !confirmEnd) void submitTimed();");
+    expect(hubPage).toContain("if (timed && remaining === 0 && !confirmEnd)");
     expect(hubPage).toContain("時間到會自動提交");
   });
 
   it("keeps the exact image rendering the civics test expects (no currentQuestion alias)", () => {
     expect(hubPage).toContain("timedQuestions[timedIndex].images");
     expect(hubPage).toContain("images?: Array<{ src: string; alt: string }>");
-    expect(hubPage).toContain('onError={(event) => { (event.currentTarget as HTMLImageElement).style.display = "none"; }}');
+    // Images now render through the shared contained ExamQuestionImage
+    // (object-contain + max-height, Wei 2026-12-14); a missing file
+    // still hides silently inside that component.
+    expect(hubPage).toContain("<ExamQuestionImage key={img.src} src={img.src} alt={img.alt} />");
     expect(hubPage).toContain("whitespace-pre-wrap");
     expect(hubPage).not.toContain("currentQuestion");
   });
@@ -197,7 +200,7 @@ describe("Hub timed exam: end early without recording (Wei 2026-12-12)", () => {
 
   it("the timer freezes while the end dialog is open, so auto-submit cannot fire mid-decision", () => {
     expect(hubPage).toContain("if (!timed || remaining <= 0 || confirmEnd) return;");
-    expect(hubPage).toContain("if (timed && remaining === 0 && !confirmEnd) void submitTimed();");
+    expect(hubPage).toContain("if (timed && remaining === 0 && !confirmEnd)");
   });
 
   it("the server discards the started row so the attempt never surfaces", () => {

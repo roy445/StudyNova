@@ -19,6 +19,7 @@ import { consumeFeature } from "../economy";
 import { grantPaperCompletionReward } from "../question-bank-rewards";
 import { AI_SOLUTION_FEATURE } from "../quota-policy";
 import { isWeisPaperHub, parseAvailableGradeParam } from "@/lib/question-bank";
+import { resolveExamDurationSeconds } from "@/lib/exam-mode";
 import { analysisExportResponse, loadHubUsageExport, parseAnalysisFormat } from "../analysis-export";
 import { hasDetailedExplanation, learningReportExportResponse, loadLearningReport, parseReportFormat, type StoredPerQuestion } from "../learning-report";
 
@@ -120,7 +121,9 @@ export const routes: RouteDef[] = [
     const questionRows = await db.select({ id: questionBankMemberships.questionId }).from(questionBankMemberships).where(eq(questionBankMemberships.bankId, hub.questionBankId));
     const row = (await db.insert(examHubUsageLogs).values({ hubId: hub.id, userId: user.userId, action: "started", sessionId, startedAt: new Date(), metadata: { mode: "timed_questions" } }).returning())[0];
     for (const question of questionRows) await recordQuestionAppearance(question.id);
-    return { sessionId, startedAt: row.startedAt, hubId: hub.id, timeLimitSeconds: Math.max(300, Number((hub.formalScope as Record<string, unknown>)?.timeLimitSeconds ?? 1800)) };
+    // Time limit (Wei 2026-12-14): stored limit wins (GSAT papers store
+    // 6000 = official 100 min); 段考 defaults to 60 minutes, not 30.
+    return { sessionId, startedAt: row.startedAt, hubId: hub.id, timeLimitSeconds: resolveExamDurationSeconds(hub.formalScope as { kind?: string; timeLimitSeconds?: number } | null, hub.examNumber) };
   }}),
   route({ method: "GET", path: "/exam-hubs/:id", auth: "user", handler: async (ctx) => {
     const user = ctx.requireUser(); const result = await matchingUserHubs(user.userId, { grade: null }); const hub = result.hubs.find((item) => item.id === ctx.params.id);

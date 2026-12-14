@@ -46,15 +46,25 @@ export function verifyListeningAudioToken(setId: string, qIndex: number, viewerI
  * GSAT listening set-level audio (Wei 2026-12-13): one full-test mp3 per
  * example (not per-question segments), streamed through a signed proxy
  * exactly like the Kokoro audio above. The Blob URL never reaches a
- * client; the proxy URL is short-lived (30 min), bound to one viewer, and
- * carries no filename. The player is custom (no native <audio controls>,
- * no download button) — see src/app/(app)/gsat/listening/[id]/page.tsx.
+ * client; the proxy URL is bound to one viewer and carries no filename.
+ * The player is custom (no native <audio controls>, no download
+ * button) — see src/app/(app)/gsat/listening/[id]/page.tsx.
+ *
+ * TTL is 3 hours, not the segment default of 30 minutes: the URL is
+ * signed when the set page loads, the audio itself runs ~30 minutes,
+ * and the media element issues fresh range requests throughout (chunk
+ * resumes, pauses). A 30-minute token could expire mid-exam and every
+ * later chunk request would 403, stopping playback. The token is still
+ * viewer-bound and the proxy still requires the logged-in session on
+ * every request, so the longer window does not make the URL shareable.
  */
+export const GSAT_LISTENING_AUDIO_TTL_SEC = 3 * 60 * 60;
+
 function gsatListeningAudioObjectId(setId: string): string {
   return `gsat-listening-audio:${setId}`;
 }
 
-export function signGsatListeningAudioUrl(setId: string, viewerId: string, ttlSec = LISTENING_AUDIO_TTL_SEC): string {
+export function signGsatListeningAudioUrl(setId: string, viewerId: string, ttlSec = GSAT_LISTENING_AUDIO_TTL_SEC): string {
   const signed = signObjectUrl(gsatListeningAudioObjectId(setId), viewerId, ttlSec);
   const query = new URL(signed, "http://localhost").search;
   return `/api/audio/gsat-listening?set=${encodeURIComponent(setId)}${query ? `&${query.slice(1)}` : ""}`;

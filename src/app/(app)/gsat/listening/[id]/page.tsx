@@ -1,9 +1,10 @@
 "use client";
-import Image from "next/image";
-import { useParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ZoneHeader } from "@/components/brand";
-import { Button, Card, EmptyState, ErrorState, Skeleton } from "@/components/ui";
+import { Button, Card, Confirm, EmptyState, ErrorState, Skeleton } from "@/components/ui";
+import { ExamHeader, ExamNotice, ExamOptionImage, ExamQuestionImage, QuestionNumberButton, QuestionNumberLegend, useExamMode, type QuestionNumberState } from "@/components/exam-mode";
+import { formatExamClock, isImageOption, LISTENING_FINISH_GRACE_SECONDS } from "@/lib/exam-mode";
 import { useApi } from "@/lib/api";
 import { announceNovaBalance } from "@/lib/nova-balance";
 
@@ -11,8 +12,9 @@ import { announceNovaBalance } from "@/lib/nova-balance";
  * GSAT 聽力練習（Wei 2026-12-13）：
  *  1. 考前提醒：先看規則（音檔只能播放不能下載、不能拖動進度；答過的題不能回頭改；
  *     跳過也不能回來補答），按「開始作答」才進測驗。
- *  2. 專屬播放器：自訂播放 UI＋專屬進度條（播放位置／進度、緩衝、
- *     進度只能看不能拖、目前時間／總長），不用原生 <audio controls>；
+ *  2. 專屬播放器（Wei 2026-12-14）：按下注意事項的開始鍵後自動播放，
+ *     沒有播放／暫停鍵、不能拖進度；只有播放狀態＋進度顯示（播放位置／
+ *     緩衝、目前時間／總長），不用原生 <audio controls>；
  *     沒有下載按鈕、不顯示直接檔案連結、播放器上停用右鍵選單。
  *     音檔走簽名代理（/api/audio/gsat-listening），Blob 直連不外洩。
  *  3. 聽力限定、不能回頭：答過（或跳過）的題目鎖定，題號盤只顯示
@@ -91,12 +93,25 @@ function formatTime(sec: number): string {
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 
-/** 自訂播放器：沒有原生 controls、沒有下載、右鍵選單停用。 */
-function ListeningPlayer({ src, durationSec }: { src: string; durationSec: number | null }) {
+/**
+ * 播放器（Wei 2026-12-14）：開始鍵（使用者手勢）後自動播放；沒有
+ * 播放／暫停／快轉／倒退控制，進度只能看。任何跳轉都拉回最後播放
+ * 位置；被系統中斷（來電、媒體鍵）時嘗試自動續播，真的播不了才
+ * 顯示「繼續播放」——那是恢復，不是暫停控制。沒有下載、右鍵停用。
+ */
+function ListeningPlayer({ src, durationSec, onDuration }: {
+  src: string;
+  durationSec: number | null;
+  onDuration: (seconds: number) => void;
+}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const lastPlayedRef = useRef(0);
   const revertingRef = useRef(false);
+  const endedRef = useRef(false);
+  const resumeAttemptRef = useRef(0);
   const [playing, setPlaying] = useState(false);
+  const [ended, setEnded] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(durationSec ?? 0);
   const [buffered, setBuffered] = useState(0);
@@ -104,6 +119,9 @@ function ListeningPlayer({ src, durationSec }: { src: string; durationSec: numbe
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
+    const tryPlay = () => {
+      void audio.play().then(() => setInterrupted(false)).catch(() => setInterrupted(true));
+    };
     const onTime = () => {
       // 正常播放才更新「最後播放位置」；跳轉造成的 timeupdate 不採用。
       if (!revertingRef.current && Math.abs(audio.currentTime - lastPlayedRef.current) < 2) {
@@ -120,20 +138,41 @@ function ListeningPlayer({ src, durationSec }: { src: string; durationSec: numbe
         window.setTimeout(() => { revertingRef.current = false; }, 0);
       }
     };
-    const onMeta = () => { if (Number.isFinite(audio.duration)) setDuration(audio.duration); };
+    const onMeta = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setDuration(audio.duration);
+        onDuration(audio.duration);
+      }
+    };
     const onProgress = () => {
       try {
         if (audio.buffered.length > 0) setBuffered(audio.buffered.end(audio.buffered.length - 1));
       } catch { /* ignore */ }
     };
-    const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
+    const onPlay = () => { setPlaying(true); setInterrupted(false); };
+    const onPause = () => {
+      setPlaying(false);
+      // 不能暫停：播完前被暫停（媒體鍵、系統中斷）就嘗試續播；
+      // 節流避免與系統互搶造成迴圈，失敗才顯示恢復按鈕。
+      if (endedRef.current || audio.ended) return;
+      const now = Date.now();
+      if (now - resumeAttemptRef.current > 1500) {
+        resumeAttemptRef.current = now;
+        window.setTimeout(tryPlay, 250);
+      } else {
+        setInterrupted(true);
+      }
+    };
+    const onEnded = () => { endedRef.current = true; setEnded(true); setPlaying(false); setInterrupted(false); };
     audio.addEventListener("timeupdate", onTime);
     audio.addEventListener("seeking", onSeeking);
     audio.addEventListener("loadedmetadata", onMeta);
     audio.addEventListener("progress", onProgress);
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
+    audio.addEventListener("ended", onEnded);
+    // 自動播放：掛載緊接在注意事項「開始」點擊之後（使用者手勢內）。
+    tryPlay();
     return () => {
       audio.removeEventListener("timeupdate", onTime);
       audio.removeEventListener("seeking", onSeeking);
@@ -141,14 +180,16 @@ function ListeningPlayer({ src, durationSec }: { src: string; durationSec: numbe
       audio.removeEventListener("progress", onProgress);
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("ended", onEnded);
     };
+    // onDuration is a stable callback from the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
 
-  const toggle = () => {
+  const resume = () => {
     const audio = audioRef.current;
-    if (!audio) return;
-    if (audio.paused) void audio.play().catch(() => undefined);
-    else audio.pause();
+    if (!audio || endedRef.current) return;
+    void audio.play().then(() => setInterrupted(false)).catch(() => setInterrupted(true));
   };
 
   const frac = duration > 0 ? Math.min(1, current / duration) : 0;
@@ -156,21 +197,19 @@ function ListeningPlayer({ src, durationSec }: { src: string; durationSec: numbe
 
   return (
     <div
-      className="rounded-2xl border-2 border-[#1e293b] bg-white p-3"
+      className="rounded-2xl border-2 border-[#1e293b] bg-white p-3 shadow-[0_3px_0_#1e293b]"
       onContextMenu={(e) => e.preventDefault()}
-      aria-label="聽力播放器（音檔只能播放，不能下載）"
+      aria-label="聽力播放器（音檔自動播放，不能暫停、快轉或下載）"
     >
       {/* 隱藏的 audio：沒有 controls，來源是簽名代理 URL，不是 Blob 直連。 */}
-      <audio ref={audioRef} src={src} preload="metadata" onContextMenu={(e) => e.preventDefault()} />
+      <audio ref={audioRef} src={src} preload="auto" onContextMenu={(e) => e.preventDefault()} />
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={toggle}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#4338ca] text-lg font-black text-white focus:outline-none focus:ring-2 focus:ring-[#4338ca]/50"
-          aria-label={playing ? "暫停" : "播放"}
+        <span
+          aria-live="polite"
+          className={`flex h-11 shrink-0 items-center justify-center rounded-full px-3 text-xs font-black text-white ${ended ? "bg-[#64748b]" : playing ? "bg-[#4338ca]" : "bg-[#b45309]"}`}
         >
-          {playing ? "❚❚" : "▶"}
-        </button>
+          {ended ? "已播完" : playing ? "▶ 播放中" : "音檔中斷"}
+        </span>
         <div className="min-w-0 flex-1">
           <div
             role="progressbar"
@@ -182,24 +221,30 @@ function ListeningPlayer({ src, durationSec }: { src: string; durationSec: numbe
           >
             <div className="absolute inset-y-0 left-0 rounded-full bg-[#c7d2fe]" style={{ width: `${bufferedFrac * 100}%` }} />
             <div className="absolute inset-y-0 left-0 rounded-full bg-[#4338ca]" style={{ width: `${frac * 100}%` }} />
-            <div
-              className="absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#4338ca] bg-white shadow"
-              style={{ left: `${frac * 100}%` }}
-            />
           </div>
-          <div className="mt-1 flex items-center justify-between text-xs font-bold text-muted">
+          <div className="mt-1 flex items-center justify-between text-xs font-bold tabular-nums text-muted">
             <span>{formatTime(current)}</span>
             <span>{formatTime(duration)}</span>
           </div>
         </div>
       </div>
-      <p className="mt-2 text-[11px] leading-4 text-muted">音檔只能播放，不能下載；進度條不能拖動或快轉。</p>
+      {interrupted && !ended && (
+        <button
+          type="button"
+          onClick={resume}
+          className="focus-ring mt-2 w-full rounded-xl border-2 border-[#b45309] bg-[#fffbeb] px-3 py-2 text-sm font-black text-[#92400e]"
+        >
+          音檔被中斷，點此繼續播放
+        </button>
+      )}
+      <p className="mt-2 text-[11px] leading-4 text-muted">音檔自動播放，不能暫停、快轉、倒退或下載；進度條不能拖動或快轉，只能看。</p>
     </div>
   );
 }
 
 export default function GsatListeningPage() {
   const params = useParams();
+  const router = useRouter();
   const id = String(params.id ?? "");
   const detailApi = useApi<{ set: ListeningSetDetail }>(id ? `/gsat-listening/sets/${id}` : null);
   const [phase, setPhase] = useState<"rules" | "practice" | "result">("rules");
@@ -213,6 +258,15 @@ export default function GsatListeningPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<SubmitResult | null>(null);
+  const [confirmExit, setConfirmExit] = useState(false);
+  // Exam timer (Wei 2026-12-14): audio length + finish grace, counted
+  // from the 注意事項 start click; timeout auto-submits what is answered.
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const startedAtRef = useRef<number | null>(null);
+  const autoSubmittedRef = useRef(false);
+  // Hide top/bottom nav + Novi FAB during the exam; restore on result.
+  useExamMode(phase === "practice");
 
   const set = detailApi.data?.set ?? null;
   const questions = set?.questions ?? [];
@@ -221,13 +275,27 @@ export default function GsatListeningPage() {
   const doneCount = Object.keys(answers).length + skipped.size;
 
   const startPractice = () => {
+    // The notice start click is the user gesture: the player mounts and
+    // autoplays inside it, and the exam timer starts from this moment.
+    const now = Date.now();
+    startedAtRef.current = now;
+    autoSubmittedRef.current = false;
+    if (set?.audioDurationSec) {
+      const totalSec = set.audioDurationSec + LISTENING_FINISH_GRACE_SECONDS;
+      setDeadline(now + totalSec * 1000);
+      setRemaining(totalSec);
+    }
     setPhase("practice");
-    // 開始作答的手勢內嘗試播放（瀏覽器擋自動播放時，使用者再按播放鍵）。
-    requestAnimationFrame(() => {
-      const audio = document.querySelector<HTMLAudioElement>("audio");
-      if (audio) void audio.play().catch(() => undefined);
-    });
   };
+
+  // If the stored duration was missing, the player's metadata fills it in
+  // and the deadline is anchored to the original start click.
+  const handleAudioDuration = useCallback((seconds: number) => {
+    setDeadline((current) => {
+      if (current !== null || startedAtRef.current === null) return current;
+      return startedAtRef.current + (seconds + LISTENING_FINISH_GRACE_SECONDS) * 1000;
+    });
+  }, []);
 
   const q = questions[current];
   const pickCount = q?.type === "multiple" ? 2 : 1;
@@ -280,6 +348,25 @@ export default function GsatListeningPage() {
     }
   };
 
+  // Countdown tick + timeout auto-submit (honest: unanswered = blank,
+  // a failed submit keeps the answers on screen with a retry).
+  useEffect(() => {
+    if (phase !== "practice" || deadline === null) return;
+    const tick = () => setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    tick();
+    const timer = window.setInterval(tick, 500);
+    return () => window.clearInterval(timer);
+  }, [phase, deadline]);
+
+  useEffect(() => {
+    if (phase !== "practice" || remaining !== 0 || autoSubmittedRef.current) return;
+    autoSubmittedRef.current = true;
+    void submitAll(answers);
+    // submitAll/answers are read at timeout; re-running on every answer
+    // would re-arm the timeout.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, remaining]);
+
   const loading = detailApi.loading;
   const error = detailApi.error;
   const title = set ? (set.example ? `聽力示例 ${set.example}` : set.title) : "聽力練習";
@@ -289,35 +376,50 @@ export default function GsatListeningPage() {
     ? (q.options.length > 0 ? q.options.map((_, i) => LETTERS[i]) : LETTERS.slice(0, 4))
     : [];
 
+  const hasImageOptions = Boolean(q && q.options.some((option) => isImageOption(option)));
+  const listeningDurationLabel = set?.audioDurationSec
+    ? `約 ${Math.ceil((set.audioDurationSec + LISTENING_FINISH_GRACE_SECONDS) / 60)} 分鐘（音檔 ${formatExamClock(set.audioDurationSec)}＋${LISTENING_FINISH_GRACE_SECONDS} 秒）`
+    : "依音檔長度";
+
   return (
-    <div className="zone-theme-gsat space-y-6">
-      <ZoneHeader zone="gsat" kicker="StudyNova / Listening" title={title} subtitle={set ? `${set.questions.length} 題・聽力限定・答過不能回頭` : undefined} />
+    <div className="zone-theme-gsat space-y-4">
+      {phase === "practice" && set ? (
+        <ExamHeader
+          title={title}
+          remainingSeconds={remaining}
+          progressLabel={`已完成 ${doneCount}/${total}`}
+          progressFraction={total ? doneCount / total : 0}
+          onExit={() => setConfirmExit(true)}
+        />
+      ) : phase === "result" || !set ? (
+        <ZoneHeader zone="gsat" kicker="StudyNova / Listening" title={title} subtitle={set ? `${set.questions.length} 題・聽力限定・答過不能回頭` : undefined} />
+      ) : null}
 
       {loading && <Card><Skeleton lines={6} /></Card>}
       {error && <ErrorState message={error} onRetry={() => detailApi.reload()} />}
       {!loading && !error && !set && <Card><EmptyState title="找不到這份聽力練習" hint="可能還沒匯入，或連結不正確。" /></Card>}
 
       {!loading && !error && set && phase === "rules" && (
-        <Card>
-          <h2 className="text-base font-black text-[#1e293b]">開始前，請先看規則</h2>
-          <ul className="mt-3 space-y-2 text-sm leading-6 text-[#334155]">
-            <li>・音檔只能播放，不能下載；請不要嘗試儲存音檔。</li>
-            <li>・音檔會連續播放，請一邊聽一邊作答。</li>
-            <li>・答過的題目不能回頭改；跳過的題目也不能回來補答。</li>
-            <li>・全部 {total} 題都答過（或跳過）後，系統會自動送出並顯示成績與等級。</li>
-            {set.audioReady ? null : <li className="font-bold text-[#b45309]">・注意：這份的音檔尚未上傳，現在只能看題目作答；音檔上傳後再回來聽一次。</li>}
-          </ul>
-          <div className="mt-5">
-            <Button onClick={startPractice}>我知道了，開始作答</Button>
-          </div>
-        </Card>
+        <ExamNotice
+          kind="listening"
+          title={title}
+          questionCount={total}
+          durationLabel={listeningDurationLabel}
+          startLabel="我已閱讀，開始聽力考試"
+          extraRules={[
+            `全部 ${total} 題都答過（或跳過）後，系統會自動送出並顯示成績與等級；時間到也會自動交卷，未作答以未作答計分。`,
+            ...(set.audioReady ? [] : ["注意：這份的音檔尚未上傳，現在只能看題目作答；音檔上傳後再回來聽一次。"]),
+          ]}
+          onStart={startPractice}
+          onCancel={() => router.push("/gsat/listening")}
+        />
       )}
 
       {!loading && !error && set && phase === "practice" && q && (
         <>
-          <div className="sticky top-0 z-10 -mx-1 bg-[#f8fafc]/95 px-1 py-2 backdrop-blur">
+          <div className="sticky top-[68px] z-10 -mx-1 bg-white/95 px-1 py-2 backdrop-blur">
             {set.audioReady && set.audioUrl ? (
-              <ListeningPlayer src={set.audioUrl} durationSec={set.audioDurationSec} />
+              <ListeningPlayer src={set.audioUrl} durationSec={set.audioDurationSec} onDuration={handleAudioDuration} />
             ) : (
               <div className="rounded-2xl border-2 border-[#b45309] bg-[#fffbeb] p-3 text-sm font-bold text-[#92400e]">
                 音檔尚未上傳，現在只能看題目作答。
@@ -327,28 +429,18 @@ export default function GsatListeningPage() {
 
           {/* 題號盤：只顯示進度，不能點回已答題、不能跳題。 */}
           <div className="flex flex-wrap gap-1.5" aria-label={`已完成 ${doneCount} / ${total} 題`}>
-            {questions.map((item, i) => (
-              <span
-                key={item.qIndex}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg border-2 text-xs font-black ${
-                  isLocked(i)
-                    ? "border-[#4338ca] bg-[#4338ca] text-white"
-                    : i === current
-                      ? "border-[#4338ca] bg-white text-[#4338ca]"
-                      : "border-[#e2e8f0] bg-white text-[#94a3b8]"
-                }`}
-                aria-label={`第 ${item.paperNumber} 題${isLocked(i) ? "（已鎖定）" : i === current ? "（目前）" : "（未到）"}`}
-              >
-                {item.paperNumber}
-              </span>
-            ))}
+            {questions.map((item, i) => {
+              const state: QuestionNumberState = i === current && !isLocked(i) ? "current" : skipped.has(i) ? "skipped" : isLocked(i) ? "locked" : "unanswered";
+              return <QuestionNumberButton key={item.qIndex} number={item.paperNumber} state={state} />;
+            })}
           </div>
+          <QuestionNumberLegend states={["current", "locked", "skipped", "unanswered"]} />
 
           <Card>
             <p className="text-xs font-bold text-muted">{q.part}・第 {q.paperNumber} 題 / 共 {total} 題{q.type === "multiple" ? "・請選出兩個" : ""}</p>
             {q.questionImage ? (
-              <div className="relative mt-3 w-full overflow-hidden rounded-2xl border border-[#e2e8f0]">
-                <Image src={q.questionImage} alt={`第 ${q.paperNumber} 題圖片`} width={800} height={600} className="h-auto w-full" unoptimized />
+              <div className="mt-3">
+                <ExamQuestionImage src={q.questionImage} alt={`第 ${q.paperNumber} 題圖片`} />
               </div>
             ) : null}
             <p className="mt-3 whitespace-pre-line text-base leading-7 font-bold text-[#1e293b]">{q.question}</p>
@@ -356,10 +448,10 @@ export default function GsatListeningPage() {
               <p className="mt-2 text-sm leading-6 text-muted">選項在音檔裡念出，請選出兩個符合圖片的選項。</p>
             ) : null}
 
-            <div className="mt-4 grid gap-2">
+            <div className={`mt-4 grid gap-2 ${hasImageOptions ? "grid-cols-2 sm:gap-3" : ""}`}>
               {optionLetters.map((letter, i) => {
                 const option = q.options.length > 0 ? q.options[i] : null;
-                const isImage = typeof option === "string" && /\.(jpg|jpeg|png|webp)$/i.test(option);
+                const isImage = typeof option === "string" && isImageOption(option);
                 const active = selected.includes(letter);
                 return (
                   <button
@@ -368,7 +460,7 @@ export default function GsatListeningPage() {
                     onClick={() => toggleSelect(letter)}
                     disabled={isLocked(current)}
                     aria-pressed={active}
-                    className={`flex w-full items-center gap-3 rounded-2xl border-2 p-3 text-left focus:outline-none focus:ring-2 focus:ring-[#4338ca]/50 ${
+                    className={`flex w-full ${isImage ? "flex-col items-stretch gap-2 text-center" : "items-center gap-3 text-left"} rounded-2xl border-2 p-3 focus:outline-none focus:ring-2 focus:ring-[#4338ca]/50 ${
                       active ? "border-[#4338ca] bg-[#eef2ff]" : "border-[#e2e8f0] bg-white"
                     }`}
                   >
@@ -376,9 +468,7 @@ export default function GsatListeningPage() {
                       {letter}
                     </span>
                     {isImage ? (
-                      <span className="relative block w-full max-w-[240px] overflow-hidden rounded-xl border border-[#e2e8f0]">
-                        <Image src={option as string} alt={`選項 ${letter}`} width={480} height={360} className="h-auto w-full" unoptimized />
-                      </span>
+                      <ExamOptionImage src={option as string} alt={`選項 ${letter}`} />
                     ) : (
                       <span className="min-w-0 flex-1 text-sm leading-6 text-[#1e293b]">{option ?? "（聽音檔作答）"}</span>
                     )}
@@ -400,10 +490,24 @@ export default function GsatListeningPage() {
             </div>
             <p className="mt-3 text-xs leading-5 text-muted">按「確認」或「跳過」後，這題就鎖定，不能回頭改。</p>
           </Card>
+          {remaining === 0 && (
+            <p role="status" className="rounded-2xl border-2 border-[#b91c1c] bg-[#fee2e2] px-4 py-3 text-sm font-black text-[#b91c1c]">
+              時間已到，正在自動交卷…若交卷失敗，請用下方重試（未作答以未作答計分）。
+            </p>
+          )}
           {submitError && <ErrorState message={submitError} onRetry={() => void submitAll(answers)} />}
           {submitting && <Card><Skeleton lines={3} /></Card>}
         </>
       )}
+
+      <Confirm
+        open={confirmExit}
+        title="離開聽力考試？"
+        description="現在離開，這次作答不會送出、也不會記錄成績。音檔和計時不會暫停，確定要離開嗎？"
+        onCancel={() => setConfirmExit(false)}
+        onConfirm={() => { setConfirmExit(false); router.push("/gsat/listening"); }}
+        danger
+      />
 
       {!loading && !error && set && phase === "result" && result && (
         <>

@@ -21,16 +21,18 @@
 //   attempt never appears in admin analytics or the user's learning map.
 //   The timer freezes while the end dialog is open, so auto-submit cannot
 //   record the attempt mid-decision.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiGet, apiPost, useApi } from "@/lib/api";
 import { announceNovaBalance } from "@/lib/nova-balance";
 import { Badge, Button, Card, Confirm, ErrorState, Input, Modal, Select, Skeleton, Textarea, useToast } from "@/components/ui";
 import { ZoneHeader } from "@/components/brand";
 import { FILL_BLANK_MARKER, type FillBlankClient } from "@/lib/question-types";
+import { ExamHeader, ExamNotice, ExamOptionImage, ExamQuestionImage, QuestionNumberButton, QuestionNumberLegend, useExamMode } from "@/components/exam-mode";
+import { examKindForHub, formatExamClock, isImageOption, resolveExamDurationSeconds } from "@/lib/exam-mode";
 
 type Question = { id: string; type: string; stem: string; options: string[]; points: number; estimatedSeconds: number; images?: Array<{ src: string; alt: string }>; pickCount?: number; blanks?: FillBlankClient[]; wordBank?: string[] };
-type HubControls = { name: string; examNumber: string; targetScore: number; announcement: string; allowTimedExam: boolean; allowScoreAnalysis: boolean };
+type HubControls = { name: string; examNumber: string; targetScore: number; announcement: string; allowTimedExam: boolean; allowScoreAnalysis: boolean; formalScope?: { kind?: string; timeLimitSeconds?: number } | null };
 type TranslationResult = { questionId: string; studentAnswer: string; referenceAnswer: string; maxPoints: number; status: "judging" | "judged" | "unjudged" | "unanswered"; score?: number | null; reason?: string | null; comment?: string | null; wrongWords?: Array<{ written: string; correct: string }>; suggestions?: string[] };
 type EssayResult = { questionId: string; studentAnswer: string; rubric: string; maxPoints: number };
 type PerQuestionReview = {
@@ -56,10 +58,10 @@ type TimedResult = { novaReward?: NovaReward; score: number | null; total: numbe
 
 type PaletteState = "current" | "answered" | "skipped" | "unanswered";
 
-const PALETTE_LABEL: Record<PaletteState, string> = { current: "目前題目", answered: "已作答", skipped: "已跳過", unanswered: "未作答" };
 
 function formatRemaining(seconds: number) {
-  return `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+  // 100-minute GSAT papers read 1:40:00, 段考 60:00 → 59:59.
+  return formatExamClock(seconds);
 }
 
 /** One question card body, rendered by type (Wei 2026-12-12). */
@@ -79,8 +81,8 @@ function QuestionStem({ question, value, onToggle, onFill, onText }: {
         <p className="whitespace-pre-wrap text-lg font-semibold leading-8">{question.stem}</p>
         <p className="mt-2 text-xs font-bold text-[var(--mint-teal-dark)]">多選題・請選出 {pickCount} 個（全對才給分）</p>
         <p className="mt-1 text-xs text-muted" aria-live="polite">已選 {selected.length} / {pickCount} 個{full ? "・已選滿，點已選的選項可取消" : ""}</p>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          {question.options.map((option) => {
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          {question.options.map((option, optionIndex) => {
             const isSelected = selected.includes(option);
             return (
               <button
@@ -92,7 +94,14 @@ function QuestionStem({ question, value, onToggle, onFill, onText }: {
                 className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left text-sm leading-6 transition ${isSelected ? "border-[var(--mint-teal)] bg-[var(--mint-teal)]/15 font-semibold" : "border-[var(--mint-line)] bg-white hover:border-[var(--mint-teal)]/70"} disabled:cursor-not-allowed disabled:opacity-60`}
               >
                 <span aria-hidden className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 text-xs font-black ${isSelected ? "border-[var(--mint-teal)] bg-[var(--mint-teal)] text-white" : "border-[var(--mint-line)] bg-white text-transparent"}`}>✓</span>
-                {option}
+                {isImageOption(option) ? (
+                  <span className="min-w-0 flex-1 text-center">
+                    <span className="mb-1 block text-xs font-black">({String.fromCharCode(65 + optionIndex)})</span>
+                    <ExamOptionImage src={option} alt={`選項 ${String.fromCharCode(65 + optionIndex)}`} />
+                  </span>
+                ) : (
+                  <span className="min-w-0 flex-1">{option}</span>
+                )}
               </button>
             );
           })}
@@ -166,11 +175,30 @@ function QuestionStem({ question, value, onToggle, onFill, onText }: {
     <div>
       <p className="whitespace-pre-wrap text-lg font-semibold leading-8">{question.stem}</p>
       {question.options.length ? (
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          {question.options.map((option) => (
-            <Button key={option} variant={value === option ? "primary" : "outline"} onClick={() => onText(option)}>{option}</Button>
-          ))}
-        </div>
+        question.options.some(isImageOption) ? (
+          // A–D picture options: clean 2×2 grid at 390px and desktop,
+          // each picture contained so tall images cannot overflow.
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3">
+            {question.options.map((option, optionIndex) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={value === option}
+                onClick={() => onText(option)}
+                className={`rounded-2xl border-2 p-3 text-center transition ${value === option ? "border-[var(--mint-teal)] bg-[var(--mint-teal)]/15" : "border-[var(--mint-line)] bg-white hover:border-[var(--mint-teal)]/70"}`}
+              >
+                <span className="mb-1 block text-xs font-black">({String.fromCharCode(65 + optionIndex)})</span>
+                {isImageOption(option) ? <ExamOptionImage src={option} alt={`選項 ${String.fromCharCode(65 + optionIndex)}`} /> : <span className="text-sm leading-6">{option}</span>}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            {question.options.map((option) => (
+              <Button key={option} variant={value === option ? "primary" : "outline"} onClick={() => onText(option)}>{option}</Button>
+            ))}
+          </div>
+        )
       ) : (
         <Input className="mt-4" value={Array.isArray(value) ? (value[0] ?? "") : (value ?? "")} onChange={(event) => onText(event.target.value)} placeholder="輸入答案" />
       )}
@@ -414,6 +442,14 @@ export default function ExamHubDetailPage() {
   const [confirmEarlySubmit, setConfirmEarlySubmit] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [ending, setEnding] = useState(false);
+  // 注意事項 gate (Wei 2026-12-14): the exam never starts directly —
+  // rules first (Novi hidden for fairness, timer, auto-submit), then
+  // the start button inside the notice begins the timed session.
+  const [showNotice, setShowNotice] = useState(false);
+  const timedOutRef = useRef(false);
+  // Hide top/bottom nav + Novi FAB from the notice through the exam;
+  // the shell restores them as soon as the attempt is submitted/ended.
+  useExamMode(showNotice || Boolean(timed));
 
   const hasAnswer = (question: Question) => {
     const value = timedAnswers[question.id];
@@ -503,6 +539,8 @@ export default function ExamHubDetailPage() {
         apiGet<{ questions: Question[] }>(`/exam-hubs/${params.id}/questions`),
       ]);
       if (!data.questions.length) { toast.push("error", "目前尚未發布段考題目"); return; }
+      timedOutRef.current = false;
+      setShowNotice(false);
       setTimed(session);
       setTimedQuestions(data.questions);
       setTimedAnswers({});
@@ -575,6 +613,13 @@ export default function ExamHubDetailPage() {
   // The !confirmEnd guard keeps a timeout from recording an attempt the
   // student is in the middle of abandoning (the timer is frozen then, but
   // this is the belt-and-braces check).
+  useEffect(() => {
+    if (timed && remaining === 0 && !confirmEnd && !timedOutRef.current) {
+      timedOutRef.current = true;
+      toast.push("info", "時間到，正在自動交卷…");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timed, remaining, confirmEnd]);
   // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
   useEffect(() => { if (timed && remaining === 0 && !confirmEnd) void submitTimed(); }, [timed, remaining, confirmEnd]);
 
@@ -589,20 +634,65 @@ export default function ExamHubDetailPage() {
   if (api.error) return <ErrorState message={api.error} onRetry={api.reload} />;
   if (!api.data) return null;
 
+  const examKind = examKindForHub(api.data.hub.formalScope, api.data.hub.examNumber);
+  const examDurationSeconds = resolveExamDurationSeconds(api.data.hub.formalScope, api.data.hub.examNumber);
+  const examDurationLabel = `${Math.round(examDurationSeconds / 60)} 分鐘`;
+
+  // 注意事項 first (Wei 2026-12-14): no exam starts without the rules
+  // screen. Nav + Novi are already hidden by useExamMode above.
+  if (showNotice && !timed) {
+    return (
+      <div className="zone-theme-exam-hub space-y-4">
+        <ExamNotice
+          kind={examKind}
+          title={api.data.hub.name}
+          durationLabel={examDurationLabel}
+          starting={starting}
+          onStart={() => void startTimed()}
+          onCancel={() => setShowNotice(false)}
+        />
+        {starting && (
+          <div className="mx-auto w-full max-w-2xl" aria-live="polite">
+            <div className="h-2 overflow-hidden rounded-full bg-[#e2e8f0]">
+              <div className="h-full w-1/2 animate-pulse rounded-full bg-[#0e9f8a]" />
+            </div>
+            <p className="mt-2 text-xs text-muted">正在建立考試並載入題目，請稍候…</p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="zone-theme-exam-hub space-y-4">
+      {timed ? (
+        <ExamHeader
+          title={api.data.hub.name}
+          remainingSeconds={remaining}
+          progressLabel={`已作答 ${answeredCount}/${timedQuestions.length}`}
+          progressFraction={timedQuestions.length ? answeredCount / timedQuestions.length : 0}
+          onExit={() => setConfirmEnd(true)}
+        />
+      ) : (
       <ZoneHeader zone="exam-hub" kicker="今天想來點刷刷題" title={api.data.hub.name} subtitle={`${api.data.hub.examNumber}・目標 ${api.data.hub.targetScore} 分${timedQuestions.length > 0 ? `・限時段考共 ${timedQuestions.length} 題` : ""}`}>
         {api.data.hub.announcement && <p className="mt-2 rounded-xl bg-[var(--zone-accent-soft)] p-3 text-sm">{api.data.hub.announcement}</p>}
       </ZoneHeader>
+      )}
 
-      {api.data.hub.allowTimedExam && (
+      {timed && remaining === 0 && (
+        <p role="status" className="rounded-2xl border-2 border-[#b91c1c] bg-[#fee2e2] px-4 py-3 text-sm font-black text-[#b91c1c]">
+          時間已到，正在自動交卷…若交卷失敗，請按下方「提交」再試一次（未作答以未作答計分）。
+        </p>
+      )}
+
+      {!timed && api.data.hub.allowTimedExam && (
         <Card className="!border-[3px] !border-[#1e293b] bg-[#fef3c7]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <Badge tone="gold">限時段考考題專區</Badge>
+              <Badge tone="gold">{examKind === "gsat" ? "學測英文寫作試卷" : "限時段考考題專區"}・限時 {examDurationLabel}</Badge>
             </div>
-            <Button variant="game-gold" loading={starting} disabled={Boolean(timed) || starting} onClick={() => void startTimed()}>
-              {timed ? `剩餘 ${formatRemaining(remaining)}` : starting ? "正在準備題目…" : "開始限時段考"}
+            <Button variant="game-gold" loading={starting} disabled={Boolean(timed) || starting} onClick={() => setShowNotice(true)}>
+              {timed ? `剩餘 ${formatRemaining(remaining)}` : starting ? "正在準備題目…" : examKind === "gsat" ? "開始學測英文" : "開始限時段考"}
             </Button>
           </div>
           {starting && (
@@ -623,28 +713,11 @@ export default function ExamHubDetailPage() {
           action={<span className="rounded-full bg-[#fef3c7] px-3 py-1 text-xs font-black tabular-nums text-[#92400e]">剩餘 {formatRemaining(remaining)}</span>}
         >
           <div className="flex flex-wrap gap-2" aria-label="題號總覽">
-            {timedQuestions.map((question, index) => {
-              const state = paletteState(index);
-              return (
-                <button
-                  key={question.id}
-                  type="button"
-                  onClick={() => goToQuestion(index)}
-                  aria-label={`第 ${index + 1} 題：${PALETTE_LABEL[state]}`}
-                  title={`第 ${index + 1} 題：${PALETTE_LABEL[state]}`}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full border text-xs font-black transition ${state === "current" ? "scale-110 border-[var(--mint-teal-dark)] bg-[var(--mint-teal-dark)] text-white" : state === "answered" ? "border-emerald-200/70 bg-emerald-400/25 text-[var(--mint-teal-dark)]" : state === "skipped" ? "border-amber-200/70 bg-amber-400/25 text-[#92400e]" : "border-[var(--mint-line)] bg-white text-[var(--mint-muted)] hover:border-[var(--mint-teal)]"}`}
-                >
-                  {index + 1}
-                </button>
-              );
-            })}
+            {timedQuestions.map((question, index) => (
+              <QuestionNumberButton key={question.id} number={index + 1} state={paletteState(index)} onClick={() => goToQuestion(index)} />
+            ))}
           </div>
-          <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted">
-            <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-[var(--mint-teal-dark)] align-middle" />目前題目</span>
-            <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-emerald-400 align-middle" />已作答</span>
-            <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-amber-400 align-middle" />已跳過</span>
-            <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-[#cbd5e1] align-middle" />未作答</span>
-          </div>
+          <div className="mt-4"><QuestionNumberLegend states={["current", "answered", "skipped", "unanswered"]} /></div>
         </Card>
       )}
 
@@ -653,8 +726,7 @@ export default function ExamHubDetailPage() {
           {(timedQuestions[timedIndex].images ?? []).length > 0 && (
             <div className="mb-3 space-y-2">
               {(timedQuestions[timedIndex].images ?? []).map((img) => (
-                // eslint-disable-next-line @next/next/no-img-element -- 題目圖片是原卷圖檔（Wei 上傳的靜態 png），不需要 next/image 的最佳化管線
-                <img key={img.src} src={img.src} alt={img.alt} loading="lazy" decoding="async" className="max-w-full rounded-xl border border-[#e2e8f0]" onError={(event) => { (event.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                <ExamQuestionImage key={img.src} src={img.src} alt={img.alt} />
               ))}
             </div>
           )}

@@ -19,6 +19,7 @@ import { prepareAvatarImage, verifyAvatarImageLoads } from "@/lib/avatar-upload"
 import { NOVA_BALANCE_EVENT } from "@/lib/nova-balance";
 import GiftEventPopup from "@/components/GiftEventPopup";
 import NoviFloatingChat from "@/components/NoviFloatingChat";
+import { useExamModeFlag } from "@/components/exam-mode";
 import GiftRain from "@/components/GiftRain";
 import type { MaintenanceState } from "@/server/maintenance";
 
@@ -81,6 +82,10 @@ type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Pro
 export function AppShell({ user, children, maintenance }: { user: ShellUser; children: React.ReactNode; maintenance?: MaintenanceState | null }) {
   const pathname = usePathname();
   const router = useRouter();
+  // Exam mode (Wei 2026-12-14): while an exam runs, hide the sidebar,
+  // header, mobile bottom nav and the Novi FAB for fairness/focus; the
+  // exam page shows its own minimal header (timer/progress/exit).
+  const examMode = useExamModeFlag();
   const featureKey = Object.entries(FEATURE_BY_PATH).find(([path]) => pathname === path || pathname.startsWith(`${path}/`))?.[1] ?? "all";
   const toast = useToast();
   const [noviMinimized, setNoviMinimized] = useState(false);
@@ -537,6 +542,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       {usageRules?.required && usageRules.document && <div className="fixed inset-0 z-[120] flex justify-center overflow-y-auto bg-[#1E293B]/40 p-3 sm:p-5"><div className="m-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#0E9F8A]/30 bg-white shadow-[0_2px_0_#e2e8f0] sm:max-h-[calc(100dvh-2.5rem)]"><div className="shrink-0 border-b border-[#e2e8f0] p-5 pb-4"><p className="text-xs tracking-widest text-[#0B7A6B]">StudyNova 使用規章 · v{usageRules.document.version}</p><h2 className="mt-2 text-xl font-bold sm:text-2xl">{usageRules.document.title}</h2><p className="mt-1 text-xs leading-5 text-muted">請在上方內容區滑動閱讀至最底部，閱讀完成後即可勾選同意。</p></div><div ref={usageRulesRef} onScroll={markUsageRulesRead} tabIndex={0} className="min-h-[220px] flex-1 touch-pan-y overflow-y-auto overscroll-contain whitespace-pre-wrap px-5 py-4 text-sm leading-8 text-slate-700 outline-none sm:px-7 sm:text-base">{usageRules.document.body}</div><div className="shrink-0 border-t border-[#e2e8f0] bg-white p-5 pt-4"><label className="flex cursor-pointer items-start gap-3 text-sm leading-6"><input type="checkbox" disabled={!usageRulesRead} checked={usageRulesAccepted} onChange={(event) => setUsageRulesAccepted(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[#0E9F8A]" /><span>{usageRulesRead ? "我已完整閱讀並同意遵守 StudyNova 使用規章" : "請先將上方規章滑動閱讀到底部"}</span></label><Button full className="mt-4" disabled={!usageRulesRead || !usageRulesAccepted} onClick={async () => { await apiPost("/auth/usage-rules/consent", { version: usageRules.document?.version, readComplete: usageRulesRead, accepted: usageRulesAccepted }); setUsageRules({ ...usageRules, required: false }); window.location.reload(); }}>開始使用 StudyNova</Button></div></div></div>}
       {maintenance?.enabled && <MaintenanceNotice state={maintenance} />}
       {/* Desktop sidebar */}
+      {!examMode && (
       <aside className="print:hidden sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-1 border-r-[3px] border-[#1e293b] bg-[#0e9f8a] px-3 py-4 lg:flex">
         <Link href="/dashboard" className="focus-ring mb-4 block px-1 py-1" aria-label="StudyNova 首頁">
           <Wordmark size={42} variant="sidebar" />
@@ -587,9 +593,11 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           <p className="mt-3 text-[10px] tracking-wide text-muted">StudyNova v{APP_VERSION}</p>
         </div>
       </aside>
+      )}
 
       <div className="min-w-0 flex-1">
         {/* Header */}
+        {!examMode && (
         <header className="print:hidden sticky top-0 z-40 border-b-2 border-[#1e293b] bg-white">
           <div className="mx-auto flex max-w-6xl items-center gap-1.5 px-2 py-2.5 min-[480px]:gap-2 min-[480px]:px-3 sm:px-5">
             <Link href="/dashboard" className="focus-ring nav-mobile-logo flex min-w-0 items-center gap-2 lg:hidden" aria-label="回首頁">
@@ -717,14 +725,16 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             </div>
           </div>
         </header>
+        )}
 
-        {shellReady && <GiftRain />}
-        {shellReady && <GiftEventPopup />}
+        {!examMode && shellReady && <GiftRain />}
+        {!examMode && shellReady && <GiftEventPopup />}
 
-        <main className="app-main mx-auto min-w-0 max-w-6xl overflow-x-clip px-3 py-4 sm:px-5 sm:py-6 print:p-0 print:m-0 print:max-w-none">
+        <main style={examMode ? { paddingBottom: "calc(24px + env(safe-area-inset-bottom))" } : undefined} className={`app-main mx-auto min-w-0 overflow-x-clip px-3 sm:px-5 print:p-0 print:m-0 print:max-w-none ${examMode ? "max-w-4xl py-3 sm:py-4" : "max-w-6xl py-4 sm:py-6"}`}>
           <ShellDataContext.Provider value={{ dashboard: summary }}>
             {children}
           </ShellDataContext.Provider>
+          {!examMode && (
           <footer aria-label="網站資訊" className="print:hidden mt-8 flex flex-wrap items-center justify-center gap-3 border-t border-[var(--line)] pt-4 text-[11px] text-muted">
             <Link href="/faq" className="underline">常見問題</Link>
             <Link href="/support" className="underline">回報問題</Link>
@@ -732,12 +742,14 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             <Link href="/terms" className="underline">使用條款</Link>
             <span>StudyNova AI</span>
           </footer>
+          )}
         </main>
       </div>
 
       {/* Mobile bottom nav — floating dock (Wei 2026-12-14): detached pill,
           horizontally scrollable, next item peeks at the edge with fade +
           chevron + progress hints so it is obvious there is more. */}
+      {!examMode && (
       <nav aria-label="手機主要導覽" className={`print:hidden bottom-nav floating-bottom-nav fixed inset-x-3 z-50 mx-auto max-w-lg lg:hidden ${mobileNavHidden ? "floating-bottom-nav-hidden" : ""}`}
         inert={mobileNavHidden}
         onTouchStart={() => { mobileNavInteractingRef.current = true; setMobileNavHidden(false); }}
@@ -795,9 +807,10 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           </div>
         </div>
       </nav>
+      )}
 
       {/* Novi dock: the button opens the floating chat directly (Wei 2026-12-13 13:14), no navigation to /ai. Hidden on the /ai page itself, where the full chatroom already is. */}
-      {pathname !== "/ai" && !pathname.startsWith("/ai/") && (
+      {!examMode && pathname !== "/ai" && !pathname.startsWith("/ai/") && (
         <div className="print:hidden novi-dock fixed right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 sm:right-5">
           <div className="flex items-center gap-1.5">
             {noviMinimized ? (

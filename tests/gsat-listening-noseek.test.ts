@@ -11,10 +11,12 @@ describe("GSAT listening audio cannot be seeked", () => {
     expect(page).not.toContain("ArrowRight");
     expect(page).toContain("進度條不能拖動或快轉");
   });
-  it("reverts seeking attempts to last played position, keeps play/pause", () => {
+  it("reverts seeking attempts; no play/pause control at all (Wei 2026-12-14)", () => {
     expect(page).toContain('addEventListener("seeking"');
     expect(page).toContain("audio.currentTime = lastPlayedRef.current");
-    expect(page).toContain("audio.pause()");
+    // Autoplay after the 注意事項 start click; the student cannot pause.
     expect(page).toContain("audio.play()");
+    expect(page).not.toContain("audio.pause()");
+    expect(page).not.toContain("const toggle =");
   });
 });
