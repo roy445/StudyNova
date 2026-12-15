@@ -317,7 +317,27 @@ function ProfileInner() {
             )}
           </Card>}
 
-          {tab === "security" && <Card title="安全與通知">
+          {tab === "security" && (
+          <div className="space-y-4">
+          <Card title="🔔 推播通知" subtitle="開啟後，公告、簽到提醒與重要訊息會即時通知你" className="!border-2 !border-[#0e9f8a] bg-[#D9F2EE]">
+            <p className="text-sm font-bold text-[#0B3D36]">{push.data?.configured ? (push.data.subscriptions > 0 ? `✅ 已開啟・${push.data.subscriptions} 個裝置已訂閱` : "尚未開啟・開啟後這台裝置就能收到通知") : "伺服器尚未設定 VAPID"}</p>
+            <Button size="lg" full className="mt-3 !bg-[#0B3D36] !text-base" onClick={enablePush}>
+              🔔 開啟通知
+            </Button>
+            <Button
+              size="md"
+              variant="ghost"
+              full
+              className="mt-2"
+              onClick={async () => {
+                const res = await apiPost<{ sent: number }>("/push/test");
+                toast.push("success", `已送出 ${res.sent} 則測試推播`);
+              }}
+            >
+              測試推播
+            </Button>
+          </Card>
+          <Card title="密碼">
             <div className="space-y-3">
               <Field label="目前密碼">
                 <Input type="password" value={pwd.current} onChange={(e) => setPwd({ ...pwd, current: e.target.value })} />
@@ -339,26 +359,10 @@ function ProfileInner() {
               >
                 更新密碼
               </Button>
-              <div className="border-t border-[var(--line)] pt-3">
-                <p className="text-xs text-muted">推播通知：{push.data?.configured ? `${push.data.subscriptions} 個裝置已訂閱` : "伺服器尚未設定 VAPID"}</p>
-                <div className="mt-2 flex gap-2">
-                  <Button size="sm" variant="ghost" onClick={enablePush}>
-                    開啟推播
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      const res = await apiPost<{ sent: number }>("/push/test");
-                      toast.push("success", `已送出 ${res.sent} 則測試推播`);
-                    }}
-                  >
-                    測試推播
-                  </Button>
-                </div>
-              </div>
             </div>
-          </Card>}
+          </Card>
+          </div>
+          )}
         </div>
       )}
 
