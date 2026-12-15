@@ -85,12 +85,12 @@ function buildCspReportOnly(): string {
 // (verified: the only process.cwd() reads are in src/server/* + seed).
 const FONT_AND_LOGO_FILES = [
   "./src/server/fonts/**/*",
-  // HarfBuzz subset wasm read at runtime by subset-font for PDF CJK
-  // embedding (src/server/cjk-font.ts); without tracing it the PDF export
-  // functions would not carry the wasm on Vercel.
-  "./node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm",
-  "./node_modules/subset-font/**/*",
-  "./node_modules/fontverter/**/*",
+  // NOTE: do NOT add ./node_modules/subset-font/** etc. here. With pnpm
+  // those are symlinks into node_modules/.pnpm, and Vercel rejects the
+  // function package ("invalid deployment package ... symlinked
+  // directories", 2026-12-15 d948d52). subset-font/harfbuzzjs/fontverter
+  // stay in serverExternalPackages, so Next nft traces them (incl. the
+  // harfbuzz wasm read via require.resolve) from their real .pnpm paths.
   "./public/brand/studynova-logo-sn-mark.png",
   "./public/brand/studynova-logo-sn-horizontal.png",
   "./public/brand/novi-stellar-avatar.png",
