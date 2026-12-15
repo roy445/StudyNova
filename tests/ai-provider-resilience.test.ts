@@ -89,3 +89,51 @@ describe("OpenAI-compatible empty completion", () => {
     expect(() => extractOpenAiCompatibleText({ choices: [{ message: { content: "" }, finish_reason: "content_filter" }], error: { message: "blocked" } })).toThrow(/finish_reason=content_filter.*errorField=yes/);
   });
 });
+
+import { aiUnavailableMessage, providerAttemptTimeoutMs } from "../src/server/ai";
+import { readFileSync } from "node:fs";
+
+describe("student-facing AI failure wording", () => {
+  it("timeout is plain language with no provider or env names", () => {
+    const msg = aiUnavailableMessage("timeout");
+    expect(msg).toContain("想太久");
+    expect(msg).toContain("再送一次");
+    for (const cat of ["timeout","gateway_timeout","quota_exhausted","rate_limited","invalid_request","configuration","cooldown","disabled","unknown"] as const) {
+      expect(aiUnavailableMessage(cat)).not.toMatch(/NVIDIA|Gemini|OpenAI|OpenRouter|Ollama|Provider|API Key|AI Health|_MS|Vercel/i);
+    }
+  });
+  it("ai.ts student messages contain no provider/env leak", () => {
+    const src = readFileSync(new URL("../src/server/ai.ts", import.meta.url), "utf8");
+    expect(src).not.toContain("NVIDIA AI 回應時間過長");
+    expect(src).not.toContain("調高 NVIDIA_TIMEOUT_MS");
+    expect(src).not.toContain("details: { category: lastCategory, reason");
+  });
+});
+
+describe("fallback time budgeting", () => {
+  it("caps an attempt to the remaining deadline", () => {
+    expect(providerAttemptTimeoutMs(30_000, 10_000, false)).toBe(10_000);
+    expect(providerAttemptTimeoutMs(8_000, 45_000, true)).toBe(8_000);
+  });
+  it("reserves time for an untried fallback", () => {
+    expect(providerAttemptTimeoutMs(30_000, 18_000, true)).toBe(12_000);
+    expect(providerAttemptTimeoutMs(30_000, 9_000, true)).toBe(6_000);
+  });
+});
+
+import { transientCooldownMs } from "../src/server/ai";
+describe("cooldown / moderation fallback", () => {
+  it("transient cooldowns are short, rate limit a bit longer", () => {
+    expect(transientCooldownMs("timeout")).toBe(30_000);
+    expect(transientCooldownMs("rate_limited")).toBe(60_000);
+    expect(transientCooldownMs("service_unavailable")).toBe(45_000);
+  });
+  it("moderation classifier is not pinned to one provider", () => {
+    const src = readFileSync(new URL("../src/server/content-moderation.ts", import.meta.url), "utf8");
+    expect(src).not.toContain('providerOverride: "nvidia"');
+    expect(src).not.toContain("nvidia-multilingual");
+    // educational mentions no longer trip the local gate
+    expect(src).not.toContain("|cp|");
+    expect(src).not.toContain("幼女色情|炸彈|");
+  });
+});

@@ -173,7 +173,7 @@ export default function NoviFloatingChat() {
     } catch (err) { setError(errorMessage(err)); } finally { setStatus(null); }
   }
 
-  async function executeAction(messageId: string, actionOverride?: PanelAction) {
+  async function executeAction(messageId: string, actionOverride?: PanelAction, artifactChoice?: "split" | "original") {
     const action = actionOverride ?? messages.find((item) => item.id === messageId)?.action;
     if (!action || actionBusy[messageId]) return;
     setActionBusy((current) => ({ ...current, [messageId]: true }));
@@ -183,7 +183,7 @@ export default function NoviFloatingChat() {
       return next;
     });
     try {
-      const applied = await apiPostStream<{ result?: { downloadable?: boolean; openUrl?: string | null; studyCenterUrl?: string; preview?: string } }>(`/ai/messages/${messageId}/action`, { confirm: true }, setStatus);
+      const applied = await apiPostStream<{ result?: { downloadable?: boolean; openUrl?: string | null; preview?: string } }>(`/ai/messages/${messageId}/action`, { confirm: true, ...(artifactChoice ? { artifactChoice } : {}) }, setStatus);
       setMessages((current) =>
         current.map((item) =>
           item.id === messageId
@@ -342,15 +342,13 @@ export default function NoviFloatingChat() {
                               }
                               return view.downloadable && view.openUrl ? (
                                 <a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer">預覽 PDF</a>
-                              ) : (
-                                <a className="text-xs text-[#0B7A6B] underline" href={view.studyCenterUrl}>前往查看</a>
-                              );
+                              ) : null;
                             })()}
                           </div>
                         ) : m.actionStatus === "rejected" ? (
                           <span className="mt-1 inline-block rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-bold text-muted">已拒絕</span>
                         ) : (
-                          <span className="mt-1.5 flex flex-wrap gap-2"><Button size="sm" onClick={() => void executeAction(m.id)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button><Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要</Button></span>
+                          <span className="mt-1.5 flex flex-wrap gap-2">{(() => { const crowding = (m.action.payload as { crowding?: { options?: Array<{ id: "split" | "original"; label: string }> } } | undefined)?.crowding; return crowding?.options?.length ? crowding.options.map((o) => <Button key={o.id} size="sm" variant={o.id === "split" ? undefined : "ghost"} onClick={() => void executeAction(m.id, undefined, o.id)}>{o.label}</Button>) : <Button size="sm" onClick={() => void executeAction(m.id)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button>; })()}<Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要生成</Button></span>
                         )}
                       </div>
                     )}

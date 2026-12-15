@@ -66,10 +66,8 @@ export function getArtifactView(payload: ArtifactResultPayload) {
      */
     downloadable: Boolean(openUrl),
     openUrl,
-    studyCenterUrl:
-      typeof p.studyCenterUrl === "string" && p.studyCenterUrl
-        ? p.studyCenterUrl
-        : "/study?tab=visual-notes",
+    // Wei 2026-12-15: no "前往學習中心預覽" card/link — the result is
+    // previewed inline in the chat; old payloads' studyCenterUrl is ignored.
     cardTitle,
     filename,
   };

@@ -328,7 +328,7 @@ export default function AiPage() {
     } catch (err) { setError(errorMessage(err)); }
   }
 
-  async function executeAction(messageId: string, actionOverride?: Message["action"]) {
+  async function executeAction(messageId: string, actionOverride?: Message["action"], artifactChoice?: "split" | "original") {
     const action = actionOverride ?? messages.find((item) => item.id === messageId)?.action;
     if (!action) return;
     const stageLabel = ACTION_STAGE_LABEL[action.type] ?? "正在執行";
@@ -339,7 +339,7 @@ export default function AiPage() {
       return next;
     });
     try {
-      const applied = await apiPostStream<{ result?: { downloadable?: boolean; openUrl?: string | null; studyCenterUrl?: string; preview?: string; stickers?: string[]; watermarked?: boolean } }>(`/ai/messages/${messageId}/action`, { confirm: true }, (status) => setActionStage((current) => current ? { ...current, label: status.label } : current));
+      const applied = await apiPostStream<{ result?: { downloadable?: boolean; openUrl?: string | null; preview?: string; stickers?: string[]; watermarked?: boolean } }>(`/ai/messages/${messageId}/action`, { confirm: true, ...(artifactChoice ? { artifactChoice } : {}) }, (status) => setActionStage((current) => current ? { ...current, label: status.label } : current));
       setMessages((m) => m.map((x) => (x.id === messageId ? { ...x, actionStatus: "applied", action: applied.result && x.action ? { ...x.action, payload: { ...(x.action.payload ?? {}), ...applied.result } } : x.action } : x)));
       if (action?.type === "create_material" || action?.type === "create_note") await materials.reload();
     } catch (err) {
@@ -524,14 +524,14 @@ export default function AiPage() {
                             return (<>
                               {images.length ? (<div className="basis-full"><ArtifactImageGallery images={images} onShare={(url, name) => void shareArtifactImage(url, name)} /></div>) : null}
                               {view.showPreview ? <ArtifactPreviewText text={String(m.action.payload?.preview ?? "")} /> : null}
-                              {images.length ? null : view.downloadable && view.openUrl ? (<a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer">預覽 PDF</a>) : (<a className="text-xs text-[#0B7A6B] underline" href={view.studyCenterUrl}>前往學習中心預覽</a>)}
+                              {images.length ? null : view.downloadable && view.openUrl ? (<a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer">預覽 PDF</a>) : null}
                               {m.action.payload?.watermarked === true && <p className="basis-full text-xs text-muted">免費預覽版含有 StudyNova 浮水印。</p>}
                             </>);
                           })()}</div>
                         ) : m.actionStatus === "rejected" ? (
                           <div className="flex flex-wrap items-center gap-2"><Badge tone="muted">已拒絕</Badge></div>
                         ) : (
-                          <span className="mt-1.5 flex flex-wrap gap-2"><Button size="sm" onClick={() => void executeAction(m.id, m.action)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button><Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要</Button></span>
+                          <span className="mt-1.5 flex flex-wrap gap-2">{(() => { const crowding = (m.action.payload as { crowding?: { options?: Array<{ id: "split" | "original"; label: string }> } } | undefined)?.crowding; return crowding?.options?.length ? crowding.options.map((o) => <Button key={o.id} size="sm" variant={o.id === "split" ? undefined : "ghost"} onClick={() => void executeAction(m.id, m.action, o.id)}>{o.label}</Button>) : <Button size="sm" onClick={() => void executeAction(m.id, m.action)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button>; })()}<Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要生成</Button></span>
                         )}
                       </div>
                     )}

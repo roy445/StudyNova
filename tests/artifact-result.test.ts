@@ -77,6 +77,6 @@ describe("getArtifactView", () => {
     });
     expect(view.isImage).toBe(true);
     expect(view.downloadable).toBe(true);
-    expect(view.studyCenterUrl).toBe("/study?tab=visual-notes");
+    expect(view).not.toHaveProperty("studyCenterUrl"); // Wei 2026-12-15: no 前往學習中心預覽 card
   });
 });

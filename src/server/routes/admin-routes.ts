@@ -1335,7 +1335,7 @@ export const routes: RouteDef[] = [
     method: "GET",
     path: "/admin/ai/control",
     auth: "admin",
-    handler: async () => ({ control: await getAiProviderControl(), nvidiaConfigured: Boolean(process.env.NVIDIA_API_KEY), endpoint: "https://integrate.api.nvidia.com/v1/chat/completions" }),
+    handler: async () => ({ control: await getAiProviderControl(), nvidiaConfigured: Boolean(process.env.NVIDIA_API_KEY || process.env.NVIDIA_API_KEY_2), nvidiaKeyCount: [process.env.NVIDIA_API_KEY, process.env.NVIDIA_API_KEY_2].filter(Boolean).length, endpoint: "https://integrate.api.nvidia.com/v1/chat/completions" }),
   }),
   route({
     method: "PATCH",
@@ -3018,8 +3018,9 @@ export const routes: RouteDef[] = [
       models: NVIDIA_MODEL_REGISTRY,
       taskModels: await getNvidiaRoutingSettings(),
       endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
-      configured: Boolean(process.env.NVIDIA_API_KEY),
-      apiKeyConfigured: Boolean(process.env.NVIDIA_API_KEY),
+      configured: Boolean(process.env.NVIDIA_API_KEY || process.env.NVIDIA_API_KEY_2),
+      apiKeyConfigured: Boolean(process.env.NVIDIA_API_KEY || process.env.NVIDIA_API_KEY_2),
+      apiKeyCount: [process.env.NVIDIA_API_KEY, process.env.NVIDIA_API_KEY_2].filter(Boolean).length,
     }),
   }),
   route({

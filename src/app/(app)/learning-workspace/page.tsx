@@ -17,9 +17,9 @@ export default function LearningWorkspacePage() {
             <Badge tone="violet">獨立 AI 專區</Badge>
           </div>
           <h1 className="mt-2 text-2xl font-black text-[#1e293b] sm:text-3xl">AI 教材工作區</h1>
-          <p className="mt-1 max-w-3xl text-sm leading-6 text-muted">這是一個獨立工作區。從教材匯入、內容理解到摘要、講義、單字、測驗、Novi、朗讀與複習，都在這裡完成；不會和學習中心其他工具混在同一個畫面。</p>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-muted">這是一個獨立工作區。從教材匯入、內容理解到摘要、講義、單字、測驗、Novi、朗讀與複習，都在這裡完成；不會和其他工具混在同一個畫面。</p>
         </div>
-        <Link href="/study" className="shrink-0"><Button size="sm" variant="ghost">回到學習中心</Button></Link>
+        <Link href="/dashboard" className="shrink-0"><Button size="sm" variant="ghost">回首頁</Button></Link>
       </header>
       <Card className="border border-violet-300/20 bg-violet-300/[.04] !p-4 sm:!p-5">
         <div className="grid gap-3 text-sm sm:grid-cols-3">

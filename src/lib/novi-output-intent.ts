@@ -92,6 +92,46 @@ export function detectNoviOutputIntent(userText: string): NoviOutputIntent {
 
 export type NoviActionLike = { type?: string; payload?: Record<string, unknown>; preview?: string } | null;
 
+export type ArtifactCrowding = {
+  crowded: true;
+  kind: string;
+  itemCount: number;
+  charCount: number;
+  requestedCount: number;
+  suggestedCount: number;
+  unit: "張" | "頁";
+  options: Array<{ id: "split" | "original"; label: string; count: number }>;
+};
+
+/** 內容太多、一張會太擠時先估算；不靠模型自律，伺服器算。 */
+export function assessArtifactCrowding(params: { body: string; kind: string; requestedCount: number | null }): ArtifactCrowding | null {
+  const body = params.body ?? "";
+  const lines = body.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const bullet = lines.filter((l) => /^(?:[-*·•]|\d+[.、)])/.test(l)).length;
+  const itemCount = bullet || lines.filter((l) => !/^#{1,6}\s/.test(l)).length;
+  const charCount = body.replace(/\s/g, "").length;
+  let suggestedCount: number;
+  if (params.kind === "mind_map") suggestedCount = Math.ceil(itemCount / 6);
+  else if (params.kind === "pdf") suggestedCount = Math.max(Math.ceil(itemCount / 26), Math.ceil(charCount / 2400));
+  else {
+    // 依渲染高度估：長圖上限約 3400px，超過才算太擠；建議張數以一般頁高估，確保拆分後放得完不省略。
+    const itemLines = lines.filter((l) => !/^#{1,6}\s/.test(l));
+    const estimatedHeight = 320 + itemLines.reduce((sum, l) => sum + 120 + Math.ceil(l.replace(/\s/g, "").length / 24) * 45, 0);
+    suggestedCount = estimatedHeight <= 3400 ? 1 : Math.ceil(estimatedHeight / 1250);
+  }
+  suggestedCount = Math.min(10, Math.max(1, suggestedCount));
+  const requestedCount = Math.max(1, params.requestedCount ?? 1);
+  if (suggestedCount <= requestedCount) return null;
+  const unit = params.kind === "pdf" ? "頁" : "張";
+  return {
+    crowded: true, kind: params.kind, itemCount, charCount, requestedCount, suggestedCount, unit,
+    options: [
+      { id: "split", label: `同意分成 ${suggestedCount} ${unit}（比較好讀）`, count: suggestedCount },
+      { id: "original", label: `不要，維持 ${requestedCount} ${unit}（用長圖排版放完）`, count: requestedCount },
+    ],
+  };
+}
+
 const SHORT_DOING_REPLY = "好，我先列出來給你確認，你同意我再生成。";
 const IMAGE_OFFER = "需要我把重點做成分區圖片嗎？";
 
@@ -109,6 +149,14 @@ export function enforceNoviOutputIntent<T extends NoviActionLike>(params: {
   let reply = params.reply;
   let action = params.action;
   const isArtifact = action?.type === "create_artifact";
+  const attachCrowding = () => {
+    if (!isArtifact || !action) return;
+    const payload = (action.payload ?? {}) as Record<string, unknown>;
+    const crowding = assessArtifactCrowding({ body: String(payload.body ?? ""), kind: String(payload.kind ?? "handwritten_note"), requestedCount: intent.requestedImageCount });
+    if (!crowding) return;
+    action = { ...action, payload: { ...payload, crowding }, preview: `內容有 ${crowding.itemCount} 項，放在 ${crowding.requestedCount} ${crowding.unit}會太擠。建議分成 ${crowding.suggestedCount} ${crowding.unit}；不同意也可以維持原本張數，我會用長圖排版把內容完整放完、不省略。請選一個：` } as T;
+    reply = `內容比較多，放在 ${crowding.requestedCount} ${crowding.unit}會太擠。分成 ${crowding.suggestedCount} ${crowding.unit}會比較好讀，你同意嗎？不同意的話維持原本張數，我會想辦法用長圖排版放完。`;
+  };
 
   if (isArtifact && (intent.declinedArtifact || !intent.wantsArtifact)) {
     // Wei 2026-12-15：沒說要生成就不能強制做產物；說不要了就拿掉。
@@ -119,6 +167,7 @@ export function enforceNoviOutputIntent<T extends NoviActionLike>(params: {
     if (!intent.declinedArtifact && intent.articleAnalysis && !reply.includes("圖片")) reply = `${reply.trim()}\n\n${IMAGE_OFFER}`;
   } else if ((intent.kind === "image_only" || intent.kind === "pdf" || intent.kind === "mind_map") && isArtifact) {
     reply = SHORT_DOING_REPLY;
+    attachCrowding();
   } else if (intent.kind === "text_only" && isArtifact) {
     action = null as T;
     if (/^好，我現在就做/.test(reply.trim()) || reply.trim().length < 12) {
@@ -129,6 +178,7 @@ export function enforceNoviOutputIntent<T extends NoviActionLike>(params: {
     if (!reply.includes("圖片")) reply = `${reply.trim()}\n\n${IMAGE_OFFER}`;
   }
 
+  if (action?.type === "create_artifact" && !(action.payload as Record<string, unknown> | undefined)?.crowding) attachCrowding();
   return { reply, action, intent };
 }
 

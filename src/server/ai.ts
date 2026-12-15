@@ -6,7 +6,7 @@ import { fail, monthStart, nextUtcMonthStart, todayStr } from "./core";
 import { notify } from "./notify";
 import { nvidiaModelForFeature } from "./nvidia-ai";
 
-export type ProviderName = "nvidia" | "gemini_1" | "gemini_2" | "gemini_3" | "gemini_4" | "gemini_5" | "gemini_6" | "gemini_7" | "gemini_8" | "gemini_9" | "gemini_10" | "openai" | "openrouter" | "ollama";
+export type ProviderName = "nvidia" | "nvidia_2" | "gemini_1" | "gemini_2" | "gemini_3" | "gemini_4" | "gemini_5" | "gemini_6" | "gemini_7" | "gemini_8" | "gemini_9" | "gemini_10" | "openai" | "openrouter" | "ollama";
 
 export type ProviderConfig = {
   name: ProviderName;
@@ -14,6 +14,18 @@ export type ProviderConfig = {
   model: string;
   apiKey?: string;
 };
+
+/** Both NVIDIA keys share endpoint/model/timeout; they differ only by key so
+ * health/cooldown is tracked per key (nvidia = NVIDIA_API_KEY,
+ * nvidia_2 = NVIDIA_API_KEY_2) and a cooled/rate-limited first key falls
+ * through to the second before other providers. */
+export function isNvidiaProvider(name: ProviderName): boolean {
+  return name === "nvidia" || name === "nvidia_2";
+}
+
+export function nvidiaApiKeyCount(): number {
+  return [process.env.NVIDIA_API_KEY, process.env.NVIDIA_API_KEY_2].filter((v) => cleanEnv(v)).length;
+}
 
 export type AiPart =
   | { kind: "text"; text: string }
@@ -68,7 +80,14 @@ export type FailureCategory =
   | "unknown";
 
 const RETRYABLE: FailureCategory[] = ["rate_limited", "quota_exhausted", "server_error", "bad_gateway", "service_unavailable", "gateway_timeout", "timeout", "network"];
-const TRANSIENT_PROVIDER_COOLDOWN_MS = 2 * 60_000;
+/** Short circuit-breaker per failure kind. Two minutes for every transient
+ * failure meant high demand put ALL providers into cooldown at once and
+ * chat stayed down after they had recovered. */
+export function transientCooldownMs(category: FailureCategory): number {
+  if (category === "rate_limited") return 60_000;
+  if (category === "timeout" || category === "gateway_timeout" || category === "network") return 30_000;
+  return 45_000;
+}
 const DEFAULT_PROVIDER_TIMEOUT_MS = 15_000;
 const EXAM_PROVIDER_TIMEOUT_MS = 12_000;
 const NVIDIA_PROVIDER_TIMEOUT_MS = 30_000;
@@ -153,38 +172,40 @@ export async function normalizeAiRequest(req: AiRequest): Promise<AiRequest> {
 
 export function providerConfigs(): ProviderConfig[] {
   const geminiModel = cleanModel(process.env.GEMINI_MODEL);
+  const nvidiaModel = cleanModel(process.env.NVIDIA_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b");
   return [
-    { name: "nvidia", priority: 1, model: cleanModel(process.env.NVIDIA_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b"), apiKey: cleanEnv(process.env.NVIDIA_API_KEY) },
+    { name: "nvidia", priority: 1, model: nvidiaModel, apiKey: cleanEnv(process.env.NVIDIA_API_KEY) },
+    { name: "nvidia_2", priority: 2, model: nvidiaModel, apiKey: cleanEnv(process.env.NVIDIA_API_KEY_2) },
     {
       name: "gemini_1",
-      priority: 2,
+      priority: 3,
       model: geminiModel,
       apiKey: cleanEnv(process.env.GEMINI_API_KEY_1 || process.env.GOOGLE_GEMINI_API_KEY || process.env.GEMINI_API_KEY),
     },
-    { name: "gemini_2", priority: 3, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_2) },
-    { name: "gemini_3", priority: 4, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_3) },
-    { name: "gemini_4", priority: 5, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_4) },
-    { name: "gemini_5", priority: 6, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_5) },
-    { name: "gemini_6", priority: 7, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_6) },
-    { name: "gemini_7", priority: 8, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_7) },
-    { name: "gemini_8", priority: 9, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_8) },
-    { name: "gemini_9", priority: 10, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_9) },
-    { name: "gemini_10", priority: 11, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_10) },
+    { name: "gemini_2", priority: 4, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_2) },
+    { name: "gemini_3", priority: 5, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_3) },
+    { name: "gemini_4", priority: 6, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_4) },
+    { name: "gemini_5", priority: 7, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_5) },
+    { name: "gemini_6", priority: 8, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_6) },
+    { name: "gemini_7", priority: 9, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_7) },
+    { name: "gemini_8", priority: 10, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_8) },
+    { name: "gemini_9", priority: 11, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_9) },
+    { name: "gemini_10", priority: 12, model: geminiModel, apiKey: cleanEnv(process.env.GEMINI_API_KEY_10) },
     {
       name: "openrouter",
-      priority: 12,
+      priority: 13,
       model: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",
       apiKey: process.env.OPENROUTER_API_KEY,
     },
     {
       name: "ollama",
-      priority: 13,
+      priority: 14,
       model: process.env.OLLAMA_MODEL || "llama3.2",
       apiKey: process.env.OLLAMA_API_KEY || (process.env.OLLAMA_BASE_URL ? "local" : undefined),
     },
     {
       name: "openai",
-      priority: 14,
+      priority: 15,
       model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
       apiKey: process.env.OPENAI_API_KEY,
     },
@@ -219,7 +240,7 @@ class ProviderError extends Error {
 function safeProviderReason(body: string) {
   const redact = (value: string) => {
     let out = value;
-    for (const secret of [process.env.NVIDIA_API_KEY, process.env.OPENAI_API_KEY, process.env.OPENROUTER_API_KEY, process.env.OLLAMA_API_KEY].map(cleanEnv).filter(Boolean) as string[]) out = out.split(secret).join("[redacted]");
+    for (const secret of [process.env.NVIDIA_API_KEY, process.env.NVIDIA_API_KEY_2, process.env.OPENAI_API_KEY, process.env.OPENROUTER_API_KEY, process.env.OLLAMA_API_KEY].map(cleanEnv).filter(Boolean) as string[]) out = out.split(secret).join("[redacted]");
     return out;
   };
   try {
@@ -248,9 +269,45 @@ export function providerRetryDelayMs(attempt: number, random = Math.random) {
   return Math.round(base * (0.75 + random() * 0.5));
 }
 
+/**
+ * Student-facing wording for AI failures. Internal provider names, env vars
+ * and admin-console instructions must never reach students (public copy uses
+ * generic AI wording); diagnostics stay in server logs / health rows.
+ */
+export function aiUnavailableMessage(category: FailureCategory | "cooldown" | "disabled"): string {
+  switch (category) {
+    case "timeout":
+    case "gateway_timeout":
+      return "Novi 這次想太久了，還沒回覆。請再送一次；如果一直這樣，稍等一下再試。";
+    case "quota_exhausted":
+      return "AI 暫時沒辦法回覆，請稍後再試一次。";
+    case "rate_limited":
+      return "現在使用 AI 的人比較多，請稍等一下再送一次。";
+    case "invalid_request":
+      return "這次送出的內容沒辦法處理。圖片請改用清晰的 JPG、PNG 或 WebP，再試一次。";
+    case "configuration":
+    case "disabled":
+    case "cooldown":
+      return "AI 暫時無法使用，請稍後再試一次。";
+    default:
+      return "AI 暫時無法回覆，請稍後再試一次。";
+  }
+}
+
+/**
+ * Cap one attempt so it cannot eat the whole aggregate deadline and starve
+ * the fallback providers behind it. When another provider is still untried,
+ * reserve a slice of the remaining time for it.
+ */
+export function providerAttemptTimeoutMs(baseTimeoutMs: number, remainingMs: number, hasFallback: boolean): number {
+  const remaining = Math.max(0, remainingMs);
+  const reserve = hasFallback ? Math.min(6_000, Math.floor(remaining / 3)) : 0;
+  return Math.max(0, Math.min(baseTimeoutMs, remaining - reserve));
+}
+
 function providerTimeoutMs(request: AiRequest, provider?: ProviderName) {
   if (request.timeoutMs) return request.timeoutMs;
-  if (provider === "nvidia") {
+  if (provider && isNvidiaProvider(provider)) {
     const configured = Number(request.feature === "ai_chat" ? process.env.NVIDIA_CHAT_TIMEOUT_MS : process.env.NVIDIA_TIMEOUT_MS);
     const fallback = request.feature === "ai_chat" ? NVIDIA_CHAT_TIMEOUT_MS : NVIDIA_PROVIDER_TIMEOUT_MS;
     return Number.isFinite(configured) ? Math.min(120_000, Math.max(3_000, configured)) : fallback;
@@ -319,16 +376,20 @@ async function enforceAiTokenBudget(userId: string | null | undefined, request: 
 // A provider must not hold the whole learning flow for a full minute. The
 // caller can fall through to the next configured provider after 18 seconds.
 async function fetchJson(url: string, init: RequestInit, timeoutMs = DEFAULT_PROVIDER_TIMEOUT_MS) {
+  // timeoutMs is the TOTAL budget for this provider, retry included — a
+  // 5xx retry must not double the wait and burn the fallback deadline.
+  const budgetDeadline = Date.now() + timeoutMs;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), Math.max(1, budgetDeadline - Date.now()));
     try {
       const res = await fetch(url, { ...init, signal: controller.signal });
       const text = await res.text();
       if (!res.ok) {
         const error = new ProviderError(categorizeProviderResponse(res.status, text), `provider responded ${res.status}`, safeProviderReason(text));
-        if (attempt === 0 && ["server_error", "bad_gateway", "service_unavailable", "gateway_timeout", "network"].includes(error.category)) {
-          await new Promise((resolve) => setTimeout(resolve, providerRetryDelayMs(attempt)));
+        const retryDelay = providerRetryDelayMs(attempt);
+        if (attempt === 0 && ["server_error", "bad_gateway", "service_unavailable", "gateway_timeout", "network"].includes(error.category) && budgetDeadline - Date.now() > retryDelay + 1_000) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelay));
           continue;
         }
         throw error;
@@ -344,8 +405,9 @@ async function fetchJson(url: string, init: RequestInit, timeoutMs = DEFAULT_PRO
         : err instanceof Error && err.name === "AbortError"
           ? new ProviderError("timeout", "provider timeout")
           : new ProviderError("network", "provider network error");
-      if (attempt === 0 && ["network", "server_error", "bad_gateway", "service_unavailable", "gateway_timeout"].includes(error.category)) {
-        await new Promise((resolve) => setTimeout(resolve, providerRetryDelayMs(attempt)));
+      const retryDelay = providerRetryDelayMs(attempt);
+      if (attempt === 0 && ["network", "server_error", "bad_gateway", "service_unavailable", "gateway_timeout"].includes(error.category) && budgetDeadline - Date.now() > retryDelay + 1_000) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelay));
         continue;
       }
       throw error;
@@ -455,7 +517,7 @@ async function callOpenAiCompatible(cfg: ProviderConfig, req: AiRequest, endpoin
   const requestedMaxTokens = req.maxOutputTokens ?? 2048;
   const nvidiaChatLimit = Number(process.env.NVIDIA_CHAT_MAX_OUTPUT_TOKENS || 2048);
   const chatCeiling = req.longForm ? 4096 : Math.max(256, Math.min(4096, nvidiaChatLimit));
-  const maxOutputTokens = cfg.name === "nvidia" && req.feature === "ai_chat" && Number.isFinite(nvidiaChatLimit)
+  const maxOutputTokens = isNvidiaProvider(cfg.name) && req.feature === "ai_chat" && Number.isFinite(nvidiaChatLimit)
     ? Math.min(requestedMaxTokens, chatCeiling)
     : requestedMaxTokens;
   const content = req.parts.map((p) => {
@@ -574,7 +636,7 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
   const [normalizedReq, control, nvidiaModel] = await Promise.all([
     normalizeAiRequest(req),
     getAiProviderControl(),
-    process.env.NVIDIA_API_KEY ? nvidiaModelForFeature(req.feature, isImageTask(req)) : Promise.resolve(null),
+    nvidiaApiKeyCount() > 0 ? nvidiaModelForFeature(req.feature, isImageTask(req)) : Promise.resolve(null),
   ]);
   const forcedProvider = req.providerOverride ?? control.forceProvider;
   // OCR must not inherit GEMINI_FAST_MODEL: production logs showed that the
@@ -588,15 +650,16 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
     // Use the same known-good model for every Gemini feature so a text request
     // generated from an uploaded image does not silently fall back to 3.6.
     .map((config) => config.name.startsWith("gemini_") ? { ...config, model: imageModel } : config)
-    .filter((c) => Boolean(c.apiKey) && !(c.name === "nvidia" && !nvidiaModel) && (!req.providerOverride || c.name === req.providerOverride))
+    .filter((c) => Boolean(c.apiKey) && !(isNvidiaProvider(c.name) && !nvidiaModel) && (!req.providerOverride || c.name === req.providerOverride || (req.providerOverride === "nvidia" && isNvidiaProvider(c.name))))
     .sort((a, b) => {
-      if (forcedProvider && a.name === forcedProvider) return -1;
-      if (forcedProvider && b.name === forcedProvider) return 1;
+      const forced = (name: ProviderName) => name === forcedProvider || (forcedProvider === "nvidia" && isNvidiaProvider(name));
+      if (forcedProvider && forced(a.name) && !forced(b.name)) return -1;
+      if (forcedProvider && forced(b.name) && !forced(a.name)) return 1;
       return a.priority - b.priority;
     });
 
   if (!configs.length) {
-    throw fail("AI_NOT_CONFIGURED", { message: forcedProvider === "nvidia" ? "NVIDIA API 尚未設定，請先在 Vercel 設定 NVIDIA_API_KEY。" : undefined });
+    throw fail("AI_NOT_CONFIGURED", { message: "AI 暫時無法使用，請稍後再試一次。" });
   }
 
   if (req.parallelProviders) {
@@ -606,16 +669,16 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
     });
     if (!eligible.length) {
       await notifyIfAllProvidersQuotaCooled(configs, req.feature);
-      throw fail("AI_ALL_UNAVAILABLE", { message: "AI 服務暫時無法使用，工作會保留排隊；若所有 Provider 都確認配額用完，已通知管理員。" });
+      throw fail("AI_ALL_UNAVAILABLE", { message: "AI 暫時無法回覆，工作會保留排隊，請稍後再試一次。" });
     }
 
     const attempts = await Promise.all(
       eligible.map(async ({ cfg }) => {
         try {
-          const requestCfg = cfg.name === "nvidia" && nvidiaModel ? { ...cfg, model: nvidiaModel } : cfg;
+          const requestCfg = isNvidiaProvider(cfg.name) && nvidiaModel ? { ...cfg, model: nvidiaModel } : cfg;
           const out = requestCfg.name.startsWith("gemini_")
             ? await callGemini(requestCfg, req)
-            : await callOpenAiCompatible(requestCfg, req, requestCfg.name === "nvidia" ? "https://integrate.api.nvidia.com/v1/chat/completions" : requestCfg.name === "openai" ? "https://api.openai.com/v1/chat/completions" : requestCfg.name === "ollama" ? `${process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434"}/v1/chat/completions` : "https://openrouter.ai/api/v1/chat/completions");
+            : await callOpenAiCompatible(requestCfg, req, isNvidiaProvider(requestCfg.name) ? "https://integrate.api.nvidia.com/v1/chat/completions" : requestCfg.name === "openai" ? "https://api.openai.com/v1/chat/completions" : requestCfg.name === "ollama" ? `${process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434"}/v1/chat/completions` : "https://openrouter.ai/api/v1/chat/completions");
           return { cfg, out, error: null as ProviderError | null };
         } catch (error) {
           return { cfg, out: null, error: error instanceof ProviderError ? error : new ProviderError("unknown", "provider request failed") };
@@ -638,7 +701,7 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
       await logUsage({ ...winner, userId: req.userId, feature: req.feature, success: true, fallbackFrom });
       return { ...winner, fallbackFrom };
     }
-    throw fail("AI_ALL_UNAVAILABLE", { message: "AI 服務暫時無法使用，請稍後再試。" });
+    throw fail("AI_ALL_UNAVAILABLE", { message: aiUnavailableMessage(attempts.find((a) => a.error)?.error?.category ?? "unknown") });
   }
 
   let fallbackFrom = "";
@@ -650,11 +713,13 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
   // keys. The old 45s deadline caused gemini_2/3/4 to time out in sequence
   // before OpenAI/OpenRouter could be attempted.
   const deadline = Date.now() + (
-    req.feature === "daily_knowledge_generation"
-      ? 18_000
-      : req.feature === "admin_question_generation_file"
-        ? 120_000
-        : 45_000
+    req.feature === "content_moderation"
+      ? 8_000
+      : req.feature === "daily_knowledge_generation"
+        ? 18_000
+        : req.feature === "admin_question_generation_file"
+          ? 120_000
+          : 45_000
   );
   const timedOutGeminiModels = new Set<string>();
   // Provider health is keyed by provider name, not by API-key fingerprint. If
@@ -663,7 +728,7 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
   // every configured provider is currently blocked; disabled providers remain
   // disabled and are never probed.
   let forceProbeCooldown = false;
-  if (["learning_vocabulary_ocr", "ocr", "material_pdf_extract"].includes(req.feature)) {
+  if (!req.bypassProviderHealth) {
     const healthStates = await Promise.all(configs.map(async (cfg) => {
       try {
         return await healthRow(cfg.name, cfg.model);
@@ -673,11 +738,12 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
     }));
     forceProbeCooldown = shouldProbeTransientCooldowns(healthStates.filter((health): health is NonNullable<typeof health> => Boolean(health)));
     if (forceProbeCooldown) {
-      console.warn("[ai] document extraction forcing a provider probe because all configured providers have transient cooldown state", { feature: req.feature });
+      console.warn("[ai] forcing a provider probe because all configured providers have transient cooldown state", { feature: req.feature });
     }
   }
 
-  for (const cfg of configs) {
+  for (let cfgIndex = 0; cfgIndex < configs.length; cfgIndex += 1) {
+    const cfg = configs[cfgIndex];
     if (Date.now() >= deadline) {
       lastCategory = "timeout";
       lastReason = "AI provider aggregate deadline exceeded";
@@ -710,18 +776,26 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
       continue;
     }
     try {
-      const requestConfig = cfg.name === "nvidia" && nvidiaModel
+      const requestConfig = isNvidiaProvider(cfg.name) && nvidiaModel
         ? { ...cfg, model: nvidiaModel }
         : cfg.name.startsWith("gemini_") && isImageTask(normalizedReq)
           ? { ...cfg, model: imageModel }
           : cfg;
+      const attemptReq: AiRequest = {
+        ...normalizedReq,
+        timeoutMs: providerAttemptTimeoutMs(
+          providerTimeoutMs(normalizedReq, requestConfig.name),
+          deadline - Date.now(),
+          cfgIndex < configs.length - 1,
+        ),
+      };
       const out =
           requestConfig.name.startsWith("gemini_")
-          ? await callGemini(requestConfig, normalizedReq)
+          ? await callGemini(requestConfig, attemptReq)
           : await callOpenAiCompatible(
               requestConfig,
-              normalizedReq,
-              requestConfig.name === "nvidia"
+              attemptReq,
+              isNvidiaProvider(requestConfig.name)
                 ? "https://integrate.api.nvidia.com/v1/chat/completions"
                 : requestConfig.name === "openai"
                   ? "https://api.openai.com/v1/chat/completions"
@@ -772,7 +846,7 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
             ...(category === "quota_exhausted"
               ? { cooldownUntil: nextUtcMonthStart() }
               : RETRYABLE.includes(category)
-                ? { cooldownUntil: new Date(Date.now() + TRANSIENT_PROVIDER_COOLDOWN_MS) }
+                ? { cooldownUntil: new Date(Date.now() + transientCooldownMs(category)) }
                 : {}),
           })
           .where(eq(aiProviderHealth.provider, cfg.name));
@@ -789,21 +863,15 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
         console.error("[ai] provider telemetry write failed after provider error", { provider: cfg.name, category, error: telemetryError instanceof Error ? telemetryError.message : "unknown" });
       }
       if (!RETRYABLE.includes(category)) {
-        // A model may be unavailable for one key/project. For image tasks,
-        // continue to the next configured provider/model rather than turning
-        // one configuration mismatch into an immediate SN-AI-6002.
-        if (isImageTask(req) && category === "configuration") {
+        // A configuration/unknown failure is specific to this provider;
+        // the next configured provider may still work, so fall through
+        // instead of failing the whole request. invalid_request is about
+        // the student's content and would fail everywhere, so stop there.
+        if (category !== "invalid_request" && cfgIndex < configs.length - 1) {
           fallbackFrom = fallbackFrom || cfg.name;
           continue;
         }
-        const message = category === "invalid_request"
-          ? "圖片格式或內容不符合目前 AI 模型要求，請改用清晰的 JPG、PNG 或 WebP 圖片後重試。"
-          : category === "configuration"
-            ? "AI Provider 設定無法使用，請管理員確認 Vercel 的 AI API Key 與模型設定。"
-            : category === "quota_exhausted"
-              ? "AI 服務本月配額已用完，請稍後再試或切換可用的 AI Provider。"
-              : "AI 圖片分析暫時失敗，請稍後再試。";
-        throw fail("AI_PROVIDER_ERROR", { message, details: { category, provider: cfg.name } });
+        throw fail("AI_PROVIDER_ERROR", { message: aiUnavailableMessage(category), details: { category } });
       }
       if (Date.now() >= deadline) {
         lastCategory = "timeout";
@@ -814,24 +882,14 @@ export async function runAi(req: AiRequest): Promise<AiResult> {
     }
   }
   await notifyIfAllProvidersQuotaCooled(configs, req.feature);
-  const message = lastCategory === "quota_exhausted"
-    ? "目前可用的 AI Provider 配額都已用完，請管理員檢查 AI Health 或切換 API Key。"
-    : lastCategory === "timeout"
-      ? "NVIDIA AI 回應時間過長，請稍後重試；若持續發生，管理員可在 AI 模型控制台關閉全域 NVIDIA 模式或調高 NVIDIA_TIMEOUT_MS。"
-    : lastCategory === "cooldown"
-      ? "目前 AI Provider 都在冷卻中，請管理員到 AI Health 清除冷卻或確認配額。"
-      : lastCategory === "disabled"
-        ? "目前沒有啟用中的 AI Provider，請管理員到 AI Health 啟用服務。"
-        : lastCategory === "invalid_request"
-          ? "圖片格式或內容不符合目前 AI 模型要求，請改用清晰的 JPG、PNG 或 WebP 圖片後重試。"
-          : "AI 圖片分析暫時無法使用，請稍後再試。";
+  const message = aiUnavailableMessage(lastCategory);
   console.error("[ai] all providers unavailable", {
     feature: req.feature,
     category: lastCategory,
     reason: lastReason,
     skippedProviders,
   });
-  throw fail("AI_ALL_UNAVAILABLE", { message, details: { category: lastCategory, reason: lastReason, skippedProviders } });
+  throw fail("AI_ALL_UNAVAILABLE", { message, details: { category: lastCategory } });
 }
 
 export function extractJson<T>(raw: string | null | undefined, fallback: T): T {

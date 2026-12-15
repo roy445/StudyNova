@@ -497,7 +497,7 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
                 const examples: Record<string, typeof pushForm> = {
                   custom: pushForm,
                   welcome: { title: "StudyNova 今日摘要", message: "今日任務與學習摘要已更新，請前往 Dashboard 查看。", link: "/dashboard", audience: "all" },
-                  inactive: { title: "StudyNova 複習提醒", message: "你的錯題與學習紀錄已保留，請前往學習中心查看待複習內容。", link: "/study", audience: "users" },
+                  inactive: { title: "StudyNova 複習提醒", message: "你的錯題與學習紀錄已保留，回到題庫大雜燴繼續刷題複習吧。", link: "/question-bank", audience: "users" },
                   weekly: { title: "🏁 每週小考開放", message: "準備好和好友比一場了嗎？現在就來挑戰！", link: "/weekly", audience: "all" },
                   reward: { title: "🎁 限定獎勵解鎖", message: "完成今日任務即可領取 Nova，快來看看！", link: "/profile?tab=nova", audience: "pro" },
                 };

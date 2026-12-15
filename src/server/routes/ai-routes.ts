@@ -221,7 +221,7 @@ async function collectArtifactSourceText(conversationId: string, userId: string)
   return parts.join("\n").slice(0, 12000);
 }
 
-async function createAiArtifact(params: { userId: string; conversationId: string; messageId: string; kind: string; title: string; body: string; stickers?: string[]; isTranslationArtifact?: boolean; sourceText?: string; userText?: string }) {
+async function createAiArtifact(params: { userId: string; conversationId: string; messageId: string; kind: string; title: string; body: string; stickers?: string[]; isTranslationArtifact?: boolean; sourceText?: string; userText?: string; artifactChoice?: "split" | "original"; crowding?: { requestedCount?: number; suggestedCount?: number } }) {
   const title = params.title.slice(0, 120);
   const intent = detectNoviOutputIntent(params.userText ?? "");
   // 沒有註明適用對象的數字標準行自動拿掉，其餘照常建立；
@@ -240,7 +240,7 @@ async function createAiArtifact(params: { userId: string; conversationId: string
   if (params.kind === "pdf") {
     // 浮水印：非 Pro 才打（Pro 一律乾淨），而且要管理員沒有關掉 PDF 浮水印。
     const watermarked = (await isLogoWatermarkEnabled(params.userId, "pdf-exports")) && !(await isProUser(params.userId));
-    const data = await renderArtifactPdf(title, body, { isTranslationArtifact: params.isTranslationArtifact, sourceText: params.sourceText, watermark: watermarked, stickers });
+    const data = await renderArtifactPdf(title, body, { isTranslationArtifact: params.isTranslationArtifact, sourceText: params.sourceText, watermark: watermarked, stickers, longPageFactor: params.artifactChoice === "original" && params.crowding?.suggestedCount ? Math.ceil(params.crowding.suggestedCount / Math.max(1, params.crowding.requestedCount ?? 1)) : undefined });
     const filename = `${safeFilename}.pdf`;
     const stored = await putObject({ userId: params.userId, filename, mimeType: "application/pdf", data, allow: ["pdf"] });
     const rows = await db.insert(aiArtifacts).values({ userId: params.userId, conversationId: params.conversationId, messageId: params.messageId, kind: params.kind, title: params.title, objectId: stored.id, preview: body.slice(0, 500), metadata: { mimeType: "application/pdf", filename, stickers, watermarked, outputIntent: intent.kind } }).returning();
@@ -254,8 +254,15 @@ async function createAiArtifact(params: { userId: string; conversationId: string
   let zoneKinds: string[] = [];
   let omittedCount = 0;
   if (params.kind === "mind_map") {
-    const items = parseNoteMarkdown(body).map((line) => line.text).filter(Boolean).slice(0, 6);
-    imageBuffers = [renderMindMapImageCanvas(title, items)];
+    const items = parseNoteMarkdown(body).map((line) => line.text).filter(Boolean);
+    if (params.artifactChoice === "split") {
+      imageBuffers = [];
+      for (let i = 0; i < items.length; i += 6) imageBuffers.push(renderMindMapImageCanvas(title, items.slice(i, i + 6)));
+      if (!imageBuffers.length) imageBuffers = [renderMindMapImageCanvas(title, items)];
+    } else {
+      // 維持原本張數：拉高畫布放完所有節點，不切掉。
+      imageBuffers = [renderMindMapImageCanvas(title, items)];
+    }
   } else {
     const rendered = renderNoteImagesFromBody(title, body, {
       includeSummary: intent.wantsSummary,
@@ -263,7 +270,8 @@ async function createAiArtifact(params: { userId: string; conversationId: string
       includeStandards: intent.wantsStandards,
       // Wei 2026-12-15：挑 10 個單字就只放 10 個、預設只給 1 張圖，
       // 不自己加文法／片語／易混淆區把圖拆成 3 張。
-      maxPages: intent.requestedImageCount ?? 1,
+      maxPages: params.artifactChoice === "split" && params.crowding?.suggestedCount ? params.crowding.suggestedCount : params.crowding?.requestedCount ?? intent.requestedImageCount ?? 1,
+      fitAll: params.artifactChoice === "original",
       wordLimit: intent.requestedWordCount,
       wordOnly: Boolean(intent.requestedWordCount) && !/文法|片語|易混淆|grammar|phrase/i.test(params.userText ?? ""),
     });
@@ -365,7 +373,7 @@ const { data, meta } = await runAiJson<{ reply?: string; importance?: string; ac
     system:
       `你是 StudyNova 的 AI 學習助理 Novi，服務台灣國高中學生。${MODES[conv.mode as keyof typeof MODES] ?? MODES.teacher}\n` +
       policyInstructions(policy, { examMode: conv.mode === "exam" || conv.mode === "hint" }) + "\n" +
-      "你不能自行修改使用者資料。當學生的要求明確時，直接在 action 欄位提出要做的事。寫入或修改個人資料的 action（建立任務、筆記、教材、測驗、單字資料夾、修改計畫、儲存記憶），系統會先把預覽列出來，等學生點「執行」確認後才真正寫入；回覆要寫「好，我先列出來給你確認。」並說明會做什麼。生成檔案（create_artifact）也一樣先列預覽等學生點「同意生成」，回覆寫「好，我先列出來給你確認，你同意我再生成。」；學生沒明確說要圖片／PDF／心智圖／手寫重點時，絕對不要提出 create_artifact，只用文字回答；學生說不要了就不要提出。當要求不清楚時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好）；可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才提出產物預覽等同意。\n" +
+      "你不能自行修改使用者資料。當學生的要求明確時，直接在 action 欄位提出要做的事。寫入或修改個人資料的 action（建立任務、筆記、教材、測驗、單字資料夾、修改計畫、儲存記憶），系統會先把預覽列出來，等學生點「執行」確認後才真正寫入；回覆要寫「好，我先列出來給你確認。」並說明會做什麼。生成檔案（create_artifact）也一樣先列預覽等學生點「同意生成」，回覆寫「好，我先列出來給你確認，你同意我再生成。」；學生沒明確說要圖片／PDF／心智圖／手寫重點時，絕對不要提出 create_artifact，只用文字回答；學生說不要了就不要提出。內容太多、一張會太擠時不要自己拆成多張，系統會先問學生同意分成比較多張，或維持原本張數用長圖排版；你照常提出一份完整 body，不要為了塞進一張就刪內容。當要求不清楚時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好）；可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才提出產物預覽等同意。\n" +
       '回傳 JSON：{"reply":"回覆內容（markdown）","importance":"normal|important|critical","action":{"type":"create_task|create_note|create_material|create_quiz|create_vocabulary_folder|update_plan|create_artifact|save_memory","payload":{...},"preview":"一句話說明將要做什麼"}|null}\n' +
       "記憶規則：本次對話內容只能透過對話紀錄暫存，不能自行寫入全站記憶。若使用者明確表達、且未來其他對話也確實需要的長期資料（稱呼、年級、學校、英文程度、學習目標、弱點科目、考試目標、學習習慣、偏好、每日目標），才提出 save_memory action，系統會先列出預覽、等學生點「執行」確認後才儲存；key 只能是 " + NOVI_MEMORY_KEYS.join("、") + "，payload 為 {key,value}。不得保存身分證、地址、聯絡方式、健康、財務或其他不必要私人資訊。\n" +
       "importance 規則：normal 是一般說明；important 是考試重點、常見錯誤或需要特別注意的內容；critical 是安全、截止時間、明確答案或不可忽略的關鍵提醒。回答中可用 markdown 條列整理內容。\n" +
@@ -461,7 +469,7 @@ return {
 
 async function handleAiMessageAction(ctx: Ctx, emit: NoviEmit): Promise<unknown> {
 const user = ctx.requireUser();
-const body = await ctx.json(z.object({ confirm: z.boolean() }));
+const body = await ctx.json(z.object({ confirm: z.boolean(), artifactChoice: z.enum(["split", "original"]).optional() }));
 const msg = (await db.select().from(aiMessages).where(eq(aiMessages.id, ctx.params.id)).limit(1))[0];
 if (!msg) throw notFound("找不到訊息");
 const conv = (await db.select().from(aiConversations).where(eq(aiConversations.id, msg.conversationId)).limit(1))[0];
@@ -578,7 +586,8 @@ if (action.type === "save_memory") {
     .returning();
   result = { plan: rows[0] };
 } else if (action.type === "create_artifact") {
-  const parsed = z.object({ kind: z.enum(["pdf", "handwritten_note", "mind_map", "image"]), title: z.string().min(1).max(120), body: z.string().min(1).max(20000), stickers: z.array(z.string()).max(2).optional() }).parse(payload);
+  const parsed = z.object({ kind: z.enum(["pdf", "handwritten_note", "mind_map", "image"]), title: z.string().min(1).max(120), body: z.string().min(1).max(20000), stickers: z.array(z.string()).max(2).optional(), crowding: z.object({ requestedCount: z.number().int().min(1).max(8), suggestedCount: z.number().int().min(2).max(10) }).passthrough().optional() }).parse(payload);
+  if (parsed.crowding && !body.artifactChoice) throw fail("AI_ARTIFACT_CHOICE_REQUIRED", { message: "內容比較多、放在原本張數會太擠，請先選：同意分成比較多張，或維持原本張數用長圖排版。" });
   // 產物種類以學生的話為準：AI 選錯（例如學生要圖片卻給 pdf）時，
   // 以學生最近一句話糾正，不直接照 AI 的 kind 生產。
   const lastUser = (await db.select({ content: aiMessages.content }).from(aiMessages).where(and(eq(aiMessages.conversationId, conv.id), eq(aiMessages.role, "user"))).orderBy(desc(aiMessages.createdAt)).limit(1))[0];
@@ -587,7 +596,7 @@ if (action.type === "save_memory") {
   const sourceText = await collectArtifactSourceText(conv.id, user.userId);
   let created;
   try {
-    created = await createAiArtifact({ userId: user.userId, conversationId: conv.id, messageId: msg.id, kind, title: parsed.title, body: parsed.body, stickers: parsed.stickers, isTranslationArtifact, sourceText, userText: lastUser?.content ?? "" });
+    created = await createAiArtifact({ userId: user.userId, conversationId: conv.id, messageId: msg.id, kind, title: parsed.title, body: parsed.body, stickers: parsed.stickers, isTranslationArtifact, sourceText, userText: lastUser?.content ?? "", artifactChoice: body.artifactChoice, crowding: parsed.crowding });
   } catch (error) {
     console.error("[ai/artifact] generation failed", {
       actionType: action.type,
@@ -623,7 +632,6 @@ if (action.type === "save_memory") {
     preview: isImageArtifact ? "" : artifact.preview,
     downloadable: true,
     openUrl: artifact.objectId ? `/api/files/${artifact.objectId}` : null,
-    studyCenterUrl: "/study?tab=visual-notes",
     stickers: artifactMeta.stickers ?? [],
     watermarked: artifactMeta.watermarked ?? false,
   };

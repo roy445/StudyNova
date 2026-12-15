@@ -118,6 +118,8 @@ export type RenderArtifactPdfOptions = {
   watermark?: boolean;
   /** AI 從貼圖目錄挑的貼圖（最多 2 張），放在第一頁標題區。 */
   stickers?: NoviStickerKind[];
+  /** 維持原本頁數時用長頁排版完整放完（頁高倍數），不縮字、不省略。 */
+  longPageFactor?: number;
 };
 
 export async function renderArtifactPdf(title: string, rawBody: string, options: RenderArtifactPdfOptions = {}): Promise<Buffer> {
@@ -158,8 +160,9 @@ export async function renderArtifactPdf(title: string, rawBody: string, options:
     const logoBytes = await loadLogoBytes();
     if (logoBytes) logoImage = await pdf.embedPng(logoBytes);
   }
-  let page = pdf.addPage([595, 842]);
-  let y = 800;
+  const pageHeight = 842 * Math.max(1, Math.min(8, options.longPageFactor ?? 1));
+  let page = pdf.addPage([595, pageHeight]);
+  let y = pageHeight - 42;
 
   /** 每頁右下角的淡淡 StudyNova 標誌浮水印（跟資料匯出 PDF 同一套做法）。 */
   let artifactPageNumber = 0;
@@ -355,7 +358,7 @@ export async function renderArtifactPdf(title: string, rawBody: string, options:
     const totalWidth = stickerKinds.length * stickerSize + (stickerKinds.length - 1) * stickerGap;
     const startX = 595 - margin - totalWidth;
     stickerKinds.forEach((kind, index) => {
-      drawSticker(kind, startX + index * (stickerSize + stickerGap), 800 - stickerSize);
+      drawSticker(kind, startX + index * (stickerSize + stickerGap), pageHeight - 42 - stickerSize);
     });
   }
 
@@ -445,7 +448,7 @@ function measureZoneItems(zones: ArtifactImageZone[]): MeasuredZoneItem[] {
 export function renderZonedNoteImages(
   title: string,
   zones: ArtifactImageZone[],
-  options: { maxPages?: number } = {},
+  options: { maxPages?: number; fitAll?: boolean } = {},
 ): { images: Buffer[]; omittedCount: number } {
   ensureCanvasFont();
   const cleanTitle = stripEmoji(title) || "StudyNova 重點整理";
@@ -456,7 +459,9 @@ export function renderZonedNoteImages(
   const zoneHeaderHeight = 84;
   const zoneGap = 28;
   // Wei 2026-12-15：沒說要幾張就只給 1 張，寧可做成長圖也不強制拆 3 張。
-  const pageHeightCap = maxPages === 1 ? 3600 : NOTE_IMAGE_MAX_HEIGHT;
+  // fitAll（學生不同意拆分、維持原本張數）：拉成長圖、字級不變，完整放完不省略。
+  const estimatedHeight = headerHeight + footerHeight + measured.reduce((sum, item) => sum + item.height, 0) + zones.length * (zoneHeaderHeight + zoneGap) + 80;
+  const pageHeightCap = options.fitAll ? Math.max(3600, Math.ceil(estimatedHeight / maxPages) + 200) : maxPages === 1 ? 3600 : NOTE_IMAGE_MAX_HEIGHT;
   const usable = pageHeightCap - headerHeight - footerHeight;
 
   type PageSegment = { zone: ArtifactImageZone; items: MeasuredZoneItem[]; continued: boolean };
@@ -629,7 +634,7 @@ export function renderZonedNoteImages(
 export function renderNoteImagesFromBody(
   title: string,
   body: string,
-  options: ParseArtifactImageZonesOptions & { maxPages?: number; wordLimit?: number | null; wordOnly?: boolean } = {},
+  options: ParseArtifactImageZonesOptions & { maxPages?: number; wordLimit?: number | null; wordOnly?: boolean; fitAll?: boolean } = {},
 ): { images: Buffer[]; zones: ArtifactImageZone[]; omittedCount: number } {
   let zones = parseArtifactImageZones(body, options);
   if (options.wordOnly) zones = zones.filter((zone) => zone.kind === "wordbank");
@@ -642,7 +647,7 @@ export function renderNoteImagesFromBody(
       return { ...zone, items };
     }).filter((zone) => zone.items.length);
   }
-  const rendered = renderZonedNoteImages(title, zones, { maxPages: options.maxPages ?? 1 });
+  const rendered = renderZonedNoteImages(title, zones, { maxPages: options.maxPages ?? 1, fitAll: options.fitAll });
   return { ...rendered, zones };
 }
 
@@ -671,19 +676,21 @@ export function renderNoteImageCanvas(title: string, items: string[]): Buffer {
 export function renderMindMapImageCanvas(title: string, items: string[]): Buffer {
   ensureCanvasFont();
   const cleanTitle = stripEmoji(title).slice(0, 22);
-  const cleanItems = items.map((item) => stripEmoji(collapseSplitDigits(item))).filter(Boolean).slice(0, 6);
-  const canvas = createCanvas(1400, 900);
+  const cleanItems = items.map((item) => stripEmoji(collapseSplitDigits(item))).filter(Boolean).slice(0, 24);
+  const canvasHeight = cleanItems.length > 6 ? 900 + Math.ceil((cleanItems.length - 6) / 2) * 300 : 900;
+  const canvas = createCanvas(1400, canvasHeight);
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, 1400, 900);
+  ctx.fillRect(0, 0, 1400, canvasHeight);
 
-  const coords: Array<[number, number]> = [[120, 150], [90, 450], [120, 760], [1280, 150], [1310, 450], [1280, 760]];
+  const baseCoords: Array<[number, number]> = [[120, 150], [90, 450], [120, 760], [1280, 150], [1310, 450], [1280, 760]];
+  const coords: Array<[number, number]> = cleanItems.map((_, i) => i < 6 ? baseCoords[i] : [i % 2 === 0 ? 120 : 1280, 760 + Math.ceil((i - 5) / 2) * 300] as [number, number]);
   ctx.strokeStyle = "#0b7a6b";
   ctx.lineWidth = 5;
   ctx.globalAlpha = 0.75;
   for (const [x, y] of coords.slice(0, cleanItems.length)) {
     ctx.beginPath();
-    ctx.moveTo(700, 450);
+    ctx.moveTo(700, canvasHeight / 2);
     ctx.lineTo(x, y);
     ctx.stroke();
   }
@@ -692,13 +699,13 @@ export function renderMindMapImageCanvas(title: string, items: string[]): Buffer
   ctx.fillStyle = "#fff3a6";
   ctx.strokeStyle = "#1e293b";
   ctx.beginPath();
-  ctx.ellipse(700, 450, 190, 70, 0, 0, Math.PI * 2);
+  ctx.ellipse(700, canvasHeight / 2, 190, 70, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.font = '34px "StudyNova CJK"';
   ctx.fillStyle = "#1e293b";
   ctx.textAlign = "center";
-  ctx.fillText(cleanTitle, 700, 462);
+  ctx.fillText(cleanTitle, 700, canvasHeight / 2 + 12);
   ctx.textAlign = "left";
 
   ctx.font = '20px "StudyNova CJK"';
