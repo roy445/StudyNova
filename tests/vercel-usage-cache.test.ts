@@ -14,8 +14,14 @@ const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), "utf8");
 describe("vercel usage: function bundle tracing", () => {
   const config = read("next.config.ts");
 
-  it("keeps broad tracing after the boundary-constants production 500", () => {
-    expect(config).toContain('"/*": FONT_AND_LOGO_FILES');
+  it("traces fonts only into the 3 entry routes, with no excludes", () => {
+    // 2026-12-15: Functions Storage 6.58/10GB. Narrowing includes alone is
+    // the single-variable change; excludes/.vercelignore broadening caused
+    // the 2026-12-14 boundary-constants production 500 together with it.
+    expect(config).toContain('"/api/v1/**": FONT_AND_LOGO_FILES');
+    expect(config).toContain('"/api/cron/queue-drain": FONT_AND_LOGO_FILES');
+    expect(config).toContain('"/api/fonts/cjk": ["./src/server/fonts/**/*"]');
+    expect(config).not.toContain('"/*": FONT_AND_LOGO_FILES');
     expect(config).not.toContain("outputFileTracingExcludes");
   });
 

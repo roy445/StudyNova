@@ -100,10 +100,21 @@ const PUBLIC_ASSET_CACHE = "public, max-age=86400, s-maxage=604800, stale-while-
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@napi-rs/canvas"],
   // 每週小考可能一次上傳多頁 PDF／圖片；避免 Next proxy 直接回應 413。
-  // HOTFIX 2026-12-14: production 500 boundary-constants after tracing
-  // narrowing. Restore original broad include, drop excludes.
+  // 2026-12-15 Functions Storage 6.58/10GB: narrow ONLY the includes to
+  // the 3 entry routes that read font/logo files from disk (API dispatcher
+  // incl. PDF export + AI image rendering + font health, queue-drain cron
+  // delegating to the same router, legacy font route). Do NOT re-add
+  // tracing excludes or broaden .vercelignore in the same change:
+  // on 2026-12-14 those three together caused the boundary-constants
+  // production 500, and this change must stay a single variable so a
+  // Preview deployment can prove it in isolation.
+  // NOTE: "/api/v1/[...path]" as a key does NOT match in practice
+  // (verified in local build nft traces 2026-12-15: font missing from
+  // the dispatcher function); "/api/v1/**" does.
   outputFileTracingIncludes: {
-    "/*": FONT_AND_LOGO_FILES,
+    "/api/v1/**": FONT_AND_LOGO_FILES,
+    "/api/cron/queue-drain": FONT_AND_LOGO_FILES,
+    "/api/fonts/cjk": ["./src/server/fonts/**/*"],
   },
   images: {
     // AVIF/WebP variants + a month of optimizer cache: brand/Novi images are
