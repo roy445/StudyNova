@@ -38,10 +38,10 @@ import { AI_SOLUTION_UPLOAD_FEATURE } from "../quota-policy";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
 import { ARTIFACT_STICKERS_ENABLED, parseStickerKinds, stripArtifactStickerMarkup } from "../novi-sticker-catalog";
 import { formatProfileBlock, loadNoviMemory, loadUserSettings, NOVI_MEMORY_KEYS } from "../novi-memory";
-import { detectNoviZones, isAdminDataRequest, noviSiteBrainPart, NOVI_ADMIN_REFUSAL_RULE, NOVI_SITE_BRAIN_RULE, NOVI_ZONES } from "../novi-site-brain";
+import { buildUnitVocabArtifact, detectNoviZones, extractVocabSearch, isAdminDataRequest, noviSiteBrainPart, NOVI_ADMIN_REFUSAL_RULE, NOVI_SITE_BRAIN_RULE, NOVI_ZONES } from "../novi-site-brain";
 import { noviStatus, type NoviStatus } from "@/lib/novi-status";
 import { noviStatusStream } from "../novi-status-stream";
-import { artifactBodyRules, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, detectNoviOutputIntent, enforceNoviOutputIntent, isLongFormChatRequest, isTranslationArtifactRequest, pageContextPart, PAGE_CONTEXT_OFF_HINT, PAGE_CONTEXT_RULE } from "../ai-chat-rules";
+import { artifactBodyRules, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, detectNoviOutputIntent, enforceNoviOutputIntent, isLongFormChatRequest, isTranslationArtifactRequest, normalizeArtifactKind, pageContextPart, PAGE_CONTEXT_OFF_HINT, PAGE_CONTEXT_RULE } from "../ai-chat-rules";
 const MODES = {
   teacher: "學習教練模式：像一位有耐心的台灣國高中學習教練，先確認學生理解程度，再一步步教學。",
   solve: "解題模式：完整寫出解題步驟與最後答案，指出常見錯誤。",
@@ -327,6 +327,39 @@ if (localMatch) await recordModerationViolation(moderationParams, localMatch, "l
 const classifierPromise = classifyUserContent(moderationParams);
 await consumeFeature(user.userId, body.featureKey);
 const [insertedUser] = await db.insert(aiMessages).values({ conversationId: conv.id, role: "user", content: body.content }).returning({ id: aiMessages.id });
+// 單元全部單字做圖/PDF：伺服器直接抓全部單字組產物，不經模型列字。
+// 模型列字會截斷、叫學生說「繼續」、漏字；這裡直接給同意卡（風格照學生說的）。
+{
+  const unitIntent = detectNoviOutputIntent(body.content);
+  const wantsAllUnitWords = unitIntent.wantsArtifact && !unitIntent.requestedWordCount
+    && extractVocabSearch(body.content).unitNo !== null
+    && /全部|所有|全|單字|vocab|words?/i.test(body.content);
+  if (wantsAllUnitWords) {
+    const classifiedUnit = await classifierPromise;
+    if (classifiedUnit.match) {
+      if (insertedUser?.id) await db.delete(aiMessages).where(eq(aiMessages.id, insertedUser.id));
+      await recordModerationViolation(moderationParams, classifiedUnit.match, classifiedUnit.detector);
+    }
+    emit(noviStatus("viewing_zone", "單字總匯"));
+    const unitArtifact = await buildUnitVocabArtifact(body.content).catch(() => null);
+    if (unitArtifact) {
+      const kind = unitIntent.wantsPdf && !unitIntent.wantsImage ? "pdf" : unitIntent.kind === "mind_map" ? "mind_map" : "handwritten_note";
+      const enforcedUnit = enforceNoviOutputIntent({
+        userText: body.content,
+        reply: "好，我先列出來給你確認，你同意我再生成。",
+        action: { type: "create_artifact", payload: { kind, title: unitArtifact.title, body: unitArtifact.body }, preview: `${unitArtifact.title}，共 ${unitArtifact.count} 個單字全部放進去` },
+      });
+      const [insertedUnit] = await db.insert(aiMessages).values({
+        conversationId: conv.id, role: "assistant", content: enforcedUnit.reply,
+        importance: "normal",
+        action: enforcedUnit.action ? (enforcedUnit.action as Record<string, unknown>) : null,
+        actionStatus: enforcedUnit.action ? "pending" : "none",
+      }).returning();
+      await db.update(aiConversations).set({ updatedAt: new Date() }).where(eq(aiConversations.id, conv.id));
+      return { message: { id: insertedUnit.id, conversationId: insertedUnit.conversationId, role: insertedUnit.role, content: insertedUnit.content, importance: insertedUnit.importance, action: insertedUnit.action, actionStatus: insertedUnit.actionStatus, createdAt: insertedUnit.createdAt } };
+    }
+  }
+}
 if (body.pageContext && conv.allowContext.includes("page")) emit(noviStatus("viewing_page"));
 const requestedZones = detectNoviZones(body.content);
 if (requestedZones.length) {
@@ -468,6 +501,13 @@ return {
 };
 }
 
+/** AI action payload 驗證失敗只給白話，不把 zod 原始訊息丟給學生。 */
+function parseActionPayload<T>(schema: z.ZodType<T>, payload: unknown): T {
+  const r = schema.safeParse(payload);
+  if (!r.success) throw fail("REQ_VALIDATION", { message: "Novi 這次提供的內容不完整，請再說一次。" });
+  return r.data;
+}
+
 async function handleAiMessageAction(ctx: Ctx, emit: NoviEmit): Promise<unknown> {
 const user = ctx.requireUser();
 const body = await ctx.json(z.object({ confirm: z.boolean(), artifactChoice: z.enum(["split", "original"]).optional(), artifactStyle: z.string().max(40).optional() }));
@@ -490,11 +530,11 @@ if (action.type === "create_artifact") {
 }
 let result: Record<string, unknown> = {};
 if (action.type === "save_memory") {
-  const parsed = z.object({ key: z.enum(NOVI_MEMORY_KEYS), value: z.string().trim().min(1).max(400) }).parse(payload);
+  const parsed = parseActionPayload(z.object({ key: z.enum(NOVI_MEMORY_KEYS), value: z.string().trim().min(1).max(400) }), payload);
   const rows = await db.insert(aiMemory).values({ userId: user.userId, key: parsed.key, value: parsed.value, scope: "profile", sourceType: "user", sourceId: conv.id, confidence: 90, consentStatus: "active", lastUsedAt: new Date() }).onConflictDoUpdate({ target: [aiMemory.userId, aiMemory.key], set: { value: parsed.value, scope: "profile", sourceType: "user", sourceId: conv.id, confidence: 90, consentStatus: "active", deletedAt: null, lastUsedAt: new Date(), updatedAt: new Date() } }).returning({ id: aiMemory.id, key: aiMemory.key, value: aiMemory.value });
   result = { memory: rows[0], preview: "已加入全站 Novi 記憶；之後的對話可使用這項偏好。" };
 } else if (action.type === "create_task") {
-  const parsed = z.object({ title: z.string().min(1).max(120), detail: z.string().max(1000).optional() }).parse(payload);
+  const parsed = parseActionPayload(z.object({ title: z.string().min(1).max(120), detail: z.string().max(1000).optional() }), payload);
   const rows = await db.insert(tasks).values({ userId: user.userId, title: parsed.title, detail: parsed.detail ?? "", source: "ai" }).returning();
   result = { task: rows[0] };
 } else if (action.type === "create_note") {
@@ -538,7 +578,7 @@ if (action.type === "save_memory") {
   const folderPolicy = await getAiPolicy("ai_folder_creation");
   if (folderPolicy?.enabled === false) throw fail("AI_ACTION_UNSUPPORTED", { message: "管理員目前停用 AI 建立資料夾功能。" });
   if (folderPolicy?.proOnly && !(await isProUser(user.userId))) throw fail("QUOTA_PRO_REQUIRED", { message: "AI 建立資料夾目前為 Nova Pro 專屬功能。" });
-  const parsed = z.object({ name: z.string().min(1).max(80), vocabularyIds: z.array(z.string().uuid()).max(500).default([]) }).parse(payload);
+  const parsed = parseActionPayload(z.object({ name: z.string().min(1).max(80), vocabularyIds: z.array(z.string().uuid()).max(500).default([]) }), payload);
   const name = parsed.name.trim();
   if (!name) throw fail("REQ_VALIDATION", { message: "資料夾名稱不可空白。" });
   const created = await db.insert(vocabularyFolders).values({ userId: user.userId, name }).onConflictDoNothing({ target: [vocabularyFolders.userId, vocabularyFolders.name] }).returning();
@@ -546,15 +586,14 @@ if (action.type === "save_memory") {
   if (!folder) throw fail("SYS_DB_UNAVAILABLE", { message: "無法建立或讀取單字資料夾，請稍後重試。", details: { stage: "ai_action.vocabulary_folder_upsert", table: "vocabulary_folders" } });
   result = { folder, added: 0, alreadyExisted: !created[0], preview: created[0] ? `已建立「${folder.name}」資料夾，接著可從我的單字批次加入內容。` : `已存在「${folder.name}」資料夾，已為你開啟。` };
 } else if (action.type === "create_quiz") {
-  const parsed = z
+  const parsed = parseActionPayload(z
     .object({
       subject: z.string().min(1).max(20),
       topic: z.string().max(80).default(""),
       count: z.number().int().min(1).max(10).default(5),
       difficulty: z.enum(["easy", "normal", "hard", "exam", "advanced"]).default("normal"),
       sourceText: z.string().max(12000).default(""),
-    })
-    .parse(payload);
+    }), payload);
   if (parsed.sourceText.trim().length < 20) throw fail("REQ_CONTENT_TOO_SHORT", { message: "Novi 提供的教材內容不足，無法建立測驗" });
   await consumeFeature(user.userId, "ai_practice");
   const ids = await generateQuestions({
@@ -574,9 +613,8 @@ if (action.type === "save_memory") {
   result = { quiz: rows[0] };
 } else if (action.type === "update_plan") {
   if (!conv.allowContext.includes("plan")) throw fail("AI_ACTION_SCOPE_REQUIRED", { message: "修改讀書計畫前，請先在對話上方開啟「讀書計畫」授權，Novi 才能讀取並修改今天的計畫。" });
-  const parsed = z
-    .object({ blocks: z.array(z.object({ subject: z.string().min(1).max(20), minutes: z.number().int().min(5).max(240), focus: z.string().max(120).default("") })).min(1).max(6) })
-    .parse(payload);
+  const parsed = parseActionPayload(z
+    .object({ blocks: z.array(z.object({ subject: z.string().min(1).max(20), minutes: z.number().int().min(5).max(240), focus: z.string().max(120).default("") })).min(1).max(6) }), payload);
   const date = todayStr();
   const blocks = parsed.blocks.map((b) => ({ ...b, done: false }));
   const total = blocks.reduce((a, b) => a + b.minutes, 0);
@@ -587,7 +625,9 @@ if (action.type === "save_memory") {
     .returning();
   result = { plan: rows[0] };
 } else if (action.type === "create_artifact") {
-  const parsed = z.object({ kind: z.enum(["pdf", "handwritten_note", "mind_map", "image"]), title: z.string().min(1).max(120), body: z.string().min(1).max(20000), stickers: z.array(z.string()).max(2).optional(), crowding: z.object({ requestedCount: z.number().int().min(1).max(8), suggestedCount: z.number().int().min(2).max(10) }).passthrough().optional() }).parse(payload);
+  const artifactParsed = z.object({ kind: z.enum(["pdf", "handwritten_note", "mind_map", "image"]), title: z.string().min(1).max(120), body: z.string().min(1).max(20000), stickers: z.array(z.string()).max(2).optional(), crowding: z.object({ requestedCount: z.number().int().min(1).max(8), suggestedCount: z.number().int().min(2).max(10) }).passthrough().optional() }).safeParse({ ...payload, kind: normalizeArtifactKind(payload.kind), title: typeof payload.title === "string" && payload.title.trim() ? payload.title.slice(0, 120) : "Novi 重點整理", body: typeof payload.body === "string" ? payload.body.slice(0, 20000) : payload.body });
+  if (!artifactParsed.success) throw fail("REQ_VALIDATION", { message: "生成內容不完整，請再跟 Novi 說一次要做什麼。" });
+  const parsed = artifactParsed.data;
   if (parsed.crowding && !body.artifactChoice) throw fail("AI_ARTIFACT_CHOICE_REQUIRED", { message: "內容比較多、放在原本張數會太擠，請先選：同意分成比較多張，或維持原本張數用長圖排版。" });
   // 產物種類以學生的話為準：AI 選錯（例如學生要圖片卻給 pdf）時，
   // 以學生最近一句話糾正，不直接照 AI 的 kind 生產。

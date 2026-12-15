@@ -27,7 +27,7 @@ export function noviStatusStream(run: (emit: (status: NoviStatus) => void) => Pr
           send("error", { code: err.code, message: err.message, hint: err.hint, requestId: err.requestId, details: err.details, docs: `/faq?code=${encodeURIComponent(err.code)}` });
         } else {
           console.error("[novi-status-stream] failed", err);
-          send("error", { code: "SN-SYS-9901", message: err instanceof Error ? err.message : "未知錯誤", hint: "請稍後再試。", docs: "/faq?code=SN-SYS-9901" });
+          send("error", { code: "SN-SYS-9901", message: "系統發生錯誤，請稍後再試", hint: "請稍後再試。", docs: "/faq?code=SN-SYS-9901" });
         }
       } finally {
         closed = true;

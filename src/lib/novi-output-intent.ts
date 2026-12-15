@@ -142,6 +142,17 @@ export function assessArtifactCrowding(params: { body: string; kind: string; req
   };
 }
 
+/** 模型常把風格/同義詞塞進 kind（doodle、塗鴉、handwritten、mindmap…），
+ * 執行前一律正規化，絕不讓學生看到 invalid_value 這種原始驗證錯誤。 */
+export type NormalizedArtifactKind = "pdf" | "handwritten_note" | "mind_map" | "image";
+export function normalizeArtifactKind(raw: unknown): NormalizedArtifactKind {
+  const k = String(raw ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (["pdf","document","file","文件","檔案"].includes(k) || k.includes("pdf")) return "pdf";
+  if (["mind_map","mindmap","mind_map_image","心智圖","思維導圖"].includes(k) || k.includes("mind")) return "mind_map";
+  // image 與所有風格名（塗鴉/手寫/漫畫/黑板…）都是圖片產物
+  return "handwritten_note";
+}
+
 const SHORT_DOING_REPLY = "好，我先列出來給你確認，你同意我再生成。";
 const IMAGE_OFFER = "需要我把重點做成分區圖片嗎？";
 
@@ -195,6 +206,9 @@ export function enforceNoviOutputIntent<T extends NoviActionLike>(params: {
     if (!reply.includes("圖片")) reply = `${reply.trim()}\n\n${IMAGE_OFFER}`;
   }
 
+  if (action?.type === "create_artifact" && action.payload) {
+    action = { ...action, payload: { ...action.payload, kind: normalizeArtifactKind(action.payload.kind) } } as T;
+  }
   if (action?.type === "create_artifact" && !(action.payload as Record<string, unknown> | undefined)?.crowding) attachCrowding();
   if (action?.type === "create_artifact") attachStyle();
   return { reply, action, intent };

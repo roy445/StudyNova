@@ -12,7 +12,7 @@
  */
 
 import { detectNoviOutputIntent } from "@/lib/novi-output-intent";
-export { detectNoviOutputIntent, enforceNoviOutputIntent } from "@/lib/novi-output-intent";
+export { detectNoviOutputIntent, enforceNoviOutputIntent, normalizeArtifactKind } from "@/lib/novi-output-intent";
 export type { NoviOutputIntent, NoviOutputIntentKind } from "@/lib/novi-output-intent";
 
 /** 翻譯規則：整篇翻完，不加前言、摘要、解說或分段「未完待續」。 */
@@ -99,7 +99,7 @@ export function isLongFormChatRequest(content: string): boolean {
  * 再一次給檔案；要求明確時直接做、不跳確認框；要求不清楚時用文字問清楚。
  */
 const ARTIFACT_KIND_RULES =
-  "kind 必須跟學生說的格式一致：學生說「圖片」「手寫」「手繪」「做成圖片」時 kind 只能是 handwritten_note，絕對不可以用 pdf；說「心智圖」時 kind 是 mind_map；只有學生明確說「PDF」「檔案」時才用 pdf。系統會先顯示預覽，學生點「同意生成」才執行，點「不要」就不生成。";
+  "kind 只能是 pdf／handwritten_note／mind_map／image 四個值之一，風格（塗鴉／手寫／漫畫等）不是 kind、不要塞進 kind；kind 必須跟學生說的格式一致：學生說「圖片」「手寫」「手繪」「做成圖片」時 kind 只能是 handwritten_note，絕對不可以用 pdf；說「心智圖」時 kind 是 mind_map；只有學生明確說「PDF」「檔案」時才用 pdf。系統會先顯示預覽，學生點「同意生成」才執行，點「不要」就不生成。";
 
 const ARTIFACT_TRANSLATION_MODE_RULE =
   "翻譯做成檔案模式（學生明確要求把整篇翻譯做成 PDF／檔案）：body 必須是該篇文章的完整譯文，一段對一段，一句都不能漏；不要寫摘要、不要寫重點整理、不要寫文章主題、不要加前言。譯文只放在 body 裡，reply 只寫「好，我先列出來給你確認，你同意我再生成。」，不要在 reply 裡重複譯文，也不要寫「沒問題」「已經幫妳生成了」「請確認」「囉」這類話。標題用文章名稱加「翻譯」，不要寫「重點整理」。譯文後面一定要加單字區、文法結構和易混淆（見下面規則）。";

@@ -101,10 +101,38 @@ describe("Novi artifact style + one-image preference (Wei 2026-12-15 23:29)", ()
     expect(card.indexOf("⬇ 下載")).toBeLessThan(card.indexOf("<img src={imageUrl} alt={title} className=\"mx-auto"));
     for (const f of ["src/app/(app)/ai/page.tsx", "src/components/NoviFloatingChat.tsx"]) {
       const s = readFileSync(f, "utf8");
-      expect(s).toContain("ArtifactStyleChips");
-      expect(s).toContain("artifactStyle");
+      expect(s).not.toContain("ArtifactStyleChips");
+      expect(s).not.toContain("artifactStyle");
       expect(s).not.toContain("生成手寫重點／心智圖／PDF");
       expect(s).toContain('m.action.type === "create_artifact" ? "mt-2 text-xs"');
     }
+  });
+});
+
+describe("artifact kind normalization (invalid_value regression)", () => {
+  it("normalizes synonyms and style names, never throws", async () => {
+    const { normalizeArtifactKind } = await import("@/lib/novi-output-intent");
+    for (const k of ["doodle","塗鴉","handwritten","handwriting","image","png","note","comic","chalkboard","unknown_x","",null,undefined,42])
+      expect(normalizeArtifactKind(k)).toBe("handwritten_note");
+    expect(normalizeArtifactKind("mindmap")).toBe("mind_map");
+    expect(normalizeArtifactKind("mind-map")).toBe("mind_map");
+    expect(normalizeArtifactKind("心智圖")).toBe("mind_map");
+    expect(normalizeArtifactKind("PDF")).toBe("pdf");
+    expect(normalizeArtifactKind("document")).toBe("pdf");
+  });
+  it("enforce normalizes stored action kind and keeps handwritten style line", () => {
+    const out = enforceNoviOutputIntent({ userText: "Unit10全部單字用手寫風格生成圖片", reply: "x",
+      action: { type: "create_artifact", payload: { kind: "doodle", title: "t", body: "· a：甲" }, preview: "生成" } });
+    expect((out.action?.payload as { kind: string }).kind).toBe("handwritten_note");
+    expect(out.action?.preview).toContain("風格：手寫");
+    expect(out.action?.preview).not.toContain("預設薄荷");
+  });
+  it("server fetches all unit words without model listing", () => {
+    const routes = readFileSync("src/server/routes/ai-routes.ts", "utf8");
+    const brain = readFileSync("src/server/novi-site-brain.ts", "utf8");
+    expect(routes).toContain("buildUnitVocabArtifact(body.content)");
+    expect(brain).toContain("export async function buildUnitVocabArtifact");
+    expect(routes).toContain("normalizeArtifactKind(payload.kind)");
+    expect(routes).not.toContain("}).parse(payload)");
   });
 });

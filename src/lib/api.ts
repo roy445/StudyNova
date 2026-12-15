@@ -319,7 +319,11 @@ export function useAsyncAction<TArgs extends unknown[], TResult>(fn: (...args: T
 
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiRequestError) return err.display;
-  if (err instanceof Error) return err.message;
+  if (err instanceof Error) {
+    // 原始驗證/程式錯誤（zod JSON、invalid_value 等）不直接丟給學生看。
+    if (/invalid_value|invalid_type|\[\s*\{|ZodError|expected one of/i.test(err.message)) return "系統發生錯誤，請稍後再試（SN-SYS-9901）";
+    return err.message;
+  }
   return "發生未知錯誤（SN-SYS-9901）";
 }
 

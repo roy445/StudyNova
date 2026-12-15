@@ -307,8 +307,8 @@ export async function handleApiRequest(req: Request, pathSegments: string[]): Pr
         const parsed = schema.safeParse(raw);
         if (!parsed.success) {
           throw fail("REQ_VALIDATION", {
-            message: parsed.error.issues.map((i) => `${i.path.join(".") || "欄位"}：${i.message}`).join("；"),
-            details: parsed.error.issues.map((i) => ({ field: i.path.join(".") || "root", message: i.message })),
+            message: "送出的內容不完整或格式不正確，請檢查後再試一次。",
+            details: { fields: parsed.error.issues.map((i) => i.path.join(".") || "root") },
           });
         }
         return parsed.data;

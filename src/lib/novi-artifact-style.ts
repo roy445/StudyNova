@@ -148,6 +148,6 @@ export function parseArtifactStyle(userText: string): ArtifactStyle {
 
 export function artifactStyleLine(style: ArtifactStyle): string {
   return style.ids.includes("default")
-    ? "風格：預設薄荷（想換可以在訊息裡說，例如手寫、塗鴉、漫畫、黑板、霓虹）"
+    ? "風格：預設薄荷"
     : `風格：${style.label}${style.promptText ? `（依你說的「${style.promptText}」）` : ""}`;
 }

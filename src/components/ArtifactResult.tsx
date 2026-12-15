@@ -238,22 +238,3 @@ export function ArtifactImageGallery({
     </div>
   );
 }
-
-/** 同意卡上的風格快選（可選）：不選就用提示詞風格或預設，不另外問。 */
-export const ARTIFACT_STYLE_CHIPS = ["預設", "手寫", "塗鴉", "極簡", "粉彩", "可愛", "深色", "霓虹", "復古", "森系", "海洋", "星空", "漫畫", "水彩", "黑板", "雜誌", "高級", "運動"] as const;
-export function ArtifactStyleChips({ value, onChange }: { value: string | null; onChange: (style: string | null) => void }) {
-  return (
-    <span className="mt-2 flex flex-wrap items-center gap-1.5">
-      <span className="text-[11px] font-bold text-[#0B7A6B]">風格（可自調）</span>
-      {ARTIFACT_STYLE_CHIPS.map((chip) => {
-        const selected = chip === "預設" ? value === null : value === chip;
-        return (
-          <button key={chip} type="button" aria-pressed={selected} onClick={() => onChange(chip === "預設" ? null : chip)}
-            className={`min-h-8 rounded-full border px-3 text-xs font-bold ${selected ? "border-[#0E9F8A] bg-[#0E9F8A] text-white" : "border-[#0E9F8A]/40 bg-white text-[#0B7A6B]"}`}>
-            {chip}
-          </button>
-        );
-      })}
-    </span>
-  );
-}

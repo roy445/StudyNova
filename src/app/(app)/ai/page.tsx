@@ -8,7 +8,7 @@ import { ApiRequestError, apiDelete, apiGet, apiPatch, apiPost, apiPostStream, e
 import { ChatRichText } from "@/components/ChatRichText";
 import { MAX_AI_SOLUTION_FILES, uploadAiSolutionFiles } from "@/lib/ai-solution-upload";
 import { NoviSticker } from "@/components/NoviStickers";
-import { ArtifactImageGallery, ArtifactStyleChips, ArtifactPreviewText, getArtifactView } from "@/components/ArtifactResult";
+import { ArtifactImageGallery, ArtifactPreviewText, getArtifactView } from "@/components/ArtifactResult";
 
 type Conversation = { id: string; title: string; mode: string; archived: boolean; allowContext: string[]; contextMaterialId: string | null; updatedAt: string; contextIds?: string[]; attachments?: Array<{ id: string; originalName: string; status: string; uploadBatch: number }> };
 type Message = { id: string; conversationId?: string; role: string; content: string; attachment?: { name: string; previewUrl: string }; importance?: "normal" | "important" | "critical" | string; action: { type: string; preview?: string; payload?: Record<string, unknown> } | null; actionStatus: string; createdAt: string };
@@ -96,7 +96,6 @@ export default function AiPage() {
   const [attachment, setAttachment] = useState<{ contextId: string; name: string; previewUrl: string } | null>(null);
   const [attachments, setAttachments] = useState<Array<{ contextId: string; name: string; previewUrl?: string; status?: string; detectedSubject?: string }>>([]);
   const [actionStage, setActionStage] = useState<{ messageId: string; label: string; type: string } | null>(null);
-  const [artifactStyleByMessage, setArtifactStyleByMessage] = useState<Record<string, string | null>>({});
   const [failedActions, setFailedActions] = useState<Record<string, string>>({});
   const workspaceOpened = useRef(false);
   const [solutionResult, setSolutionResult] = useState<{ reply?: string; hint?: string; steps?: string[]; answer?: string; needsCrop?: boolean; mode?: string } | null>(null);
@@ -339,7 +338,7 @@ export default function AiPage() {
       return next;
     });
     try {
-      const applied = await apiPostStream<{ result?: { downloadable?: boolean; openUrl?: string | null; preview?: string; stickers?: string[]; watermarked?: boolean } }>(`/ai/messages/${messageId}/action`, { confirm: true, ...(artifactChoice ? { artifactChoice } : {}), ...(artifactStyleByMessage[messageId] ? { artifactStyle: artifactStyleByMessage[messageId] } : {}) }, (status) => setActionStage((current) => current ? { ...current, label: status.label } : current));
+      const applied = await apiPostStream<{ result?: { downloadable?: boolean; openUrl?: string | null; preview?: string; stickers?: string[]; watermarked?: boolean } }>(`/ai/messages/${messageId}/action`, { confirm: true, ...(artifactChoice ? { artifactChoice } : {}),  }, (status) => setActionStage((current) => current ? { ...current, label: status.label } : current));
       setMessages((m) => m.map((x) => (x.id === messageId ? { ...x, actionStatus: "applied", action: applied.result && x.action ? { ...x.action, payload: { ...(x.action.payload ?? {}), ...applied.result } } : x.action } : x)));
       if (action?.type === "create_material" || action?.type === "create_note") await materials.reload();
     } catch (err) {
@@ -531,7 +530,7 @@ export default function AiPage() {
                         ) : m.actionStatus === "rejected" ? (
                           <div className="flex flex-wrap items-center gap-2"><Badge tone="muted">已拒絕</Badge></div>
                         ) : (
-                          <>{m.action.type === "create_artifact" && <ArtifactStyleChips value={artifactStyleByMessage[m.id] ?? null} onChange={(style) => setArtifactStyleByMessage((cur) => ({ ...cur, [m.id]: style }))} />}<span className="mt-1.5 flex flex-wrap gap-2">{(() => { const crowding = (m.action.payload as { crowding?: { options?: Array<{ id: "split" | "original"; label: string }> } } | undefined)?.crowding; return crowding?.options?.length ? crowding.options.map((o) => <Button key={o.id} size="sm" variant={o.id === "split" ? undefined : "ghost"} onClick={() => void executeAction(m.id, m.action, o.id)}>{o.label}</Button>) : <Button size="sm" onClick={() => void executeAction(m.id, m.action)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button>; })()}<Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要生成</Button></span></>
+                          <><span className="mt-1.5 flex flex-wrap gap-2">{(() => { const crowding = (m.action.payload as { crowding?: { options?: Array<{ id: "split" | "original"; label: string }> } } | undefined)?.crowding; return crowding?.options?.length ? crowding.options.map((o) => <Button key={o.id} size="sm" variant={o.id === "split" ? undefined : "ghost"} onClick={() => void executeAction(m.id, m.action, o.id)}>{o.label}</Button>) : <Button size="sm" onClick={() => void executeAction(m.id, m.action)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button>; })()}<Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要生成</Button></span></>
                         )}
                       </div>
                     )}

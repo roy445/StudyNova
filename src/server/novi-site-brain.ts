@@ -325,3 +325,54 @@ part = `${part.slice(0, MAX_PART_CHARS)}\n（專區內容很長，以上是前�
 }
 return part? { part: `\n${part}`, zones}: null;
 }
+
+/** 學生要某單元「全部單字」做成圖片/PDF 時，伺服器直接抓全部單字組 body，
+ * 不經模型列字（模型會截斷、叫學生說繼續、還可能漏字或編字）。 */
+export async function buildUnitVocabArtifact(content: string): Promise<{ unitNo: number; title: string; body: string; count: number } | null> {
+  const { unitNo } = extractVocabSearch(content);
+  if (unitNo === null) return null;
+  const sets = await db.select().from(examVocabularySets)
+    .where(and(eq(examVocabularySets.enabled, true), eq(examVocabularySets.published, true)))
+    .orderBy(asc(examVocabularySets.sortOrder), asc(examVocabularySets.createdAt)).limit(30);
+  if (!sets.length) return null;
+  const units = await db.select().from(examVocabularyUnits)
+    .where(and(inArray(examVocabularyUnits.setId, sets.map((s) => s.id)), eq(examVocabularyUnits.enabled, true)))
+    .orderBy(asc(examVocabularyUnits.sortOrder), asc(examVocabularyUnits.createdAt));
+  const matched = units.filter((u) => {
+    if (unitTitleNumber(u.title) === unitNo) return true;
+    if (unitTitleNumber(u.title) !== null) return false;
+    const siblings = units.filter((x) => x.setId === u.setId);
+    return siblings.indexOf(u) + 1 === unitNo;
+  });
+  if (!matched.length) return null;
+  const rows = await db.select({
+    word: examVocabularyItems.word, meaning: examVocabularyItems.meaning,
+    partOfSpeech: examVocabularyItems.partOfSpeech, phonetic: examVocabularyItems.phonetic,
+    phrase: examVocabularyItems.phrase, phraseMeaning: examVocabularyItems.phraseMeaning,
+    example: examVocabularyItems.example, exampleZh: examVocabularyItems.exampleZh,
+    metadata: examVocabularyItems.metadata,
+    setTitle: examVocabularySets.title, unitTitle: examVocabularyUnits.title,
+  }).from(examVocabularyItems)
+    .innerJoin(examVocabularySets, eq(examVocabularyItems.setId, examVocabularySets.id))
+    .innerJoin(examVocabularyUnits, eq(examVocabularyItems.unitId, examVocabularyUnits.id))
+    .where(and(eq(examVocabularySets.enabled, true), eq(examVocabularySets.published, true),
+      eq(examVocabularyUnits.enabled, true), inArray(examVocabularyUnits.id, matched.map((u) => u.id))))
+    .orderBy(asc(examVocabularySets.sortOrder), asc(examVocabularyUnits.sortOrder), asc(examVocabularyItems.sortOrder), asc(examVocabularyItems.word));
+  if (!rows.length) return null;
+  const wantsExample = /例句|example/i.test(content);
+  const wantsSupplement = /補充|搭配|用法/.test(content);
+  const lines = rows.map((r) => {
+    const meta = (r.metadata ?? {}) as Record<string, unknown>;
+    const supplement = typeof meta.importantInfo === "string" ? meta.importantInfo.trim() : "";
+    let line = `· ${r.word}${r.phonetic ? ` ${r.phonetic}` : ""}${r.partOfSpeech ? ` (${r.partOfSpeech})` : ""}：${r.meaning}`;
+    if (r.phrase) line += `（片語：${r.phrase}${r.phraseMeaning ? ` ${r.phraseMeaning}` : ""}）`;
+    if (wantsSupplement && supplement) line += `（補充：${supplement}）`;
+    if (wantsExample && r.example) line += `（例句：${r.example}${r.exampleZh ? ` ${r.exampleZh}` : ""}）`;
+    return line;
+  });
+  return {
+    unitNo, count: rows.length,
+    title: `Unit ${unitNo} 全部單字（${rows.length} 個）`,
+    body: `## WordBank 單字區\n${lines.join("\n")}`,
+  };
+}
