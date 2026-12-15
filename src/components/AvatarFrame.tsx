@@ -421,7 +421,9 @@ function Decorations({ code }: { code: string }) {
 }
 
 /**
- * 精緻頭像框：外框總尺寸固定等於 size，內層頭像縮小到約 80%。
+ * 精緻頭像框：外框總尺寸固定等於 size，內層頭像縮小到 72%
+ * （半徑 43.2/120），裝飾 SVG 再用遮罩挖空中心半徑 44 的圓——
+ * Wei 2026-12-15：框與裝飾不能蓋住原頭像，任何尺寸都保證頭像完整可見。
  * 低價靜態金屬琺瑯環（少裝飾、單一主題），高價才有動態裝飾；
  * 排行榜專屬框維持原設計。裝飾不撐大導覽列／排行榜列高。
  */
@@ -434,6 +436,7 @@ export function AvatarFrame({ frameCode, size = 40, children, className = "" }: 
   const badgeSize = Math.max(14, Math.round(size * 0.38));
   const [light, mid, deep, accent] = RING[frame.code] ?? ["#d1fae5", "#34d399", "#047857", "#065f46"];
   const gradId = `avatar-frame-${frame.code}-${rawId}`;
+  const maskId = `avatar-frame-mask-${frame.code}-${rawId}`;
   return (
     <span
       className={`avatar-frame avatar-frame-${frame.code} relative inline-grid shrink-0 place-items-center ${className}`}
@@ -446,9 +449,13 @@ export function AvatarFrame({ frameCode, size = 40, children, className = "" }: 
       title={frame.name}
       aria-label={`頭像框：${frame.name}`}
     >
-      <span className="grid place-items-center" style={{ transform: "scale(0.8)", display: "grid", placeItems: "center", justifyContent: "center", alignContent: "center", position: "absolute", inset: 0 }}>{children}</span>
+      <span className="grid place-items-center" style={{ transform: "scale(0.72)", display: "grid", placeItems: "center", justifyContent: "center", alignContent: "center", position: "absolute", inset: 0 }}>{children}</span>
       <svg aria-hidden="true" viewBox="0 0 120 120" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible drop-shadow-sm" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible", pointerEvents: "none" }}>
         <defs>
+          <mask id={maskId} maskUnits="userSpaceOnUse" x="-30" y="-30" width="180" height="180">
+            <rect x="-30" y="-30" width="180" height="180" fill="#ffffff" />
+            <circle cx="60" cy="60" r="44" fill="#000000" />
+          </mask>
           <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor={light} />
             <stop offset="38%" stopColor={mid} />
@@ -456,6 +463,7 @@ export function AvatarFrame({ frameCode, size = 40, children, className = "" }: 
             <stop offset="100%" stopColor={accent} />
           </linearGradient>
         </defs>
+        <g mask={`url(#${maskId})`}>
         <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(30,41,59,0.22)" strokeWidth="10" />
         <circle cx="60" cy="60" r="51" fill="none" stroke="#ffffff" strokeWidth="8.5" />
         <circle cx="60" cy="60" r="51" fill="none" stroke={`url(#${gradId})`} strokeWidth="6.5" />
@@ -488,6 +496,7 @@ export function AvatarFrame({ frameCode, size = 40, children, className = "" }: 
         {(frame.source === "weekly_top3" || (frame.source !== "chest" && frame.animationTier >= 3)) && (
           <path className="avatar-motion-shine" d="M22 88a54 54 0 0 1 76-64" fill="none" stroke="#ffffff" strokeWidth="5" strokeLinecap="round" opacity="0.55" />
         )}
+        </g>
       </svg>
       {badge && (
         <span
@@ -495,8 +504,8 @@ export function AvatarFrame({ frameCode, size = 40, children, className = "" }: 
           className="avatar-frame-badge absolute -bottom-1 -right-1 grid place-items-center rounded-full border-2 border-white font-black text-white shadow"
           style={{
             position: "absolute",
-            right: -4,
-            bottom: -4,
+            right: -Math.round(badgeSize * 0.45),
+            bottom: -Math.round(badgeSize * 0.45),
             display: "grid",
             placeItems: "center",
             justifyContent: "center",

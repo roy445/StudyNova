@@ -315,7 +315,7 @@ export const routes: RouteDef[] = [
       ? perQuestion.map((row) => postExamItem(row, questionById.get(row.questionId), null))
       : null;
     const analysisQuota = hub.allowScoreAnalysis ? await postExamQuota(user.userId) : null;
-    const novaReward = await grantPaperCompletionReward({ userId: user.userId, paperTitle: hub.name, answered: answeredCount, percentage: total ? Math.round((score / total) * 100) : 0, priorCompletions: priorRows[0]?.c ?? 0, attemptKey: `paper:${body.sessionId}`, paperGrade: hub.grade }).catch(() => null);
+    const novaReward = await grantPaperCompletionReward({ userId: user.userId, paperTitle: hub.name, answered: answeredCount, totalQuestions: rows.length, percentage: total ? Math.round((score / total) * 100) : 0, priorCompletions: priorRows[0]?.c ?? 0, attemptKey: `paper:${body.sessionId}`, paperGrade: hub.grade }).catch(() => null);
     return { score: hub.allowScoreAnalysis ? score : null, total: hub.allowScoreAnalysis ? total : null, percentage: hub.allowScoreAnalysis ? (total ? Math.round((score / total) * 100) : 0) : null, analysisEnabled: hub.allowScoreAnalysis, completedAt, translations, translationTotal, essays, freePoints, perQuestion: perQuestionReview, analysisQuota, novaReward };
   }}),
   route({ method: "POST", path: "/exam-hubs/:id/timed-judge", auth: "user", handler: async (ctx) => {

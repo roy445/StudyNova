@@ -12,6 +12,6 @@ describe("寄件專區分類去重", () => {
   it("連結可選全部人或指定對象", () => {
     expect(page).toContain("全部人（公開連結）");
     expect(page).toContain("指定對象（填 Email）");
-    expect(page).toContain('linkAudience === "all"');
+    expect(page).toContain('linkAudience'); expect(page).not.toContain('linkAudience === "all" ? (Number(linkForm.maxRedemptions)');
   });
 });

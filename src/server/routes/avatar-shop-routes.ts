@@ -1,11 +1,11 @@
-import { and, asc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { membershipHistory, memberships, novaAccounts, novaProExchangeTransactions, novaProExchangePlans, novaTransactions, userAvatarFrames, userAvatarSettings, userCosmeticItems } from "@/db/schema";
+import { leaderboardCoupons, membershipHistory, memberships, novaAccounts, novaProExchangeTransactions, novaProExchangePlans, novaTransactions, userAvatarFrames, userAvatarSettings, userCosmeticItems } from "@/db/schema";
 import { route, type RouteDef } from "../router";
 import { badRequest, fail, notFound } from "../core";
 import { getCommerceAccess, grantNova, novaBalance, requireCommerceAccess } from "../economy";
-import { SHOP_BUNDLES, bundleItem, bundlePrice, pickBundlePlan } from "@/lib/shop-bundles";
+import { DECOR_BUNDLES, SHOP_BUNDLES, bundleItem, bundlePrice, pickBundlePlan } from "@/lib/shop-bundles";
 import { ALL_FRAMES, getAvatarFrame, isPurchasableFrame } from "@/lib/avatar-frames";
 import { CHEST_NAME_STYLES, CHEST_TITLES, NAME_STYLE_COSMETICS, TITLE_COSMETICS, getCosmetic, type CosmeticKind } from "@/lib/cosmetics";
 import { isMissingColumnError, isMissingRelationError } from "../db-diagnostics";
@@ -150,8 +150,9 @@ async function ensureAvatarSettings(userId: string) {
 
 async function bundleViews(userId: string) {
   const access = await getCommerceAccess();
+  // 點數不能買點數：PRO 方案價格必須 > 0，0／負價方案不進禮包（避免免費 PRO 洗雙倍獎勵）。
   const plans = access.proPurchaseEnabled
-    ? await db.select().from(novaProExchangePlans).where(eq(novaProExchangePlans.enabled, true)).orderBy(asc(novaProExchangePlans.days))
+    ? (await db.select().from(novaProExchangePlans).where(eq(novaProExchangePlans.enabled, true)).orderBy(asc(novaProExchangePlans.days))).filter((p) => p.priceNova > 0 && p.days > 0)
     : [];
   let ownedFrames = new Set<string>();
   let ownedCosmetics = new Set<string>();
@@ -165,24 +166,50 @@ async function bundleViews(userId: string) {
     if (!isMissingTableError(err)) throw err;
     migrationMissing = true;
   }
-  return {
-    enabled: access.proPurchaseEnabled && plans.length > 0 && !migrationMissing,
-    reason: !access.proPurchaseEnabled ? "Nova Pro 自行購買目前暫停，禮包也暫停販售。" : plans.length === 0 ? "目前沒有可用的 PRO 方案，禮包暫停販售。" : migrationMissing ? "商店資料表尚未啟用，請管理員先執行遷移。" : null,
-    bundles: SHOP_BUNDLES.map((def) => {
-      const plan = pickBundlePlan(plans, def.planRank);
-      const items = def.items.map((ref) => {
-        const item = bundleItem(ref)!;
-        const owned = ref.kind === "frame" ? ownedFrames.has(ref.code) : ownedCosmetics.has(`${ref.kind}:${ref.code}`);
-        return { ...item, owned };
-      });
-      return {
-        code: def.code, name: def.name, description: def.description,
-        plan: plan ? { id: plan.id, days: plan.days, priceNova: plan.priceNova } : null,
-        items,
-        priceNova: plan ? bundlePrice(plan.priceNova, items) : null,
-      };
-    }),
-  };
+  const bundles = SHOP_BUNDLES.map((def) => {
+    const includesPro = def.planRank !== null;
+    const plan = includesPro ? pickBundlePlan(plans, def.planRank) : null;
+    const items = def.items.map((ref) => {
+      const item = bundleItem(ref)!;
+      const owned = ref.kind === "frame" ? ownedFrames.has(ref.code) : ownedCosmetics.has(`${ref.kind}:${ref.code}`);
+      return { ...item, owned };
+    });
+    const allOwned = items.every((i) => i.owned);
+    const priceNova = includesPro ? (plan ? bundlePrice(plan.priceNova, items) : null) : bundlePrice(0, items);
+    const available = !migrationMissing && (!includesPro || Boolean(plan)) && !(allOwned && !includesPro);
+    return {
+      code: def.code, name: def.name, description: def.description, includesPro, available,
+      reason: migrationMissing ? "商店資料表尚未啟用，請管理員先執行遷移。"
+        : includesPro && !access.proPurchaseEnabled ? "Nova Pro 自行購買目前暫停，這個含 PRO 的禮包暫停販售；純裝飾包照常。"
+        : includesPro && !plan ? "目前沒有可用的 PRO 方案，這個禮包暫停販售；純裝飾包照常。"
+        : allOwned && !includesPro ? "這個禮包的裝飾你已經全部擁有，不用再買。"
+        : null,
+      plan: plan ? { id: plan.id, days: plan.days, priceNova: plan.priceNova } : null,
+      items,
+      priceNova,
+    };
+  });
+  return { enabled: bundles.some((b) => b.available), reason: migrationMissing ? "商店資料表尚未啟用，請管理員先執行遷移。" : null, bundles };
+}
+
+async function couponViews(userId: string) {
+  try {
+    const rows = await db.select().from(leaderboardCoupons)
+      .where(eq(leaderboardCoupons.userId, userId)).orderBy(desc(leaderboardCoupons.createdAt)).limit(24);
+    const now = Date.now();
+    return {
+      migrationMissing: false,
+      coupons: rows.map((c) => ({
+        id: c.id, monthKey: c.monthKey, grade: c.grade, rank: c.rank, novaAmount: c.novaAmount,
+        status: c.status === "available" && new Date(c.expiresAt).getTime() < now ? "expired" : c.status,
+        redeemedChoice: c.redeemedChoice, bundleCode: c.bundleCode, expiresAt: c.expiresAt,
+      })),
+      decorBundles: DECOR_BUNDLES.map((b) => ({ code: b.code, name: b.name })),
+    };
+  } catch (err) {
+    if (!isMissingRelationError(err, ["leaderboard_coupons"])) throw err;
+    return { migrationMissing: true, coupons: [], decorBundles: DECOR_BUNDLES.map((b) => ({ code: b.code, name: b.name })) };
+  }
 }
 
 export const routes: RouteDef[] = [
@@ -290,49 +317,121 @@ export const routes: RouteDef[] = [
     rate: { limit: 20, windowSec: 60 },
     handler: async (ctx) => {
       const user = ctx.requireUser();
-      await requireCommerceAccess("pro_purchase");
       const def = SHOP_BUNDLES.find((b) => b.code === ctx.params.code);
       if (!def) throw notFound("找不到這個禮包");
+      const includesPro = def.planRank !== null;
+      // 純裝飾包不含 PRO，PRO 自行購買暫停時照常可買。
+      if (includesPro) await requireCommerceAccess("pro_purchase");
       const body = await ctx.json(z.object({ requestId: z.string().uuid() }));
       const result = await db.transaction(async (tx) => {
-        const prior = (await tx.select().from(novaProExchangeTransactions).where(eq(novaProExchangeTransactions.idempotencyKey, body.requestId)).limit(1))[0];
-        if (prior) {
-          if (prior.userId !== user.userId) throw badRequest("此購買請求識別碼已被使用");
-          return { already: true, days: prior.days, priceNova: prior.priceNova };
+        const priorTx = (await tx.select().from(novaTransactions).where(eq(novaTransactions.idempotencyKey, `bundle:${body.requestId}`)).limit(1))[0];
+        if (priorTx) {
+          if (priorTx.userId !== user.userId) throw badRequest("此購買請求識別碼已被使用");
+          return { already: true, days: 0, priceNova: -priorTx.amount, balance: priorTx.balanceAfter, expiresAt: null as Date | null };
         }
-        const plans = await tx.select().from(novaProExchangePlans).where(eq(novaProExchangePlans.enabled, true)).orderBy(asc(novaProExchangePlans.days));
-        const plan = pickBundlePlan(plans, def.planRank);
-        if (!plan) throw badRequest("目前沒有可用的 PRO 方案，禮包暫停販售");
+        const plans = includesPro
+          ? (await tx.select().from(novaProExchangePlans).where(eq(novaProExchangePlans.enabled, true)).orderBy(asc(novaProExchangePlans.days))).filter((p) => p.priceNova > 0 && p.days > 0)
+          : [];
+        const plan = includesPro ? pickBundlePlan(plans, def.planRank) : null;
+        if (includesPro && !plan) throw badRequest("目前沒有可用的 PRO 方案，這個禮包暫停販售");
         const ownedFrameRows = await tx.select({ frameCode: userAvatarFrames.frameCode }).from(userAvatarFrames).where(eq(userAvatarFrames.userId, user.userId));
         const ownedCosmeticRows = await tx.select({ kind: userCosmeticItems.kind, code: userCosmeticItems.code }).from(userCosmeticItems).where(eq(userCosmeticItems.userId, user.userId));
         const ownedFrames = new Set(ownedFrameRows.map((r) => r.frameCode));
         const ownedCosmetics = new Set(ownedCosmeticRows.map((r) => `${r.kind}:${r.code}`));
         const items = def.items.map((ref) => ({ ...bundleItem(ref)!, owned: ref.kind === "frame" ? ownedFrames.has(ref.code) : ownedCosmetics.has(`${ref.kind}:${ref.code}`) }));
-        const priceNova = bundlePrice(plan.priceNova, items);
+        const priceNova = bundlePrice(plan?.priceNova ?? 0, items);
+        // 點數不能買點數／免費洗獎勵：禮包價格必須 > 0，且禮包永遠不發 Nova。
+        if (priceNova <= 0) throw badRequest("這個禮包的裝飾你已經全部擁有，不用再買，不會扣點");
         await tx.insert(novaAccounts).values({ userId: user.userId }).onConflictDoNothing();
         const debited = await tx.update(novaAccounts)
           .set({ balance: sql`${novaAccounts.balance} - ${priceNova}`, lifetimeSpent: sql`${novaAccounts.lifetimeSpent} + ${priceNova}`, updatedAt: new Date() })
           .where(and(eq(novaAccounts.userId, user.userId), gte(novaAccounts.balance, priceNova)))
           .returning({ balance: novaAccounts.balance });
         if (!debited[0]) throw fail("NOVA_INSUFFICIENT");
-        await tx.insert(novaTransactions).values({ userId: user.userId, amount: -priceNova, balanceAfter: debited[0].balance, reason: `購買禮包：${def.name}（含 Nova Pro ${plan.days} 天）`, source: "shop_bundle", actorId: user.userId, idempotencyKey: `bundle:${body.requestId}` });
+        await tx.insert(novaTransactions).values({ userId: user.userId, amount: -priceNova, balanceAfter: debited[0].balance, reason: `購買禮包：${def.name}${plan ? `（含 Nova Pro ${plan.days} 天）` : "（純裝飾，不含 PRO）"}`, source: "shop_bundle", actorId: user.userId, idempotencyKey: `bundle:${body.requestId}` });
         for (const item of items) {
           if (item.owned) continue;
           if (item.kind === "frame") await tx.insert(userAvatarFrames).values({ userId: user.userId, frameCode: item.code, source: "shop_bundle" }).onConflictDoNothing();
           else await tx.insert(userCosmeticItems).values({ userId: user.userId, kind: item.kind, code: item.code, source: "shop_bundle" }).onConflictDoNothing();
         }
-        await tx.insert(memberships).values({ userId: user.userId, tier: "free" }).onConflictDoNothing();
-        const membership = (await tx.select().from(memberships).where(eq(memberships.userId, user.userId)).for("update").limit(1))[0];
-        const now = new Date();
-        const permanent = membership?.tier === "pro" && !membership.expiresAt;
-        const base = membership?.tier === "pro" && membership.expiresAt && new Date(membership.expiresAt) > now ? new Date(membership.expiresAt) : now;
-        const expiresAt = permanent ? null : new Date(base.getTime() + plan.days * 86_400_000);
-        if (!permanent) await tx.update(memberships).set({ tier: "pro", expiresAt, grantedBy: user.userId, updatedAt: now }).where(eq(memberships.userId, user.userId));
-        await tx.insert(membershipHistory).values({ userId: user.userId, action: "extend", tier: "pro", days: plan.days, reason: `禮包 ${def.name} 含 Nova Pro ${plan.days} 天`, actorId: user.userId });
-        await tx.insert(novaProExchangeTransactions).values({ userId: user.userId, days: plan.days, priceNova, idempotencyKey: body.requestId });
-        return { already: false, days: plan.days, priceNova, balance: debited[0].balance, expiresAt };
+        let expiresAt: Date | null = null;
+        if (plan) {
+          await tx.insert(memberships).values({ userId: user.userId, tier: "free" }).onConflictDoNothing();
+          const membership = (await tx.select().from(memberships).where(eq(memberships.userId, user.userId)).for("update").limit(1))[0];
+          const now = new Date();
+          const permanent = membership?.tier === "pro" && !membership.expiresAt;
+          const base = membership?.tier === "pro" && membership.expiresAt && new Date(membership.expiresAt) > now ? new Date(membership.expiresAt) : now;
+          expiresAt = permanent ? null : new Date(base.getTime() + plan.days * 86_400_000);
+          if (!permanent) await tx.update(memberships).set({ tier: "pro", expiresAt, grantedBy: user.userId, updatedAt: now }).where(eq(memberships.userId, user.userId));
+          await tx.insert(membershipHistory).values({ userId: user.userId, action: "extend", tier: "pro", days: plan.days, reason: `禮包 ${def.name} 含 Nova Pro ${plan.days} 天`, actorId: user.userId });
+          await tx.insert(novaProExchangeTransactions).values({ userId: user.userId, days: plan.days, priceNova, idempotencyKey: body.requestId });
+        }
+        return { already: false, days: plan?.days ?? 0, priceNova, balance: debited[0].balance, expiresAt };
       });
-      return { bundle: def.code, name: def.name, ...result, balance: result.balance ?? await novaBalance(user.userId) };
+      return { bundle: def.code, name: def.name, includesPro, ...result, balance: result.balance ?? await novaBalance(user.userId) };
+    },
+  }),
+
+  route({
+    method: "GET",
+    path: "/shop/leaderboard-coupons",
+    auth: "user",
+    rate: { limit: 60, windowSec: 60 },
+    handler: async (ctx) => couponViews(ctx.requireUser().userId),
+  }),
+
+  route({
+    method: "POST",
+    path: "/shop/leaderboard-coupons/:id/redeem",
+    auth: "user",
+    rate: { limit: 20, windowSec: 60 },
+    handler: async (ctx) => {
+      const user = ctx.requireUser();
+      const body = await ctx.json(z.object({
+        choice: z.enum(["nova", "bundle"]),
+        bundleCode: z.string().max(60).optional(),
+      }));
+      let coupon;
+      try {
+        coupon = await db.transaction(async (tx) => {
+          const row = (await tx.select().from(leaderboardCoupons)
+            .where(and(eq(leaderboardCoupons.id, ctx.params.id), eq(leaderboardCoupons.userId, user.userId)))
+            .for("update").limit(1))[0];
+          if (!row) throw notFound("找不到這張專屬券（只能兌換自己的券）");
+          if (row.status !== "available") throw badRequest("這張專屬券已經兌換過了");
+          if (new Date(row.expiresAt).getTime() < Date.now()) throw badRequest("這張專屬券已過期");
+          if (body.choice === "bundle") {
+            const def = DECOR_BUNDLES.find((b) => b.code === body.bundleCode);
+            if (!def) throw badRequest("專屬券只能兌換純裝飾禮包（櫻花裝飾包／海洋裝飾包），不能兌換含 PRO 的禮包");
+            const ownedFrameRows = await tx.select({ frameCode: userAvatarFrames.frameCode }).from(userAvatarFrames).where(eq(userAvatarFrames.userId, user.userId));
+            const ownedCosmeticRows = await tx.select({ kind: userCosmeticItems.kind, code: userCosmeticItems.code }).from(userCosmeticItems).where(eq(userCosmeticItems.userId, user.userId));
+            const ownedFrames = new Set(ownedFrameRows.map((r) => r.frameCode));
+            const ownedCosmetics = new Set(ownedCosmeticRows.map((r) => `${r.kind}:${r.code}`));
+            const items = def.items.map((ref) => ({ ...bundleItem(ref)!, owned: ref.kind === "frame" ? ownedFrames.has(ref.code) : ownedCosmetics.has(`${ref.kind}:${ref.code}`) }));
+            if (items.every((i) => i.owned)) throw badRequest("這個裝飾包你已經全部擁有，券還沒用掉，可以改領 Nova 點數或選另一個裝飾包");
+            for (const item of items) {
+              if (item.owned) continue;
+              if (item.kind === "frame") await tx.insert(userAvatarFrames).values({ userId: user.userId, frameCode: item.code, source: "leaderboard_coupon" }).onConflictDoNothing();
+              else await tx.insert(userCosmeticItems).values({ userId: user.userId, kind: item.kind, code: item.code, source: "leaderboard_coupon" }).onConflictDoNothing();
+            }
+            await tx.update(leaderboardCoupons).set({ status: "redeemed", redeemedChoice: "bundle", bundleCode: def.code, redeemedAt: new Date() }).where(eq(leaderboardCoupons.id, row.id));
+            return { choice: "bundle" as const, bundleCode: def.code, bundleName: def.name, novaAmount: 0, balance: null as number | null };
+          }
+          // 領 Nova：來源 leaderboard_coupon 不在排行榜計分白名單，不洗榜；券不可購買。
+          await tx.insert(novaAccounts).values({ userId: user.userId }).onConflictDoNothing();
+          const credited = await tx.update(novaAccounts)
+            .set({ balance: sql`${novaAccounts.balance} + ${row.novaAmount}`, lifetimeEarned: sql`${novaAccounts.lifetimeEarned} + ${row.novaAmount}`, updatedAt: new Date() })
+            .where(eq(novaAccounts.userId, user.userId))
+            .returning({ balance: novaAccounts.balance });
+          await tx.insert(novaTransactions).values({ userId: user.userId, amount: row.novaAmount, balanceAfter: credited[0].balance, reason: `排行榜前 5 名專屬券：${row.monthKey} 高${["", "一", "二", "三"][row.grade] ?? row.grade}第 ${row.rank} 名`, source: "leaderboard_coupon", actorId: user.userId, idempotencyKey: `leaderboard-coupon:${row.id}` });
+          await tx.update(leaderboardCoupons).set({ status: "redeemed", redeemedChoice: "nova", redeemedAt: new Date() }).where(eq(leaderboardCoupons.id, row.id));
+          return { choice: "nova" as const, bundleCode: null, bundleName: null, novaAmount: row.novaAmount, balance: credited[0].balance };
+        });
+      } catch (err) {
+        if (isMissingRelationError(err, ["leaderboard_coupons"])) throw badRequest("專屬券資料表尚未啟用，請管理員先在 Neon 執行 drizzle/0234_leaderboard_coupons.sql");
+        throw err;
+      }
+      return { redeemed: true, ...coupon, balance: coupon.balance ?? await novaBalance(user.userId) };
     },
   }),
 

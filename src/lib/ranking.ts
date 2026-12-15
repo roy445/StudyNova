@@ -8,6 +8,19 @@ export type RankingSource = (typeof RANKING_SOURCES)[number];
 export function isRankingSource(source: string | null | undefined): source is RankingSource {
   return Boolean(source && (RANKING_SOURCES as readonly string[]).includes(source));
 }
+/**
+ * Wei 2026-12-15「排行榜計分做題中途結算也不算」: a paper only counts
+ * toward the leaderboard when EVERY question was answered. Submitting
+ * mid-paper (提早交卷) or timing out with blanks still records the score
+ * (and still earns its Nova), but earns zero ranking points — otherwise
+ * answering a few easy questions and settling early farms the board.
+ * Server-counted answered/total only; never trust a client "complete" flag.
+ */
+export function paperRankingEligible(answered: number, totalQuestions: number): boolean {
+  return totalQuestions > 0 && answered >= totalQuestions;
+}
+/** Nova source for an incomplete paper: deliberately NOT a ranking source. */
+export const INCOMPLETE_PAPER_NOVA_SOURCE = "question_bank_incomplete";
 /** 低年級卷折算：同級/更高/學測聽力(paperGrade null)=100%，低一級 50%，低兩級 25%。 */
 export function rankingDiscount(userGrade: number, paperGrade: number | null | undefined): number {
   if (paperGrade == null || paperGrade >= userGrade) return 1;

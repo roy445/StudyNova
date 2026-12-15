@@ -182,7 +182,7 @@ export const routes: RouteDef[] = [
     auth: "user",
     handler: async () => {
       const access = await getCommerceAccess();
-      return { enabled: access.proPurchaseEnabled, plans: access.proPurchaseEnabled ? await db.select().from(novaProExchangePlans).where(eq(novaProExchangePlans.enabled, true)).orderBy(asc(novaProExchangePlans.days)) : [] };
+      return { enabled: access.proPurchaseEnabled, plans: access.proPurchaseEnabled ? (await db.select().from(novaProExchangePlans).where(eq(novaProExchangePlans.enabled, true)).orderBy(asc(novaProExchangePlans.days))).filter((p) => p.priceNova > 0 && p.days > 0) : [] };
     },
   }),
 

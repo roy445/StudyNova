@@ -1,16 +1,17 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  gradePromotions, monthlyLeaderboardSettlements, novaTransactions, rankingPointEvents,
+  gradePromotions, leaderboardCoupons, monthlyLeaderboardSettlements, novaTransactions, rankingPointEvents,
   userAvatarFrames, userChestClaims, userCosmeticItems, userSettings, users,
 } from "@/db/schema";
 import { CHEST_TIERS, chestTierForLifetime, compareRankable, isRankingSource, previousMonthKey, rankingPoints, taipeiMonthKey } from "@/lib/ranking";
 import { isMissingRelationError } from "./db-diagnostics";
+import { LEADERBOARD_COUPON_VALID_DAYS, leaderboardCouponNova } from "@/lib/shop-bundles";
 import { notify } from "./notify";
 
 export const RANKING_MIGRATION_MESSAGE = "排行榜積分表還沒建立，請管理員先在 Neon 執行 drizzle/0207_ranking_chests.sql";
 export function isRankingSchemaMissing(err: unknown): boolean {
-  return isMissingRelationError(err, ["ranking_point_events", "user_chest_claims", "monthly_leaderboard_settlements"]);
+  return isMissingRelationError(err, ["ranking_point_events", "user_chest_claims", "monthly_leaderboard_settlements", "leaderboard_coupons"]);
 }
 
 /** 已畢業（grade_promotions status=graduated）→ seasonGrade 0，只進榮譽/終身榜。 */
@@ -157,14 +158,36 @@ export async function claimChest(userId: string, tier: number) {
 
 const MONTHLY_FRAMES = ["champion-gold", "champion-silver", "champion-bronze"] as const;
 
-/** 每月 1 日結算上月：每年級前 3 名頒專屬框，(month,grade) 冪等。 */
+/** 每月 1 日結算上月：每年級前 3 名頒專屬框、前 5 名各發一張專屬兌換券，(month,grade) 冪等。 */
 export async function runMonthlyLeaderboardSettlement(now = new Date()) {
   const monthKey = previousMonthKey(now);
   const { rows, migrationMissing } = await fetchBoardRows("month", monthKey);
   if (migrationMissing) return { ran: false, monthKey, detail: RANKING_MIGRATION_MESSAGE };
   const awarded: string[] = [];
   for (const grade of [1, 2, 3]) {
-    const top = rankRows(rows.filter((r) => r.grade === grade)).slice(0, 3);
+    const ranked = rankRows(rows.filter((r) => r.grade === grade));
+    const top = ranked.slice(0, 3);
+    // 前 5 名專屬券：獨立唯一鍵冪等，已結算月份重跑也可補發，不重複發。
+    // 0234 未跑時只略過發券，專屬框照常頒發。
+    for (const entry of ranked.slice(0, 5)) {
+      const novaAmount = leaderboardCouponNova(entry.rank);
+      if (!novaAmount) continue;
+      try {
+        const issued = await db.insert(leaderboardCoupons).values({
+          userId: entry.userId, monthKey, grade, rank: entry.rank, novaAmount,
+          expiresAt: new Date(Date.now() + LEADERBOARD_COUPON_VALID_DAYS * 86_400_000),
+        }).onConflictDoNothing().returning({ id: leaderboardCoupons.id });
+        if (issued[0]) {
+          awarded.push(`${grade}年級第${entry.rank}名專屬券`);
+          await notify({ userId: entry.userId, kind: "leaderboard",
+            title: `🎟️ ${monthKey} 年級排行榜第 ${entry.rank} 名專屬券！`,
+            body: `到商店二選一兌換：${novaAmount} Nova，或任一純裝飾禮包（頭像框＋稱號＋名稱樣式）。${LEADERBOARD_COUPON_VALID_DAYS} 天內有效。`,
+            link: "/shop", dedupeKey: `monthly-top5-coupon:${monthKey}:${grade}:${entry.userId}` }).catch(() => undefined);
+        }
+      } catch (err) {
+        if (!isMissingRelationError(err, ["leaderboard_coupons"])) throw err;
+      }
+    }
     const inserted = await db.insert(monthlyLeaderboardSettlements).values({
       monthKey, grade,
       top1UserId: top[0]?.userId ?? null, top2UserId: top[1]?.userId ?? null, top3UserId: top[2]?.userId ?? null,

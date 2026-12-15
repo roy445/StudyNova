@@ -790,8 +790,8 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       </nav>
       )}
 
-      {/* Novi dock: the button opens the floating chat directly (Wei 2026-12-13 13:14), no navigation to /ai. Hidden on the /ai page itself, where the full chatroom already is. */}
-      {!examMode && pathname !== "/ai" && !pathname.startsWith("/ai/") && (
+      {/* Novi dock: the button opens the floating chat directly (Wei 2026-12-13 13:14), no navigation to /ai. Hidden on the /ai page itself, where the full chatroom already is, and on admin pages (Wei 2026-12-15: Novi never reads the backend). */}
+      {!examMode && pathname !== "/ai" && !pathname.startsWith("/ai/") && pathname !== "/admin" && !pathname.startsWith("/admin/") && pathname !== "/admin-access" && (
         <div className="print:hidden novi-dock fixed right-3 z-[60] flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 sm:right-5">
           <div className="flex items-center gap-1.5">
             {noviMinimized ? (

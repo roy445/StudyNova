@@ -36,7 +36,7 @@ type SubmitResult = {
   score: number; total: number;
   results: Array<{ questionId: string; correct: boolean; expected: string; given: string; explanation: string }>;
   attemptId: string; gradeScale: string;
-  novaReward?: { earned: number; balance: number; dailyCapReached: boolean } | null;
+  novaReward?: { earned: number; balance: number; dailyCapReached: boolean; rankingCounted?: boolean } | null;
 };
 
 /** 從等級說明解析等級（防禦式：解析不到就回 null，不編造）。
@@ -536,7 +536,7 @@ export default function GsatListeningPage() {
             })()}
             {result.novaReward && (
               <p className="mt-2 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#fef3c7] px-3 py-1 text-sm font-black text-[#92400e]">
-                {result.novaReward.earned > 0 ? `+${result.novaReward.earned} Nova` : "今日題庫 Nova 已達上限"}・餘額 {result.novaReward.balance} Nova
+                {result.novaReward.earned > 0 ? `+${result.novaReward.earned} Nova` : "今日題庫 Nova 已達上限"}・餘額 {result.novaReward.balance} Nova{result.novaReward.rankingCounted === false ? "・未答滿，本次不計排行榜積分" : ""}
               </p>
             )}
             {result.gradeScale ? (

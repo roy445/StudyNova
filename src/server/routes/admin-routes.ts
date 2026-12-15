@@ -345,11 +345,11 @@ export const routes: RouteDef[] = [
       const code = `SN-${body.kind === "pro_reward" ? "PRO" : "NOVA"}-${randomToken(8).toUpperCase()}`;
       /* maxRedemptions 預設 1（單人獎勵）；大改版全員信的體驗連結要填
          至少等於收件人數，寄送前 validateExperienceLink 會再擋一次。 */
-      const coupon = await db.insert(coupons).values({ code, kind: body.kind === "pro_reward" ? "pro" : "nova", value: body.value ?? (body.kind === "pro_reward" ? 30 : 100), maxRedemptions: body.maxRedemptions, endsAt: new Date(Date.now() + body.expiresMinutes * 60_000), createdBy: admin.userId }).returning({ id: coupons.id, code: coupons.code, endsAt: coupons.endsAt, value: coupons.value });
+      const coupon = await db.insert(coupons).values({ code, kind: body.kind === "pro_reward" ? "pro" : "nova", value: body.value ?? (body.kind === "pro_reward" ? 30 : 100), maxRedemptions: body.maxRedemptions, endsAt: new Date(Date.now() + body.expiresMinutes * 60_000), createdBy: admin.userId }).returning({ id: coupons.id, code: coupons.code, endsAt: coupons.endsAt, value: coupons.value, maxRedemptions: coupons.maxRedemptions });
       await adminLog({ actorId: admin.userId, action: `action-link.${body.kind}`, targetType: "coupon", targetId: coupon[0].id, reason: "管理員連結中心", after: coupon[0], ip: ctx.ip });
       const link = `${origin}/profile?tab=pro&coupon=${encodeURIComponent(code)}`;
       await recordGeneratedLink({ actorId: admin.userId, kind: body.kind, targetType: "coupon", targetId: coupon[0].id, recipient: body.email ?? "", url: link, code, value: coupon[0].value, expiresAt: coupon[0].endsAt, reason: body.reason ?? "管理員連結中心", metadata: { source: "action-links", emailProvided: Boolean(body.email) } });
-      return { kind: body.kind, link, code, value: coupon[0].value, expiresAt: coupon[0].endsAt?.toISOString?.() ?? null, label: body.kind === "pro_reward" ? "Pro 資格連結" : "Nova 獎勵連結", customerMessage: accountLinkCopy({ kind: body.kind, link, value: coupon[0].value, expiresText: `${body.expiresMinutes} 分鐘`, reason: body.reason }) };
+      return { kind: body.kind, link, code, value: coupon[0].value, maxRedemptions: coupon[0].maxRedemptions, expiresAt: coupon[0].endsAt?.toISOString?.() ?? null, label: body.kind === "pro_reward" ? "Pro 資格連結" : "Nova 獎勵連結", customerMessage: accountLinkCopy({ kind: body.kind, link, value: coupon[0].value, expiresText: `${body.expiresMinutes} 分鐘`, reason: body.reason }) };
     },
   }),
 
@@ -2570,9 +2570,12 @@ export const routes: RouteDef[] = [
         code: validated.code,
         claimDays: validated.claimDays,
         remainingRedemptions: validated.remainingRedemptions,
+        maxRedemptions: validated.maxRedemptions,
+        redeemedCount: validated.redeemedCount,
+        recipientCount: validated.recipientCount,
         couponExpiresAt: validated.couponExpiresAt?.toISOString() ?? null,
         warnings: validated.warnings,
-        message: `連結可用：PRO ${validated.claimDays} 天，還可領 ${validated.remainingRedemptions} 次${validated.couponExpiresAt ? `，兌換碼到期 ${validated.couponExpiresAt.toISOString().slice(0, 10)}` : "，兌換碼未設到期日"}。`,
+        message: `連結可用：PRO ${validated.claimDays} 天，總共可領 ${validated.maxRedemptions} 人、已被領 ${validated.redeemedCount} 人、還可領 ${validated.remainingRedemptions} 人${validated.recipientCount ? `，收件人 ${validated.recipientCount} 人，夠用` : ""}${validated.couponExpiresAt ? `，兌換碼到期 ${validated.couponExpiresAt.toISOString().slice(0, 10)}` : "，兌換碼未設到期日"}。`,
       };
     },
   }),

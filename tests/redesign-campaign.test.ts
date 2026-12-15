@@ -47,8 +47,8 @@ describe("validateExperienceCoupon", () => {
   it("blocks the single-use link-centre coupon for an all-registrants send", () => {
     const result = validateExperienceCoupon({ ...base, maxRedemptions: 1, redeemedCount: 0 }, { recipientCount: 200, now });
     expect(result.ok).toBe(false);
-    expect(result.errors.join("")).toContain("只剩 1 次可領");
-    expect(result.errors.join("")).toContain("總使用上限");
+    expect(result.errors.join("")).toContain("還剩 1 人");
+    expect(result.errors.join("")).toContain("可領人數至少 200 人");
   });
 
   it("blocks missing, non-pro, wrong-days, disabled and expired coupons", () => {
@@ -243,5 +243,32 @@ describe("campaign wiring (static)", () => {
     expect(sql).toContain('REFERENCES "users"("id")');
     expect(sql).not.toContain('REFERENCES "users"("user_id")');
     expect(sql).not.toContain("REFERENCES users(user_id)");
+  });
+});
+
+import { expiryToMinutes } from "@/lib/redesign-campaign";
+describe("claim capacity + expiry unit (Wei 2026-12-15)", () => {
+  it("error shows total/redeemed/remaining/recipients/shortfall numbers", () => {
+    const r = validateExperienceCoupon({ kind:"pro", value:30, maxRedemptions:1, redeemedCount:0, enabled:true, startsAt:null, endsAt:null }, { recipientCount:200, now:new Date() });
+    expect(r.ok).toBe(false);
+    expect(r.errors.join("")).toContain("總共可領 1 人");
+    expect(r.errors.join("")).toContain("還差 199 人");
+    expect(r.maxRedemptions).toBe(1); expect(r.recipientCount).toBe(200);
+  });
+  it("capacity greater than recipients passes", () => {
+    expect(validateExperienceCoupon({ kind:"pro", value:30, maxRedemptions:500, redeemedCount:0, enabled:true, startsAt:null, endsAt:null }, { recipientCount:200, now:new Date() }).ok).toBe(true);
+  });
+  it("expiry accepts days or minutes", () => {
+    expect(expiryToMinutes(30,"days")).toEqual({ok:true,minutes:43200});
+    expect(expiryToMinutes(60,"minutes")).toEqual({ok:true,minutes:60});
+    expect(expiryToMinutes(91,"days").ok).toBe(false);
+    expect(expiryToMinutes(5,"minutes").ok).toBe(false);
+  });
+  it("link generator does not force capacity to 1 for specific audience", () => {
+    const page = readFileSync(join(process.cwd(),"src/app/admin/mailing/page.tsx"),"utf8");
+    expect(page).not.toContain('linkAudience === "all" ? (Number(linkForm.maxRedemptions)');
+    expect(page).toContain("可領人數照你填的數字，不會被改成 1");
+    expect(page).toContain('<option value="days">天</option>');
+    expect(page).toContain('<option value="minutes">分鐘</option>');
   });
 });

@@ -41,3 +41,23 @@ export const monthlyLeaderboardSettlements = pgTable("monthly_leaderboard_settle
   top3UserId: uuid("top3_user_id").references(() => users.userId, { onDelete: "set null" }),
   detail: text("detail").notNull().default(""),
 }, (t) => [uniqueIndex("monthly_settlement_uq").on(t.monthKey, t.grade)]);
+
+/** 每月每年級前 5 名專屬兌換券：二選一領 Nova 或純裝飾禮包（drizzle/0234）。 */
+export const leaderboardCoupons = pgTable("leaderboard_coupons", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.userId, { onDelete: "cascade" }),
+  monthKey: text("month_key").notNull(),
+  grade: integer("grade").notNull(),
+  rank: integer("rank").notNull(),
+  novaAmount: integer("nova_amount").notNull(),
+  status: text("status").notNull().default("available"), // available | redeemed
+  redeemedChoice: text("redeemed_choice"), // nova | bundle
+  bundleCode: text("bundle_code"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  redeemedAt: timestamp("redeemed_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [
+  uniqueIndex("leaderboard_coupon_rank_uq").on(t.monthKey, t.grade, t.rank),
+  uniqueIndex("leaderboard_coupon_user_uq").on(t.monthKey, t.grade, t.userId),
+  index("leaderboard_coupon_user_idx").on(t.userId, t.status),
+]);

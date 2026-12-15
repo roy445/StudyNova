@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHEST_TIERS, chestTierForLifetime, compareRankable, isRankingSource, previousMonthKey, rankingDiscount, rankingPoints, taipeiMonthKey } from "@/lib/ranking";
+import { CHEST_TIERS, chestTierForLifetime, compareRankable, INCOMPLETE_PAPER_NOVA_SOURCE, isRankingSource, paperRankingEligible, previousMonthKey, rankingDiscount, rankingPoints, taipeiMonthKey } from "@/lib/ranking";
 import { CHEST_FRAMES, getAvatarFrame, isPurchasableFrame } from "@/lib/avatar-frames";
 import { CHEST_NAME_STYLES, CHEST_TITLES, getCosmetic } from "@/lib/cosmetics";
 
@@ -26,6 +26,27 @@ describe("ranking points rules", () => {
     const b = { points: 100, questions: 90, reachedAt: "2026-12-03T00:00:00Z" };
     const c = { points: 100, questions: 90, reachedAt: "2026-12-01T00:00:00Z" };
     expect([a, b, c].sort(compareRankable)).toEqual([c, b, a]);
+  });
+  it("mid-paper settlement does not count: only fully answered papers rank (Wei 2026-12-15)", () => {
+    expect(paperRankingEligible(80, 80)).toBe(true);
+    expect(paperRankingEligible(79, 80)).toBe(false); // one blank = no ranking points
+    expect(paperRankingEligible(10, 80)).toBe(false); // early submit after easy questions
+    expect(paperRankingEligible(0, 40)).toBe(false);
+    expect(paperRankingEligible(0, 0)).toBe(false); // empty paper never ranks
+    // Incomplete Nova uses a non-whitelisted source, so neither
+    // ranking_point_events nor the pre-0207 ledger fallback can count it.
+    expect(isRankingSource(INCOMPLETE_PAPER_NOVA_SOURCE)).toBe(false);
+    const rewards = read("src/server/question-bank-rewards.ts");
+    expect(rewards).toContain("rankingCounted ? \"question_bank\" : INCOMPLETE_PAPER_NOVA_SOURCE");
+    // Daily cap counts both sources; referral first-paper only when complete.
+    expect(rewards).toContain('inArray(novaTransactions.source, ["question_bank", INCOMPLETE_PAPER_NOVA_SOURCE])');
+    expect(rewards).toContain("res.applied && rankingCounted");
+    // Both submit paths pass the server-counted total.
+    expect(read("src/server/routes/exam-hub-routes.ts")).toContain("totalQuestions: rows.length");
+    expect(read("src/server/routes/gsat-listening-routes.ts")).toContain("totalQuestions: result.total");
+    // Students are told plainly.
+    expect(read("src/components/Leaderboard.tsx")).toContain("中途交卷或未答滿就結算不計分");
+    expect(read("src/app/(app)/exam-hubs/[id]/page.tsx")).toContain("未答滿本次不計排行榜積分");
   });
   it("month keys are Taipei based", () => {
     expect(taipeiMonthKey(new Date("2026-12-31T16:30:00Z"))).toBe("2027-01");

@@ -52,11 +52,24 @@ export interface CouponLike {
   endsAt: Date | string | null;
 }
 
+export type ExpiryUnit = "minutes" | "days";
+/** 有效期限可填天數或分鐘，統一換算分鐘；範圍 10 分鐘～90 天。 */
+export function expiryToMinutes(value: number, unit: ExpiryUnit): { ok: true; minutes: number } | { ok: false; error: string } {
+  if (!Number.isFinite(value) || value <= 0) return { ok: false, error: "有效期限請填大於 0 的數字。" };
+  const minutes = Math.round(unit === "days" ? value * 1440 : value);
+  if (minutes < 10) return { ok: false, error: `有效期限太短：你填 ${value} ${unit === "days" ? "天" : "分鐘"}（=${minutes} 分鐘），最少要 10 分鐘。` };
+  if (minutes > 129600) return { ok: false, error: `有效期限太長：你填 ${value} ${unit === "days" ? "天" : "分鐘"}（=${minutes} 分鐘），最多 90 天（129600 分鐘）。` };
+  return { ok: true, minutes };
+}
+
 export interface ExperienceValidation {
   ok: boolean;
   errors: string[];
   warnings: string[];
   remainingRedemptions: number;
+  maxRedemptions: number;
+  redeemedCount: number;
+  recipientCount: number;
 }
 
 /**
@@ -73,7 +86,7 @@ export function validateExperienceCoupon(
   const errors: string[] = [];
   const warnings: string[] = [];
   if (!coupon) {
-    return { ok: false, errors: ["找不到這組兌換碼。請確認連結是你剛在後台產生的那一組，複製時沒有少字。"], warnings, remainingRedemptions: 0 };
+    return { ok: false, errors: ["找不到這組兌換碼。請確認連結是你剛在後台產生的那一組，複製時沒有少字。"], warnings, remainingRedemptions: 0, maxRedemptions: 0, redeemedCount: 0, recipientCount: input.recipientCount ?? 0 };
   }
   const remaining = Math.max(0, coupon.maxRedemptions - coupon.redeemedCount);
   if (coupon.kind !== "pro") errors.push("這組碼不是 Pro 資格碼，請產生「Pro 資格」類型的連結。");
@@ -90,13 +103,13 @@ export function validateExperienceCoupon(
   const recipients = input.recipientCount ?? 0;
   if (recipients > 0 && remaining < recipients) {
     errors.push(
-      `這組碼只剩 ${remaining} 次可領，但收件人有 ${recipients} 人——寄出去大多數人會領不到。` +
-        "請重新產生一組「總使用上限」至少等於收件人數的 Pro 30 天連結（優惠碼頁可填總使用上限；連結中心請填「可領人數」），再貼回來。",
+      `可領人數不夠：這組碼總共可領 ${coupon.maxRedemptions} 人、已被領 ${coupon.redeemedCount} 人、還剩 ${remaining} 人；收件人有 ${recipients} 人，還差 ${recipients - remaining} 人。` +
+        `請重新產生一組可領人數至少 ${recipients} 人的 Pro 30 天連結（連結產生器「可領人數」填 ${recipients} 以上），再貼回來。`,
     );
   } else if (recipients === 0 && remaining <= 1) {
     warnings.push("這組碼只剩 1 次可領。如果要寄給全部註冊者，請先產生總使用上限足夠的連結。");
   }
-  return { ok: errors.length === 0, errors, warnings, remainingRedemptions: remaining };
+  return { ok: errors.length === 0, errors, warnings, remainingRedemptions: remaining, maxRedemptions: coupon.maxRedemptions, redeemedCount: coupon.redeemedCount, recipientCount: recipients };
 }
 
 /* ------------------------------------------------------------ 成效定義 */

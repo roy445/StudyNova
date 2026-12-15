@@ -41,6 +41,9 @@ export interface ValidatedExperience {
   claimDays: number;
   couponExpiresAt: Date | null;
   remainingRedemptions: number;
+  maxRedemptions: number;
+  redeemedCount: number;
+  recipientCount: number;
   warnings: string[];
 }
 
@@ -67,6 +70,9 @@ export async function validateExperienceLink(input: {
     claimDays: EXPERIENCE_CLAIM_DAYS,
     couponExpiresAt: coupon.endsAt ?? null,
     remainingRedemptions: result.remainingRedemptions,
+    maxRedemptions: result.maxRedemptions,
+    redeemedCount: result.redeemedCount,
+    recipientCount: result.recipientCount,
     warnings: result.warnings,
   };
 }

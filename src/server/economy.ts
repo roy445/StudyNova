@@ -202,6 +202,8 @@ export async function grantLearningReward(params: {
 
 /** Atomically exchange Nova for Pro so a partial DB failure cannot charge without granting membership. */
 export async function exchangeNovaForPro(params: { userId: string; days: number; priceNova: number; requestId: string }) {
+  // 點數不能買點數：0／負價方案等於免費 PRO 再洗雙倍學習獎勵，直接拒絕。
+  if (!(params.priceNova > 0) || !(params.days > 0)) throw fail("NOVA_INSUFFICIENT", { message: "這個 PRO 方案定價異常（價格必須大於 0），已暫停兌換，請管理員檢查方案設定" });
   return db.transaction(async (tx) => {
     await tx.insert(memberships).values({ userId: params.userId, tier: "free" }).onConflictDoNothing();
     const membership = (await tx.select().from(memberships).where(eq(memberships.userId, params.userId)).for("update").limit(1))[0];

@@ -38,7 +38,7 @@ type TranslationResult = { questionId: string; studentAnswer: string; referenceA
 type EssayResult = { questionId: string; studentAnswer: string; rubric: string; maxPoints: number };
 type PerQuestionReview = PostExamReviewItem;
 
-type NovaReward = { earned: number; balance: number; dailyCapReached: boolean } | null;
+type NovaReward = { earned: number; balance: number; dailyCapReached: boolean; rankingCounted?: boolean } | null;
 type TimedResult = { novaReward?: NovaReward; analysisQuota?: PostExamQuota; score: number | null; total: number | null; percentage: number | null; analysisEnabled: boolean; translations?: TranslationResult[]; translationTotal?: number; essays?: EssayResult[]; freePoints?: Array<{ questionNumber: number; letter: string; answer: string; points: number }>; perQuestion?: PerQuestionReview[] | null };
 
 type PaletteState = "current" | "answered" | "skipped" | "unanswered";
@@ -705,7 +705,7 @@ export default function ExamHubDetailPage() {
       <Confirm
         open={confirmEarlySubmit}
         title="提早交卷？"
-        description={`已作答 ${answeredCount} / ${timedQuestions.length} 題，還有 ${unansweredCount} 題未作答。確定要提早交卷嗎？未作答的題目會以未作答計分。`}
+        description={`已作答 ${answeredCount} / ${timedQuestions.length} 題，還有 ${unansweredCount} 題未作答。確定要提早交卷嗎？未作答的題目會以未作答計分${unansweredCount > 0 ? "，而且未答滿本次不計排行榜積分" : ""}。`}
         onCancel={() => setConfirmEarlySubmit(false)}
         onConfirm={() => { setConfirmEarlySubmit(false); void submitTimed(); }}
         danger
@@ -716,7 +716,7 @@ export default function ExamHubDetailPage() {
           <p className="text-3xl font-black tabular-nums text-[#92400e]">{timedResult.percentage}%</p>
           {timedResult.novaReward && (
             <p className="mt-2 inline-flex items-center gap-1 rounded-full border-2 border-[#1e293b] bg-[#fef3c7] px-3 py-1 text-sm font-black text-[#92400e]">
-              {timedResult.novaReward.earned > 0 ? `+${timedResult.novaReward.earned} Nova` : "今日題庫 Nova 已達上限"}・餘額 {timedResult.novaReward.balance} Nova
+              {timedResult.novaReward.earned > 0 ? `+${timedResult.novaReward.earned} Nova` : "今日題庫 Nova 已達上限"}・餘額 {timedResult.novaReward.balance} Nova{timedResult.novaReward.rankingCounted === false ? "・未答滿，本次不計排行榜積分" : ""}
             </p>
           )}
           <p className="text-sm text-muted">自動計分 {timedResult.score} / {timedResult.total} 分{(timedResult.translationTotal ?? 0) > 0 ? `；翻譯題另外 ${timedResult.translationTotal} 分，由 AI 依意思評分，見下方「翻譯批改」` : ""}{(timedResult.essays ?? []).length > 0 ? `；作文 ${timedResult.essays?.reduce((sum, item) => sum + item.maxPoints, 0)} 分不計分，見下方「英文作文」` : ""}，紀錄已保存。</p>

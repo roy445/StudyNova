@@ -201,6 +201,12 @@ export const PAGE_NAV_LINKS = [
   { path: "/study", label: "學習中心" },
   { path: "/profile", label: "個人設定" },
   { path: "/ai", label: "Novi AI 聊天室" },
+  { path: "/gsat", label: "學測歷屆與聽力" },
+  { path: "/announcements", label: "公告" },
+  { path: "/leaderboard", label: "排行榜" },
+  { path: "/checkin", label: "每日簽到" },
+  { path: "/shop", label: "商店" },
+  { path: "/faq", label: "常見問題" },
 ] as const;
 
 export type PageContextInput = { url: string; title: string; text: string };
@@ -208,6 +214,9 @@ export type PageContextInput = { url: string; title: string; text: string };
 /** 只有在對話授權了 "page" 且客戶端真的傳來頁面文字時，才把本頁放進提示詞。 */
 export function pageContextPart(allowContext: string[], page: PageContextInput | undefined): string | null {
   if (!allowContext.includes("page") || !page) return null;
+  // 後台永遠不讀（Wei 2026-12-15）：就算客戶端傳來 /admin 的文字也直接丟掉。
+  const pathname = (page.url ?? "").split(/[?#]/)[0];
+  if (pathname === "/admin" || pathname.startsWith("/admin/") || pathname === "/admin-access" || pathname.startsWith("/admin-access/")) return null;
   const text = (page.text ?? "").trim();
   if (!text) return null;
   const title = (page.title ?? "").trim();

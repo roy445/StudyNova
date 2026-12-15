@@ -38,6 +38,7 @@ import { AI_SOLUTION_UPLOAD_FEATURE } from "../quota-policy";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
 import { ARTIFACT_STICKERS_ENABLED, parseStickerKinds, stripArtifactStickerMarkup } from "../novi-sticker-catalog";
 import { formatProfileBlock, loadNoviMemory, loadUserSettings, NOVI_MEMORY_KEYS } from "../novi-memory";
+import { detectNoviZones, isAdminDataRequest, noviSiteBrainPart, NOVI_ADMIN_REFUSAL_RULE, NOVI_SITE_BRAIN_RULE } from "../novi-site-brain";
 import { artifactBodyRules, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, detectNoviOutputIntent, enforceNoviOutputIntent, isLongFormChatRequest, isTranslationArtifactRequest, pageContextPart, PAGE_CONTEXT_OFF_HINT, PAGE_CONTEXT_RULE } from "../ai-chat-rules";
 const MODES = {
   teacher: "學習教練模式：像一位有耐心的台灣國高中學習教練，先確認學生理解程度，再一步步教學。",
@@ -469,7 +470,7 @@ export const routes: RouteDef[] = [
       await consumeFeature(user.userId, body.featureKey);
       const [insertedUser] = await db.insert(aiMessages).values({ conversationId: conv.id, role: "user", content: body.content }).returning({ id: aiMessages.id });
       // 回覆前要準備的四組工作互相獨立，平行跑（以前是一個一個 await）。
-      const [historyRows, context, policy, attachmentBundle] = await Promise.all([
+      const [historyRows, context, policy, attachmentBundle, siteBrain] = await Promise.all([
         // 先取最新 12 筆，再恢復成時間順序；長聊天室不應把整段歷史反覆送給模型。
         db.select({ role: aiMessages.role, content: aiMessages.content }).from(aiMessages).where(eq(aiMessages.conversationId, conv.id)).orderBy(desc(aiMessages.createdAt)).limit(12),
         buildContext(user.userId, conv.allowContext, conv.contextMaterialId, conv.id),
@@ -493,6 +494,8 @@ export const routes: RouteDef[] = [
           const attachmentParts = (await Promise.all(imageAttachments.map(async (attachment) => attachment.objectId ? readObject(attachment.objectId) : null))).filter((object): object is NonNullable<typeof object> => Boolean(object?.mimeType.startsWith("image/"))).map((object) => ({ kind: "image" as const, mimeType: object.mimeType, base64: object.data.toString("base64") }));
           return { attachmentText, attachmentParts };
         })(),
+        // 全站大腦：提到專區才即時讀學生可見內容；後台請求在模組內直接擋下不查。
+        (async () => detectNoviZones(body.content).length ? noviSiteBrainPart(body.content, { isPro: await isProUser(user.userId).catch(() => false) }) : null)(),
       ]);
       const history = latestConversationMessages(historyRows, 12);
       const { attachmentText, attachmentParts } = attachmentBundle;
@@ -512,6 +515,8 @@ export const routes: RouteDef[] = [
             CHAT_TRANSLATION_RULE + "\n" +
             CHAT_HIGHLIGHT_RULE + "\n" +
             (pagePart ? PAGE_CONTEXT_RULE : PAGE_CONTEXT_OFF_HINT) + "\n" +
+            (siteBrain ? NOVI_SITE_BRAIN_RULE + "\n" : "") +
+            (isAdminDataRequest(body.content) ? NOVI_ADMIN_REFUSAL_RULE + "\n" : "") +
             "語氣規則：用平實、專業的語氣回答，像一位認真的學習助理。不要用口語裝熟，不要說「哈哈」「懂你」「加油」「幫妳生成了」「請確認」「囉」這類話；不要加表情符號；不要用感嘆號堆疊。一般回覆補充一點有用的解釋或下一步，不要只回一句空泛鼓勵；但學生只要圖片／檔案時例外，reply 只寫一句「好，我現在就做。」，不要加任何重點或說明。遇到錯誤、考試重點或重要提醒仍要清楚、準確、尊重。不要輸出貼圖網址、圖片 Markdown 或虛構貼圖代碼。\n" +
             "化學與數學公式規則：優先直接輸出 Unicode 化學式，例如 H₂O、CO₂、HCl、O₃、SO₄²⁻，不要輸出美元符號、LaTeX 分隔符或程式碼標記；元素名稱與元素符號要同時清楚顯示，例如 氫（H）、氧（O）、氯（Cl）。\n" +
             artifactBodyRules(body.content) + "\n" +
@@ -520,6 +525,7 @@ export const routes: RouteDef[] = [
           parts: [
             { kind: "text", text: context ? `使用者已授權的學習資料：\n${context}` : "使用者未授權任何個人資料，只能根據對話內容回答。" },
             ...(pagePart ? [{ kind: "text" as const, text: pagePart }] : []),
+            ...(siteBrain ? [{ kind: "text" as const, text: siteBrain.part }] : []),
             { kind: "text", text: `對話紀錄：\n${history.map((m) => `${m.role === "user" ? "學生" : "Novi"}：${m.content}`).join("\n").slice(-3500)}${attachmentText ? `\n\n本次訊息附圖辨識內容：\n${attachmentText}` : ""}` },
             ...attachmentParts,
           ],

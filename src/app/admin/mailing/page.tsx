@@ -786,8 +786,8 @@ export default function AdminMailingPage() {
   /* ------------------------------------------- 行政工具（自 support 頁搬入） */
   const [emailForm, setEmailForm] = useState({ to: "", displayName: "", kind: "reactivate", link: "", note: "", expiresText: "" });
   const [emailResult, setEmailResult] = useState<string | null>(null);
-  const [linkForm, setLinkForm] = useState({ kind: "password_reset", email: "", value: "30", expiresMinutes: "60", maxRedemptions: "1", reason: "" });
-  const [linkResult, setLinkResult] = useState<{ link: string; code?: string; label: string; expiresAt?: string | null; customerMessage: string } | null>(null);
+  const [linkForm, setLinkForm] = useState({ kind: "password_reset", email: "", value: "30", expiresValue: "60", expiresUnit: "minutes" as "minutes" | "days", maxRedemptions: "1", reason: "" });
+  const [linkResult, setLinkResult] = useState<{ link: string; code?: string; label: string; expiresAt?: string | null; maxRedemptions?: number; customerMessage: string } | null>(null);
   const [paperGrade, setPaperGrade] = useState("4");
   const [paperSemester, setPaperSemester] = useState("1");
 
@@ -1084,7 +1084,7 @@ export default function AdminMailingPage() {
               <div className="mt-3 space-y-3 rounded-2xl border-2 border-[#0e9f8a] bg-[#f4faf9] p-4">
                 <p className="text-sm font-black text-[#0B3D36]">大改版全員信：貼上你產生的 30 天 PRO 體驗連結</p>
                 <ol className="list-decimal space-y-1 pl-5 text-xs leading-5 text-slate-600">
-                  <li>先在下方「連結產生器」選「Pro 資格」，獎勵數值填 <b>30</b>、「可領人數」填至少等於收件人數（全員信不要填 1，不然只有第一個人領得到）、有效時間填領取期限（例如 30 天 = 43200 分鐘），按「產生連結」。</li>
+                  <li>先在下方「連結產生器」選「Pro 資格」，獎勵數值填 <b>30</b>、「可領人數」填至少等於收件人數（全員信不要填 1，不然只有第一個人領得到）、有效期限選「天」填 30（也可以選分鐘），按「產生連結」。</li>
                   <li>把產生的連結貼到下面欄位，按「檢查連結」確認可領次數夠。</li>
                   <li>收件對象選「全部使用者」，看收件人預覽人數，確認後寄出。每位收件人信裡的領取連結都是逐人的，開信／點連結／登入／領取都會記錄到下方「大改版活動成效」。</li>
                 </ol>
@@ -1558,7 +1558,7 @@ export default function AdminMailingPage() {
         </div>
 
         <Card title="連結產生器" subtitle="產生 Pro、Nova、申訴與測試員相關的限時連結。">
-            <Field label="對象" hint="全部人：任何人可用（Pro／Nova 請填可領人數）；指定對象：填 Email、獎勵只給 1 人。密碼重設與測試員一律指定對象。">
+            <Field label="對象" hint="全部人：任何人可用；指定對象：填 Email。可領人數照你填的數字，不會被改成 1。密碼重設與測試員一律指定對象。">
               <Select value={linkAudience} onChange={(event)=>setLinkAudience(event.target.value as "all"|"specific")}>
                 <option value="specific">指定對象（填 Email）</option>
                 <option value="all">全部人（公開連結）</option>
@@ -1576,7 +1576,9 @@ export default function AdminMailingPage() {
                   <option value="tester_rejected">測試員不通過</option>
                 </Select>
               </Field>
-              <Field label="有效時間（分鐘）"><Input type="number" min={10} value={linkForm.expiresMinutes} onChange={(event) => setLinkForm({ ...linkForm, expiresMinutes: event.target.value })} /></Field>
+              <Field label="有效期限" hint={linkForm.expiresUnit === "days" ? `= ${Number(linkForm.expiresValue || 0) * 1440} 分鐘（最多 90 天）` : "最少 10 分鐘；也可以切換成天"}>
+                <div className="flex gap-2"><Input type="number" min={1} value={linkForm.expiresValue} onChange={(event) => setLinkForm({ ...linkForm, expiresValue: event.target.value })} /><Select value={linkForm.expiresUnit} onChange={(event) => setLinkForm({ ...linkForm, expiresUnit: event.target.value as "minutes" | "days" })}><option value="days">天</option><option value="minutes">分鐘</option></Select></div>
+              </Field>
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="使用者 Email（指定對象／密碼重設／測試員必填）"><Input type="email" value={linkForm.email} onChange={(event) => setLinkForm({ ...linkForm, email: event.target.value })} placeholder="student@example.com" /></Field>
@@ -1584,8 +1586,8 @@ export default function AdminMailingPage() {
               <Field label="可領人數（Pro／Nova 連結）" hint="單人獎勵填 1；大改版全員信填至少等於收件人數"><Input type="number" min={1} max={100000} value={linkForm.maxRedemptions} onChange={(event) => setLinkForm({ ...linkForm, maxRedemptions: event.target.value })} /></Field>
             </div>
             <div className="mt-3"><Field label="原因"><Input value={linkForm.reason} onChange={(event) => setLinkForm({ ...linkForm, reason: event.target.value })} placeholder="例如：申訴審核通過" /></Field></div>
-            <Button className="mt-3" onClick={async () => { try { if ((linkAudience === "specific" || ["password_reset","tester_approved","tester_rejected"].includes(linkForm.kind)) && !linkForm.email.trim()) throw new Error("指定對象請先填使用者 Email"); const result = await apiPost<{ link: string; code?: string; label: string; expiresAt?: string | null; customerMessage: string }>("/admin/action-links", { kind: linkForm.kind, email: linkAudience === "specific" || ["password_reset","tester_approved","tester_rejected"].includes(linkForm.kind) ? (linkForm.email || undefined) : undefined, value: Number(linkForm.value), expiresMinutes: Number(linkForm.expiresMinutes), maxRedemptions: linkAudience === "all" ? (Number(linkForm.maxRedemptions) || 1) : 1, reason: linkForm.reason || undefined, baseUrl: window.location.origin }); setLinkResult(result); toast.push("success", `已產生${result.label}`); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生連結</Button>
-            {linkResult && <div className="mt-3 space-y-2 rounded-xl border border-teal-300/25 bg-teal-300/[.06] p-3 text-xs"><b className="text-[#0b6fa4]">{linkResult.label}</b><Input readOnly value={linkResult.link} /><Button size="sm" variant="ghost" onClick={() => void copyText(linkResult.link, toast, "已複製連結")}>複製連結</Button>{linkResult.code && <p className="break-all text-slate-500">兌換碼：{linkResult.code}</p>}{linkResult.expiresAt && <p className="text-slate-500">有效期限：{formatTaipeiDateTime(linkResult.expiresAt)}</p>}<pre className="whitespace-pre-wrap break-all rounded-lg bg-[#f1f5f9] p-2 text-slate-500">{linkResult.customerMessage}</pre></div>}
+            <Button className="mt-3" onClick={async () => { try { if ((linkAudience === "specific" || ["password_reset","tester_approved","tester_rejected"].includes(linkForm.kind)) && !linkForm.email.trim()) throw new Error("指定對象請先填使用者 Email"); const expiresMinutes = Math.round(Number(linkForm.expiresValue) * (linkForm.expiresUnit === "days" ? 1440 : 1)); if (!Number.isFinite(expiresMinutes) || expiresMinutes < 10 || expiresMinutes > 129600) throw new Error(`有效期限不對：你填 ${linkForm.expiresValue} ${linkForm.expiresUnit === "days" ? "天" : "分鐘"}（=${expiresMinutes} 分鐘），請填 10 分鐘到 90 天之間。`); const maxRedemptions = Math.floor(Number(linkForm.maxRedemptions)); if (!Number.isFinite(maxRedemptions) || maxRedemptions < 1) throw new Error("可領人數請填 1 以上的數字。"); const result = await apiPost<{ link: string; code?: string; label: string; expiresAt?: string | null; maxRedemptions?: number; customerMessage: string }>("/admin/action-links", { kind: linkForm.kind, email: linkAudience === "specific" || ["password_reset","tester_approved","tester_rejected"].includes(linkForm.kind) ? (linkForm.email || undefined) : undefined, value: Number(linkForm.value), expiresMinutes, maxRedemptions, reason: linkForm.reason || undefined, baseUrl: window.location.origin }); setLinkResult(result); toast.push("success", `已產生${result.label}`); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生連結</Button>
+            {linkResult && <div className="mt-3 space-y-2 rounded-xl border border-teal-300/25 bg-teal-300/[.06] p-3 text-xs"><b className="text-[#0b6fa4]">{linkResult.label}</b><Input readOnly value={linkResult.link} /><Button size="sm" variant="ghost" onClick={() => void copyText(linkResult.link, toast, "已複製連結")}>複製連結</Button>{linkResult.code && <p className="break-all text-slate-500">兌換碼：{linkResult.code}</p>}{linkResult.maxRedemptions != null && <p className="font-bold text-[#0B3D36]">可領人數：{linkResult.maxRedemptions} 人</p>}{linkResult.expiresAt && <p className="text-slate-500">有效期限：{formatTaipeiDateTime(linkResult.expiresAt)}</p>}<pre className="whitespace-pre-wrap break-all rounded-lg bg-[#f1f5f9] p-2 text-slate-500">{linkResult.customerMessage}</pre></div>}
         </Card>
 
         <Card title="單封帳號通知信（指定對象）" subtitle="單封帳號通知信：指定 Email 寄送，適合測試或個別處理。">

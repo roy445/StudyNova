@@ -70,8 +70,14 @@ export type CollectedPageContext = { url: string; title: string; text: string };
  * 讀目前頁面的可見文字（<main> 裡的內容；浮動面板掛在 <main> 外面，
  * 所以不會把聊天室自己的文字讀進去）。沒有 <main> 或讀不到文字時回傳 null。
  */
+/** 後台永遠不讀（Wei 2026-12-15）：/admin 與 /admin-access 的頁面文字不收集。 */
+export function isAdminPath(pathname: string): boolean {
+  return pathname === "/admin" || pathname.startsWith("/admin/") || pathname === "/admin-access" || pathname.startsWith("/admin-access/");
+}
+
 export function collectPageText(maxChars = PAGE_TEXT_MAX_CHARS): CollectedPageContext | null {
   if (typeof document === "undefined" || typeof window === "undefined") return null;
+  if (isAdminPath(window.location.pathname)) return null;
   const main = document.querySelector("main");
   const text = cleanPageText(main?.innerText ?? "", maxChars);
   if (!text) return null;

@@ -134,7 +134,7 @@ export const routes: RouteDef[] = [
       const priorRows = await db.select({ c: sql<number>`count(*)::int` }).from(listeningAttempts).where(and(eq(listeningAttempts.setId, set.id), eq(listeningAttempts.userId, user.userId)));
       const result = await recordListeningAttempt(user.userId, set.id, body.answers, "exam");
       const answered = body.answers.filter((a) => a.trim() !== "").length;
-      const novaReward = await grantPaperCompletionReward({ userId: user.userId, paperTitle: set.title, answered, percentage: result.total ? Math.round((result.score / result.total) * 100) : 0, priorCompletions: priorRows[0]?.c ?? 0, attemptKey: `listening:${result.attemptId}` }).catch(() => null);
+      const novaReward = await grantPaperCompletionReward({ userId: user.userId, paperTitle: set.title, answered, totalQuestions: result.total, percentage: result.total ? Math.round((result.score / result.total) * 100) : 0, priorCompletions: priorRows[0]?.c ?? 0, attemptKey: `listening:${result.attemptId}` }).catch(() => null);
       return {
         score: result.score,
         total: result.total,
