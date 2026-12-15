@@ -85,6 +85,12 @@ function buildCspReportOnly(): string {
 // (verified: the only process.cwd() reads are in src/server/* + seed).
 const FONT_AND_LOGO_FILES = [
   "./src/server/fonts/**/*",
+  // HarfBuzz subset wasm read at runtime by subset-font for PDF CJK
+  // embedding (src/server/cjk-font.ts); without tracing it the PDF export
+  // functions would not carry the wasm on Vercel.
+  "./node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm",
+  "./node_modules/subset-font/**/*",
+  "./node_modules/fontverter/**/*",
   "./public/brand/studynova-logo-sn-mark.png",
   "./public/brand/studynova-logo-sn-horizontal.png",
   "./public/brand/novi-stellar-avatar.png",
@@ -98,7 +104,7 @@ const FONT_AND_LOGO_FILES = [
 const PUBLIC_ASSET_CACHE = "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@napi-rs/canvas"],
+  serverExternalPackages: ["@napi-rs/canvas", "subset-font", "harfbuzzjs", "fontverter"],
   // 每週小考可能一次上傳多頁 PDF／圖片；避免 Next proxy 直接回應 413。
   // 2026-12-15 Functions Storage 6.58/10GB: narrow ONLY the includes to
   // the 3 entry routes that read font/logo files from disk (API dispatcher

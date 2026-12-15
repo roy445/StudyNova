@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import fontkit from "@pdf-lib/fontkit";
-import type { PDFDocument } from "pdf-lib";
+import subsetFont from "subset-font";
+import { PDFDict, PDFDocument, PDFName, PDFRef } from "pdf-lib";
 import { VISUAL_NOTE_ICONS } from "@/lib/visual-note-icons";
 
 const FONT_FILENAME = "NotoSansCJKTC-Regular.ttf";
@@ -156,9 +157,135 @@ export function withCjkSvgFont(svg: string) {
   return svg.replace(/<svg([^>]*)>/, `<svg$1>${cjkSvgStyle()}`);
 }
 
+/**
+ * PDF CJK font embedding (fixed 2026-12-15, Wei: Chinese blank on phone /
+ * browser PDF viewers, normal in Edge from file explorer).
+ *
+ * Root cause: NotoSansCJKTC-Regular.ttf is really a CFF-flavoured OpenType
+ * font (OTTO), and @pdf-lib/fontkit's subsetter produces an invalid
+ * CIDFontType0C stream for it (poppler: "Embedded font file may be
+ * invalid"). Tolerant viewers (Edge) silently substitute a system CJK font
+ * via ToUnicode, so it looked fine there; strict phone/browser viewers
+ * render the Chinese glyphs blank. English survived because those glyphs
+ * happened to subset cleanly / substitute easily.
+ *
+ * Fix: embed the full font while drawing (content codes = original glyph
+ * IDs), record every string drawn with it, then at pdf.save() time replace
+ * the embedded stream with a HarfBuzz subset of exactly the drawn text,
+ * declare it correctly (CIDFontType0 descendant + FontFile3/OpenType), and
+ * write a CIDToGIDMap from original glyph IDs to subset glyph IDs. The
+ * mapping is built from fontkit layout() of the recorded strings on both
+ * fonts, so GSUB substitutions (ligatures, digits after Latin letters,
+ * fullwidth punctuation) map correctly, not just cmap entries.
+ * If HarfBuzz subsetting ever fails, the full font is kept and only the
+ * font dictionary is corrected: large, but valid in every viewer.
+ */
+type CjkRecorder = { texts: string[] };
+const cjkRecorders = new WeakMap<PDFDocument, CjkRecorder[]>();
+
+async function patchCjkFontStreams(bytes: Uint8Array, texts: string[]): Promise<Uint8Array> {
+  const uniqueTexts = Array.from(new Set(texts.filter(Boolean)));
+  if (!uniqueTexts.length) return bytes;
+  const original = getCjkFont();
+  const doc = await PDFDocument.load(bytes);
+  const context = doc.context;
+  let subset: Buffer | null = null;
+  let cidToGid: Uint8Array | null = null;
+  try {
+    subset = await subsetFont(original, uniqueTexts.join("\n"), { targetFormat: "truetype" });
+    const originalFace = getCjkFontFace();
+    const subsetFace = fontkit.create(subset);
+    const pairs = new Map<number, number>();
+    for (const text of uniqueTexts) {
+      const before = originalFace.layout(text).glyphs;
+      const after = subsetFace.layout(text).glyphs;
+      if (before.length !== after.length) throw new Error("subset layout glyph count mismatch");
+      before.forEach((glyph, index) => pairs.set(glyph.id, after[index].id));
+    }
+    // Safety net for characters reached only through cmap (not layout).
+    for (const character of new Set(uniqueTexts.join(""))) {
+      const codePoint = character.codePointAt(0) as number;
+      if (!originalFace.hasGlyphForCodePoint(codePoint)) continue;
+      const oldId = originalFace.glyphForCodePoint(codePoint).id;
+      if (!pairs.has(oldId) && subsetFace.hasGlyphForCodePoint(codePoint)) {
+        pairs.set(oldId, subsetFace.glyphForCodePoint(codePoint).id);
+      }
+    }
+    const maxCid = Math.max(...pairs.keys());
+    cidToGid = new Uint8Array((maxCid + 1) * 2);
+    for (const [oldId, newId] of pairs) {
+      cidToGid[oldId * 2] = newId >> 8;
+      cidToGid[oldId * 2 + 1] = newId & 0xff;
+    }
+  } catch {
+    subset = null;
+    cidToGid = null;
+  }
+  let patched = false;
+  for (const [, object] of context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict)) continue;
+    if (object.get(PDFName.of("Subtype"))?.toString() !== "/Type0") continue;
+    const baseFont = object.get(PDFName.of("BaseFont"))?.toString() ?? "";
+    if (!/NotoSansCJK|NotoSansTC/i.test(baseFont)) continue;
+    const descendantRef = object.get(PDFName.of("DescendantFonts"));
+    const descendantArray = descendantRef ? context.lookup(descendantRef) : undefined;
+    const descendantFirst =
+      descendantArray && typeof descendantArray === "object" && "asArray" in descendantArray
+        ? (descendantArray as { asArray: () => unknown[] }).asArray()[0]
+        : undefined;
+    if (!(descendantFirst instanceof PDFRef)) continue;
+    const descendant = context.lookup(descendantFirst, PDFDict);
+    const descriptorRef = descendant.get(PDFName.of("FontDescriptor"));
+    if (!(descriptorRef instanceof PDFRef)) continue;
+    const descriptor = context.lookup(descriptorRef, PDFDict);
+    const oldStreamRef = descriptor.get(PDFName.of("FontFile2")) ?? descriptor.get(PDFName.of("FontFile3"));
+    descendant.set(PDFName.of("Subtype"), PDFName.of("CIDFontType0"));
+    if (subset && cidToGid) {
+      descendant.set(PDFName.of("CIDToGIDMap"), context.register(context.flateStream(cidToGid)));
+      descriptor.set(
+        PDFName.of("FontFile3"),
+        context.register(context.flateStream(subset, { Subtype: PDFName.of("OpenType") })),
+      );
+      descriptor.delete(PDFName.of("FontFile2"));
+      if (oldStreamRef instanceof PDFRef) context.delete(oldStreamRef);
+    } else if (oldStreamRef instanceof PDFRef) {
+      // Full-font fallback: pdf-lib declares the OTTO stream as FontFile2 /
+      // CIDFontType2, which strict viewers reject. Re-declare the same
+      // stream as FontFile3/OpenType under a CIDFontType0 descendant.
+      const stream = context.lookup(oldStreamRef);
+      descriptor.delete(PDFName.of("FontFile2"));
+      descriptor.set(PDFName.of("FontFile3"), oldStreamRef);
+      if (stream && "dict" in stream) {
+        (stream as { dict: PDFDict }).dict.set(PDFName.of("Subtype"), PDFName.of("OpenType"));
+      }
+    }
+    patched = true;
+  }
+  return patched ? doc.save() : bytes;
+}
+
 export async function embedCjkFont(pdf: PDFDocument) {
   pdf.registerFontkit(fontkit);
-  return pdf.embedFont(getCjkFont(), { subset: true });
+  const font = await pdf.embedFont(getCjkFont(), { subset: false });
+  const recorder: CjkRecorder = { texts: [] };
+  const originalEncode = font.encodeText.bind(font);
+  font.encodeText = (text: string) => {
+    recorder.texts.push(text);
+    return originalEncode(text);
+  };
+  const recorders = cjkRecorders.get(pdf);
+  if (recorders) {
+    recorders.push(recorder);
+  } else {
+    const list = [recorder];
+    cjkRecorders.set(pdf, list);
+    const originalSave = pdf.save.bind(pdf);
+    pdf.save = async (options?: Parameters<PDFDocument["save"]>[0]) => {
+      const bytes = await originalSave(options);
+      return patchCjkFontStreams(bytes, list.flatMap((entry) => entry.texts));
+    };
+  }
+  return font;
 }
 
 export async function embedMathFont(pdf: PDFDocument) {

@@ -170,11 +170,12 @@ function gradeLabel(grade: number, schoolLevel: string): string {
 
 export default function AdminMailingPage() {
   const toast = useToast();
+  const [category, setCategory] = useState<"send"|"templates"|"links"|"lists"|"records">("send");
+  const [linkAudience, setLinkAudience] = useState<"all"|"specific">("specific");
   const overview = useApi<Overview>("/admin/mailing/overview");
   const templatesQuery = useApi<{ templates: MailingTemplate[] }>("/admin/mailing/templates");
   const announcements = useApi<{ announcements: AnnouncementItem[] }>("/admin/announcements");
   const inviteCode = useApi<{ code?: string; referralCode?: string }>("/referrals/mine");
-  const communication = useApi<CommunicationLogs>("/admin/communication-logs");
 
   /* 寄送區共用的範本選擇（收件人預覽也要帶 templateId，狀態放前面）。 */
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
@@ -205,6 +206,7 @@ export default function AdminMailingPage() {
   };
 
   const jumpToDeletion = () => {
+    setCategory("lists");
     setFlag("deletion");
     setPage(1);
     document.getElementById("inactive-list")?.scrollIntoView({ behavior: "smooth" });
@@ -531,6 +533,7 @@ export default function AdminMailingPage() {
   /** 從狀態面板跳到寄送紀錄（#send-logs）：帶任務編號查該任務的逐封紀錄。
    *  重新整理後也能用，因為任務編號來自伺服器的任務狀態，不是頁面暫存。 */
   const showLogsForBulk = (id: string) => {
+    setCategory("records");
     setLogBulkId(id);
     setLogQuery({ kind: "mailing_bulk", origin: "", bulkId: id, recipient: "" });
     document.getElementById("send-logs")?.scrollIntoView({ behavior: "smooth" });
@@ -776,12 +779,11 @@ export default function AdminMailingPage() {
     setEmailBody(copyTemplate.body);
     setEmailVariables((prev) => ({ ...prev, ...copyVariables }));
     document.getElementById("send-zone")?.scrollIntoView({ behavior: "smooth" });
+    setCategory("send");
     toast.push("success", "已帶入寄送區，請確認收件對象後寄出");
   };
 
   /* ------------------------------------------- 行政工具（自 support 頁搬入） */
-  const [resetForm, setResetForm] = useState({ email: "", reason: "使用者申請重設密碼", expiresMinutes: "60" });
-  const [resetResult, setResetResult] = useState<{ link: string; expiresAt: string; customerMessage: string } | null>(null);
   const [emailForm, setEmailForm] = useState({ to: "", displayName: "", kind: "reactivate", link: "", note: "", expiresText: "" });
   const [emailResult, setEmailResult] = useState<string | null>(null);
   const [linkForm, setLinkForm] = useState({ kind: "password_reset", email: "", value: "30", expiresMinutes: "60", maxRedemptions: "1", reason: "" });
@@ -884,6 +886,12 @@ export default function AdminMailingPage() {
         )}
       </header>
 
+      <nav aria-label="寄件專區分類" className="flex gap-2 overflow-x-auto rounded-3xl border border-[#e2e8f0] bg-white p-2">
+        {([["send","✉️ 寄信"],["templates","📄 範本與文案"],["links","🔗 連結產生器"],["lists","👥 名單與待刪除"],["records","🧾 紀錄與成效"]] as const).map(([key,label])=>(
+          <button key={key} type="button" onClick={()=>setCategory(key)} className={`whitespace-nowrap rounded-2xl px-4 py-2.5 text-sm font-black ${category===key?"bg-[#0B3D36] text-white":"bg-[#E6F4F1] text-[#0B3D36]"}`}>{label}</button>
+        ))}
+      </nav>
+      {category==="lists" && (<>
       <PendingRegistrationsPanel smtpConfigured={overview.data?.smtpConfigured ?? false} />
 
       <DeletionCasesPanel smtpConfigured={overview.data?.smtpConfigured ?? false} />
@@ -1038,7 +1046,7 @@ export default function AdminMailingPage() {
                 onClick={() => {
                   setAudienceMode("inactive");
                   document.getElementById("send-zone")?.scrollIntoView({ behavior: "smooth" });
-                  toast.push("success", `已選取 ${selectedIds.length} 人，請在寄送區確認後寄出`);
+                  setCategory("send"); toast.push("success", `已選取 ${selectedIds.length} 人，請在寄送區確認後寄出`);
                 }}
               >
                 寄提醒給已選取（{selectedIds.length}）
@@ -1050,6 +1058,8 @@ export default function AdminMailingPage() {
         </div>
       </section>
 
+      </>)}
+      {category==="send" && (<>
       {/* ----------------------------------------------------------- 寄送區 */}
       <section id="send-zone" className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
         <div>
@@ -1074,7 +1084,7 @@ export default function AdminMailingPage() {
               <div className="mt-3 space-y-3 rounded-2xl border-2 border-[#0e9f8a] bg-[#f4faf9] p-4">
                 <p className="text-sm font-black text-[#0B3D36]">大改版全員信：貼上你產生的 30 天 PRO 體驗連結</p>
                 <ol className="list-decimal space-y-1 pl-5 text-xs leading-5 text-slate-600">
-                  <li>先在下方「分類連結中心」選「Pro 資格」，獎勵數值填 <b>30</b>、「可領人數」填至少等於收件人數（全員信不要填 1，不然只有第一個人領得到）、有效時間填領取期限（例如 30 天 = 43200 分鐘），按「產生連結」。</li>
+                  <li>先在下方「連結產生器」選「Pro 資格」，獎勵數值填 <b>30</b>、「可領人數」填至少等於收件人數（全員信不要填 1，不然只有第一個人領得到）、有效時間填領取期限（例如 30 天 = 43200 分鐘），按「產生連結」。</li>
                   <li>把產生的連結貼到下面欄位，按「檢查連結」確認可領次數夠。</li>
                   <li>收件對象選「全部使用者」，看收件人預覽人數，確認後寄出。每位收件人信裡的領取連結都是逐人的，開信／點連結／登入／領取都會記錄到下方「大改版活動成效」。</li>
                 </ol>
@@ -1274,6 +1284,8 @@ export default function AdminMailingPage() {
         )}
       </section>
 
+      </>)}
+      {category==="records" && (<>
       {/* ------------------------------------------------- 大改版活動成效 */}
       <section id="campaign-stats" className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1387,6 +1399,8 @@ export default function AdminMailingPage() {
         )}
       </section>
 
+      </>)}
+      {category==="templates" && (<>
       {/* --------------------------------------------------------- 範本管理 */}
       <section className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1397,7 +1411,7 @@ export default function AdminMailingPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => startNewTemplate("general")}>新增範本</Button>
-            {!hasLoudTemplate && <Button size="sm" variant="outline" onClick={createLoudTemplate} loading={templateBusy}>建立大聲版提醒範本</Button>}
+            
           </div>
         </div>
         {templatesQuery.loading && <Skeleton lines={3} />}
@@ -1418,7 +1432,7 @@ export default function AdminMailingPage() {
               <p className="mt-2 break-words text-sm font-semibold leading-6">{template.subject}</p>
               <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-xs leading-5 text-slate-500">{template.body}</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => { selectTemplate(template.id); document.getElementById("send-zone")?.scrollIntoView({ behavior: "smooth" }); }}>用這個寄送</Button>
+                <Button size="sm" variant="outline" onClick={() => { setCategory("send"); selectTemplate(template.id); document.getElementById("send-zone")?.scrollIntoView({ behavior: "smooth" }); }}>用這個寄送</Button>
                 <Button size="sm" variant="ghost" loading={previewLoadingId === template.id} onClick={() => void toggleTemplatePreview(template)}>
                   {templatePreviews[template.id] ? "收起預覽" : "預覽"}
                 </Button>
@@ -1533,60 +1547,24 @@ export default function AdminMailingPage() {
         )}
       </section>
 
-      {/* ------------------------------------------- 行政工具（自 support 頁搬入，常駐展開） */}
+      </>)}
+      {category==="links" && (<>
+      {/* 連結產生器（去重後唯一入口） */}
       <section className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
         <div>
           <p className="text-xs font-bold uppercase tracking-[.18em] text-[#0b6fa4]/75">Admin tools</p>
-          <h2 className="mt-1 text-xl font-bold">行政工具與連結產生</h2>
-          <p className="mt-1 text-xs leading-5 text-slate-500">密碼重設、獎勵連結、通知信與寄送紀錄集中管理（原在「回報與表單回覆」頁，現已搬到這裡）。</p>
+          <h2 className="mt-1 text-xl font-bold">連結產生器</h2>
+          <p className="mt-1 text-xs leading-5 text-slate-500">所有連結只在這裡產生：先選對象（全部人或指定對象），再選分類。紀錄統一在「紀錄與成效」查看，不再重複顯示。</p>
         </div>
 
-        <Card title="連結與郵件紀錄" subtitle="所有使用者獎勵／重設連結，以及寄出的郵件內容與狀態。">
-          <div className="mb-3 flex justify-end"><Button size="sm" variant="ghost" onClick={() => void communication.reload()}>重新整理紀錄</Button></div>
-          {communication.loading && <Skeleton lines={3} />}
-          {communication.error && <ErrorState message={communication.error} onRetry={communication.reload} />}
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            <div className="min-w-0 space-y-2">
-              <p className="text-sm font-semibold">產生的連結（{communication.data?.links.length ?? 0}）</p>
-              {(communication.data?.links ?? []).map((item) => (
-                <details key={String(item.id)} className="rounded-xl border border-[#e2e8f0] bg-white p-3 text-xs">
-                  <summary className="cursor-pointer break-all"><b>{String(item.kind)}</b>・{String(item.recipient || "未指定收件人")}・{formatTaipeiDateTime(String(item.createdAt))}</summary>
-                  <pre className="mt-2 whitespace-pre-wrap break-all text-slate-500">{JSON.stringify(item, null, 2)}</pre>
-                </details>
-              ))}
-            </div>
-            <div className="min-w-0 space-y-2">
-              <p className="text-sm font-semibold">郵件訊息（{communication.data?.emails.length ?? 0}）</p>
-              {(communication.data?.emails ?? []).map((item) => (
-                <details key={String(item.id)} className="rounded-xl border border-[#e2e8f0] bg-white p-3 text-xs">
-                  <summary className="cursor-pointer break-all">
-                    <Badge tone={String(item.origin) === "automatic" ? "cyan" : String(item.origin) === "manual" ? "gold" : "muted"}>
-                      {EMAIL_ORIGIN_LABEL[String(item.origin ?? "unknown")] ?? String(item.origin)}
-                    </Badge>{" "}
-                    <b>{EMAIL_STATUS_LABEL[String(item.status)] ?? String(item.status)}</b>・
-                    {EMAIL_KIND_LABEL[String(item.kind)] ?? String(item.kind)}・
-                    {String(item.displayName || "")} {String(item.recipient)}・{String(item.subject)}
-                    <span className="block text-slate-400">{formatTaipeiDateTime(String(item.sentAt ?? item.createdAt))}</span>
-                  </summary>
-                  <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-slate-500">{JSON.stringify(item, null, 2)}</pre>
-                </details>
-              ))}
-            </div>
-          </div>
-        </Card>
-
-        <div className="grid gap-4 xl:grid-cols-2">
-          <Card title="產生密碼重設連結" subtitle="一次性限時連結，可複製給使用者。">
-            <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr_120px_auto] sm:items-end">
-              <Field label="使用者 Email"><Input type="email" value={resetForm.email} onChange={(event) => setResetForm({ ...resetForm, email: event.target.value })} placeholder="student@example.com" /></Field>
-              <Field label="申請原因"><Input value={resetForm.reason} onChange={(event) => setResetForm({ ...resetForm, reason: event.target.value })} /></Field>
-              <Field label="期限（分鐘）"><Input type="number" min={10} max={10080} value={resetForm.expiresMinutes} onChange={(event) => setResetForm({ ...resetForm, expiresMinutes: event.target.value })} /></Field>
-              <Button onClick={async () => { try { const result = await apiPost<{ link: string; expiresAt: string; customerMessage: string }>("/admin/password-reset-links", { email: resetForm.email, reason: resetForm.reason, expiresMinutes: Number(resetForm.expiresMinutes) }); setResetResult(result); toast.push("success", "已產生密碼重設連結"); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生</Button>
-            </div>
-            {resetResult && <div className="mt-3 space-y-2 rounded-xl border border-amber-300/25 bg-amber-300/[.06] p-3 text-xs"><p className="text-[#92400e]">有效期限：{formatTaipeiDateTime(resetResult.expiresAt)}</p><Input readOnly value={resetResult.link} /><Button size="sm" variant="ghost" onClick={() => void copyText(resetResult.link, toast, "已複製連結")}>複製連結</Button><pre className="whitespace-pre-wrap break-all rounded-lg bg-[#f1f5f9] p-2 text-slate-500">{resetResult.customerMessage}</pre></div>}
-          </Card>
-          <Card title="分類連結中心" subtitle="產生 Pro、Nova、申訴與測試員相關的限時連結。">
-            <div className="grid gap-3 sm:grid-cols-2">
+        <Card title="連結產生器" subtitle="產生 Pro、Nova、申訴與測試員相關的限時連結。">
+            <Field label="對象" hint="全部人：任何人可用（Pro／Nova 請填可領人數）；指定對象：填 Email、獎勵只給 1 人。密碼重設與測試員一律指定對象。">
+              <Select value={linkAudience} onChange={(event)=>setLinkAudience(event.target.value as "all"|"specific")}>
+                <option value="specific">指定對象（填 Email）</option>
+                <option value="all">全部人（公開連結）</option>
+              </Select>
+            </Field>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="連結分類">
                 <Select value={linkForm.kind} onChange={(event) => setLinkForm({ ...linkForm, kind: event.target.value })}>
                   <option value="password_reset">密碼重設</option>
@@ -1601,17 +1579,16 @@ export default function AdminMailingPage() {
               <Field label="有效時間（分鐘）"><Input type="number" min={10} value={linkForm.expiresMinutes} onChange={(event) => setLinkForm({ ...linkForm, expiresMinutes: event.target.value })} /></Field>
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field label="使用者 Email（測試員連結必填）"><Input type="email" value={linkForm.email} onChange={(event) => setLinkForm({ ...linkForm, email: event.target.value })} placeholder="student@example.com" /></Field>
+              <Field label="使用者 Email（指定對象／密碼重設／測試員必填）"><Input type="email" value={linkForm.email} onChange={(event) => setLinkForm({ ...linkForm, email: event.target.value })} placeholder="student@example.com" /></Field>
               <Field label="獎勵數值（天數／點數）"><Input type="number" min={1} value={linkForm.value} onChange={(event) => setLinkForm({ ...linkForm, value: event.target.value })} /></Field>
               <Field label="可領人數（Pro／Nova 連結）" hint="單人獎勵填 1；大改版全員信填至少等於收件人數"><Input type="number" min={1} max={100000} value={linkForm.maxRedemptions} onChange={(event) => setLinkForm({ ...linkForm, maxRedemptions: event.target.value })} /></Field>
             </div>
             <div className="mt-3"><Field label="原因"><Input value={linkForm.reason} onChange={(event) => setLinkForm({ ...linkForm, reason: event.target.value })} placeholder="例如：申訴審核通過" /></Field></div>
-            <Button className="mt-3" onClick={async () => { try { const result = await apiPost<{ link: string; code?: string; label: string; expiresAt?: string | null; customerMessage: string }>("/admin/action-links", { kind: linkForm.kind, email: linkForm.email || undefined, value: Number(linkForm.value), expiresMinutes: Number(linkForm.expiresMinutes), maxRedemptions: Number(linkForm.maxRedemptions) || 1, reason: linkForm.reason || undefined, baseUrl: window.location.origin }); setLinkResult(result); toast.push("success", `已產生${result.label}`); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生連結</Button>
+            <Button className="mt-3" onClick={async () => { try { if ((linkAudience === "specific" || ["password_reset","tester_approved","tester_rejected"].includes(linkForm.kind)) && !linkForm.email.trim()) throw new Error("指定對象請先填使用者 Email"); const result = await apiPost<{ link: string; code?: string; label: string; expiresAt?: string | null; customerMessage: string }>("/admin/action-links", { kind: linkForm.kind, email: linkAudience === "specific" || ["password_reset","tester_approved","tester_rejected"].includes(linkForm.kind) ? (linkForm.email || undefined) : undefined, value: Number(linkForm.value), expiresMinutes: Number(linkForm.expiresMinutes), maxRedemptions: linkAudience === "all" ? (Number(linkForm.maxRedemptions) || 1) : 1, reason: linkForm.reason || undefined, baseUrl: window.location.origin }); setLinkResult(result); toast.push("success", `已產生${result.label}`); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生連結</Button>
             {linkResult && <div className="mt-3 space-y-2 rounded-xl border border-teal-300/25 bg-teal-300/[.06] p-3 text-xs"><b className="text-[#0b6fa4]">{linkResult.label}</b><Input readOnly value={linkResult.link} /><Button size="sm" variant="ghost" onClick={() => void copyText(linkResult.link, toast, "已複製連結")}>複製連結</Button>{linkResult.code && <p className="break-all text-slate-500">兌換碼：{linkResult.code}</p>}{linkResult.expiresAt && <p className="text-slate-500">有效期限：{formatTaipeiDateTime(linkResult.expiresAt)}</p>}<pre className="whitespace-pre-wrap break-all rounded-lg bg-[#f1f5f9] p-2 text-slate-500">{linkResult.customerMessage}</pre></div>}
-          </Card>
-        </div>
+        </Card>
 
-        <Card title="StudyNova 帳號通知信" subtitle="單封帳號通知信：指定 Email 寄送，適合測試或個別處理。">
+        <Card title="單封帳號通知信（指定對象）" subtitle="單封帳號通知信：指定 Email 寄送，適合測試或個別處理。">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="收件 Email"><Input type="email" value={emailForm.to} onChange={(event) => setEmailForm({ ...emailForm, to: event.target.value })} /></Field>
             <Field label="使用者名稱"><Input value={emailForm.displayName} onChange={(event) => setEmailForm({ ...emailForm, displayName: event.target.value })} /></Field>
@@ -1667,6 +1644,8 @@ export default function AdminMailingPage() {
         </Card>
       </section>
 
+      </>)}
+      {category==="records" && (<>
       {/* ----------------------------------------------------------- 寄送紀錄 */}
       <section id="send-logs" className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
         <div>
@@ -1742,6 +1721,7 @@ export default function AdminMailingPage() {
         </div>
       </section>
 
+      </>)}
       {/* ------------------------------------------------------------- Modals */}
       <Modal open={confirmSend} onClose={() => setConfirmSend(false)} title="確認寄出">
         <div className="space-y-3 text-sm leading-7">
