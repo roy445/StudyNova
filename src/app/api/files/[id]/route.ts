@@ -1,11 +1,8 @@
-import { aiArtifacts } from "@/db/schema";
-import { eq } from "drizzle-orm";
-
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const [{ getSession }, { readObject, verifyObjectSignature, objectOwner }, { db }, { isProUser }, { getMaintenanceState, canAccessDuringMaintenance }] = await Promise.all([import("@/server/auth"), import("@/server/storage"), import("@/db"), import("@/server/economy"), import("@/server/maintenance")]);
+  const [{ getSession }, { readObject, verifyObjectSignature, objectOwner }, { getMaintenanceState, canAccessDuringMaintenance }] = await Promise.all([import("@/server/auth"), import("@/server/storage"), import("@/server/maintenance")]);
   const { id } = await ctx.params;
   const session = await getSession();
   const maintenance = await getMaintenanceState();
@@ -14,8 +11,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const exp = Number(url.searchParams.get("exp") ?? 0);
   const sig = url.searchParams.get("sig") ?? "";
   const viewer = url.searchParams.get("v") ?? "";
-  const artifact = (await db.select({ userId: aiArtifacts.userId }).from(aiArtifacts).where(eq(aiArtifacts.objectId, id)).limit(1))[0];
-  if (artifact && (!session || session.user.userId !== artifact.userId || !(await isProUser(session.user.userId)))) return new Response("Nova Pro required", { status: 402 });
+  // Wei 2026-12-15: PDF／AI 產物預覽沒有鎖權限，卻一直被擋住。
+  // 這裡以前寫死「AI 產物只有 Pro 能開」，跟後台設定無關，免費學生
+  // 自己生成的 PDF 也打不開。產物在生成時已依方案決定浮水印，
+  // 預覽／下載只認擁有者（下方 ownerOk／signedOk），不再加 Pro 擋牆。
   const owner = await objectOwner(id);
   if (!owner) return new Response("Not found", { status: 404 });
 

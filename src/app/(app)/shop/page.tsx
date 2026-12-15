@@ -111,13 +111,13 @@ export default function ShopPage() {
     run(`buy:${code}`, () => apiPost(`/shop/frames/${code}/buy`), `已購買「${name}」，扣了 ${price} Nova`);
   const equipFrame = (code: string, name: string) =>
     run(`equip:${code}`, () => apiPost(`/shop/frames/${code}/equip`), `已裝備「${name}」`);
-  const unequipFrame = () => run("unequip", () => apiPost("/shop/frames/unequip"), "已卸下頭像框");
+  const unequipFrame = () => run("unequip", () => apiPost("/shop/frames/unequip"), "已取消裝備頭像框");
   const buyCosmetic = (item: ShopCosmeticView) =>
     run(`buy:${item.kind}:${item.code}`, () => apiPost(`/shop/cosmetics/${item.kind}/${item.code}/buy`), `已購買「${item.name}」，扣了 ${item.priceNova} Nova`);
   const equipCosmetic = (item: ShopCosmeticView) =>
     run(`equip:${item.kind}:${item.code}`, () => apiPost(`/shop/cosmetics/${item.kind}/${item.code}/equip`), `已裝備「${item.name}」`);
   const unequipCosmetic = (kind: "title" | "name_style") =>
-    run(`unequip:${kind}`, () => apiPost(`/shop/cosmetics/${kind}/unequip`), kind === "title" ? "已卸下稱號" : "已卸下名稱樣式");
+    run(`unequip:${kind}`, () => apiPost(`/shop/cosmetics/${kind}/unequip`), kind === "title" ? "已取消裝備稱號" : "已取消裝備名稱樣式");
 
   const buyBundle = async (bundle: BundleView) => {
     if (bundle.priceNova == null || !bundle.available) return;
@@ -153,24 +153,60 @@ export default function ShopPage() {
   const chestFrames = state?.frames.filter((f) => f.source === "chest") ?? [];
   const equipped = state?.equippedFrameCode ?? null;
 
+  // 按鈕三種狀態一眼分清（Wei 2026-12-15）：
+  // 未擁有＝金色「購買・N Nova」（要花點）；已擁有＝薄荷綠「已擁有・裝備」；
+  // 已裝備＝珊瑚色「✓ 已裝備・取消裝備」（點下去直接取消，不用去別區找）。
   const cosmeticButton = (item: ShopCosmeticView) => {
-    if (item.equipped) return <Button size="sm" variant="outline" className="w-full" disabled>✓ 已裝備</Button>;
+    if (item.equipped) {
+      return (
+        <Button size="sm" variant="coral" className="w-full" loading={busyCode === `unequip:${item.kind}`} onClick={() => void unequipCosmetic(item.kind)}>
+          ✓ 已裝備・取消裝備
+        </Button>
+      );
+    }
     if (item.owned) {
       return (
-        <Button size="sm" className="w-full" loading={busyCode === `equip:${item.kind}:${item.code}`} disabled={state?.cosmeticsMigrationMissing} onClick={() => void equipCosmetic(item)}>
-          裝備
+        <Button size="sm" variant="primary" className="w-full" loading={busyCode === `equip:${item.kind}:${item.code}`} disabled={state?.cosmeticsMigrationMissing} onClick={() => void equipCosmetic(item)}>
+          已擁有・裝備
         </Button>
       );
     }
     return (
       <Button
         size="sm"
+        variant="gold"
         className="w-full"
         loading={busyCode === `buy:${item.kind}:${item.code}`}
         disabled={state?.cosmeticsMigrationMissing || balance < item.priceNova}
         onClick={() => void buyCosmetic(item)}
       >
         {balance < item.priceNova ? `Nova 不足（${item.priceNova}）` : `購買・${item.priceNova} Nova`}
+      </Button>
+    );
+  };
+
+  // 頭像框按鈕同三種狀態：未擁有＝金色購買、已擁有＝薄荷綠裝備、
+  // 已裝備＝珊瑚色取消裝備。商店框／寶箱框／每月限定框共用，
+  // 已裝備不再是 disabled「✓ 已裝備」讓學生找不到取消入口。
+  const frameButton = (frame: (typeof shopFrames)[number], notOwnedLabel?: string) => {
+    if (equipped === frame.code) {
+      return (
+        <Button size="sm" variant="coral" className="w-full" loading={busyCode === "unequip"} onClick={() => void unequipFrame()}>
+          ✓ 已裝備・取消裝備
+        </Button>
+      );
+    }
+    if (frame.owned) {
+      return (
+        <Button size="sm" variant="primary" className="w-full" loading={busyCode === `equip:${frame.code}`} disabled={state?.migrationMissing} onClick={() => void equipFrame(frame.code, frame.name)}>
+          已擁有・裝備
+        </Button>
+      );
+    }
+    if (notOwnedLabel) return <Button size="sm" variant="outline" className="w-full" disabled>{notOwnedLabel}</Button>;
+    return (
+      <Button size="sm" variant="gold" className="w-full" loading={busyCode === `buy:${frame.code}`} disabled={state?.migrationMissing || balance < frame.priceNova} onClick={() => void buyFrame(frame.code, frame.name, frame.priceNova)}>
+        {balance < frame.priceNova ? `Nova 不足（${frame.priceNova}）` : `購買・${frame.priceNova} Nova`}
       </Button>
     );
   };
@@ -316,7 +352,9 @@ export default function ShopPage() {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button size="sm" loading={avatarBusy} onClick={() => avatarInput.current?.click()}>上傳／更換頭像</Button>
                   {hasUpload && <Button size="sm" variant="outline" disabled={avatarBusy} onClick={() => void removeAvatar()}>移除，換回預設機器人</Button>}
-                  {equipped && <Button size="sm" variant="outline" loading={busyCode === "unequip"} onClick={() => void unequipFrame()}>卸下頭像框</Button>}
+                  {equipped && <Button size="sm" variant="coral" loading={busyCode === "unequip"} onClick={() => void unequipFrame()}>取消裝備頭像框</Button>}
+                  {state.equippedTitleCode && <Button size="sm" variant="coral" loading={busyCode === "unequip:title"} onClick={() => void unequipCosmetic("title")}>取消裝備稱號</Button>}
+                  {state.equippedNameStyleCode && <Button size="sm" variant="coral" loading={busyCode === "unequip:name_style"} onClick={() => void unequipCosmetic("name_style")}>取消裝備名稱樣式</Button>}
                 </div>
                 <input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label="選擇個人頭像圖片" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadAvatar(file); }} />
                 <p className="mt-2 text-xs text-muted">免費版每天最多更換 2 次頭像；Nova Pro 不限次數。也可以到<Link href="/profile" className="underline underline-offset-2">個人設定</Link>管理。</p>
@@ -330,7 +368,6 @@ export default function ShopPage() {
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {shopFrames.map((frame) => {
-                  const isEquipped = equipped === frame.code;
                   return (
                     <div key={frame.code} className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--line)] bg-white p-3 text-center">
                       <AvatarFrame frameCode={frame.code} size={84}>
@@ -341,17 +378,7 @@ export default function ShopPage() {
                         <p className="mt-0.5 text-xs text-muted">{frame.description}</p>
                         <p className="mt-1"><span className="rounded-full bg-[var(--mint-teal-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--mint-teal-dark)]">{frame.animationLabel}{frame.kind === "animated" ? "・會動" : ""}</span></p>
                       </div>
-                      <div className="mt-auto w-full">
-                        {isEquipped ? (
-                          <Button size="sm" variant="outline" className="w-full" disabled>✓ 已裝備</Button>
-                        ) : frame.owned ? (
-                          <Button size="sm" className="w-full" loading={busyCode === `equip:${frame.code}`} disabled={state.migrationMissing} onClick={() => void equipFrame(frame.code, frame.name)}>裝備</Button>
-                        ) : (
-                          <Button size="sm" className="w-full" loading={busyCode === `buy:${frame.code}`} disabled={state.migrationMissing || balance < frame.priceNova} onClick={() => void buyFrame(frame.code, frame.name, frame.priceNova)}>
-                            {balance < frame.priceNova ? `Nova 不足（${frame.priceNova}）` : `購買・${frame.priceNova} Nova`}
-                          </Button>
-                        )}
-                      </div>
+                      <div className="mt-auto w-full">{frameButton(frame)}</div>
                     </div>
                   );
                 })}
@@ -361,7 +388,7 @@ export default function ShopPage() {
 
           <Card title="🏷️ 稱號" subtitle="裝備後會顯示在排行榜你的名字旁邊，一次裝一個">
             {state.equippedTitleCode && (
-              <div className="mb-3"><Button size="sm" variant="outline" loading={busyCode === "unequip:title"} onClick={() => void unequipCosmetic("title")}>卸下稱號</Button></div>
+              <div className="mb-3"><Button size="sm" variant="coral" loading={busyCode === "unequip:title"} onClick={() => void unequipCosmetic("title")}>取消裝備稱號</Button></div>
             )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {state.titles.map((item) => (
@@ -382,7 +409,7 @@ export default function ShopPage() {
 
           <Card title="✨ 名稱流動樣式" subtitle="裝備後你的名字會流動變色，排行榜、個人頁與導覽列都看得到">
             {state.equippedNameStyleCode && (
-              <div className="mb-3"><Button size="sm" variant="outline" loading={busyCode === "unequip:name_style"} onClick={() => void unequipCosmetic("name_style")}>卸下名稱樣式</Button></div>
+              <div className="mb-3"><Button size="sm" variant="coral" loading={busyCode === "unequip:name_style"} onClick={() => void unequipCosmetic("name_style")}>取消裝備名稱樣式</Button></div>
             )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {state.nameStyles.map((item) => (
@@ -409,10 +436,7 @@ export default function ShopPage() {
                   </AvatarFrame>
                   <div><p className="text-sm font-bold">{frame.name}</p><p className="mt-0.5 text-xs text-muted">{frame.description}</p></div>
                   <div className="mt-auto w-full">
-                    {frame.owned ? (equipped === frame.code
-                      ? <Button size="sm" variant="outline" className="w-full" disabled>✓ 已裝備</Button>
-                      : <Button size="sm" className="w-full" loading={busyCode === `equip:${frame.code}`} onClick={() => void equipFrame(frame.code, frame.name)}>裝備</Button>)
-                      : <Button size="sm" variant="outline" className="w-full" disabled>開寶箱取得</Button>}
+                    {frameButton(frame, "開寶箱取得")}
                   </div>
                 </div>
               ))}
@@ -422,8 +446,8 @@ export default function ShopPage() {
                   <div><p className="text-sm font-bold">{a.name}</p><p className="mt-0.5 text-xs text-muted">寶箱專屬 Novi 頭像，裝備後取代顯示頭像</p></div>
                   <div className="mt-auto w-full">
                     {a.owned ? (a.equipped
-                      ? <Button size="sm" variant="outline" className="w-full" onClick={() => void run("unequip-chest-avatar", () => apiPost("/shop/chest-avatar/unequip"), "已卸下寶箱頭像")}>卸下</Button>
-                      : <Button size="sm" className="w-full" loading={busyCode === `equip-avatar:${a.code}`} onClick={() => void run(`equip-avatar:${a.code}`, () => apiPost(`/shop/chest-avatar/${a.code}/equip`), `已裝備「${a.name}」`)}>裝備</Button>)
+                      ? <Button size="sm" variant="coral" className="w-full" loading={busyCode === "unequip-chest-avatar"} onClick={() => void run("unequip-chest-avatar", () => apiPost("/shop/chest-avatar/unequip"), "已取消裝備寶箱頭像")}>✓ 已裝備・取消裝備</Button>
+                      : <Button size="sm" variant="primary" className="w-full" loading={busyCode === `equip-avatar:${a.code}`} onClick={() => void run(`equip-avatar:${a.code}`, () => apiPost(`/shop/chest-avatar/${a.code}/equip`), `已裝備「${a.name}」`)}>已擁有・裝備</Button>)
                       : <Button size="sm" variant="outline" className="w-full" disabled>開寶箱取得</Button>}
                   </div>
                 </div>
@@ -444,7 +468,6 @@ export default function ShopPage() {
           <Card title="🏆 每月限定（年級前 3 名專屬）" subtitle="不在商店販售。每月 1 日 00:05 結算上月年級月榜，每年級前 3 名才能拿到">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {exclusiveFrames.map((frame) => {
-                const isEquipped = equipped === frame.code;
                 return (
                   <div key={frame.code} className="flex flex-col items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3 text-center">
                     <AvatarFrame frameCode={frame.code} size={92}>
@@ -456,15 +479,7 @@ export default function ShopPage() {
                       <p className="mt-1"><span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">每月年級第 {frame.rank} 名專屬・{frame.animationLabel}</span></p>
                     </div>
                     <div className="mt-auto w-full">
-                      {frame.owned ? (
-                        isEquipped ? (
-                          <Button size="sm" variant="outline" className="w-full" disabled>✓ 已裝備</Button>
-                        ) : (
-                          <Button size="sm" className="w-full" loading={busyCode === `equip:${frame.code}`} disabled={state.migrationMissing} onClick={() => void equipFrame(frame.code, frame.name)}>裝備</Button>
-                        )
-                      ) : (
-                        <Button size="sm" variant="outline" className="w-full" disabled>非賣品</Button>
-                      )}
+                      {frameButton(frame, "非賣品")}
                     </div>
                   </div>
                 );

@@ -76,6 +76,7 @@ describe("extractVocabSearch", () => {
     expect(extractVocabSearch("單字總匯第 9 單元的 creature 和 leap")).toEqual({
       terms: ["creature", "leap"],
       unitNo: 9,
+      page: 1,
     });
   });
 });

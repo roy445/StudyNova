@@ -116,12 +116,16 @@ export function ExamVocabularyFlashcard({
           >
             {"\u270e"}
           </span>
-          {/* Novi 從右下角探頭：放在翻面容器外，翻面時保持不動、不鏡像 */}
+          {/* Novi 從右下角探頭：放在翻面容器外，翻面時保持不動、不鏡像。
+              手寫 /_next/image 的 w 必須是 next.config images 允許的尺寸
+              （imageSizes/deviceSizes），寫 160 會被 optimizer 回 400、
+              只剩白色 ring 看不到圖（Wei 2026-12-15 截圖）；64–80px
+              顯示用 w=256（retina 清楚且在允許清單內）。 */}
           <img
-            src="/_next/image?url=%2Fbrand%2Fnovi-stellar-avatar.png&w=160&q=75" loading="lazy" decoding="async"
+            src="/_next/image?url=%2Fbrand%2Fnovi-stellar-avatar.png&w=256&q=75" loading="lazy" decoding="async"
             alt=""
             aria-hidden="true"
-            className="flashcard-memory-novi pointer-events-none absolute -bottom-2 -right-2 z-10 h-16 w-16 rotate-6 rounded-full object-cover shadow-lg ring-4 ring-white sm:h-20 sm:w-20"
+            className="flashcard-memory-novi pointer-events-none absolute -bottom-2 -right-2 z-10 h-16 w-16 rotate-6 rounded-full bg-white object-cover shadow-lg ring-4 ring-white sm:h-20 sm:w-20"
           />
         </>
       )}

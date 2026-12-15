@@ -32,10 +32,11 @@ faqEntries,
 import { listeningSets} from "./listening";
 import { SHOP_BUNDLES, bundleItem} from "@/lib/shop-bundles";
 import { NAME_STYLE_COSMETICS, TITLE_COSMETICS } from "@/lib/cosmetics";
-import { detectNoviZones, extractVocabSearch, NOVI_ZONES, type NoviZoneId } from "@/lib/novi-zones";
+import { detectNoviZones, extractVocabSearch, unitTitleNumber, NOVI_ZONES, type NoviZoneId } from "@/lib/novi-zones";
 export { detectNoviZones, extractVocabSearch, isAdminDataRequest, NOVI_ADMIN_REFUSAL_RULE, NOVI_SITE_BRAIN_RULE, NOVI_ZONES, type NoviZoneId } from "@/lib/novi-zones";
 
-const MAX_PART_CHARS = 9000;
+const MAX_PART_CHARS = 24000;
+const VOCAB_PAGE_SIZE = 80;
 
 function clip(text: string, max: number): string {
 const clean = (text?? "").replace(/\s+/g, " ").trim();
@@ -61,25 +62,75 @@ db
 .select()
 .from(examVocabularyUnits)
 .where(and(inArray(examVocabularyUnits.setId, setIds), eq(examVocabularyUnits.enabled, true)))
-.orderBy(asc(examVocabularyUnits.sortOrder)),
+.orderBy(asc(examVocabularyUnits.sortOrder), asc(examVocabularyUnits.createdAt)),
 db
-.select({ setId: examVocabularyItems.setId, n: count()})
+.select({ setId: examVocabularyItems.setId, unitId: examVocabularyItems.unitId, n: count()})
 .from(examVocabularyItems)
 .where(inArray(examVocabularyItems.setId, setIds))
-.groupBy(examVocabularyItems.setId),
+.groupBy(examVocabularyItems.setId, examVocabularyItems.unitId),
 ]);
-const countBySet = new Map(itemCounts.map((r) => [r.setId, Number(r.n)]));
+const countBySet = new Map<string, number>();
+const countByUnit = new Map<string, number>();
+for (const r of itemCounts) {
+countBySet.set(r.setId, (countBySet.get(r.setId) ?? 0) + Number(r.n));
+countByUnit.set(r.unitId, Number(r.n));
+}
+// 整區目錄：每個單字集、每個單元與字數都列（不截斷單元清單）。
 const lines = sets.map((set) => {
 const setUnits = units.filter((u) => u.setId === set.id);
 const unitText = setUnits.length
-? `單元：${setUnits.slice(0, 20).map((u) => u.title).join("、")}${setUnits.length > 20? `…共 ${setUnits.length} 個單元`: ""}`
+? `單元（共 ${setUnits.length} 個）：${setUnits.map((u) => `${u.title}（${countByUnit.get(u.id) ?? 0} 字）`).join("、")}`
 : "尚無單元";
 return `- 「${set.title}」${set.examLabel? `（${set.examLabel}）`: ""}：共 ${countBySet.get(set.id)?? 0} 字。${unitText}`;
 });
 let part = `「單字總匯」（/exam-vocabulary）已發布單字集：\n${lines.join("\n")}`;
 
-const { terms, unitNo} = extractVocabSearch(content);
-if (terms.length || unitNo!== null) {
+const { terms, unitNo, page} = extractVocabSearch(content);
+if (unitNo !== null) {
+// 指定單元：用標題編號精確對（Unit 10／第10單元），標題沒編號才用
+// 該單字集裡的順序位置。舊版 ilike "%10%" 會誤中 Unit 100、
+// sortOrder 又不一定等於單元編號，所以 Novi 才說讀不到 unit10。
+const matched = units.filter((u) => {
+if (unitTitleNumber(u.title) === unitNo) return true;
+if (unitTitleNumber(u.title) !== null) return false;
+const siblings = units.filter((x) => x.setId === u.setId);
+return siblings.indexOf(u) + 1 === unitNo;
+});
+if (!matched.length) {
+part += `\n單字總匯裡找不到第 ${unitNo} 單元（上面是全部已發布單元清單，請照清單回答，不要說讀不到單字總匯）。`;
+return part;
+}
+const rows = await db
+.select({
+word: examVocabularyItems.word,
+meaning: examVocabularyItems.meaning,
+partOfSpeech: examVocabularyItems.partOfSpeech,
+phrase: examVocabularyItems.phrase,
+example: examVocabularyItems.example,
+setTitle: examVocabularySets.title,
+unitTitle: examVocabularyUnits.title,
+})
+.from(examVocabularyItems)
+.innerJoin(examVocabularySets, eq(examVocabularyItems.setId, examVocabularySets.id))
+.innerJoin(examVocabularyUnits, eq(examVocabularyItems.unitId, examVocabularyUnits.id))
+.where(and(
+eq(examVocabularySets.enabled, true),
+eq(examVocabularySets.published, true),
+eq(examVocabularyUnits.enabled, true),
+inArray(examVocabularyUnits.id, matched.map((u) => u.id)),
+terms.length ? or(...terms.flatMap((term) => [ilike(examVocabularyItems.word, `%${term}%`), ilike(examVocabularyItems.meaning, `%${term}%`)])) : undefined,
+))
+.orderBy(asc(examVocabularySets.sortOrder), asc(examVocabularyUnits.sortOrder), asc(examVocabularyItems.sortOrder), asc(examVocabularyItems.word));
+// 完整讀取該單元全部單字；真的太多才分頁，並明示總數／頁碼／下一頁說法。
+const totalPages = Math.max(1, Math.ceil(rows.length / VOCAB_PAGE_SIZE));
+const safePage = Math.min(page, totalPages);
+const pageRows = rows.slice((safePage - 1) * VOCAB_PAGE_SIZE, safePage * VOCAB_PAGE_SIZE);
+part += `\n第 ${unitNo} 單元完整內容（${matched.map((u) => `${sets.find((x) => x.id === u.setId)?.title ?? ""}／${u.title}`).join("、")}）：共 ${rows.length} 個單字${totalPages > 1 ? `，分 ${totalPages} 頁，目前第 ${safePage} 頁，學生回「第 ${Math.min(safePage + 1, totalPages)} 頁」可繼續看` : "，以下全部列出"}：\n${pageRows
+.map((r) => `- ${r.word}${r.partOfSpeech? ` (${r.partOfSpeech})`: ""}：${clip(r.meaning, 100)}${r.phrase? `；片語 ${clip(r.phrase, 80)}`: ""}${r.example? `；例句 ${clip(r.example, 140)}`: ""}（${r.setTitle}／${r.unitTitle}）`)
+.join("\n")}`;
+return part;
+}
+if (terms.length) {
 const conditions = terms.flatMap((term) => [
 ilike(examVocabularyItems.word, `%${term}%`),
 ilike(examVocabularyItems.meaning, `%${term}%`),
@@ -97,25 +148,17 @@ unitTitle: examVocabularyUnits.title,
 .from(examVocabularyItems)
 .innerJoin(examVocabularySets, eq(examVocabularyItems.setId, examVocabularySets.id))
 .innerJoin(examVocabularyUnits, eq(examVocabularyItems.unitId, examVocabularyUnits.id))
-.where(
-and(
+.where(and(
 eq(examVocabularySets.enabled, true),
 eq(examVocabularySets.published, true),
 eq(examVocabularyUnits.enabled, true),
-conditions.length? or(...conditions): undefined,
-unitNo!== null
-? or(ilike(examVocabularyUnits.title, `%${unitNo}%`), eq(examVocabularyUnits.sortOrder, unitNo))
-: undefined,
-),
-)
+or(...conditions),
+))
 .orderBy(asc(examVocabularyUnits.sortOrder), asc(examVocabularyItems.sortOrder))
-.limit(40);
+.limit(80);
 part += rows.length
-? `\n查到的單字（${rows.length} 個）：\n${rows
-.map(
-(r) =>
-`- ${r.word}${r.partOfSpeech? ` (${r.partOfSpeech})`: ""}：${clip(r.meaning, 80)}${r.phrase? `；片語 ${clip(r.phrase, 60)}`: ""}${r.example? `；例句 ${clip(r.example, 120)}`: ""}（${r.setTitle}／${r.unitTitle}）`,
-)
+? `\n查到的單字（${rows.length} 個${rows.length === 80 ? "，只列前 80 個，請學生縮小範圍或指名單元" : ""}）：\n${rows
+.map((r) => `- ${r.word}${r.partOfSpeech? ` (${r.partOfSpeech})`: ""}：${clip(r.meaning, 80)}${r.phrase? `；片語 ${clip(r.phrase, 60)}`: ""}${r.example? `；例句 ${clip(r.example, 120)}`: ""}（${r.setTitle}／${r.unitTitle}）`)
 .join("\n")}`
 : "\n查不到符合的單字（只查已發布單字集）。";
 }
@@ -187,9 +230,9 @@ inArray(announcements.audience, isPro? ["all", "pro"]: ["all"]),
 ),
 )
 .orderBy(desc(announcements.pinned), desc(announcements.startsAt))
-.limit(10);
+.limit(30);
 return rows.length
-? `「公告」（/announcements）最新 ${rows.length} 則：\n${rows
+? `「公告」（/announcements）進行中公告 ${rows.length} 則${rows.length === 30 ? "（只列最新 30 則）" : ""}：\n${rows
 .map((r) => `- ${r.pinned? "": ""}${r.title}：${clip(r.body, 220)}`)
 .join("\n")}`
 : "「公告」（/announcements）目前沒有進行中的公告。";
@@ -207,10 +250,10 @@ keyword? or(ilike(faqEntries.question, `%${keyword}%`), ilike(faqEntries.answer,
 ),
 )
 .orderBy(asc(faqEntries.sortOrder))
-.limit(8);
+.limit(40);
 const fallback = rows.length
 ? rows
-: await db.select().from(faqEntries).where(eq(faqEntries.published, true)).orderBy(asc(faqEntries.sortOrder)).limit(8);
+: await db.select().from(faqEntries).where(eq(faqEntries.published, true)).orderBy(asc(faqEntries.sortOrder)).limit(40);
 return fallback.length
 ? `「常見問題」（/faq）\n${fallback.map((r) => `- Q：${r.question}\n A：${clip(r.answer, 240)}`).join("\n")}`
 : "「常見問題」（/faq）目前沒有已發布的 FAQ。";
@@ -276,6 +319,9 @@ return staticZonePart(id);
 }
 }),
 );
-const part = parts.filter(Boolean).join("\n\n").slice(0, MAX_PART_CHARS);
+let part = parts.filter(Boolean).join("\n\n");
+if (part.length > MAX_PART_CHARS) {
+part = `${part.slice(0, MAX_PART_CHARS)}\n（專區內容很長，以上是前段；請如實告訴學生還有更多，並請他指名單元／試卷／公告標題，或回「第 2 頁」分段看，不要假裝已全部列完，也不要說讀不到。）`;
+}
 return part? { part: `\n${part}`, zones}: null;
 }

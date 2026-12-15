@@ -59,8 +59,12 @@ export function getArtifactView(payload: ArtifactResultPayload) {
       intent: typeof p.outputIntent === "string" ? p.outputIntent : null,
       preview: typeof p.preview === "string" ? p.preview : null,
     }),
-    /** Pro 才能下載／讀取檔案（/api/files 會對非 Pro 回 402）。 */
-    downloadable: p.downloadable === true,
+    /**
+     * 自己的產物就能預覽／下載（Wei 2026-12-15：沒鎖權限卻被擋）。
+     * 舊 payload 的 downloadable 是用「是不是 Pro」算的，會把免費學生
+     * 自己的 PDF 藏起來；/api/files 現在只認擁有者，有連結就能開。
+     */
+    downloadable: Boolean(openUrl),
     openUrl,
     studyCenterUrl:
       typeof p.studyCenterUrl === "string" && p.studyCenterUrl

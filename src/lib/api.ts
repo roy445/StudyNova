@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { APP_VERSION } from "@/lib/app-version";
+import { isNoviStatus, parseSseChunk, type NoviStatus } from "@/lib/novi-status";
 
 export type ApiError = { code: string; message: string; hint?: string; requestId?: string; docs?: string; details?: unknown };
 
@@ -134,6 +135,52 @@ export async function apiSend<T>(path: string, method: "POST" | "PATCH" | "PUT" 
     body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
   });
   return parse<T>(res);
+}
+
+/**
+ * POST 並即時收伺服器狀態事件（Novi 思考／查看專區／生圖…）。
+ * 狀態只來自伺服器真的做到那一步送出的事件；完成回傳與 apiPost
+ * 相同的 data，失敗丟一樣的 ApiRequestError。舊伺服器若回 JSON
+ * 也能用（沒有狀態事件而已）。
+ */
+export async function apiPostStream<T>(path: string, body: unknown, onStatus: (status: NoviStatus) => void): Promise<T> {
+  GET_CACHE.clear();
+  const headers = new Headers(clientVersionHeaders());
+  headers.set("content-type", "application/json");
+  headers.set("accept", "text/event-stream");
+  const res = await fetch(`/api/v1${path}`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  refreshOutdatedClient(res.status);
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!contentType.includes("text/event-stream") || !res.body) return parse<T>(res);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const outcome: { done: { value: T } | null; failure: ApiError | null } = { done: null, failure: null };
+  const handle = (events: Array<{ event: string; data: unknown }>) => {
+    for (const { event, data } of events) {
+      if (event === "status" && isNoviStatus(data)) onStatus(data);
+      else if (event === "done") outcome.done = { value: data as T };
+      else if (event === "error") outcome.failure = data as ApiError;
+    }
+  };
+  for (;;) {
+    const { value, done: eof } = await reader.read();
+    if (eof) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parsed = parseSseChunk(buffer);
+    buffer = parsed.rest;
+    handle(parsed.events);
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) handle(parseSseChunk(`${buffer}\n\n`).events);
+  if (outcome.failure) throw new ApiRequestError(outcome.failure, res.status);
+  if (!outcome.done) throw new ApiRequestError({ code: "SN-SYS-9901", message: "連線中斷，Novi 沒有回完", hint: "請重新送出一次。", docs: "/faq?code=SN-SYS-9901" }, res.status);
+  return outcome.done.value;
 }
 
 export const apiPost = <T,>(path: string, body?: unknown) => apiSend<T>(path, "POST", body);

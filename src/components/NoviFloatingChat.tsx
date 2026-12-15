@@ -5,7 +5,8 @@ import { NoviAvatar } from "@/components/brand";
 import { Button } from "@/components/ui";
 import { ChatRichText } from "@/components/ChatRichText";
 import { ArtifactImageGallery, getArtifactView } from "@/components/ArtifactResult";
-import { apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api";
+import { apiGet, apiPatch, apiPost, apiPostStream, errorMessage } from "@/lib/api";
+import { noviStatus, type NoviStatus } from "@/lib/novi-status";
 import {
   collectPageText,
   readFloatingConversationId,
@@ -62,6 +63,7 @@ export default function NoviFloatingChat() {
   const [messages, setMessages] = useState<PanelMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [status, setStatus] = useState<NoviStatus | null>(null);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pageConsent, setPageConsent] = useState<NoviPageConsent>(null);
@@ -174,7 +176,7 @@ export default function NoviFloatingChat() {
       return next;
     });
     try {
-      const applied = await apiPost<{ result?: { downloadable?: boolean; openUrl?: string | null; studyCenterUrl?: string; preview?: string } }>(`/ai/messages/${messageId}/action`, { confirm: true });
+      const applied = await apiPostStream<{ result?: { downloadable?: boolean; openUrl?: string | null; studyCenterUrl?: string; preview?: string } }>(`/ai/messages/${messageId}/action`, { confirm: true }, setStatus);
       setMessages((current) =>
         current.map((item) =>
           item.id === messageId
@@ -186,6 +188,7 @@ export default function NoviFloatingChat() {
       setActionFailed((current) => ({ ...current, [messageId]: errorMessage(err) }));
     } finally {
       setActionBusy((current) => ({ ...current, [messageId]: false }));
+      setStatus(null);
     }
   }
 
@@ -194,12 +197,13 @@ export default function NoviFloatingChat() {
     if (!content || sending || !conv) return;
     setInput("");
     setSending(true);
+    setStatus(noviStatus("sending"));
     setError(null);
     // 有授權才現抓本頁文字；沒授權、讀不到頁面時就只傳訊息本身。
     const pageContext = pageAllowed ? collectPageText() ?? undefined : undefined;
     setMessages((current) => [...current, { id: `tmp-${Date.now()}`, role: "user", content, action: null, actionStatus: "none", createdAt: new Date().toISOString() }]);
     try {
-      const res = await apiPost<{ message: PanelMessage }>(`/ai/conversations/${conv.id}/messages`, { content, ...(pageContext ? { pageContext } : {}) });
+      const res = await apiPostStream<{ message: PanelMessage }>(`/ai/conversations/${conv.id}/messages`, { content, ...(pageContext ? { pageContext } : {}) }, setStatus);
       setMessages((current) => [...current, res.message]);
       // 生成檔案跟 /ai 聊天室一樣直接做；寫入類動作等學生點「執行」才做。
       if (res.message.action?.type === "create_artifact") void executeAction(res.message.id, res.message.action);
@@ -207,6 +211,7 @@ export default function NoviFloatingChat() {
       setError(errorMessage(err));
     } finally {
       setSending(false);
+      setStatus(null);
     }
   }
 
@@ -261,7 +266,7 @@ export default function NoviFloatingChat() {
               <NoviAvatar size={36} state={sending ? "thinking" : "idle"} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold text-[#0B7A6B]">Novi</p>
-                <p className="truncate text-[11px] text-muted">你的 AI 學習夥伴</p>
+                <p className="truncate text-[11px] text-muted">{status ? `Novi ${status.label}…` : "你的 AI 學習夥伴"}</p>
               </div>
               {pageAllowed ? (
                 <button type="button" onClick={() => void disablePageForConversation()} className="shrink-0 rounded-full border border-[#0E9F8A]/40 bg-[#EAF7F5] px-2 py-1 text-[11px] font-bold text-[#0B7A6B]" title="Novi 正在看這個頁面；點一下關掉">
@@ -310,7 +315,7 @@ export default function NoviFloatingChat() {
                         <p className="font-bold text-[#0B7A6B]">{ACTION_LABEL[m.action.type] ?? m.action.type}</p>
                         {m.action.preview && !(m.action.type === "create_artifact" && m.actionStatus === "applied") && <p className="mt-0.5 text-muted">{m.action.preview}</p>}
                         {actionBusy[m.id] ? (
-                          <p className="mt-1 text-[#0B7A6B]">執行中…</p>
+                          <p className="mt-1 text-[#0B7A6B]">{status?.label ?? "正在執行"}…</p>
                         ) : actionFailed[m.id] ? (
                           <div className="mt-1">
                             <p className="text-[#C92A2E]">執行失敗：{actionFailed[m.id]}</p>
@@ -351,7 +356,7 @@ export default function NoviFloatingChat() {
                   <NoviAvatar size={28} state="thinking" />
                   <div className="flex items-center gap-2 rounded-2xl rounded-bl-md border border-[#e2e8f0] bg-white px-3 py-2">
                     <span className="flex items-center gap-1" aria-hidden="true"><span className="novi-typing-dot" /><span className="novi-typing-dot" style={{ animationDelay: ".15s" }} /><span className="novi-typing-dot" style={{ animationDelay: ".3s" }} /></span>
-                    <span className="text-xs text-muted">Novi 回覆中…</span>
+                    <span className="text-xs text-muted">Novi {status?.label ?? "正在傳送"}…</span>
                   </div>
                 </div>
               )}

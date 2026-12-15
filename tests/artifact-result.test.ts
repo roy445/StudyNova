@@ -69,14 +69,14 @@ describe("getArtifactView", () => {
     expect(pdf.isImage).toBe(false);
   });
 
-  it("falls back to the requested kind when metadata is missing, and to the study center link when not downloadable", () => {
+  it("falls back to the requested kind when metadata is missing; own artifact stays downloadable even when old payload says downloadable:false (Wei 2026-12-15: PDF preview was blocked though no permission lock was set)", () => {
     const view = getArtifactView({
       kind: "mind_map",
       downloadable: false,
       openUrl: "/api/files/abc",
     });
     expect(view.isImage).toBe(true);
-    expect(view.downloadable).toBe(false);
+    expect(view.downloadable).toBe(true);
     expect(view.studyCenterUrl).toBe("/study?tab=visual-notes");
   });
 });

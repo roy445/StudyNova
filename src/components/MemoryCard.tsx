@@ -232,10 +232,10 @@ export function MemoryCard({ words, sourceKey, title = "記憶卡", subtitle = "
           </button>
           {/* Novi 從右下角探頭（Style B）：放在卡片容器外，點按卡片時保持不動。 */}
           <img
-            src="/_next/image?url=%2Fbrand%2Fnovi-stellar-avatar.png&w=160&q=75" loading="lazy" decoding="async"
+            src="/_next/image?url=%2Fbrand%2Fnovi-stellar-avatar.png&w=256&q=75" loading="lazy" decoding="async"
             alt=""
             aria-hidden="true"
-            className="flashcard-memory-novi pointer-events-none absolute -bottom-2 -right-2 z-10 h-16 w-16 rotate-6 rounded-full object-cover shadow-lg ring-4 ring-white sm:h-20 sm:w-20"
+            className="flashcard-memory-novi pointer-events-none absolute -bottom-2 -right-2 z-10 h-16 w-16 rotate-6 rounded-full bg-white object-cover shadow-lg ring-4 ring-white sm:h-20 sm:w-20"
           />
         </div>
 

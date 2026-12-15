@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ZoneHeader } from "@/components/brand";
 import { Button, Card, Confirm, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { ExamHeader, ExamNotice, ExamOptionImage, ExamQuestionImage, QuestionNumberButton, QuestionNumberLegend, useExamMode, type QuestionNumberState } from "@/components/exam-mode";
-import { isImageOption, LISTENING_EXAM_SECONDS } from "@/lib/exam-mode";
+import { isImageOption, LISTENING_EXAM_SECONDS, LISTENING_EXIT_PATH } from "@/lib/exam-mode";
 import { useApi } from "@/lib/api";
 import { announceNovaBalance } from "@/lib/nova-balance";
 
@@ -423,7 +423,7 @@ export default function GsatListeningPage() {
             ...(set.audioReady ? [] : ["注意：這份的音檔尚未上傳，現在只能看題目作答；音檔上傳後再回來聽一次。"]),
           ]}
           onStart={startPractice}
-          onCancel={() => router.push("/gsat/listening")}
+          onCancel={() => router.push(LISTENING_EXIT_PATH)}
         />
       )}
 
@@ -521,7 +521,7 @@ export default function GsatListeningPage() {
         title="離開聽力考試？"
         description="你這次的作答將不會被記錄"
         onCancel={() => setConfirmExit(false)}
-        onConfirm={() => { setConfirmExit(false); router.push("/gsat/listening"); }}
+        onConfirm={() => { setConfirmExit(false); router.push(LISTENING_EXIT_PATH); }}
         danger
       />
 

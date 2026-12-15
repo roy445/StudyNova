@@ -26,6 +26,21 @@ type FormalScopeLike = {
   timeLimitSeconds?: unknown;
 } | null | undefined;
 
+/**
+ * Where "leave exam" lands (Wei 2026-12-15: leaving listening jumped to
+ * 404). Listening sets live on the 學測歷屆 page (/gsat) — there is no
+ * /gsat/listening index route, only /gsat/listening/[id]. GSAT papers
+ * also return to /gsat, mocks to the mock classification, 段考 to the
+ * question bank. Every target is a real page; tests pin that.
+ */
+export const LISTENING_EXIT_PATH = "/gsat";
+
+export function examExitPathForHub(formalScope: FormalScopeLike, examNumber?: string | null): string {
+  if (formalScope?.kind === "mock") return "/question-bank?mock=1";
+  if (examKindForHub(formalScope, examNumber) === "gsat") return "/gsat";
+  return "/question-bank";
+}
+
 /** A hub is a GSAT paper when its formal scope says so (or, defensively,
  *  when its exam number is 學測）. Everything else is a school 段考. */
 export function examKindForHub(formalScope: FormalScopeLike, examNumber?: string | null): Exclude<ExamKind, "listening"> {

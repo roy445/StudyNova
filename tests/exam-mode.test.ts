@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  examExitPathForHub,
   examKindForHub,
   formatExamClock,
   GSAT_ENGLISH_TIME_LIMIT_SECONDS,
   isImageOption,
+  LISTENING_EXIT_PATH,
   LISTENING_FINISH_GRACE_SECONDS,
   resolveExamDurationSeconds,
   SCHOOL_EXAM_TIME_LIMIT_SECONDS,
@@ -145,5 +147,24 @@ describe("question number status colors (Wei 2026-12-14)", () => {
     expect(listeningPage).toContain("<QuestionNumberButton");
     expect(listeningPage).toContain('skipped.has(i) ? "skipped" : isLocked(i) ? "locked"');
     expect(listeningPage).toContain('<QuestionNumberLegend states={["current", "locked", "skipped", "unanswered"]}');
+  });
+});
+
+describe("leave-exam destinations are real pages (Wei 2026-12-15: 404)", () => {
+  it("listening leaves to /gsat — /gsat/listening has no index page", () => {
+    expect(LISTENING_EXIT_PATH).toBe("/gsat");
+    expect(listeningPage).not.toContain('router.push("/gsat/listening")');
+    expect(listeningPage).toContain("router.push(LISTENING_EXIT_PATH)");
+    // The destination page exists; the old one never did.
+    expect(read("src/app/(app)/gsat/page.tsx")).toContain("聽力");
+    expect(() => read("src/app/(app)/gsat/listening/page.tsx")).toThrow();
+  });
+
+  it("each hub type returns to its own list", () => {
+    expect(examExitPathForHub({ kind: "gsat" }, "學測")).toBe("/gsat");
+    expect(examExitPathForHub(null, "學測")).toBe("/gsat");
+    expect(examExitPathForHub({ kind: "mock" }, "模擬考")).toBe("/question-bank?mock=1");
+    expect(examExitPathForHub(null, "第三次段考")).toBe("/question-bank");
+    expect(hubPage).toContain("examExitPathForHub(api.data?.hub.formalScope");
   });
 });

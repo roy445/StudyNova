@@ -232,7 +232,10 @@ export async function buildPlan(userId: string, date: string) {
 
 type ExportKind = "vocabulary" | "wrong";
 type ExportSettings = { enabled: boolean; proOnly: boolean; allowedKinds: ExportKind[]; novaPerKb: number; minimumNova: number };
-const DEFAULT_EXPORT_SETTINGS: ExportSettings = { enabled: true, proOnly: true, allowedKinds: ["vocabulary", "wrong"], novaPerKb: 1, minimumNova: 5 };
+// Wei 2026-12-15: 沒在後台鎖權限，預覽／匯出就不能被擋。
+// 這裡以前預設 proOnly: true，跟匯出中心（export-routes 預設不鎖）
+// 和後台「僅限 PRO」未勾選的畫面不一致，沒設定過也會被擋。
+const DEFAULT_EXPORT_SETTINGS: ExportSettings = { enabled: true, proOnly: false, allowedKinds: ["vocabulary", "wrong"], novaPerKb: 1, minimumNova: 5 };
 
 async function exportSettings(): Promise<ExportSettings> {
   const row = (await db.select().from(platformSettings).where(eq(platformSettings.key, "learning_exports")).limit(1))[0];

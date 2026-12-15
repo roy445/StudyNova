@@ -29,7 +29,7 @@ import { Badge, Button, Card, Confirm, ErrorState, Input, Modal, Select, Skeleto
 import { ZoneHeader } from "@/components/brand";
 import { FILL_BLANK_MARKER, type FillBlankClient } from "@/lib/question-types";
 import { ExamHeader, ExamNotice, ExamOptionImage, ExamQuestionImage, QuestionNumberButton, QuestionNumberLegend, useExamMode } from "@/components/exam-mode";
-import { examKindForHub, formatExamClock, isImageOption, resolveExamDurationSeconds } from "@/lib/exam-mode";
+import { examExitPathForHub, examKindForHub, formatExamClock, isImageOption, resolveExamDurationSeconds } from "@/lib/exam-mode";
 import { PostExamReviewSection, type PostExamQuota, type PostExamReviewItem } from "@/components/post-exam-review";
 
 type Question = { id: string; type: string; stem: string; options: string[]; points: number; estimatedSeconds: number; images?: Array<{ src: string; alt: string }>; pickCount?: number; blanks?: FillBlankClient[]; wordBank?: string[] };
@@ -536,7 +536,7 @@ export default function ExamHubDetailPage() {
       await apiPost(`/exam-hubs/${params.id}/timed-abandon`, { sessionId: timed.sessionId });
       setTimed(null);
       setConfirmEnd(false);
-      router.push("/question-bank");
+      router.push(examExitPathForHub(api.data?.hub.formalScope, api.data?.hub.examNumber));
     } catch (err) {
       toast.push("error", err instanceof Error ? err.message : "無法結束測驗，請再試一次");
     } finally {
