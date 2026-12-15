@@ -55,14 +55,14 @@ describe("Novi output intent (Wei 2026-12-14: image only means image only)", () 
       reply: "英文文章重點筆記\n翻譯摘要：文章探討英國年輕人失業……\n重點單字：specific、jobless……",
       action: { type: "create_artifact", payload: { kind: "handwritten_note", body: ARTICLE_BODY } },
     });
-    expect(enforced.reply).toBe("好，我現在就做。");
+    expect(enforced.reply).toBe("好，我先列出來給你確認，你同意我再生成。");
     expect(enforced.action?.type).toBe("create_artifact");
   });
 
   it("text-only strips a偷做 artifact action", () => {
     const enforced = enforceNoviOutputIntent({
       userText: "只要文字就好",
-      reply: "好，我現在就做。",
+      reply: "好，我先列出來給你確認，你同意我再生成。",
       action: { type: "create_artifact", payload: { kind: "handwritten_note", body: ARTICLE_BODY } },
     });
     expect(enforced.action).toBeNull();
@@ -133,11 +133,11 @@ describe("zoned article image content", () => {
     const { images, zones, omittedCount } = renderNoteImagesFromBody("英文文章重點筆記", ARTICLE_BODY);
     expect(zones).toHaveLength(4);
     expect(omittedCount).toBe(0);
-    expect(images.length).toBeGreaterThanOrEqual(1);
+    expect(images).toHaveLength(1);
     const metadata = await sharp(images[0]).metadata();
     expect(metadata.width).toBe(NOTE_IMAGE_WIDTH);
     expect(metadata.height).toBeGreaterThanOrEqual(900);
-    expect(metadata.height).toBeLessThanOrEqual(1350);
+    expect(metadata.height).toBeLessThanOrEqual(3600);
     expect(NOTE_IMAGE_MIN_BODY_FONT).toBeGreaterThanOrEqual(30);
   });
 

@@ -166,6 +166,13 @@ export default function NoviFloatingChat() {
     if (open) inputRef.current?.focus();
   }, [open ]);
 
+  async function rejectAction(messageId: string) {
+    try {
+      await apiPostStream(`/ai/messages/${messageId}/action`, { confirm: false }, setStatus);
+      setMessages((current) => current.map((item) => item.id === messageId ? { ...item, actionStatus: "rejected" } : item));
+    } catch (err) { setError(errorMessage(err)); } finally { setStatus(null); }
+  }
+
   async function executeAction(messageId: string, actionOverride?: PanelAction) {
     const action = actionOverride ?? messages.find((item) => item.id === messageId)?.action;
     if (!action || actionBusy[messageId]) return;
@@ -205,8 +212,7 @@ export default function NoviFloatingChat() {
     try {
       const res = await apiPostStream<{ message: PanelMessage }>(`/ai/conversations/${conv.id}/messages`, { content, ...(pageContext ? { pageContext } : {}) }, setStatus);
       setMessages((current) => [...current, res.message]);
-      // 生成檔案跟 /ai 聊天室一樣直接做；寫入類動作等學生點「執行」才做。
-      if (res.message.action?.type === "create_artifact") void executeAction(res.message.id, res.message.action);
+      // Wei 2026-12-15：產物不自動生成，等學生點「同意生成」。
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -335,7 +341,7 @@ export default function NoviFloatingChat() {
                                 );
                               }
                               return view.downloadable && view.openUrl ? (
-                                <a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer" download>開啟／下載</a>
+                                <a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer">預覽 PDF</a>
                               ) : (
                                 <a className="text-xs text-[#0B7A6B] underline" href={view.studyCenterUrl}>前往查看</a>
                               );
@@ -344,7 +350,7 @@ export default function NoviFloatingChat() {
                         ) : m.actionStatus === "rejected" ? (
                           <span className="mt-1 inline-block rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-bold text-muted">已拒絕</span>
                         ) : (
-                          <Button size="sm" className="mt-1.5" onClick={() => void executeAction(m.id)}>執行</Button>
+                          <span className="mt-1.5 flex flex-wrap gap-2"><Button size="sm" onClick={() => void executeAction(m.id)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button><Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要</Button></span>
                         )}
                       </div>
                     )}

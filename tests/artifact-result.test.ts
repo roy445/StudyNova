@@ -35,8 +35,8 @@ describe("ArtifactPreviewText (Wei 2026-12-13: highlighter on the generated cont
   });
 });
 
-describe("ArtifactImageCard (Wei 2026-12-13: show the image, tap it to share/download)", () => {
-  it("shows the image directly with a tap hint and no 開啟／下載 button", () => {
+describe("ArtifactImageCard (Wei 2026-12-13: show the image, tap it to preview)", () => {
+  it("shows the image directly, tap opens preview not share", () => {
     const html = renderToStaticMarkup(
       React.createElement(ArtifactImageCard, {
         imageUrl: "/api/files/abc",
@@ -46,7 +46,7 @@ describe("ArtifactImageCard (Wei 2026-12-13: show the image, tap it to share/dow
       }),
     );
     expect(html).toContain('<img src="/api/files/abc"');
-    expect(html).toContain("點一下圖片可以分享或下載");
+    expect(html).toContain("點一下圖片預覽");
     expect(html).toContain("<button");
     expect(html).not.toContain("開啟／下載");
   });

@@ -261,6 +261,11 @@ async function createAiArtifact(params: { userId: string; conversationId: string
       includeSummary: intent.wantsSummary,
       includeTranslation: intent.wantsTranslation,
       includeStandards: intent.wantsStandards,
+      // Wei 2026-12-15：挑 10 個單字就只放 10 個、預設只給 1 張圖，
+      // 不自己加文法／片語／易混淆區把圖拆成 3 張。
+      maxPages: intent.requestedImageCount ?? 1,
+      wordLimit: intent.requestedWordCount,
+      wordOnly: Boolean(intent.requestedWordCount) && !/文法|片語|易混淆|grammar|phrase/i.test(params.userText ?? ""),
     });
     imageBuffers = rendered.images;
     zoneKinds = rendered.zones.map((zone) => zone.kind);
@@ -360,7 +365,7 @@ const { data, meta } = await runAiJson<{ reply?: string; importance?: string; ac
     system:
       `你是 StudyNova 的 AI 學習助理 Novi，服務台灣國高中學生。${MODES[conv.mode as keyof typeof MODES] ?? MODES.teacher}\n` +
       policyInstructions(policy, { examMode: conv.mode === "exam" || conv.mode === "hint" }) + "\n" +
-      "你不能自行修改使用者資料。當學生的要求明確時，直接在 action 欄位提出要做的事。寫入或修改個人資料的 action（建立任務、筆記、教材、測驗、單字資料夾、修改計畫、儲存記憶），系統會先把預覽列出來，等學生點「執行」確認後才真正寫入；回覆要寫「好，我先列出來給你確認。」並說明會做什麼。只有生成檔案（create_artifact）會立即執行，回覆寫「好，我現在就做。」（可以加上要做的事，例如：好，我現在就做，把這篇文章翻成 PDF。）。當要求不清楚時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好）；可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才直接生成。\n" +
+      "你不能自行修改使用者資料。當學生的要求明確時，直接在 action 欄位提出要做的事。寫入或修改個人資料的 action（建立任務、筆記、教材、測驗、單字資料夾、修改計畫、儲存記憶），系統會先把預覽列出來，等學生點「執行」確認後才真正寫入；回覆要寫「好，我先列出來給你確認。」並說明會做什麼。生成檔案（create_artifact）也一樣先列預覽等學生點「同意生成」，回覆寫「好，我先列出來給你確認，你同意我再生成。」；學生沒明確說要圖片／PDF／心智圖／手寫重點時，絕對不要提出 create_artifact，只用文字回答；學生說不要了就不要提出。當要求不清楚時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好）；可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才提出產物預覽等同意。\n" +
       '回傳 JSON：{"reply":"回覆內容（markdown）","importance":"normal|important|critical","action":{"type":"create_task|create_note|create_material|create_quiz|create_vocabulary_folder|update_plan|create_artifact|save_memory","payload":{...},"preview":"一句話說明將要做什麼"}|null}\n' +
       "記憶規則：本次對話內容只能透過對話紀錄暫存，不能自行寫入全站記憶。若使用者明確表達、且未來其他對話也確實需要的長期資料（稱呼、年級、學校、英文程度、學習目標、弱點科目、考試目標、學習習慣、偏好、每日目標），才提出 save_memory action，系統會先列出預覽、等學生點「執行」確認後才儲存；key 只能是 " + NOVI_MEMORY_KEYS.join("、") + "，payload 為 {key,value}。不得保存身分證、地址、聯絡方式、健康、財務或其他不必要私人資訊。\n" +
       "importance 規則：normal 是一般說明；important 是考試重點、常見錯誤或需要特別注意的內容；critical 是安全、截止時間、明確答案或不可忽略的關鍵提醒。回答中可用 markdown 條列整理內容。\n" +
@@ -369,7 +374,7 @@ const { data, meta } = await runAiJson<{ reply?: string; importance?: string; ac
       (pagePart ? PAGE_CONTEXT_RULE : PAGE_CONTEXT_OFF_HINT) + "\n" +
       (siteBrain ? NOVI_SITE_BRAIN_RULE + "\n" : "") +
       (isAdminDataRequest(body.content) ? NOVI_ADMIN_REFUSAL_RULE + "\n" : "") +
-      "語氣規則：用平實、專業的語氣回答，像一位認真的學習助理。不要用口語裝熟，不要說「哈哈」「懂你」「加油」「幫妳生成了」「請確認」「囉」這類話；不要加表情符號；不要用感嘆號堆疊。一般回覆補充一點有用的解釋或下一步，不要只回一句空泛鼓勵；但學生只要圖片／檔案時例外，reply 只寫一句「好，我現在就做。」，不要加任何重點或說明。遇到錯誤、考試重點或重要提醒仍要清楚、準確、尊重。不要輸出貼圖網址、圖片 Markdown 或虛構貼圖代碼。\n" +
+      "語氣規則：用平實、專業的語氣回答，像一位認真的學習助理。不要用口語裝熟，不要說「哈哈」「懂你」「加油」「幫妳生成了」「請確認」「囉」這類話；不要加表情符號；不要用感嘆號堆疊。一般回覆補充一點有用的解釋或下一步，不要只回一句空泛鼓勵；但學生只要圖片／檔案時例外，reply 只寫一句「好，我先列出來給你確認，你同意我再生成。」，不要加任何重點或說明。遇到錯誤、考試重點或重要提醒仍要清楚、準確、尊重。不要輸出貼圖網址、圖片 Markdown 或虛構貼圖代碼。\n" +
       "化學與數學公式規則：優先直接輸出 Unicode 化學式，例如 H₂O、CO₂、HCl、O₃、SO₄²⁻，不要輸出美元符號、LaTeX 分隔符或程式碼標記；元素名稱與元素符號要同時清楚顯示，例如 氫（H）、氧（O）、氯（Cl）。\n" +
       artifactBodyRules(body.content) + "\n" +
       "create_task payload：{title, detail}；create_note payload：{title, subject, body}；create_material payload：{title, subject, content, summary}；create_quiz payload：{subject, topic, count, difficulty, sourceText}；create_vocabulary_folder payload：{name, vocabularyIds?:string[]}；create_artifact payload：{kind, title, body}，產物不要放貼圖、不要寫貼圖標記；update_plan payload：{blocks:[{subject,minutes,focus}]}。使用者說加入教材或保存教材重點時，提出 create_material；使用者說保存重點、整理筆記時，提出 create_note；使用者說把單字整理成資料夾時，提出 create_vocabulary_folder。\n" +

@@ -5,8 +5,8 @@ import { shouldShowArtifactPreview } from "@/lib/novi-output-intent";
 
 /**
  * AI 產物（手寫筆記／心智圖／PDF）的結果顯示。
- * Wei 2026-12-13：生成完成直接顯示圖片，不要再有「開啟／下載」按鈕；
- * 點圖片本身分享或下載；生成的內容才是重點，螢光筆只上在生成內容上；
+ * Wei 2026-12-15：生成完成直接顯示圖片；點圖片先開預覽，
+ * 不要直接跳分享；分享／下載只在預覽裡點。
  * 圖片風格要跟最新網站一致（白底、墨色、薄荷綠、標準螢光黃 #fff3a6）。
  */
 
@@ -122,9 +122,8 @@ export function ArtifactPreviewText({ text }: { text: string }) {
 }
 
 /**
- * 生成的圖片卡：生成完成直接顯示圖片本身，不再有任何按鈕。
- * 點圖片就分享或下載（onShare 由父層接手：系統分享表優先，不支援時下載）。
- * 圖片外觀跟網站卡片一致：白底、2px 墨色邊框、硬陰影、圓角。
+ * 生成的圖片卡：點圖片開全屏預覽（Wei 2026-12-15），不直接分享。
+ * 預覽裡才有分享／下載與關閉；Esc 或點背景關閉。
  */
 export function ArtifactImageCard({
   imageUrl,
@@ -138,35 +137,60 @@ export function ArtifactImageCard({
   onShare: (imageUrl: string, filename: string) => void;
 }) {
   const [failed, setFailed] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   return (
-    <button
-      type="button"
-      onClick={() => onShare(imageUrl, filename)}
-      aria-label="點一下圖片可以分享或下載"
-      title="點一下圖片可以分享或下載"
-      className="focus-ring block w-full cursor-pointer rounded-2xl border-0 bg-transparent p-0 text-left"
-    >
-      {failed ? (
-        <span className="block w-full rounded-2xl border-2 border-[#e2e8f0] bg-white px-4 py-6 text-center text-xs text-muted">
-          圖片載入失敗，點一下再試一次
+    <>
+      <button
+        type="button"
+        onClick={() => setPreviewOpen(true)}
+        aria-label="點一下圖片預覽"
+        title="點一下圖片預覽"
+        className="focus-ring block w-full cursor-pointer rounded-2xl border-0 bg-transparent p-0 text-left"
+      >
+        {failed ? (
+          <span className="block w-full rounded-2xl border-2 border-[#e2e8f0] bg-white px-4 py-6 text-center text-xs text-muted">
+            圖片載入失敗，點一下預覽再試
+          </span>
+        ) : (
+          <img
+            src={imageUrl}
+            alt={title}
+            onError={() => setFailed(true)}
+            className="w-full rounded-2xl border-2 border-[#1e293b] bg-white object-contain shadow-[0_3px_0_#1e293b]"
+          />
+        )}
+        <span className="mt-1.5 block text-center text-[11px] text-muted">
+          點一下圖片預覽
         </span>
-      ) : (
-        <img
-          src={imageUrl}
-          alt={title}
-          onError={() => setFailed(true)}
-          className="w-full rounded-2xl border-2 border-[#1e293b] bg-white object-contain shadow-[0_3px_0_#1e293b]"
-        />
+      </button>
+      {previewOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${title} 預覽`}
+          className="fixed inset-0 z-[90] flex flex-col bg-black/80 p-3"
+          onClick={() => setPreviewOpen(false)}
+          onKeyDown={(e) => { if (e.key === "Escape") setPreviewOpen(false); }}
+        >
+          <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-2 pb-2 text-white">
+            <p className="min-w-0 truncate text-sm font-bold">{title}</p>
+            <button type="button" autoFocus onClick={() => setPreviewOpen(false)} aria-label="關閉預覽" className="min-h-10 min-w-10 rounded-full bg-white/15 text-xl leading-none">×</button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-auto" onClick={(e) => e.stopPropagation()}>
+            <img src={imageUrl} alt={title} className="mx-auto max-w-full rounded-2xl bg-white object-contain" />
+          </div>
+          <div className="mx-auto flex w-full max-w-3xl flex-wrap justify-center gap-2 pt-3" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => onShare(imageUrl, filename)} className="min-h-11 rounded-full bg-[#0E9F8A] px-5 text-sm font-bold text-white">分享／下載</button>
+            <a href={imageUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-center rounded-full bg-white px-5 text-sm font-bold text-[#0B7A6B]">開新分頁</a>
+            <button type="button" onClick={() => setPreviewOpen(false)} className="min-h-11 rounded-full bg-white/15 px-5 text-sm font-bold text-white">關閉</button>
+          </div>
+        </div>
       )}
-      <span className="mt-1.5 block text-center text-[11px] text-muted">
-        點一下圖片可以分享或下載
-      </span>
-    </button>
+    </>
   );
 }
 
-
-/** 分頁圖片依序顯示，每張點一下分享或下載，沒有額外按鈕。 */
+/** 分頁圖片依序顯示，每張點一下先預覽。 */
 export function ArtifactImageGallery({
   images,
   onShare,

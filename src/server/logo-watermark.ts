@@ -14,7 +14,7 @@ async function getConfig(): Promise<Required<Pick<WatermarkConfig, "enabled" | "
   const row = (await db.select({ value: platformSettings.value }).from(platformSettings).where(eq(platformSettings.key, "ai_logo_watermark")).limit(1))[0];
   const value = (row?.value ?? {}) as WatermarkConfig;
   const valid = Array.isArray(value.scope) ? value.scope.filter((item): item is WatermarkScope => DEFAULT_SCOPE.includes(item as WatermarkScope)) : DEFAULT_SCOPE;
-  return { enabled: value.enabled !== false, freeMembers: value.freeMembers !== false, proMembers: value.proMembers !== false, scope: valid.length ? valid : DEFAULT_SCOPE };
+  return { enabled: value.enabled !== false, freeMembers: value.freeMembers !== false, proMembers: value.proMembers === true, scope: valid.length ? valid : DEFAULT_SCOPE };
 }
 
 export async function isLogoWatermarkEnabled(userId?: string, scope: WatermarkScope = "ai-images") {
@@ -23,7 +23,9 @@ export async function isLogoWatermarkEnabled(userId?: string, scope: WatermarkSc
   if (!userId) return true;
   const membership = (await db.select({ tier: memberships.tier, expiresAt: memberships.expiresAt }).from(memberships).where(eq(memberships.userId, userId)).limit(1))[0];
   const isPro = membership?.tier === "pro" && (!membership.expiresAt || membership.expiresAt > new Date());
-  return isPro ? config.proMembers : config.freeMembers;
+  // Wei 2026-12-15：PRO 權利含無浮水印，一律不套用（舊設定 proMembers=true 也不套）。
+  if (isPro) return false;
+  return config.freeMembers;
 }
 
 export async function logoBuffer() {

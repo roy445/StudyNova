@@ -201,11 +201,8 @@ export default function AiPage() {
       setLatestAssistantId(res.message.id);
       setNoviState("happy");
       await convs.reload();
-      // 生成檔案（create_artifact）才直接做，不跳確認框；執行期間顯示
-      // 真實進度，完成後直接顯示結果卡片。寫入或修改個人資料的 action
-      //（任務、筆記、教材、測驗、單字資料夾、計畫、記憶）只顯示預覽，
-      // 等學生點「執行」確認後才寫入。
-      if (res.message.action?.type === "create_artifact") await executeAction(res.message.id, res.message.action);
+      // Wei 2026-12-15：產物不自動生成。所有 action 都只顯示預覽，
+      // 學生點「同意生成／執行」才做，點「不要」就拒絕。
     } catch (err) {
       setNoviState("error");
       setError(errorMessage(err));
@@ -298,7 +295,7 @@ export default function AiPage() {
     }
   }
 
-/** 點圖片直接分享或下載：系統分享表優先（可帶檔案），不支援時改為下載。 */
+/** 預覽裡點分享才分享：系統分享表優先（可帶檔案），不支援時改為下載。 */
   async function shareArtifactImage(imageUrl: string, filename: string) {
     try {
       const response = await fetch(imageUrl, { credentials: "same-origin" });
@@ -322,6 +319,13 @@ export default function AiPage() {
       if (error instanceof DOMException && error.name === "AbortError") return;
       toast.push("error", errorMessage(error));
     }
+  }
+
+  async function rejectAction(messageId: string) {
+    try {
+      await apiPostStream(`/ai/messages/${messageId}/action`, { confirm: false }, () => {});
+      setMessages((m) => m.map((x) => (x.id === messageId ? { ...x, actionStatus: "rejected" } : x)));
+    } catch (err) { setError(errorMessage(err)); }
   }
 
   async function executeAction(messageId: string, actionOverride?: Message["action"]) {
@@ -520,14 +524,14 @@ export default function AiPage() {
                             return (<>
                               {images.length ? (<div className="basis-full"><ArtifactImageGallery images={images} onShare={(url, name) => void shareArtifactImage(url, name)} /></div>) : null}
                               {view.showPreview ? <ArtifactPreviewText text={String(m.action.payload?.preview ?? "")} /> : null}
-                              {images.length ? null : view.downloadable && view.openUrl ? (<a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer" download>開啟／下載</a>) : (<a className="text-xs text-[#0B7A6B] underline" href={view.studyCenterUrl}>前往學習中心預覽</a>)}
+                              {images.length ? null : view.downloadable && view.openUrl ? (<a className="text-xs text-[#0b6fa4] underline" href={view.openUrl} target="_blank" rel="noreferrer">預覽 PDF</a>) : (<a className="text-xs text-[#0B7A6B] underline" href={view.studyCenterUrl}>前往學習中心預覽</a>)}
                               {m.action.payload?.watermarked === true && <p className="basis-full text-xs text-muted">免費預覽版含有 StudyNova 浮水印。</p>}
                             </>);
                           })()}</div>
                         ) : m.actionStatus === "rejected" ? (
                           <div className="flex flex-wrap items-center gap-2"><Badge tone="muted">已拒絕</Badge></div>
                         ) : (
-                          <Button size="sm" className="mt-1.5" onClick={() => void executeAction(m.id, m.action)}>執行</Button>
+                          <span className="mt-1.5 flex flex-wrap gap-2"><Button size="sm" onClick={() => void executeAction(m.id, m.action)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button><Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要</Button></span>
                         )}
                       </div>
                     )}

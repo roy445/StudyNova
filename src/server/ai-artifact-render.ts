@@ -449,13 +449,15 @@ export function renderZonedNoteImages(
 ): { images: Buffer[]; omittedCount: number } {
   ensureCanvasFont();
   const cleanTitle = stripEmoji(title) || "StudyNova 重點整理";
-  const maxPages = options.maxPages ?? 6;
+  const maxPages = Math.max(1, options.maxPages ?? 6);
   const measured = measureZoneItems(zones);
   const headerHeight = 150;
   const footerHeight = 72;
   const zoneHeaderHeight = 84;
   const zoneGap = 28;
-  const usable = NOTE_IMAGE_MAX_HEIGHT - headerHeight - footerHeight;
+  // Wei 2026-12-15：沒說要幾張就只給 1 張，寧可做成長圖也不強制拆 3 張。
+  const pageHeightCap = maxPages === 1 ? 3600 : NOTE_IMAGE_MAX_HEIGHT;
+  const usable = pageHeightCap - headerHeight - footerHeight;
 
   type PageSegment = { zone: ArtifactImageZone; items: MeasuredZoneItem[]; continued: boolean };
   const pages: PageSegment[][] = [];
@@ -496,7 +498,7 @@ export function renderZonedNoteImages(
       0,
     );
     const height = Math.min(
-      NOTE_IMAGE_MAX_HEIGHT,
+      pageHeightCap,
       Math.max(pages.length === 1 ? 900 : 720, headerHeight + contentHeight + footerHeight),
     );
     const canvas = createCanvas(NOTE_IMAGE_WIDTH, height);
@@ -627,10 +629,20 @@ export function renderZonedNoteImages(
 export function renderNoteImagesFromBody(
   title: string,
   body: string,
-  options: ParseArtifactImageZonesOptions = {},
+  options: ParseArtifactImageZonesOptions & { maxPages?: number; wordLimit?: number | null; wordOnly?: boolean } = {},
 ): { images: Buffer[]; zones: ArtifactImageZone[]; omittedCount: number } {
-  const zones = parseArtifactImageZones(body, options);
-  const rendered = renderZonedNoteImages(title, zones);
+  let zones = parseArtifactImageZones(body, options);
+  if (options.wordOnly) zones = zones.filter((zone) => zone.kind === "wordbank");
+  if (options.wordLimit) {
+    let remaining = options.wordLimit;
+    zones = zones.map((zone) => {
+      if (zone.kind !== "wordbank" && zone.kind !== "phrase") return zone;
+      const items = zone.items.slice(0, Math.max(0, remaining));
+      remaining -= items.length;
+      return { ...zone, items };
+    }).filter((zone) => zone.items.length);
+  }
+  const rendered = renderZonedNoteImages(title, zones, { maxPages: options.maxPages ?? 1 });
   return { ...rendered, zones };
 }
 

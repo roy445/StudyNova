@@ -101,7 +101,7 @@ describe("ai-chat-rules: translation-to-artifact routing", () => {
     expect(rules).toContain("完整譯文");
     expect(rules).toContain("不要寫摘要");
     expect(rules).toContain("不要寫重點整理");
-    expect(rules).toContain("好，我現在就做");
+    expect(rules).toContain("好，我先列出來給你確認");
     expect(rules).toContain("不要在 reply 裡重複譯文");
     expect(rules).toContain("加「翻譯」");
   });
@@ -120,7 +120,7 @@ describe("ai-chat-rules: translation-to-artifact routing", () => {
     // 2026-12-06 改版：螢光筆是標準配備，不用等學生開口；舊的「不要加 ==...==」規則已刪除。
     expect(rules).toContain("螢光筆畫記是標準配備");
     expect(rules).not.toContain("不要加 ==...== 螢光標記");
-    expect(rules).toContain("好，我現在就做");
+    expect(rules).toContain("好，我先列出來給你確認");
     expect(rules).not.toContain("完整譯文");
   });
 
@@ -131,7 +131,7 @@ describe("ai-chat-rules: translation-to-artifact routing", () => {
       expect(rules).toContain("文法結構");
       expect(rules).toContain("易混淆");
       expect(rules).toContain("絕對不可以用「待補」當例句");
-      expect(rules).toContain("不用確認、直接做");
+      expect(rules).toContain("先同意才生成");
       expect(rules).toContain("先問清楚");
       expect(rules).toContain("直接生成");
     }

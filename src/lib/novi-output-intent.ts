@@ -25,9 +25,15 @@ export type NoviOutputIntent = {
   wantsTranslation: boolean;
   wantsStandards: boolean;
   articleAnalysis: boolean;
+  /** 學生有沒有明確要求生成產物（圖片／PDF／心智圖／手寫重點）；沒說就不能偷做。 */
+  wantsArtifact: boolean;
+  /** 學生明說不要產物／不要了。 */
+  declinedArtifact: boolean;
+  requestedWordCount: number | null;
+  requestedImageCount: number | null;
 };
 
-const IMAGE_PATTERN = /生成圖片|做成圖片|圖片就好|只要圖片|給我圖片|圖片卡|做成圖|生圖|生成圖|畫一張|手寫.*圖|手繪|插圖|圖像|\bimage\b/i;
+const IMAGE_PATTERN = /生成圖片|做成圖片|做成.{0,6}圖片|一張圖片|圖片就好|只要圖片|給我圖片|圖片卡|做成圖|生圖|生成圖|畫一張|手寫.*圖|手繪|插圖|圖像|\bimage\b/i;
 const NO_IMAGE_PATTERN = /不要圖片|不用圖片|別做圖片|不要做圖|不用做圖|不要圖|no image/i;
 const TEXT_ONLY_PATTERN = /只要文字|文字就好|文字版|用文字(?:就好|回答|整理)?|直接打字|打字就好|不要檔案|不用檔案/i;
 const BOTH_PATTERN = /(圖片|圖).{0,8}(和|跟|加|以及|也要|都要).{0,8}(文字|說明|重點)|文字.{0,8}(和|跟|加|以及|也要|都要).{0,8}(圖片|圖)|兩個都要|圖片和文字|文字和圖片/i;
@@ -37,6 +43,15 @@ const NOTE_PATTERN = /整理成筆記|做成筆記|存成筆記|加入筆記|筆
 const SUMMARY_PATTERN = /摘要|總結|重點整理|翻譯摘要|大意/i;
 const TRANSLATION_PATTERN = /翻譯|譯文|翻成中文|英翻中|translate/i;
 const STANDARDS_PATTERN = /數字標準|體能標準|檢測標準|運動科學標準|標準數字/i;
+const ARTIFACT_REQUEST_PATTERN = /生成圖片|做成圖片|圖片就好|只要圖片|給我圖片|圖片卡|做成圖|生圖|生成圖|畫一張|手寫重點|手寫筆記|手繪重點|心智圖|思維導圖|mind\s*map|PDF|ＰＤＦ|做成檔案|匯出檔案|下載檔案|生成檔案|做成筆記圖|重點圖|做成.{0,6}圖片|一張圖片|圖文筆記|圖文|做一張|生成一張/i;
+const DECLINED_ARTIFACT_PATTERN = /不要了|不用了|不要生成|不用生成|別生成|不要做圖|不用做圖|不要圖片|不用圖片|不要檔案|不用檔案|取消生成|先不要/i;
+const CN_NUM: Record<string, number> = { 一:1, 二:2, 兩:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9, 十:10 };
+function parseCount(text: string, unitPattern: string): number | null {
+  const m = text.match(new RegExp(`(\\d{1,3}|[一二兩三四五六七八九十])\\s*(?:${unitPattern})`));
+  if (!m) return null;
+  const n = /^\d+$/.test(m[1]) ? Number(m[1]) : CN_NUM[m[1]];
+  return n && n > 0 ? Math.min(n, 100) : null;
+}
 const ARTICLE_PATTERN = /文章|這篇|整篇|全文|passage|article/i;
 const ANALYSIS_PATTERN = /分析|重點|單字|片語|文法|整理|講解|說明/i;
 
@@ -58,6 +73,7 @@ export function detectNoviOutputIntent(userText: string): NoviOutputIntent {
   else if (wantsText) kind = "text_only";
   else if (NOTE_PATTERN.test(text)) kind = "note";
 
+  const declinedArtifact = DECLINED_ARTIFACT_PATTERN.test(text);
   return {
     kind,
     wantsImage,
@@ -67,12 +83,16 @@ export function detectNoviOutputIntent(userText: string): NoviOutputIntent {
     wantsTranslation: TRANSLATION_PATTERN.test(text),
     wantsStandards: STANDARDS_PATTERN.test(text),
     articleAnalysis,
+    wantsArtifact: !declinedArtifact && ARTIFACT_REQUEST_PATTERN.test(text),
+    declinedArtifact,
+    requestedWordCount: parseCount(text, "個單字|個字|words?"),
+    requestedImageCount: parseCount(text, "張圖片|張圖|張"),
   };
 }
 
 export type NoviActionLike = { type?: string; payload?: Record<string, unknown>; preview?: string } | null;
 
-const SHORT_DOING_REPLY = "好，我現在就做。";
+const SHORT_DOING_REPLY = "好，我先列出來給你確認，你同意我再生成。";
 const IMAGE_OFFER = "需要我把重點做成分區圖片嗎？";
 
 /**
@@ -90,7 +110,14 @@ export function enforceNoviOutputIntent<T extends NoviActionLike>(params: {
   let action = params.action;
   const isArtifact = action?.type === "create_artifact";
 
-  if ((intent.kind === "image_only" || intent.kind === "pdf" || intent.kind === "mind_map") && isArtifact) {
+  if (isArtifact && (intent.declinedArtifact || !intent.wantsArtifact)) {
+    // Wei 2026-12-15：沒說要生成就不能強制做產物；說不要了就拿掉。
+    action = null as T;
+    if (/^好，我(現在就做|先列出來)/.test(reply.trim()) || reply.trim().length < 12) {
+      reply = intent.declinedArtifact ? "好，不生成。" : "好，我直接用文字整理。";
+    }
+    if (!intent.declinedArtifact && intent.articleAnalysis && !reply.includes("圖片")) reply = `${reply.trim()}\n\n${IMAGE_OFFER}`;
+  } else if ((intent.kind === "image_only" || intent.kind === "pdf" || intent.kind === "mind_map") && isArtifact) {
     reply = SHORT_DOING_REPLY;
   } else if (intent.kind === "text_only" && isArtifact) {
     action = null as T;
