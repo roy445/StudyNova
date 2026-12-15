@@ -23,23 +23,6 @@ const QUICK_SUGGESTIONS = [
   "出 5 題單字測驗考我",
 ];
 
-/** 開啟任一站內資料來源前，同意彈窗要白話寫清楚的內容（Wei 2026-12-11 22:07）。 */
-const CONTEXT_CONSENT: Record<string, { label: string; detail: string }> = {
-  settings: { label: "學習設定", detail: "稱呼、年級、每日目標、英文程度、偏好科目與學習方式。" },
-  grades: { label: "成績", detail: "各科成績趨勢與最近 5 筆成績紀錄。" },
-  wrong: { label: "錯題", detail: "還沒訂正的錯題（最多 8 題，含題目與正確答案）。" },
-  plan: { label: "讀書計畫", detail: "今天的讀書計畫內容與完成狀態。" },
-  tasks: { label: "待辦", detail: "還沒完成的待辦事項（最多 10 項）。" },
-  materials: { label: "指定教材", detail: "你選的那份教材全文（最多約 8000 字）；還沒選教材時，Novi 讀不到任何教材內容。" },
-};
-
-const CONTEXT_OPTIONS = [
-  { key: "settings", label: "學習設定", icon: "🎯", desc: "年級、目標與程度，讓 Novi 用適合你的方式回答" },
-  { key: "grades", label: "我的成績", icon: "📈", desc: "最近成績與趨勢，幫你看進步或退步" },
-  { key: "wrong", label: "我的錯題", icon: "✏️", desc: "還沒訂正的錯題，幫你抓弱點" },
-  { key: "plan", label: "今日讀書計畫", icon: "🗓️", desc: "今天要讀什麼、完成了沒" },
-  { key: "tasks", label: "我的待辦", icon: "✅", desc: "還沒完成的事項，幫你排先後" },
-];
 
 /** 自動執行時的進度狀態文字（對應真實的伺服器請求階段，不是假的計時器）。 */
 const ACTION_STAGE_LABEL: Record<string, string> = {
@@ -145,7 +128,12 @@ export default function AiPage() {
       .then((res) => {
         if (requestId !== conversationLoadRef.current) return;
         setLoadingMsg(false);
-        setConv(res.conversation);
+        const legacyAllow = res.conversation.allowContext ?? [];
+        const textbookOnlyAllow = legacyAllow.filter((key) => key === "materials" && res.conversation.contextMaterialId);
+        setConv({ ...res.conversation, allowContext: textbookOnlyAllow });
+        if (textbookOnlyAllow.length !== legacyAllow.length) {
+          void apiPatch(`/ai/conversations/${activeId}`, { allowContext: textbookOnlyAllow }).catch(() => undefined);
+        }
         setMessages(res.messages);
         setLatestAssistantId(null);
         setAttachments((res.conversation.attachments ?? []).map((item) => ({ contextId: item.id, name: item.originalName, status: item.status })));
@@ -438,8 +426,8 @@ export default function AiPage() {
               <div className="flex items-center gap-2.5">
                 <NoviAvatar size={44} state={sending ? "thinking" : noviState} />
                 <div className="min-w-0">
-                  <p className="text-sm font-bold">要讓 Novi 讀你的資料嗎？（可以不開）</p>
-                  <p className="text-xs leading-5 text-muted">預設全部關閉。點下面任一張卡，Novi 才會在這個對話讀那一類資料；再點一次就關掉。</p>
+                  <p className="text-sm font-bold">要讓 Novi 照教材回答嗎？（可以不選）</p>
+                  <p className="text-xs leading-5 text-muted">只有教材可以選。選了教材，Novi 才會在這個對話讀那一份；不選就只用一般知識回答。</p>
                 </div>
               </div>
               <div ref={materialMenuRef} className="relative rounded-3xl border-2 border-[#0E9F8A] bg-gradient-to-br from-[#EAF7F5] to-[#FFF7E0] p-3 shadow-[0_3px_0_#0B7A6B]">
@@ -455,7 +443,7 @@ export default function AiPage() {
                 </button>
                 {materialMenuOpen && (
                   <div role="listbox" aria-label="選擇教材" className="absolute inset-x-3 top-full z-30 mt-2 max-h-72 overflow-y-auto rounded-3xl border-2 border-[#1e293b] bg-white p-1.5 shadow-[0_6px_0_rgba(30,41,59,0.9)]">
-                    <button type="button" role="option" aria-selected={!conv?.contextMaterialId} onClick={() => { setMaterialMenuOpen(false); void (async () => { await apiPatch(`/ai/conversations/${activeId}`, { contextMaterialId: null }); setConv((c) => (c ? { ...c, contextMaterialId: null } : c)); })(); }} className={`flex w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-left transition hover:bg-[#EAF7F5] ${!conv?.contextMaterialId ? "bg-[#EAF7F5]" : ""}`}>
+                    <button type="button" role="option" aria-selected={!conv?.contextMaterialId} onClick={() => { setMaterialMenuOpen(false); void (async () => { await apiPatch(`/ai/conversations/${activeId}`, { contextMaterialId: null, allowContext: [] }); setConv((c) => (c ? { ...c, contextMaterialId: null, allowContext: [] } : c)); })(); }} className={`flex w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-left transition hover:bg-[#EAF7F5] ${!conv?.contextMaterialId ? "bg-[#EAF7F5]" : ""}`}>
                       <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100" aria-hidden>🚫</span>
                       <span className="min-w-0 flex-1"><span className="block text-sm font-bold">不使用教材</span><span className="block text-[11px] text-muted">Novi 只用一般知識回答</span></span>
                       {!conv?.contextMaterialId && <span className="font-bold text-[#0B7A6B]">✓</span>}
@@ -479,29 +467,6 @@ export default function AiPage() {
                     )}
                   </div>
                 )}
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="讓 Novi 讀取的資料">
-                {CONTEXT_OPTIONS.map((o) => {
-                  const on = conv?.allowContext.includes(o.key);
-                  return (
-                    <button key={o.key} type="button" aria-pressed={Boolean(on)} onClick={() => {
-                        if (on) {
-                          const next = (conv?.allowContext ?? []).filter((x) => x !== o.key);
-                          void (async () => { await apiPatch(`/ai/conversations/${activeId}`, { allowContext: next }); setConv((c) => (c ? { ...c, allowContext: next } : c)); })();
-                          return;
-                        }
-                        setConsentRequest({ key: o.key });
-                      }} className={`rounded-2xl border-2 p-2.5 text-left transition ${on ? "border-[#0E9F8A] bg-[#EAF7F5] shadow-[0_3px_0_#0B7A6B]" : "border-[#e2e8f0] bg-white hover:border-[#0E9F8A]/50"}`}>
-                      <span className="flex items-center justify-between gap-1">
-                        <span className="text-base" aria-hidden>{o.icon}</span>
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${on ? "bg-[#0E9F8A] text-white" : "bg-slate-100 text-muted"}`}>{on ? "✓ 已開啟" : "未開啟"}</span>
-                      </span>
-                      <span className="mt-1 block text-[13px] font-bold leading-5">{o.label}</span>
-                      <span className="block text-[11px] leading-4 text-muted">{o.desc}</span>
-                      <span className={`mt-1 block text-[11px] font-semibold ${on ? "text-[#0B7A6B]" : "text-muted"}`}>{on ? "Novi 讀得到，點一下關掉" : "點一下，同意後開啟"}</span>
-                    </button>
-                  );
-                })}
               </div>
             </div>
             <div className="min-w-0 flex-1 space-y-3 overflow-y-auto scroll-thin pr-1">
@@ -686,11 +651,11 @@ export default function AiPage() {
         </div>
       </Modal>
 
-      <Modal open={consentRequest !== null} onClose={() => setConsentRequest(null)} title="授權 Novi 讀取站內資料">
+      <Modal open={consentRequest !== null} onClose={() => setConsentRequest(null)} title="授權 Novi 讀取教材">
         {consentRequest && (
           <div className="space-y-3 text-sm leading-6">
-            <p>讓 Novi 在這個對話裡讀取「{consentRequest.materialTitle ?? CONTEXT_CONSENT[consentRequest.key]?.label ?? consentRequest.key}」嗎？</p>
-            <p className="rounded-xl bg-[#EAF7F5] p-3 text-xs leading-5">Novi 只會在這個對話裡讀取以下內容來回答你：{consentRequest.materialId ? `你選的教材「${consentRequest.materialTitle}」全文（最多約 8000 字），同時開啟「指定教材」這個資料來源。` : CONTEXT_CONSENT[consentRequest.key]?.detail}不會讀取其他資料，也不會把內容傳給別人；隨時可以再按一次上方的按鈕關掉。</p>
+            <p>讓 Novi 在這個對話裡讀取教材「{consentRequest.materialTitle}」嗎？</p>
+            <p className="rounded-xl bg-[#EAF7F5] p-3 text-xs leading-5">Novi 只會在這個對話裡讀取你選的教材「{consentRequest.materialTitle}」全文（最多約 8000 字）來回答你，不會讀取其他資料，也不會把內容傳給別人；隨時可以在上方教材選單改成「不使用教材」。</p>
             <div className="flex flex-wrap gap-2">
               <Button
                 onClick={async () => {
@@ -698,17 +663,10 @@ export default function AiPage() {
                   const request = consentRequest;
                   setConsentRequest(null);
                   try {
-                    if (request.materialId) {
-                      const nextAllow = conv?.allowContext.includes("materials") ? conv.allowContext : [...(conv?.allowContext ?? []), "materials"];
-                      await apiPatch(`/ai/conversations/${activeId}`, { contextMaterialId: request.materialId, allowContext: nextAllow });
-                      setConv((c) => (c ? { ...c, contextMaterialId: request.materialId ?? null, allowContext: nextAllow } : c));
-                      toast.push("success", `已授權 Novi 讀取「${request.materialTitle ?? "指定教材"}」`);
-                    } else {
-                      const next = [...(conv?.allowContext ?? []), request.key];
-                      await apiPatch(`/ai/conversations/${activeId}`, { allowContext: next });
-                      setConv((c) => (c ? { ...c, allowContext: next } : c));
-                      toast.push("success", `已授權 Novi 讀取「${CONTEXT_CONSENT[request.key]?.label ?? request.key}」`);
-                    }
+                    const nextAllow = ["materials"];
+                    await apiPatch(`/ai/conversations/${activeId}`, { contextMaterialId: request.materialId, allowContext: nextAllow });
+                    setConv((c) => (c ? { ...c, contextMaterialId: request.materialId ?? null, allowContext: nextAllow } : c));
+                    toast.push("success", `已授權 Novi 讀取「${request.materialTitle ?? "指定教材"}」`);
                   } catch (err) {
                     toast.push("error", errorMessage(err));
                   }

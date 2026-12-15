@@ -4,12 +4,12 @@ import test from "node:test";
 
 const page = readFileSync("src/app/(app)/ai/page.tsx", "utf8");
 
-test("context options explain purpose and on/off state", () => {
-  for (const label of ["學習設定", "我的成績", "我的錯題", "今日讀書計畫", "我的待辦"]) assert.ok(page.includes(label), label);
-  assert.ok(page.includes("要讓 Novi 讀你的資料嗎？（可以不開）"));
-  assert.ok(page.includes("預設全部關閉"));
-  assert.ok(page.includes("✓ 已開啟") && page.includes("未開啟"));
-  assert.ok(page.includes("aria-pressed"));
+test("context cards are removed, textbook selector remains", () => {
+  for (const label of ["學習設定", "我的成績", "我的錯題", "今日要讀什麼、完成了沒", "我的待辦", "CONTEXT_OPTIONS"]) {
+    assert.ok(!page.includes(label), label);
+  }
+  assert.ok(page.includes("要讓 Novi 照教材回答嗎？（可以不選）"));
+  assert.ok(page.includes("只有教材可以選"));
 });
 
 test("material selector is a prominent custom dropdown, not a native select", () => {
@@ -22,7 +22,9 @@ test("material selector is a prominent custom dropdown, not a native select", ()
   assert.ok(!page.includes("<Select"));
 });
 
-test("consent flow preserved for materials and context", () => {
+test("consent flow is textbook-only and legacy context is stripped", () => {
   assert.ok(page.includes('setConsentRequest({ key: "materials", materialId: m.id, materialTitle: m.title })'));
-  assert.ok(page.includes("setConsentRequest({ key: o.key })"));
+  assert.ok(page.includes('const nextAllow = ["materials"]'));
+  assert.ok(page.includes("textbookOnlyAllow"));
+  assert.ok(page.includes("allowContext: []"));
 });
