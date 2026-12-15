@@ -144,6 +144,7 @@ export const ERROR_CATALOG = {
   AI_ACTION_DIAGNOSTIC: def("SN-AI-6018", 500, "AI", "AI 動作執行失敗", "請稍後再試一次；若持續發生，請提供錯誤代碼與追蹤編號回報問題。"),
   AI_ACTION_SCOPE_REQUIRED: def("SN-AI-6021", 400, "AI", "這個動作需要先授權對應的站內資料", "請先在對話上方開啟相關資料來源，再請 Novi 執行。"),
   AI_ARTIFACT_WRITE_FAILED: def("SN-AI-6020", 503, "AI", "AI 產物建立失敗", "請稍後再試一次；若持續發生，請提供錯誤代碼與追蹤編號回報問題。"),
+  AI_ARTIFACT_CHOICE_REQUIRED: def("SN-AI-6022", 409, "AI", "內容比較多，請先選擇排版方式", "請選擇同意分成比較多張，或維持原本張數用長圖排版。"),
   AI_VOICE_REQUIRED: def("SN-AI-6009", 400, "AI", "語音分析需要 AI 服務", "請先請管理員確認 AI 服務設定。"),
   TTS_BROWSER_SPEECH_ONLY: def("SN-AI-6019", 410, "AI", "伺服器音檔朗讀已停用", "請使用教材或單字旁的裝置內建朗讀；不需要 API key，也不會上傳或保存音檔。"),
 
