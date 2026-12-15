@@ -6,7 +6,7 @@ import { shouldShowArtifactPreview } from "@/lib/novi-output-intent";
 /**
  * AI 產物（手寫筆記／心智圖／PDF）的結果顯示。
  * Wei 2026-12-15：生成完成直接顯示圖片；點圖片先開預覽，
- * 不要直接跳分享；分享／下載只在預覽裡點。
+ * 不要直接跳分享；預覽裡「下載」真的下載、「分享」才開分享表，兩個分開。
  * 圖片風格要跟最新網站一致（白底、墨色、薄荷綠、標準螢光黃 #fff3a6）。
  */
 
@@ -121,7 +121,8 @@ export function ArtifactPreviewText({ text }: { text: string }) {
 
 /**
  * 生成的圖片卡：點圖片開全屏預覽（Wei 2026-12-15），不直接分享。
- * 預覽裡才有分享／下載與關閉；Esc 或點背景關閉。
+ * 預覽上方工具列就有下載／分享（手機不用滑到底、不用被底部導覽擋）；
+ * 下載真的存檔、不跳分享表；分享才開系統分享。Esc 或點背景關閉。
  */
 export function ArtifactImageCard({
   imageUrl,
@@ -136,6 +137,30 @@ export function ArtifactImageCard({
 }) {
   const [failed, setFailed] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  /** 真下載：抓檔案存下來，絕不呼叫 navigator.share（Wei 2026-12-15 23:29）。 */
+  async function downloadImage() {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      const response = await fetch(imageUrl, { credentials: "same-origin" });
+      if (!response.ok) throw new Error("download failed");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      // 抓不到檔案時退回直接開圖，讓學生長按存圖，不跳分享表。
+      window.open(imageUrl, "_blank", "noreferrer");
+    } finally {
+      setDownloading(false);
+    }
+  }
   return (
     <>
       <button
@@ -170,17 +195,20 @@ export function ArtifactImageCard({
           onClick={() => setPreviewOpen(false)}
           onKeyDown={(e) => { if (e.key === "Escape") setPreviewOpen(false); }}
         >
-          <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-2 pb-2 text-white">
-            <p className="min-w-0 truncate text-sm font-bold">{title}</p>
-            <button type="button" autoFocus onClick={() => setPreviewOpen(false)} aria-label="關閉預覽" className="min-h-10 min-w-10 rounded-full bg-white/15 text-xl leading-none">×</button>
+          <div className="mx-auto w-full max-w-3xl pb-2 text-white" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2">
+              <p className="min-w-0 truncate text-sm font-bold">{title}</p>
+              <button type="button" autoFocus onClick={() => setPreviewOpen(false)} aria-label="關閉預覽" className="min-h-10 min-w-10 shrink-0 rounded-full bg-white/15 text-xl leading-none">×</button>
+            </div>
+            {/* 工具列在預覽上方：一進來就看得到，不用滑到底、不被底部導覽擋。 */}
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" disabled={downloading} onClick={() => void downloadImage()} className="min-h-11 flex-1 rounded-full bg-[#0E9F8A] px-5 text-sm font-bold text-white disabled:opacity-60">{downloading ? "下載中…" : "⬇ 下載"}</button>
+              <button type="button" onClick={() => onShare(imageUrl, filename)} className="min-h-11 flex-1 rounded-full bg-white px-5 text-sm font-bold text-[#0B7A6B]">分享</button>
+              <a href={imageUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-center rounded-full bg-white/15 px-4 text-sm font-bold text-white">開新分頁</a>
+            </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="min-h-0 flex-1 overflow-auto pb-[env(safe-area-inset-bottom)]" onClick={(e) => e.stopPropagation()}>
             <img src={imageUrl} alt={title} className="mx-auto max-w-full rounded-2xl bg-white object-contain" />
-          </div>
-          <div className="mx-auto flex w-full max-w-3xl flex-wrap justify-center gap-2 pt-3" onClick={(e) => e.stopPropagation()}>
-            <button type="button" onClick={() => onShare(imageUrl, filename)} className="min-h-11 rounded-full bg-[#0E9F8A] px-5 text-sm font-bold text-white">分享／下載</button>
-            <a href={imageUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-center rounded-full bg-white px-5 text-sm font-bold text-[#0B7A6B]">開新分頁</a>
-            <button type="button" onClick={() => setPreviewOpen(false)} className="min-h-11 rounded-full bg-white/15 px-5 text-sm font-bold text-white">關閉</button>
           </div>
         </div>
       )}
@@ -208,5 +236,24 @@ export function ArtifactImageGallery({
         />
       ))}
     </div>
+  );
+}
+
+/** 同意卡上的風格快選（可選）：不選就用提示詞風格或預設，不另外問。 */
+export const ARTIFACT_STYLE_CHIPS = ["預設", "手寫", "塗鴉", "極簡", "粉彩", "可愛", "深色"] as const;
+export function ArtifactStyleChips({ value, onChange }: { value: string | null; onChange: (style: string | null) => void }) {
+  return (
+    <span className="mt-2 flex flex-wrap items-center gap-1.5">
+      <span className="text-[11px] font-bold text-[#0B7A6B]">風格（可自調）</span>
+      {ARTIFACT_STYLE_CHIPS.map((chip) => {
+        const selected = chip === "預設" ? value === null : value === chip;
+        return (
+          <button key={chip} type="button" aria-pressed={selected} onClick={() => onChange(chip === "預設" ? null : chip)}
+            className={`min-h-8 rounded-full border px-3 text-xs font-bold ${selected ? "border-[#0E9F8A] bg-[#0E9F8A] text-white" : "border-[#0E9F8A]/40 bg-white text-[#0B7A6B]"}`}>
+            {chip}
+          </button>
+        );
+      })}
+    </span>
   );
 }

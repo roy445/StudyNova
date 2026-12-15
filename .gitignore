@@ -7,3 +7,9 @@ out/
 coverage/
 *.tsbuildinfo
 .DS_Store
+
+# build-time handwritten font subsets (scripts/subset-handwritten-font.mjs)
+src/server/fonts/Iansui-Subset.ttf
+src/server/fonts/Caveat-Subset.ttf
+src/server/fonts/Iansui-LICENSE.txt
+src/server/fonts/Caveat-LICENSE.txt

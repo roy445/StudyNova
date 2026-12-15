@@ -14,6 +14,12 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: ^3.1124.0
         version: 3.1124.0
+      '@expo-google-fonts/caveat':
+        specifier: ^0.4.2
+        version: 0.4.2
+      '@expo-google-fonts/iansui':
+        specifier: ^0.4.5
+        version: 0.4.5
       '@fontsource/noto-sans-tc':
         specifier: ^5.3.0
         version: 5.3.0
@@ -83,9 +89,6 @@ importers:
       sharp:
         specifier: ^0.34.5
         version: 0.34.5
-      subset-font:
-        specifier: ^2.10.0
-        version: 2.10.0
       ts-fsrs:
         specifier: ^5.4.2
         version: 5.4.2
@@ -132,6 +135,9 @@ importers:
       postcss:
         specifier: 8.5.8
         version: 8.5.8
+      subset-font:
+        specifier: ^2.10.0
+        version: 2.10.0
       tailwindcss:
         specifier: 4.1.17
         version: 4.1.17
@@ -795,6 +801,12 @@ packages:
   '@eslint/plugin-kit@0.4.1':
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@expo-google-fonts/caveat@0.4.2':
+    resolution: {integrity: sha512-kCG35tRUX8Wi+u0Jh5ck3K1u7vZkdLnwRTuKMrEnlVmikvxQFXN1KjF5cL2vqRG7Hwm7648Zl8xe1BWAoIsPCA==}
+
+  '@expo-google-fonts/iansui@0.4.5':
+    resolution: {integrity: sha512-tipg1QCFcgddrRhIAHLUydXbJdNYp4bjTQO5Zq5UgDj/6u1auLMgkcOJ7Ev2SJEBfwHAT2D8LDp1pVPiYaZdPQ==}
 
   '@fast-csv/format@4.3.5':
     resolution: {integrity: sha512-8iRn6QF3I8Ak78lNAa+Gdl5MJJBM5vRHivFtMRUWINdevNo00K7OXxS2PshawLKTejVwieIlPmK5YlLu6w4u8A==}
@@ -4628,6 +4640,10 @@ snapshots:
     dependencies:
       '@eslint/core': 0.17.0
       levn: 0.4.1
+
+  '@expo-google-fonts/caveat@0.4.2': {}
+
+  '@expo-google-fonts/iansui@0.4.5': {}
 
   '@fast-csv/format@4.3.5':
     dependencies:

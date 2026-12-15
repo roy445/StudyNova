@@ -10,6 +10,7 @@
  * 3. 內容被 token 上限截斷時，舊流程會把殘缺句子當成完整筆記匯出。
  *    findIncompleteFinalLine 會在匯出前擋下這種情況。
  */
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -39,6 +40,7 @@ import {
 } from "./note-text";
 import { ARTIFACT_STICKERS_ENABLED, NOVI_STICKER_CATALOG, type NoviStickerKind } from "./novi-sticker-catalog";
 import { parseArtifactImageZones, type ArtifactImageZone, type ParseArtifactImageZonesOptions } from "./artifact-image-zones";
+import { DEFAULT_ARTIFACT_STYLE, type ArtifactStyle } from "../lib/novi-artifact-style";
 export { parseArtifactImageZones } from "./artifact-image-zones";
 export type { ArtifactImageZone, ArtifactImageZoneItem, ArtifactImageZoneKind } from "./artifact-image-zones";
 
@@ -397,6 +399,35 @@ function ensureCanvasFont(): void {
   ensureCjkCanvasFont();
 }
 
+let handwrittenCanvasFontsRegistered: boolean | null = null;
+
+/**
+ * 真手寫字型（Wei 2026-12-15：要真的手寫字，不是印刷字加裝飾）。
+ * 芫荽 Iansui（中文手寫）＋ Caveat（英文手寫），build 時 subset 到
+ * src/server/fonts/（scripts/subset-handwritten-font.mjs），tracing 已涵蓋
+ * 該目錄。檔案不存在（subset 失敗）就回 false，渲染退回印刷字不中斷。
+ * 字集外的罕用字由字型堆疊 fallback 到 Noto，不會變豆腐。
+ */
+export function ensureHandwrittenCanvasFonts(): boolean {
+  if (handwrittenCanvasFontsRegistered !== null) return handwrittenCanvasFontsRegistered;
+  ensureCjkCanvasFont();
+  const dir = join(process.cwd(), "src", "server", "fonts");
+  const iansui = join(dir, "Iansui-Subset.ttf");
+  const caveat = join(dir, "Caveat-Subset.ttf");
+  handwrittenCanvasFontsRegistered =
+    existsSync(iansui) &&
+    GlobalFonts.registerFromPath(iansui, "StudyNova Handwritten") !== null &&
+    (!existsSync(caveat) || GlobalFonts.registerFromPath(caveat, "StudyNova Handwritten EN") !== null);
+  return handwrittenCanvasFontsRegistered;
+}
+
+/** 手寫風的字型堆疊：英文詞走 Caveat、中文走芫荽、罕用字 fallback Noto。 */
+export function handwrittenFontStack(kind: "term" | "body"): string {
+  return kind === "term"
+    ? '"StudyNova Handwritten EN", "StudyNova Handwritten", "StudyNova CJK"'
+    : '"StudyNova Handwritten", "StudyNova CJK"';
+}
+
 function wrapCanvasText(ctx: { measureText: (text: string) => { width: number } }, text: string, maxWidth: number): string[] {
   return wrapMeasuredText((value) => ctx.measureText(value).width, text, maxWidth);
 }
@@ -422,16 +453,16 @@ type MeasuredZoneItem = {
   height: number;
 };
 
-function measureZoneItems(zones: ArtifactImageZone[]): MeasuredZoneItem[] {
+function measureZoneItems(zones: ArtifactImageZone[], hand = false): MeasuredZoneItem[] {
   const measure = createCanvas(10, 10).getContext("2d");
   const items: MeasuredZoneItem[] = [];
   for (const zone of zones) {
     for (const item of zone.items) {
-      measure.font = '700 34px "StudyNova CJK"';
+      measure.font = hand ? `700 46px ${handwrittenFontStack("term")}` : '700 34px "StudyNova CJK"';
       const termLines = item.term ? wrapCanvasText(measure, stripEmoji(item.term), 880) : [];
-      measure.font = '31px "StudyNova CJK"';
+      measure.font = hand ? `34px ${handwrittenFontStack("body")}` : '31px "StudyNova CJK"';
       const detailLines = item.detail ? wrapCanvasText(measure, stripEmoji(item.detail), 880) : [];
-      measure.font = '28px "StudyNova CJK"';
+      measure.font = hand ? `34px ${handwrittenFontStack("term")}` : '28px "StudyNova CJK"';
       const exampleLines = item.example ? wrapCanvasText(measure, stripEmoji(item.example), 840) : [];
       const height =
         28 +
@@ -448,12 +479,16 @@ function measureZoneItems(zones: ArtifactImageZone[]): MeasuredZoneItem[] {
 export function renderZonedNoteImages(
   title: string,
   zones: ArtifactImageZone[],
-  options: { maxPages?: number; fitAll?: boolean } = {},
+  options: { maxPages?: number; fitAll?: boolean; style?: ArtifactStyle } = {},
 ): { images: Buffer[]; omittedCount: number } {
   ensureCanvasFont();
   const cleanTitle = stripEmoji(title) || "StudyNova 重點整理";
   const maxPages = Math.max(1, options.maxPages ?? 6);
-  const measured = measureZoneItems(zones);
+  const styleEarly = options.style ?? DEFAULT_ARTIFACT_STYLE;
+  const hand = (styleEarly.handwritten || styleEarly.doodle) && ensureHandwrittenCanvasFonts();
+  const bodyFont = (size: number, weight = "") =>
+    hand ? `${weight}${size + 3}px ${handwrittenFontStack("body")}` : `${weight}${size}px "StudyNova CJK"`;
+  const measured = measureZoneItems(zones, hand);
   const headerHeight = 150;
   const footerHeight = 72;
   const zoneHeaderHeight = 84;
@@ -461,7 +496,10 @@ export function renderZonedNoteImages(
   // Wei 2026-12-15：沒說要幾張就只給 1 張，寧可做成長圖也不強制拆 3 張。
   // fitAll（學生不同意拆分、維持原本張數）：拉成長圖、字級不變，完整放完不省略。
   const estimatedHeight = headerHeight + footerHeight + measured.reduce((sum, item) => sum + item.height, 0) + zones.length * (zoneHeaderHeight + zoneGap) + 80;
-  const pageHeightCap = options.fitAll ? Math.max(3600, Math.ceil(estimatedHeight / maxPages) + 200) : maxPages === 1 ? 3600 : NOTE_IMAGE_MAX_HEIGHT;
+  // 一張長圖優先（Wei 2026-12-15）：單張上限拉到 5200px，10 個單字完整意思＋例句＋補充放一張。
+  const pageHeightCap = options.fitAll ? Math.max(5200, Math.ceil(estimatedHeight / maxPages) + 800) : maxPages === 1 ? 5200 : 2600;
+  const style = options.style ?? DEFAULT_ARTIFACT_STYLE;
+  const pal = style.palette;
   const usable = pageHeightCap - headerHeight - footerHeight;
 
   type PageSegment = { zone: ArtifactImageZone; items: MeasuredZoneItem[]; continued: boolean };
@@ -508,11 +546,31 @@ export function renderZonedNoteImages(
     );
     const canvas = createCanvas(NOTE_IMAGE_WIDTH, height);
     const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#F7FBFA";
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, NOTE_IMAGE_WIDTH, height);
+    if (pal.paperLine) {
+      // 手寫／塗鴉：筆記紙橫線＋左邊紅色裝訂線，真的像手寫筆記紙。
+      ctx.strokeStyle = pal.paperLine; ctx.lineWidth = 2;
+      for (let ly = 120; ly < height - 40; ly += 56) { ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(NOTE_IMAGE_WIDTH, ly); ctx.stroke(); }
+      ctx.strokeStyle = style.dark ? "rgba(248,113,113,0.35)" : "rgba(248,113,113,0.45)";
+      ctx.beginPath(); ctx.moveTo(44, 0); ctx.lineTo(44, height); ctx.stroke();
+    }
+    if (style.doodle || style.cute) {
+      // 塗鴉／可愛：手繪星星、愛心、箭頭散在邊角（不擋文字）。
+      const doodle = (x: number, y: number, kind: number, color: string) => {
+        ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath();
+        if (kind === 0) { for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * (Math.PI * 4 / 5); const px = x + Math.cos(a) * 22, py = y + Math.sin(a) * 22; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); }
+        else if (kind === 1) { ctx.moveTo(x, y + 16); ctx.bezierCurveTo(x - 30, y - 8, x - 12, y - 30, x, y - 12); ctx.bezierCurveTo(x + 12, y - 30, x + 30, y - 8, x, y + 16); }
+        else { ctx.moveTo(x - 26, y + 10); ctx.quadraticCurveTo(x, y - 22, x + 26, y + 6); ctx.moveTo(x + 12, y - 8); ctx.lineTo(x + 27, y + 7); ctx.lineTo(x + 8, y + 12); }
+        ctx.stroke();
+      };
+      doodle(NOTE_IMAGE_WIDTH - 70, 130, 0, style.cute ? "#F06FA8" : "#F59E0B");
+      doodle(76, height - 110, 1, style.cute ? "#F06FA8" : "#EF4444");
+      doodle(NOTE_IMAGE_WIDTH - 84, height - 120, 2, pal.accent);
+    }
 
     // 標題列：SN 標誌感的薄荷膠囊＋標題，頁碼在右側。
-    ctx.fillStyle = "#0E9F8A";
+    ctx.fillStyle = pal.accent;
     ctx.beginPath();
     ctx.roundRect(64, 48, 92, 56, 18);
     ctx.fill();
@@ -521,8 +579,8 @@ export function renderZonedNoteImages(
     ctx.textAlign = "center";
     ctx.fillText("SN", 110, 86);
     ctx.textAlign = "left";
-    ctx.fillStyle = "#1e293b";
-    ctx.font = '700 42px "StudyNova CJK"';
+    ctx.fillStyle = pal.ink;
+    ctx.font = bodyFont(42, "700 ");
     const titleLines = wrapCanvasText(ctx, cleanTitle, 700).slice(0, 2);
     titleLines.forEach((line, index) => ctx.fillText(line, 176, 72 + index * 48));
     if (pages.length > 1) {
@@ -539,27 +597,40 @@ export function renderZonedNoteImages(
       const zoneHeight =
         zoneHeaderHeight + segment.items.reduce((sum, item) => sum + item.height, 0);
       // 大區外框與淡色底。
-      ctx.fillStyle = segment.zone.softColor;
-      ctx.strokeStyle = segment.zone.color;
-      ctx.lineWidth = 3;
+      ctx.fillStyle = style.dark ? "rgba(255,255,255,0.06)" : style.minimal ? "#FFFFFF" : (style.handwritten || style.doodle) ? "rgba(255,253,244,0.55)" : segment.zone.softColor;
+      ctx.strokeStyle = style.minimal ? "#CBD5E1" : segment.zone.color;
+      ctx.lineWidth = style.minimal ? 2 : 3;
       ctx.beginPath();
-      ctx.roundRect(56, y, NOTE_IMAGE_WIDTH - 112, zoneHeight, 28);
+      ctx.roundRect(56, y, NOTE_IMAGE_WIDTH - 112, zoneHeight, style.cute ? 40 : 28);
       ctx.fill();
       ctx.stroke();
-      // 標題帶。
-      ctx.fillStyle = segment.zone.color;
-      ctx.beginPath();
-      ctx.roundRect(56, y, NOTE_IMAGE_WIDTH - 112, 76, 28);
-      ctx.fill();
-      ctx.fillRect(56, y + 48, NOTE_IMAGE_WIDTH - 112, 28);
-      ctx.fillStyle = "#ffffff";
-      ctx.font = '700 36px "StudyNova CJK"';
+      if (style.handwritten || style.doodle) {
+        // 手繪感：外框再描一圈微微錯位的線，像手畫的框。
+        ctx.strokeStyle = pal.ink; ctx.globalAlpha = 0.55; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.roundRect(60, y + 4, NOTE_IMAGE_WIDTH - 120, zoneHeight - 4, 26); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      // 標題帶。手寫風不用印刷色帶：墨色手寫字＋手畫波浪底線。
+      if (!hand) {
+        ctx.fillStyle = style.minimal ? "#F1F5F9" : segment.zone.color;
+        ctx.beginPath();
+        ctx.roundRect(56, y, NOTE_IMAGE_WIDTH - 112, 76, 28);
+        ctx.fill();
+        ctx.fillRect(56, y + 48, NOTE_IMAGE_WIDTH - 112, 28);
+      }
+      ctx.fillStyle = hand || style.minimal ? pal.ink : "#ffffff";
+      ctx.font = bodyFont(36, "700 ");
       ctx.fillText(
         `${segment.zone.title}｜${segment.zone.subtitle}${segment.continued ? "（續）" : ""}`,
         92,
         y + 52,
       );
-      ctx.font = '26px "StudyNova CJK"';
+      if (hand) {
+        ctx.strokeStyle = segment.zone.color; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.beginPath();
+        for (let ux = 0; ux <= 420; ux += 16) { const uy = y + 64 + Math.sin(ux / 20) * 3; ux ? ctx.lineTo(92 + ux, uy) : ctx.moveTo(92, uy); }
+        ctx.stroke();
+      }
+      ctx.font = bodyFont(26);
       ctx.textAlign = "right";
       ctx.fillText(`${segment.items.length} 項`, NOTE_IMAGE_WIDTH - 92, y + 50);
       ctx.textAlign = "left";
@@ -569,7 +640,7 @@ export function renderZonedNoteImages(
         let itemY = y + 42;
         item.termLines.forEach((line) => {
           // 螢光筆只上在重點詞上（標準螢光黃）。
-          ctx.font = '700 34px "StudyNova CJK"';
+          ctx.font = hand ? `700 46px ${handwrittenFontStack("term")}` : '700 34px "StudyNova CJK"';
           const textWidth = ctx.measureText(line).width;
           ctx.fillStyle = "#fff3a6";
           ctx.globalAlpha = 0.85;
@@ -577,12 +648,19 @@ export function renderZonedNoteImages(
           ctx.roundRect(88, itemY - 32, Math.min(900, textWidth + 24), 42, 10);
           ctx.fill();
           ctx.globalAlpha = 1;
-          ctx.fillStyle = "#1e293b";
+          ctx.fillStyle = pal.ink;
           ctx.fillText(line, 100, itemY);
+          if (style.handwritten || style.doodle) {
+            // 手寫重點：螢光筆下再加一條手畫波浪底線。
+            ctx.strokeStyle = "#F59E0B"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath();
+            const uw = Math.min(880, textWidth + 16);
+            for (let ux = 0; ux <= uw; ux += 16) { const uy = itemY + 12 + Math.sin(ux / 18) * 3; ux ? ctx.lineTo(96 + ux, uy) : ctx.moveTo(96, uy); }
+            ctx.stroke();
+          }
           itemY += 44;
         });
-        ctx.font = '31px "StudyNova CJK"';
-        ctx.fillStyle = "#334155";
+        ctx.font = bodyFont(31);
+        ctx.fillStyle = pal.ink;
         item.detailLines.forEach((line) => {
           ctx.fillText(line, 100, itemY);
           itemY += 42;
@@ -595,8 +673,8 @@ export function renderZonedNoteImages(
           ctx.moveTo(100, itemY - 28);
           ctx.lineTo(100, itemY - 28 + item.exampleLines.length * 38);
           ctx.stroke();
-          ctx.font = '28px "StudyNova CJK"';
-          ctx.fillStyle = "#64748b";
+          ctx.font = hand ? `34px ${handwrittenFontStack("term")}` : '28px "StudyNova CJK"';
+          ctx.fillStyle = pal.muted;
           item.exampleLines.forEach((line) => {
             ctx.fillText(line, 124, itemY);
             itemY += 38;
@@ -614,7 +692,7 @@ export function renderZonedNoteImages(
       });
     });
 
-    ctx.fillStyle = "#0B7A6B";
+    ctx.fillStyle = pal.accent;
     ctx.font = '700 26px "StudyNova CJK"';
     ctx.fillText("StudyNova", 64, height - 34);
     if (omittedCount && pageIndex === pages.length - 1) {
@@ -634,7 +712,7 @@ export function renderZonedNoteImages(
 export function renderNoteImagesFromBody(
   title: string,
   body: string,
-  options: ParseArtifactImageZonesOptions & { maxPages?: number; wordLimit?: number | null; wordOnly?: boolean; fitAll?: boolean } = {},
+  options: ParseArtifactImageZonesOptions & { maxPages?: number; wordLimit?: number | null; wordOnly?: boolean; fitAll?: boolean; style?: ArtifactStyle } = {},
 ): { images: Buffer[]; zones: ArtifactImageZone[]; omittedCount: number } {
   let zones = parseArtifactImageZones(body, options);
   if (options.wordOnly) zones = zones.filter((zone) => zone.kind === "wordbank");
@@ -647,7 +725,7 @@ export function renderNoteImagesFromBody(
       return { ...zone, items };
     }).filter((zone) => zone.items.length);
   }
-  const rendered = renderZonedNoteImages(title, zones, { maxPages: options.maxPages ?? 1, fitAll: options.fitAll });
+  const rendered = renderZonedNoteImages(title, zones, { maxPages: options.maxPages ?? 1, fitAll: options.fitAll, style: options.style });
   return { ...rendered, zones };
 }
 

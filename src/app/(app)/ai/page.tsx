@@ -8,7 +8,7 @@ import { ApiRequestError, apiDelete, apiGet, apiPatch, apiPost, apiPostStream, e
 import { ChatRichText } from "@/components/ChatRichText";
 import { MAX_AI_SOLUTION_FILES, uploadAiSolutionFiles } from "@/lib/ai-solution-upload";
 import { NoviSticker } from "@/components/NoviStickers";
-import { ArtifactImageGallery, ArtifactPreviewText, getArtifactView } from "@/components/ArtifactResult";
+import { ArtifactImageGallery, ArtifactStyleChips, ArtifactPreviewText, getArtifactView } from "@/components/ArtifactResult";
 
 type Conversation = { id: string; title: string; mode: string; archived: boolean; allowContext: string[]; contextMaterialId: string | null; updatedAt: string; contextIds?: string[]; attachments?: Array<{ id: string; originalName: string; status: string; uploadBatch: number }> };
 type Message = { id: string; conversationId?: string; role: string; content: string; attachment?: { name: string; previewUrl: string }; importance?: "normal" | "important" | "critical" | string; action: { type: string; preview?: string; payload?: Record<string, unknown> } | null; actionStatus: string; createdAt: string };
@@ -42,8 +42,7 @@ const ACTION_LABEL: Record<string, string> = {
   create_material: "加入教材",
   create_quiz: "建立測驗",
   update_plan: "修改今日讀書計畫",
-  create_artifact: "生成手寫重點／心智圖／PDF",
-  save_memory: "加入全站 Novi 記憶",
+    save_memory: "加入全站 Novi 記憶",
 };
 
 function TypewriterChatText({ content, animate }: { content: string; animate: boolean }) {
@@ -97,6 +96,7 @@ export default function AiPage() {
   const [attachment, setAttachment] = useState<{ contextId: string; name: string; previewUrl: string } | null>(null);
   const [attachments, setAttachments] = useState<Array<{ contextId: string; name: string; previewUrl?: string; status?: string; detectedSubject?: string }>>([]);
   const [actionStage, setActionStage] = useState<{ messageId: string; label: string; type: string } | null>(null);
+  const [artifactStyleByMessage, setArtifactStyleByMessage] = useState<Record<string, string | null>>({});
   const [failedActions, setFailedActions] = useState<Record<string, string>>({});
   const workspaceOpened = useRef(false);
   const [solutionResult, setSolutionResult] = useState<{ reply?: string; hint?: string; steps?: string[]; answer?: string; needsCrop?: boolean; mode?: string } | null>(null);
@@ -339,7 +339,7 @@ export default function AiPage() {
       return next;
     });
     try {
-      const applied = await apiPostStream<{ result?: { downloadable?: boolean; openUrl?: string | null; preview?: string; stickers?: string[]; watermarked?: boolean } }>(`/ai/messages/${messageId}/action`, { confirm: true, ...(artifactChoice ? { artifactChoice } : {}) }, (status) => setActionStage((current) => current ? { ...current, label: status.label } : current));
+      const applied = await apiPostStream<{ result?: { downloadable?: boolean; openUrl?: string | null; preview?: string; stickers?: string[]; watermarked?: boolean } }>(`/ai/messages/${messageId}/action`, { confirm: true, ...(artifactChoice ? { artifactChoice } : {}), ...(artifactStyleByMessage[messageId] ? { artifactStyle: artifactStyleByMessage[messageId] } : {}) }, (status) => setActionStage((current) => current ? { ...current, label: status.label } : current));
       setMessages((m) => m.map((x) => (x.id === messageId ? { ...x, actionStatus: "applied", action: applied.result && x.action ? { ...x.action, payload: { ...(x.action.payload ?? {}), ...applied.result } } : x.action } : x)));
       if (action?.type === "create_material" || action?.type === "create_note") await materials.reload();
     } catch (err) {
@@ -506,8 +506,8 @@ export default function AiPage() {
                     {m.role !== "user" && m.importance && m.importance !== "normal" && <p className={`mb-1 text-[10px] font-bold tracking-wide ${m.importance === "critical" ? "text-[#C92A2E]" : "text-[#92400e]"}`}>{m.importance === "critical" ? "⚠ 關鍵提醒" : "✦ 學習重點"}</p>}
                     <TypewriterChatText content={m.content} animate={m.role !== "user" && m.id === latestAssistantId} />
                     {m.action && (
-                      <div className="mt-2 rounded-2xl border border-[#7CC7E8]/60 bg-[#E3F3FB] p-2.5 text-xs">
-                        <p className="font-medium text-[#0B7A6B]">{ACTION_LABEL[m.action.type] ?? m.action.type} {m.action.type === "create_note" && <Badge tone="gold">Nova Pro 專屬</Badge>}</p>
+                      <div className={m.action.type === "create_artifact" ? "mt-2 text-xs" : "mt-2 rounded-2xl border border-[#7CC7E8]/60 bg-[#E3F3FB] p-2.5 text-xs"}>
+                        {m.action.type !== "create_artifact" && <p className="font-medium text-[#0B7A6B]">{ACTION_LABEL[m.action.type] ?? m.action.type} {m.action.type === "create_note" && <Badge tone="gold">Nova Pro 專屬</Badge>}</p>}
                         {m.action.type === "create_note" && <p className="mt-0.5 text-[11px] text-[#0B7A6B]/80">AI 建立筆記需要有效的 Nova Pro 資格，系統會在執行時再次驗證。</p>}
                         {m.action.preview && !(m.action.type === "create_artifact" && m.actionStatus === "applied") && <p className="mt-0.5 text-muted">{m.action.preview}</p>}
                         {actionStage?.messageId === m.id ? (
@@ -518,7 +518,7 @@ export default function AiPage() {
                             <Button size="sm" className="mt-1.5" onClick={() => void executeAction(m.id, m.action)}>重新執行</Button>
                           </div>
                         ) : m.actionStatus === "applied" ? (
-                          <div className="flex flex-wrap items-center gap-2"><Badge tone="green">已完成</Badge>{m.action.type === "create_artifact" && (() => {
+                          <div className="flex flex-wrap items-center gap-2">{m.action.type !== "create_artifact" && <Badge tone="green">已完成</Badge>}{m.action.type === "create_artifact" && (() => {
                             const view = getArtifactView(m.action.payload);
                             const images = view.isImage && view.downloadable ? view.images : [];
                             return (<>
@@ -531,7 +531,7 @@ export default function AiPage() {
                         ) : m.actionStatus === "rejected" ? (
                           <div className="flex flex-wrap items-center gap-2"><Badge tone="muted">已拒絕</Badge></div>
                         ) : (
-                          <span className="mt-1.5 flex flex-wrap gap-2">{(() => { const crowding = (m.action.payload as { crowding?: { options?: Array<{ id: "split" | "original"; label: string }> } } | undefined)?.crowding; return crowding?.options?.length ? crowding.options.map((o) => <Button key={o.id} size="sm" variant={o.id === "split" ? undefined : "ghost"} onClick={() => void executeAction(m.id, m.action, o.id)}>{o.label}</Button>) : <Button size="sm" onClick={() => void executeAction(m.id, m.action)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button>; })()}<Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要生成</Button></span>
+                          <>{m.action.type === "create_artifact" && <ArtifactStyleChips value={artifactStyleByMessage[m.id] ?? null} onChange={(style) => setArtifactStyleByMessage((cur) => ({ ...cur, [m.id]: style }))} />}<span className="mt-1.5 flex flex-wrap gap-2">{(() => { const crowding = (m.action.payload as { crowding?: { options?: Array<{ id: "split" | "original"; label: string }> } } | undefined)?.crowding; return crowding?.options?.length ? crowding.options.map((o) => <Button key={o.id} size="sm" variant={o.id === "split" ? undefined : "ghost"} onClick={() => void executeAction(m.id, m.action, o.id)}>{o.label}</Button>) : <Button size="sm" onClick={() => void executeAction(m.id, m.action)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button>; })()}<Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要生成</Button></span></>
                         )}
                       </div>
                     )}

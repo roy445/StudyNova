@@ -23,7 +23,7 @@ describe("Novi artifact consent/count (Wei 2026-12-15)", () => {
     expect(intent.requestedWordCount).toBe(10);
     expect(intent.requestedImageCount).toBe(1);
     const out = enforceNoviOutputIntent({ userText: "挑10個單字做成一張圖片", reply: "x", action: artifact });
-    expect(out.action).toBe(artifact);
+    expect(out.action?.type).toBe("create_artifact"); expect((out.action?.payload as any)?.style?.label).toBeTruthy();
     expect(out.reply).toContain("同意我再生成");
   });
   it("10 words render as exactly 1 image, word zone only", () => {

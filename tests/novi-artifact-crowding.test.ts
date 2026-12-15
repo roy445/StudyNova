@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { assessArtifactCrowding, enforceNoviOutputIntent } from "@/lib/novi-output-intent";
 import { renderNoteImagesFromBody } from "@/server/ai-artifact-render";
 
-const many = ["## WordBank 單字區", ...Array.from({length:30},(_,i)=>`· word${i+1}：中文意思${i+1}，這是比較長的說明文字用來測試擁擠（例句：This is example sentence number ${i+1} for the word.）`)].join("\n");
+const many = ["## WordBank 單字區", ...Array.from({length:60},(_,i)=>`· word${i+1}：中文意思${i+1}，這是比較長的說明文字用來測試擁擠（例句：This is example sentence number ${i+1} for the word.）`)].join("\n");
 
 describe("Novi artifact crowding consent", () => {
   it("asks with split/original options when one image would be crowded", () => {
@@ -20,11 +20,11 @@ describe("Novi artifact crowding consent", () => {
     expect(assessArtifactCrowding({ body: many, kind: "handwritten_note", requestedCount: 8 })).toBeNull();
   });
   it("original count layout fits all in 1 long image, nothing omitted", () => {
-    const { images, omittedCount } = renderNoteImagesFromBody("30個單字", many, { maxPages: 1, fitAll: true });
+    const { images, omittedCount } = renderNoteImagesFromBody("60個單字", many, { maxPages: 1, fitAll: true });
     expect(images).toHaveLength(1);
     expect(omittedCount).toBe(0);
     const c = assessArtifactCrowding({ body: many, kind: "handwritten_note", requestedCount: 1 });
-    const split = renderNoteImagesFromBody("30個單字", many, { maxPages: c!.suggestedCount });
+    const split = renderNoteImagesFromBody("60個單字", many, { maxPages: c!.suggestedCount });
     expect(split.images.length).toBeGreaterThan(1);
     expect(split.omittedCount).toBe(0);
   });

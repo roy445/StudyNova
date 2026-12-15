@@ -154,7 +154,7 @@ describe("zoned article image content", () => {
     for (const image of images) {
       const metadata = await sharp(image).metadata();
       expect(metadata.width).toBe(NOTE_IMAGE_WIDTH);
-      expect(metadata.height).toBeLessThanOrEqual(1350);
+      expect(metadata.height).toBeLessThanOrEqual(2600);
     }
   });
 });

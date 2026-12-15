@@ -7,6 +7,9 @@
  * 沒指定格式的文章分析先給精簡重點並詢問要不要圖片，不要兩份都倒出來。
  */
 
+import { parseArtifactStyle, artifactStyleLine, type ArtifactStyle } from "./novi-artifact-style";
+export { parseArtifactStyle, artifactStyleLine, type ArtifactStyle } from "./novi-artifact-style";
+
 export type NoviOutputIntentKind =
   | "image_only"
   | "text_only"
@@ -31,6 +34,8 @@ export type NoviOutputIntent = {
   declinedArtifact: boolean;
   requestedWordCount: number | null;
   requestedImageCount: number | null;
+  /** 學生指定的產物風格；沒指定用預設，不另外問。 */
+  style: ArtifactStyle;
 };
 
 const IMAGE_PATTERN = /生成圖片|做成圖片|做成.{0,6}圖片|一張圖片|圖片就好|只要圖片|給我圖片|圖片卡|做成圖|生圖|生成圖|畫一張|手寫.*圖|手繪|插圖|圖像|\bimage\b/i;
@@ -85,7 +90,10 @@ export function detectNoviOutputIntent(userText: string): NoviOutputIntent {
     articleAnalysis,
     wantsArtifact: !declinedArtifact && ARTIFACT_REQUEST_PATTERN.test(text),
     declinedArtifact,
-    requestedWordCount: parseCount(text, "個單字|個字|words?"),
+    requestedWordCount:
+      parseCount(text, "個單字|個字|words?") ??
+      (() => { const m = text.match(/(?:挑|選|抽|給我|整理)\s*(\d{1,3}|[一二兩三四五六七八九十])\s*個/); return m ? Math.min(100, /^\d+$/.test(m[1]) ? Number(m[1]) : CN_NUM[m[1]] ?? 0) || null : null; })(),
+    style: parseArtifactStyle(text),
     requestedImageCount: parseCount(text, "張圖片|張圖|張"),
   };
 }
@@ -111,13 +119,15 @@ export function assessArtifactCrowding(params: { body: string; kind: string; req
   const itemCount = bullet || lines.filter((l) => !/^#{1,6}\s/.test(l)).length;
   const charCount = body.replace(/\s/g, "").length;
   let suggestedCount: number;
-  if (params.kind === "mind_map") suggestedCount = Math.ceil(itemCount / 6);
-  else if (params.kind === "pdf") suggestedCount = Math.max(Math.ceil(itemCount / 26), Math.ceil(charCount / 2400));
+  if (params.kind === "mind_map") suggestedCount = Math.ceil(itemCount / 18);
+  else if (params.kind === "pdf") suggestedCount = Math.max(Math.ceil(itemCount / 52), Math.ceil(charCount / 4800));
   else {
-    // 依渲染高度估：長圖上限約 3400px，超過才算太擠；建議張數以一般頁高估，確保拆分後放得完不省略。
+    // Wei 2026-12-15 23:29：盡量一張長圖放完，不要因為可以拆就每張都問。
+    // 依實際渲染估：10 個單字（意思＋例句＋補充）約 2100px，一張長圖放得下不問；
+    // 只有估計超過長圖上限 5200px（真的太長、手機滑不完又難讀）才徵求同意。
     const itemLines = lines.filter((l) => !/^#{1,6}\s/.test(l));
-    const estimatedHeight = 320 + itemLines.reduce((sum, l) => sum + 120 + Math.ceil(l.replace(/\s/g, "").length / 24) * 45, 0);
-    suggestedCount = estimatedHeight <= 3400 ? 1 : Math.ceil(estimatedHeight / 1250);
+    const estimatedHeight = 320 + itemLines.reduce((sum, l) => sum + 72 + Math.ceil(l.replace(/\s/g, "").length / 26) * 42, 0);
+    suggestedCount = estimatedHeight <= 5200 ? 1 : Math.ceil(estimatedHeight / 2400);
   }
   suggestedCount = Math.min(10, Math.max(1, suggestedCount));
   const requestedCount = Math.max(1, params.requestedCount ?? 1);
@@ -158,6 +168,13 @@ export function enforceNoviOutputIntent<T extends NoviActionLike>(params: {
     reply = `內容比較多，放在 ${crowding.requestedCount} ${crowding.unit}會太擠。分成 ${crowding.suggestedCount} ${crowding.unit}會比較好讀，你同意嗎？不同意的話維持原本張數，我會想辦法用長圖排版放完。`;
   };
 
+  const attachStyle = () => {
+    if (!isArtifact || !action) return;
+    const payload = (action.payload ?? {}) as Record<string, unknown>;
+    const line = artifactStyleLine(intent.style);
+    action = { ...action, payload: { ...payload, style: intent.style }, preview: action.preview?.includes("風格：") ? action.preview : `${action.preview ?? "生成產物"}\n${line}` } as T;
+  };
+
   if (isArtifact && (intent.declinedArtifact || !intent.wantsArtifact)) {
     // Wei 2026-12-15：沒說要生成就不能強制做產物；說不要了就拿掉。
     action = null as T;
@@ -179,6 +196,7 @@ export function enforceNoviOutputIntent<T extends NoviActionLike>(params: {
   }
 
   if (action?.type === "create_artifact" && !(action.payload as Record<string, unknown> | undefined)?.crowding) attachCrowding();
+  if (action?.type === "create_artifact") attachStyle();
   return { reply, action, intent };
 }
 

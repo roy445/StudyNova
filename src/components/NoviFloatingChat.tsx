@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { NoviAvatar } from "@/components/brand";
 import { Button } from "@/components/ui";
 import { ChatRichText } from "@/components/ChatRichText";
-import { ArtifactImageGallery, getArtifactView } from "@/components/ArtifactResult";
+import { ArtifactImageGallery, ArtifactStyleChips, getArtifactView } from "@/components/ArtifactResult";
 import { apiGet, apiPatch, apiPost, apiPostStream, errorMessage } from "@/lib/api";
 import { noviStatus, type NoviStatus } from "@/lib/novi-status";
 import {
@@ -47,8 +47,7 @@ const ACTION_LABEL: Record<string, string> = {
   create_quiz: "建立測驗",
   create_vocabulary_folder: "建立單字資料夾",
   update_plan: "修改今日讀書計畫",
-  create_artifact: "生成手寫重點／心智圖／PDF",
-  save_memory: "加入全站 Novi 記憶",
+    save_memory: "加入全站 Novi 記憶",
 };
 
 /** 新對話才顯示的快速開場：第一個會連同本頁內容一起問（有授權時）。 */
@@ -68,6 +67,7 @@ export default function NoviFloatingChat() {
   const [error, setError] = useState<string | null>(null);
   const [pageConsent, setPageConsent] = useState<NoviPageConsent>(null);
   const [pageOffForConvId, setPageOffForConvId] = useState<string | null>(null);
+  const [artifactStyleByMessage, setArtifactStyleByMessage] = useState<Record<string, string | null>>({});
   const [actionBusy, setActionBusy] = useState<Record<string, boolean>>({});
   const [actionFailed, setActionFailed] = useState<Record<string, string>>({});
   const listRef = useRef<HTMLDivElement>(null);
@@ -183,7 +183,7 @@ export default function NoviFloatingChat() {
       return next;
     });
     try {
-      const applied = await apiPostStream<{ result?: { downloadable?: boolean; openUrl?: string | null; preview?: string } }>(`/ai/messages/${messageId}/action`, { confirm: true, ...(artifactChoice ? { artifactChoice } : {}) }, setStatus);
+      const applied = await apiPostStream<{ result?: { downloadable?: boolean; openUrl?: string | null; preview?: string } }>(`/ai/messages/${messageId}/action`, { confirm: true, ...(artifactChoice ? { artifactChoice } : {}), ...(artifactStyleByMessage[messageId] ? { artifactStyle: artifactStyleByMessage[messageId] } : {}) }, setStatus);
       setMessages((current) =>
         current.map((item) =>
           item.id === messageId
@@ -317,8 +317,8 @@ export default function NoviFloatingChat() {
                     {m.attachment && <p className="mb-1 text-xs opacity-80">📎 {m.attachment.name}</p>}
                     <ChatRichText content={m.content} />
                     {m.action && (
-                      <div className="mt-2 rounded-xl border border-[#7CC7E8]/60 bg-[#E3F3FB] p-2 text-xs">
-                        <p className="font-bold text-[#0B7A6B]">{ACTION_LABEL[m.action.type] ?? m.action.type}</p>
+                      <div className={m.action.type === "create_artifact" ? "mt-2 text-xs" : "mt-2 rounded-xl border border-[#7CC7E8]/60 bg-[#E3F3FB] p-2 text-xs"}>
+                        {m.action.type !== "create_artifact" && <p className="font-bold text-[#0B7A6B]">{ACTION_LABEL[m.action.type] ?? m.action.type}</p>}
                         {m.action.preview && !(m.action.type === "create_artifact" && m.actionStatus === "applied") && <p className="mt-0.5 text-muted">{m.action.preview}</p>}
                         {actionBusy[m.id] ? (
                           <p className="mt-1 text-[#0B7A6B]">{status?.label ?? "正在執行"}…</p>
@@ -329,7 +329,7 @@ export default function NoviFloatingChat() {
                           </div>
                         ) : m.actionStatus === "applied" ? (
                           <div className="mt-1 flex flex-wrap items-center gap-2">
-                            <span className="rounded-full bg-[#0E9F8A] px-2 py-0.5 text-[11px] font-bold text-white">已完成</span>
+                            {m.action.type !== "create_artifact" && <span className="rounded-full bg-[#0E9F8A] px-2 py-0.5 text-[11px] font-bold text-white">已完成</span>}
                             {(() => {
                               const view = getArtifactView(m.action.payload);
                               const images = view.isImage && view.downloadable ? view.images : [];
@@ -348,7 +348,7 @@ export default function NoviFloatingChat() {
                         ) : m.actionStatus === "rejected" ? (
                           <span className="mt-1 inline-block rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-bold text-muted">已拒絕</span>
                         ) : (
-                          <span className="mt-1.5 flex flex-wrap gap-2">{(() => { const crowding = (m.action.payload as { crowding?: { options?: Array<{ id: "split" | "original"; label: string }> } } | undefined)?.crowding; return crowding?.options?.length ? crowding.options.map((o) => <Button key={o.id} size="sm" variant={o.id === "split" ? undefined : "ghost"} onClick={() => void executeAction(m.id, undefined, o.id)}>{o.label}</Button>) : <Button size="sm" onClick={() => void executeAction(m.id)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button>; })()}<Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要生成</Button></span>
+                          <>{m.action.type === "create_artifact" && <ArtifactStyleChips value={artifactStyleByMessage[m.id] ?? null} onChange={(style) => setArtifactStyleByMessage((cur) => ({ ...cur, [m.id]: style }))} />}<span className="mt-1.5 flex flex-wrap gap-2">{(() => { const crowding = (m.action.payload as { crowding?: { options?: Array<{ id: "split" | "original"; label: string }> } } | undefined)?.crowding; return crowding?.options?.length ? crowding.options.map((o) => <Button key={o.id} size="sm" variant={o.id === "split" ? undefined : "ghost"} onClick={() => void executeAction(m.id, undefined, o.id)}>{o.label}</Button>) : <Button size="sm" onClick={() => void executeAction(m.id)}>{m.action.type === "create_artifact" ? "同意生成" : "執行"}</Button>; })()}<Button size="sm" variant="ghost" onClick={() => void rejectAction(m.id)}>不要生成</Button></span></>
                         )}
                       </div>
                     )}
