@@ -485,7 +485,7 @@ export function renderZonedNoteImages(
   const cleanTitle = stripEmoji(title) || "StudyNova 重點整理";
   const maxPages = Math.max(1, options.maxPages ?? 6);
   const styleEarly = options.style ?? DEFAULT_ARTIFACT_STYLE;
-  const hand = (styleEarly.handwritten || styleEarly.doodle) && ensureHandwrittenCanvasFonts();
+  const hand = styleEarly.visual.font === "hand" && ensureHandwrittenCanvasFonts();
   const bodyFont = (size: number, weight = "") =>
     hand ? `${weight}${size + 3}px ${handwrittenFontStack("body")}` : `${weight}${size}px "StudyNova CJK"`;
   const measured = measureZoneItems(zones, hand);
@@ -548,26 +548,65 @@ export function renderZonedNoteImages(
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, NOTE_IMAGE_WIDTH, height);
-    if (pal.paperLine) {
-      // 手寫／塗鴉：筆記紙橫線＋左邊紅色裝訂線，真的像手寫筆記紙。
-      ctx.strokeStyle = pal.paperLine; ctx.lineWidth = 2;
+    const vis = style.visual;
+    // 紙紋：每種風格自己的底紋，不是同一張筆記紙換顏色。
+    if (vis.pattern === "lines" || pal.paperLine) {
+      ctx.strokeStyle = pal.paperLine ?? "rgba(96,140,220,0.20)"; ctx.lineWidth = 2;
       for (let ly = 120; ly < height - 40; ly += 56) { ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(NOTE_IMAGE_WIDTH, ly); ctx.stroke(); }
-      ctx.strokeStyle = style.dark ? "rgba(248,113,113,0.35)" : "rgba(248,113,113,0.45)";
-      ctx.beginPath(); ctx.moveTo(44, 0); ctx.lineTo(44, height); ctx.stroke();
+      ctx.strokeStyle = "rgba(248,113,113,0.45)"; ctx.beginPath(); ctx.moveTo(44, 0); ctx.lineTo(44, height); ctx.stroke();
+    } else if (vis.pattern === "dots") {
+      ctx.fillStyle = style.doodle ? "rgba(249,115,22,0.20)" : "rgba(240,111,168,0.18)";
+      for (let dx = 40; dx < NOTE_IMAGE_WIDTH; dx += 52) for (let dy = 40; dy < height; dy += 52) { ctx.beginPath(); ctx.arc(dx, dy, 4, 0, 7); ctx.fill(); }
+    } else if (vis.pattern === "grid") {
+      ctx.strokeStyle = "rgba(34,211,238,0.16)"; ctx.lineWidth = 2;
+      for (let gx = 0; gx < NOTE_IMAGE_WIDTH; gx += 56) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, height); ctx.stroke(); }
+      for (let gy = 0; gy < height; gy += 56) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(NOTE_IMAGE_WIDTH, gy); ctx.stroke(); }
+    } else if (vis.pattern === "halftone") {
+      ctx.fillStyle = style.ids.includes("comic") ? "rgba(230,57,70,0.16)" : "rgba(217,108,39,0.18)";
+      for (let dx = 24; dx < NOTE_IMAGE_WIDTH; dx += 34) for (let dy = 24; dy < height; dy += 34) { ctx.beginPath(); ctx.arc(dx + ((dy / 34) % 2) * 17, dy, 5, 0, 7); ctx.fill(); }
+    } else if (vis.pattern === "stars") {
+      let seed = 42; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+      for (let i = 0; i < 140; i++) { ctx.fillStyle = `rgba(255,255,255,${0.35 + rnd() * 0.6})`; ctx.beginPath(); ctx.arc(rnd() * NOTE_IMAGE_WIDTH, rnd() * height, 1 + rnd() * 2.6, 0, 7); ctx.fill(); }
+    } else if (vis.pattern === "waves") {
+      ctx.strokeStyle = "rgba(14,127,184,0.18)"; ctx.lineWidth = 5; ctx.lineCap = "round";
+      for (let wy = 90; wy < height; wy += 92) { ctx.beginPath(); for (let wx = 0; wx <= NOTE_IMAGE_WIDTH; wx += 24) { const y2 = wy + Math.sin(wx / 70) * 14; wx ? ctx.lineTo(wx, y2) : ctx.moveTo(wx, y2); } ctx.stroke(); }
+    } else if (vis.pattern === "diagonal") {
+      ctx.save(); ctx.globalAlpha = 0.10; ctx.fillStyle = pal.accent;
+      for (let dx = -height; dx < NOTE_IMAGE_WIDTH; dx += 150) { ctx.beginPath(); ctx.moveTo(dx, height); ctx.lineTo(dx + 62, height); ctx.lineTo(dx + 62 + height * 0.45, 0); ctx.lineTo(dx + height * 0.45, 0); ctx.fill(); }
+      ctx.restore();
+    } else if (vis.pattern === "blobs") {
+      const blobCols = [pal.accent, vis.accent2, vis.highlight];
+      blobCols.forEach((c, i) => { ctx.save(); ctx.globalAlpha = 0.20; ctx.fillStyle = c;
+        ctx.beginPath(); ctx.ellipse([140, 940, 540][i], [180, height * 0.45, height - 160][i], 300, 210, i * 0.7, 0, 7); ctx.fill(); ctx.restore(); });
     }
-    if (style.doodle || style.cute) {
-      // 塗鴉／可愛：手繪星星、愛心、箭頭散在邊角（不擋文字）。
-      const doodle = (x: number, y: number, kind: number, color: string) => {
-        ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath();
-        if (kind === 0) { for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * (Math.PI * 4 / 5); const px = x + Math.cos(a) * 22, py = y + Math.sin(a) * 22; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); }
-        else if (kind === 1) { ctx.moveTo(x, y + 16); ctx.bezierCurveTo(x - 30, y - 8, x - 12, y - 30, x, y - 12); ctx.bezierCurveTo(x + 12, y - 30, x + 30, y - 8, x, y + 16); }
-        else { ctx.moveTo(x - 26, y + 10); ctx.quadraticCurveTo(x, y - 22, x + 26, y + 6); ctx.moveTo(x + 12, y - 8); ctx.lineTo(x + 27, y + 7); ctx.lineTo(x + 8, y + 12); }
-        ctx.stroke();
-      };
-      doodle(NOTE_IMAGE_WIDTH - 70, 130, 0, style.cute ? "#F06FA8" : "#F59E0B");
-      doodle(76, height - 110, 1, style.cute ? "#F06FA8" : "#EF4444");
-      doodle(NOTE_IMAGE_WIDTH - 84, height - 120, 2, pal.accent);
-    }
+    // 裝飾：依風格散布，不擋文字（邊角與標題旁）。
+    const deco = (x: number, y: number, kind: number, color: string, sc = 1) => {
+      ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath();
+      if (kind === 0) { for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * (Math.PI * 4 / 5); const px = Math.cos(a) * 22, py = Math.sin(a) * 22; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); ctx.stroke(); }
+      else if (kind === 1) { ctx.moveTo(0, 16); ctx.bezierCurveTo(-30, -8, -12, -30, 0, -12); ctx.bezierCurveTo(12, -30, 30, -8, 0, 16); ctx.stroke(); }
+      else if (kind === 2) { ctx.moveTo(-26, 10); ctx.quadraticCurveTo(0, -22, 26, 6); ctx.moveTo(12, -8); ctx.lineTo(27, 7); ctx.lineTo(8, 12); ctx.stroke(); }
+      else if (kind === 3) { ctx.ellipse(0, 0, 12, 24, 0.6, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-14, 20); ctx.quadraticCurveTo(0, 0, 14, -20); ctx.stroke(); }
+      else if (kind === 4) { ctx.globalAlpha = 0.55; ctx.arc(0, 0, 16, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(-6, -6, 4, 0, 7); ctx.fill(); }
+      else if (kind === 5) { ctx.arc(0, 0, 20, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(0, 0, 38, 11, -0.35, 0, 7); ctx.stroke(); }
+      else if (kind === 6) { ctx.moveTo(6, -28); ctx.lineTo(-14, 4); ctx.lineTo(0, 4); ctx.lineTo(-6, 28); ctx.lineTo(16, -4); ctx.lineTo(2, -4); ctx.closePath(); ctx.fill(); }
+      else { ctx.arc(0, 0, 5, 0, 7); ctx.fill(); }
+      ctx.restore();
+    };
+    if (vis.decor === "doodles") {
+      // 塗鴉：滿版手繪元素——星星愛心箭頭螺旋圈選，沿左右邊與標題散布。
+      const cols = ["#F97316", "#EC4899", "#2563EB", "#16A34A", "#9333EA"];
+      for (let i = 0; i < 14; i++) {
+        const y = 120 + i * Math.max(120, (height - 240) / 13);
+        deco(i % 2 ? NOTE_IMAGE_WIDTH - 34 : 34, y, i % 3, cols[i % cols.length], 0.8 + (i % 3) * 0.25);
+      }
+      deco(150, 128, 2, "#EC4899", 1.2); deco(NOTE_IMAGE_WIDTH - 150, 118, 0, "#F59E0B", 1.3);
+    } else if (vis.decor === "hearts") { deco(NOTE_IMAGE_WIDTH - 80, 120, 1, "#F06FA8", 1.3); deco(80, height - 100, 1, "#FFB3CD"); deco(NOTE_IMAGE_WIDTH - 90, height - 110, 0, "#F06FA8"); }
+    else if (vis.decor === "leaves") { deco(NOTE_IMAGE_WIDTH - 80, 120, 3, "#5B8C5A", 1.2); deco(80, height - 100, 3, "#A8C686"); deco(NOTE_IMAGE_WIDTH - 90, height - 110, 3, "#5B8C5A"); }
+    else if (vis.decor === "bubbles") { deco(NOTE_IMAGE_WIDTH - 80, 120, 4, "#0E7FB8", 1.2); deco(80, height - 100, 4, "#38BDF8"); deco(NOTE_IMAGE_WIDTH - 90, height - 110, 4, "#0E7FB8"); }
+    else if (vis.decor === "planets") { deco(NOTE_IMAGE_WIDTH - 110, 130, 5, "#A78BFA", 1.1); deco(90, height - 110, 5, "#F9A8D4", 0.8); }
+    else if (vis.decor === "chalk") { deco(NOTE_IMAGE_WIDTH - 80, 120, 0, "#FDE68A"); deco(80, height - 100, 2, "#F8FAF5"); }
+    else if (vis.decor === "gold") { deco(NOTE_IMAGE_WIDTH - 80, 120, 7, "#C9A227", 1.4); deco(80, height - 100, 7, "#C9A227"); }
+    else if (vis.decor === "bolts") { deco(NOTE_IMAGE_WIDTH - 80, 120, 6, "#F97316", 1.2); deco(80, height - 100, 6, "#2563EB"); }
 
     // 標題列：SN 標誌感的薄荷膠囊＋標題，頁碼在右側。
     ctx.fillStyle = pal.accent;
@@ -596,36 +635,46 @@ export function renderZonedNoteImages(
       if (segmentIndex) y += zoneGap;
       const zoneHeight =
         zoneHeaderHeight + segment.items.reduce((sum, item) => sum + item.height, 0);
-      // 大區外框與淡色底。
-      ctx.fillStyle = style.dark ? "rgba(255,255,255,0.06)" : style.minimal ? "#FFFFFF" : (style.handwritten || style.doodle) ? "rgba(255,253,244,0.55)" : segment.zone.softColor;
-      ctx.strokeStyle = style.minimal ? "#CBD5E1" : segment.zone.color;
-      ctx.lineWidth = style.minimal ? 2 : 3;
-      ctx.beginPath();
-      ctx.roundRect(56, y, NOTE_IMAGE_WIDTH - 112, zoneHeight, style.cute ? 40 : 28);
-      ctx.fill();
-      ctx.stroke();
-      if (style.handwritten || style.doodle) {
-        // 手繪感：外框再描一圈微微錯位的線，像手畫的框。
-        ctx.strokeStyle = pal.ink; ctx.globalAlpha = 0.55; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.roundRect(60, y + 4, NOTE_IMAGE_WIDTH - 120, zoneHeight - 4, 26); ctx.stroke();
-        ctx.globalAlpha = 1;
+      // 大區外框：依風格（無框／厚黑漫畫框／虛線粉筆／雙線／便利貼／一般卡）。
+      const stickyCols = ["#FFF3C4", "#FFE0EC", "#D9F2EE", "#E0EAFF", "#FFE8D6"];
+      ctx.fillStyle = vis.frame === "sticky" ? stickyCols[segmentIndex % stickyCols.length] : vis.card !== "transparent" ? vis.card : segment.zone.softColor;
+      if (vis.frame === "none") ctx.fillStyle = "transparent";
+      ctx.strokeStyle = vis.frame === "thick" ? "#171717" : vis.frame === "sticky" ? pal.ink : style.minimal ? "#CBD5E1" : segment.zone.color;
+      ctx.lineWidth = vis.frame === "thick" ? 7 : vis.frame === "sticky" ? 3.5 : 3;
+      ctx.setLineDash(vis.frame === "dashed" ? [14, 10] : []);
+      if (vis.frame === "thick") { ctx.save(); ctx.fillStyle = "#171717"; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.roundRect(68, y + 12, NOTE_IMAGE_WIDTH - 112, zoneHeight, vis.radius); ctx.fill(); ctx.restore();
+        ctx.fillStyle = vis.card; ctx.strokeStyle = "#171717"; }
+      ctx.beginPath(); ctx.roundRect(56, y, NOTE_IMAGE_WIDTH - 112, zoneHeight, vis.radius);
+      if (vis.frame !== "none") { ctx.fill(); ctx.stroke(); }
+      ctx.setLineDash([]);
+      if (vis.frame === "double" || vis.frame === "sketch") {
+        ctx.strokeStyle = pal.accent; ctx.globalAlpha = 0.65; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.roundRect(64, y + 8, NOTE_IMAGE_WIDTH - 128, zoneHeight - 16, Math.max(4, vis.radius - 8)); ctx.stroke(); ctx.globalAlpha = 1;
       }
-      // 標題帶。手寫風不用印刷色帶：墨色手寫字＋手畫波浪底線。
-      if (!hand) {
-        ctx.fillStyle = style.minimal ? "#F1F5F9" : segment.zone.color;
-        ctx.beginPath();
-        ctx.roundRect(56, y, NOTE_IMAGE_WIDTH - 112, 76, 28);
-        ctx.fill();
-        ctx.fillRect(56, y + 48, NOTE_IMAGE_WIDTH - 112, 28);
+      if (vis.frame === "sticky") {
+        // 便利貼膠帶
+        ctx.save(); ctx.translate(NOTE_IMAGE_WIDTH / 2, y); ctx.rotate(-0.03);
+        ctx.fillStyle = "rgba(253,224,71,0.75)"; ctx.fillRect(-90, -16, 180, 34); ctx.restore();
       }
-      ctx.fillStyle = hand || style.minimal ? pal.ink : "#ffffff";
+      // 標題帶：色帶／波浪手寫／漫畫爆框／報紙刊頭／膠囊／斜紋／純文字。
+      if (vis.header === "band" || vis.header === "pill" || vis.header === "stripe") {
+        ctx.fillStyle = vis.header === "stripe" ? pal.accent : segment.zone.color;
+        ctx.beginPath(); ctx.roundRect(56, y, NOTE_IMAGE_WIDTH - 112, 76, vis.header === "pill" ? 38 : vis.radius); ctx.fill();
+        if (vis.header !== "pill") ctx.fillRect(56, y + 48, NOTE_IMAGE_WIDTH - 112, 28);
+        if (vis.header === "stripe") { ctx.save(); ctx.beginPath(); ctx.roundRect(56, y, NOTE_IMAGE_WIDTH - 112, 76, vis.radius); ctx.clip();
+          ctx.fillStyle = vis.accent2; for (let sx = NOTE_IMAGE_WIDTH - 320; sx < NOTE_IMAGE_WIDTH; sx += 44) { ctx.beginPath(); ctx.moveTo(sx, y + 76); ctx.lineTo(sx + 22, y + 76); ctx.lineTo(sx + 52, y); ctx.lineTo(sx + 30, y); ctx.fill(); } ctx.restore(); }
+      } else if (vis.header === "burst") {
+        ctx.fillStyle = vis.accent2; ctx.strokeStyle = "#171717"; ctx.lineWidth = 5; ctx.beginPath();
+        const bx = 110, by = y + 38; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12; const r = i % 2 ? 285 : 312; const px = bx + 300 + Math.cos(a) * r, py = by + Math.sin(a) * 44; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (vis.header === "masthead") {
+        ctx.strokeStyle = pal.ink; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(56, y + 6); ctx.lineTo(NOTE_IMAGE_WIDTH - 56, y + 6); ctx.stroke();
+        ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(56, y + 66); ctx.lineTo(NOTE_IMAGE_WIDTH - 56, y + 66); ctx.stroke();
+      }
+      ctx.fillStyle = ["band", "pill", "stripe"].includes(vis.header) ? "#ffffff" : pal.ink;
       ctx.font = bodyFont(36, "700 ");
-      ctx.fillText(
-        `${segment.zone.title}｜${segment.zone.subtitle}${segment.continued ? "（續）" : ""}`,
-        92,
-        y + 52,
-      );
-      if (hand) {
+      ctx.fillText(`${segment.zone.title}｜${segment.zone.subtitle}${segment.continued ? "（續）" : ""}`, 92, y + 52);
+      if (vis.header === "wavy") {
         ctx.strokeStyle = segment.zone.color; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.beginPath();
         for (let ux = 0; ux <= 420; ux += 16) { const uy = y + 64 + Math.sin(ux / 20) * 3; ux ? ctx.lineTo(92 + ux, uy) : ctx.moveTo(92, uy); }
         ctx.stroke();
@@ -642,7 +691,7 @@ export function renderZonedNoteImages(
           // 螢光筆只上在重點詞上（標準螢光黃）。
           ctx.font = hand ? `700 46px ${handwrittenFontStack("term")}` : '700 34px "StudyNova CJK"';
           const textWidth = ctx.measureText(line).width;
-          ctx.fillStyle = "#fff3a6";
+          ctx.fillStyle = vis.highlight;
           ctx.globalAlpha = 0.85;
           ctx.beginPath();
           ctx.roundRect(88, itemY - 32, Math.min(900, textWidth + 24), 42, 10);
@@ -650,7 +699,7 @@ export function renderZonedNoteImages(
           ctx.globalAlpha = 1;
           ctx.fillStyle = pal.ink;
           ctx.fillText(line, 100, itemY);
-          if (style.handwritten || style.doodle) {
+          if (vis.font === "hand") {
             // 手寫重點：螢光筆下再加一條手畫波浪底線。
             ctx.strokeStyle = "#F59E0B"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath();
             const uw = Math.min(880, textWidth + 16);

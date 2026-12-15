@@ -240,7 +240,7 @@ export function ArtifactImageGallery({
 }
 
 /** 同意卡上的風格快選（可選）：不選就用提示詞風格或預設，不另外問。 */
-export const ARTIFACT_STYLE_CHIPS = ["預設", "手寫", "塗鴉", "極簡", "粉彩", "可愛", "深色"] as const;
+export const ARTIFACT_STYLE_CHIPS = ["預設", "手寫", "塗鴉", "極簡", "粉彩", "可愛", "深色", "霓虹", "復古", "森系", "海洋", "星空", "漫畫", "水彩", "黑板", "雜誌", "高級", "運動"] as const;
 export function ArtifactStyleChips({ value, onChange }: { value: string | null; onChange: (style: string | null) => void }) {
   return (
     <span className="mt-2 flex flex-wrap items-center gap-1.5">

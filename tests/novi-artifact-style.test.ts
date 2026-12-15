@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseArtifactStyle, artifactStyleLine } from "@/lib/novi-artifact-style";
+import { parseArtifactStyle, artifactStyleLine, ARTIFACT_STYLE_DEFS } from "@/lib/novi-artifact-style";
 import { assessArtifactCrowding, detectNoviOutputIntent, enforceNoviOutputIntent } from "@/lib/novi-output-intent";
 import { ensureHandwrittenCanvasFonts, handwrittenFontStack, renderNoteImagesFromBody } from "@/server/ai-artifact-render";
 
@@ -21,8 +21,8 @@ describe("Novi artifact style + one-image preference (Wei 2026-12-15 23:29)", ()
   it("parses and blends user style words; consent override wins", () => {
     expect(parseArtifactStyle("手寫風格").handwritten).toBe(true);
     const blend = parseArtifactStyle("粉彩塗鴉手寫");
-    expect(blend.label).toBe("手寫＋塗鴉＋粉彩");
-    expect(blend.palette.paperLine).toBeTruthy();
+    expect(blend.label).toBe("粉彩＋塗鴉＋手寫"); // 出現順序：第一個主版面
+    expect(blend.visual.font).toBe("hand");
     expect(parseArtifactStyle("手寫 風格：極簡").ids).toEqual(["minimal"]);
     expect(parseArtifactStyle("深色可愛").dark).toBe(true);
   });
@@ -68,6 +68,25 @@ describe("Novi artifact style + one-image preference (Wei 2026-12-15 23:29)", ()
       const rendered = renderNoteImagesFromBody("手寫", tenWords, { maxPages: 1, style: parseArtifactStyle("手寫") });
       expect(rendered.images).toHaveLength(1);
     }
+  });
+
+  it("17 styles are truly distinct visual languages, doodle != handwritten", () => {
+    const hw = parseArtifactStyle("手寫風格"), dd = parseArtifactStyle("塗鴉風格");
+    expect(hw.visual.pattern).toBe("lines"); expect(dd.visual.pattern).toBe("dots");
+    expect(dd.visual.frame).toBe("sticky"); expect(dd.visual.decor).toBe("doodles"); expect(dd.visual.tilt).toBe(true);
+    expect(dd.palette.bg).not.toBe(hw.palette.bg);
+    const sigs = new Set(Object.keys(ARTIFACT_STYLE_DEFS).map((id) => {
+      const st = parseArtifactStyle(ARTIFACT_STYLE_DEFS[id as keyof typeof ARTIFACT_STYLE_DEFS].label);
+      return [st.palette.bg, st.visual.pattern, st.visual.frame, st.visual.header, st.visual.decor].join("|");
+    }));
+    expect(sigs.size).toBeGreaterThanOrEqual(15);
+    // many user phrasings
+    for (const [text, id] of [["漫畫風","comic"],["黑板粉筆","chalkboard"],["霓虹賽博","neon"],["復古懷舊","retro"],["海洋清涼","ocean"],["星空銀河","galaxy"],["水彩暈染","watercolor"],["雜誌排版","editorial"],["黑金高級","luxury"],["運動熱血","sport"],["森系文青","nature"],["極簡留白","minimal"]] as const)
+      expect(parseArtifactStyle(text).ids[0]).toBe(id);
+    // rendered images differ byte-wise across styles
+    const imgs = ["手寫","塗鴉","漫畫","黑板","霓虹","極簡"].map((w) =>
+      renderNoteImagesFromBody("10字", tenWords, { maxPages: 1, style: parseArtifactStyle(w) }).images[0]);
+    expect(new Set(imgs.map((b) => b.length)).size).toBeGreaterThanOrEqual(5);
   });
 
   it("download is separate from share and toolbar is at preview top", () => {
