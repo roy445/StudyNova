@@ -105,7 +105,7 @@ export const routes: RouteDef[] = [
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const subs = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, user.userId));
-      return { configured: pushConfigured(), publicKey: process.env.VAPID_PUBLIC_KEY ?? "", subscriptions: subs.length };
+      return { configured: pushConfigured(), publicKey: (process.env.VAPID_PUBLIC_KEY ?? "").trim(), subscriptions: subs.length };
     },
   }),
 

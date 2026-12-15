@@ -23,6 +23,7 @@ import { useExamModeFlag } from "@/components/exam-mode";
 import GiftRain from "@/components/GiftRain";
 import type { MaintenanceState } from "@/server/maintenance";
 import { PRO_RIGHTS } from "@/lib/pro-rights";
+import { describePushError, enablePushNotifications, withTimeout } from "@/lib/push-enable";
 
 export type ShellUser = {
   userId: string;
@@ -38,13 +39,6 @@ export type ShellUser = {
   equippedTitleCode?: string | null;
   equippedNameStyleCode?: string | null;
 };
-function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const raw = window.atob(base64);
-  return Uint8Array.from(raw, (char) => char.charCodeAt(0)).buffer as ArrayBuffer;
-}
-
 type StudentNavItem = { href: string; label: string; icon: SymbolName };
 /**
  * 學生導覽的唯一來源（2026-12-11 fix batch 9）：桌機側欄與手機底部導覽
@@ -488,28 +482,22 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   }, [redeemCode, toast]);
 
   async function enablePush(): Promise<boolean> {
-    if (!("Notification" in window) || !("serviceWorker" in navigator)) {
-      toast.push("info", "此瀏覽器不支援 PWA 推播，請改用最新版 Chrome 或 Safari");
-      return false;
-    }
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") {
-      toast.push("info", "目前沒有開啟通知；之後仍可到個人設定重新開啟。");
-      return false;
-    }
     try {
-      const config = await apiGet<{ configured: boolean; publicKey: string }>("/push/config");
-      if (!config.configured || !config.publicKey) { toast.push("error", "管理員尚未設定 VAPID 推播金鑰"); return false; }
-      const registration = await navigator.serviceWorker.ready;
-      const existing = await registration.pushManager.getSubscription();
-      const subscription = existing ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKeyToUint8Array(config.publicKey) });
-      const json = subscription.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-      if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new Error("瀏覽器沒有回傳完整推播訂閱資料");
-      await apiPost("/push/subscribe", { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } });
+      // 共用有逾時的流程（lib/push-enable）：卡住會停下來講清楚，不無限轉圈。
+      const config = await withTimeout(
+        apiGet<{ configured: boolean; publicKey: string }>("/push/config"),
+        10_000,
+        "讀取通知設定太久了。請確認網路正常，重新整理頁面再按一次。",
+      );
+      await enablePushNotifications({
+        configured: config.configured,
+        publicKey: config.publicKey,
+        saveSubscription: (subscription) => apiPost("/push/subscribe", subscription),
+      });
       toast.push("success", "PWA 推播已啟用；新的學習提醒會通知你");
       return true;
     } catch (error) {
-      toast.push("error", errorMessage(error));
+      toast.push("error", describePushError(error));
       return false;
     }
   }

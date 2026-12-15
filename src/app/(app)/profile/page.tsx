@@ -11,6 +11,8 @@ import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
 import { prepareAvatarImage, verifyAvatarImageLoads } from "@/lib/avatar-upload";
 import { PRO_RIGHTS } from "@/lib/pro-rights";
+import { describePushError, enablePushNotifications, withTimeout } from "@/lib/push-enable";
+import { isAppleMobile, isStandaloneDisplay } from "@/lib/pwa-install";
 
 type Novi = {
   profile: { name: string; level: number; xp: number; skin: string; core: string; effect: string; float: string; voice: string; title: string; badge: string; frame: string } | null;
@@ -63,6 +65,10 @@ function ProfileInner() {
     void apiPost("/membership/pro-activation/redeem", { token }).then(() => { setTab("pro"); setProObtained(true); toast.push("success", "Nova Pro 3 天已啟用"); void Promise.all([membership.reload(), renewal.reload(), me.reload()]); }).catch((err) => toast.push("error", errorMessage(err)));
   }, [params, toast, membership, renewal, me]);
   const [pwd, setPwd] = useState({ current: "", next: "" });
+  const [pushStep, setPushStep] = useState<string | null>(null);
+  const [pushError, setPushError] = useState<string | null>(null);
+  const [pushPermission, setPushPermission] = useState<string | null>(() => (typeof window !== "undefined" && "Notification" in window ? Notification.permission : null));
+  const [pushNeedsHomeScreen] = useState(() => typeof window !== "undefined" && isAppleMobile(navigator.userAgent) && !isStandaloneDisplay());
 
   const profile = novi.data?.profile;
 
@@ -98,25 +104,30 @@ function ProfileInner() {
   }
 
   async function enablePush() {
+    setPushError(null);
+    setPushStep("正在開啟通知…");
     try {
-      if (!push.data?.configured) return toast.push("error", "伺服器尚未設定 VAPID 金鑰");
-      const reg = await navigator.serviceWorker.ready;
-      const perm = await Notification.requestPermission();
-      if (perm !== "granted") return toast.push("error", "你拒絕了通知權限");
-      const applicationServerKey = vapidKeyToUint8Array(push.data.publicKey);
-      let existing = await reg.pushManager.getSubscription();
-      const existingKey = existing?.options.applicationServerKey;
-      if (existing && existingKey && !sameBytes(new Uint8Array(existingKey), new Uint8Array(applicationServerKey))) {
-        await existing.unsubscribe();
-        existing = null;
-      }
-      const sub = existing ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
-      const json = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-      await apiPost("/push/subscribe", { endpoint: json.endpoint, keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth } });
+      // 每一步都有逾時（見 lib/push-enable）：卡住會停下來講清楚，不會無限轉圈。
+      const config = push.data ?? await withTimeout(
+        apiGet<{ configured: boolean; publicKey: string; subscriptions: number }>("/push/config"),
+        10_000,
+        "讀取通知設定太久了。請確認網路正常，重新整理頁面再按一次。",
+      );
+      await enablePushNotifications({
+        configured: config.configured,
+        publicKey: config.publicKey,
+        saveSubscription: (subscription) => apiPost("/push/subscribe", subscription),
+        onStep: setPushStep,
+      });
+      if ("Notification" in window) setPushPermission(Notification.permission);
       toast.push("success", "已開啟推播通知");
       await push.reload();
     } catch (err) {
-      toast.push("error", errorMessage(err));
+      const message = describePushError(err);
+      setPushError(message);
+      toast.push("error", message);
+    } finally {
+      setPushStep(null);
     }
   }
 
@@ -320,18 +331,23 @@ function ProfileInner() {
           {tab === "security" && (
           <div className="space-y-4">
           <Card title="🔔 推播通知" subtitle="開啟後，公告、簽到提醒與重要訊息會即時通知你" className="!border-2 !border-[#0e9f8a] bg-[#D9F2EE]">
-            <p className="text-sm font-bold text-[#0B3D36]">{push.data?.configured ? (push.data.subscriptions > 0 ? `✅ 已開啟・${push.data.subscriptions} 個裝置已訂閱` : "尚未開啟・開啟後這台裝置就能收到通知") : "伺服器尚未設定 VAPID"}</p>
-            <Button size="lg" full className="mt-3 !bg-[#0B3D36] !text-base" onClick={enablePush}>
-              🔔 開啟通知
+            <p className="text-sm font-bold text-[#0B3D36]">{push.data && !push.data.configured ? "伺服器尚未設定推播金鑰（VAPID），請通知管理員" : pushPermission === "denied" ? "⚠️ 這台裝置的通知權限被擋下了，要先到瀏覽器（或手機）設定改成「允許」" : pushNeedsHomeScreen ? "📱 iPhone／iPad 請先把 StudyNova 加入主畫面，再從主畫面圖示開啟才能開通知" : push.data && push.data.subscriptions > 0 ? `✅ 已開啟・${push.data.subscriptions} 個裝置已訂閱` : "尚未開啟・開啟後這台裝置就能收到通知"}</p>
+            <Button size="lg" full className="mt-3 !bg-[#0B3D36] !text-base" loading={pushStep !== null} onClick={enablePush}>
+              {pushStep ?? "🔔 開啟通知"}
             </Button>
+            {pushError && <p role="alert" className="mt-3 rounded-xl border-2 border-[#e5484d] bg-white p-3 text-sm font-bold leading-6 text-[#7a2e25]">{pushError}</p>}
             <Button
               size="md"
               variant="ghost"
               full
               className="mt-2"
               onClick={async () => {
-                const res = await apiPost<{ sent: number }>("/push/test");
-                toast.push("success", `已送出 ${res.sent} 則測試推播`);
+                try {
+                  const res = await withTimeout(apiPost<{ sent: number }>("/push/test"), 15_000, "送出測試推播太久了。請確認網路正常再試一次。");
+                  toast.push(res.sent > 0 ? "success" : "info", res.sent > 0 ? `已送出 ${res.sent} 則測試推播` : "還沒有裝置訂閱通知，請先按上面的「開啟通知」");
+                } catch (err) {
+                  toast.push("error", describePushError(err));
+                }
               }}
             >
               測試推播
@@ -523,17 +539,6 @@ function ProfileInner() {
       )}
     </div>
   );
-}
-
-function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const raw = window.atob(base64);
-  return Uint8Array.from(raw, (char) => char.charCodeAt(0)).buffer as ArrayBuffer;
-}
-
-function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
-  return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
 export default function ProfilePage() {
