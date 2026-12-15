@@ -107,6 +107,40 @@ export function groupMockHubs<T extends MockHubLike>(hubs: readonly T[]): MockGr
     (b.year ?? 0) - (a.year ?? 0) || a.organizer.localeCompare(b.organizer, "zh-TW"));
 }
 
+export function mockRegion(hub: MockHubLike): string {
+  const text = `${hub.name} ${hub.formalScope?.organizer ?? ""}`;
+  for (const region of ["北北基", "新竹區", "臺中區", "台中區", "全國"]) if (text.includes(region)) return region === "台中區" ? "臺中區" : region;
+  return (hub.formalScope?.organizer ?? "").trim() || "地區未標示";
+}
+export function mockSubdivision(hub: MockHubLike): string {
+  const text = `${hub.name} ${hub.formalScope?.organizer ?? ""}`;
+  const round = text.match(/第[一二三四五六七八九十]+次/);
+  if (round) return round[0];
+  if (text.includes("聯合複習")) return "聯合複習考試";
+  if (text.includes("聯合模擬")) return "聯合模擬考";
+  return "模擬考";
+}
+export type MockYearGroup<T extends MockHubLike> = { year: number | null; regions: { region: string; subdivisions: { label: string; hubs: T[] }[]; hubs: T[] }[]; hubs: T[] };
+/** 模考三層分類：學年度 → 地區 → 細分（次別／聯合模擬等）。 */
+export function classifyMockHubs<T extends MockHubLike>(hubs: readonly T[]): MockYearGroup<T>[] {
+  const years = new Map<string, MockYearGroup<T>>();
+  for (const hub of hubs.filter(isMockHub)) {
+    const year = typeof hub.formalScope?.year === "number" ? hub.formalScope.year : null;
+    const y = years.get(String(year)) ?? { year, regions: [], hubs: [] };
+    y.hubs.push(hub);
+    const regionName = mockRegion(hub);
+    let region = y.regions.find((r) => r.region === regionName);
+    if (!region) { region = { region: regionName, subdivisions: [], hubs: [] }; y.regions.push(region); }
+    region.hubs.push(hub);
+    const label = mockSubdivision(hub);
+    let sub = region.subdivisions.find((x) => x.label === label);
+    if (!sub) { sub = { label, hubs: [] }; region.subdivisions.push(sub); }
+    sub.hubs.push(hub);
+    years.set(String(year), y);
+  }
+  return [...years.values()].sort((a,b)=>(b.year??0)-(a.year??0)).map(y=>({...y,regions:y.regions.sort((a,b)=>a.region.localeCompare(b.region,"zh-TW"))}));
+}
+
 export type PaperBankHubLike = {
   questionBankId?: string | null;
 };

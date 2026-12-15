@@ -15,7 +15,7 @@ import {
   hubMatchesSemester,
   hubSectionValue,
   hubSemesterValue,
-  groupMockHubs,
+  classifyMockHubs,
   isGsatHub,
   isMockHub,
   isWeisPaperHub,
@@ -77,6 +77,51 @@ function QuestionBankInner() {
   const hubs = (hubsApi.data?.hubs ?? []).filter((hub) => isWeisPaperHub(hub));
 
   const reloadAll = () => { hubsApi.reload(); };
+  const mockYears = classifyMockHubs(hubs);
+  if (params.get("mock") === "1") {
+    const mockYearParam = params.get("mockYear");
+    const mockYear = mockYearParam ? Number(mockYearParam) : null;
+    const yearGroup = mockYears.find((y) => y.year === mockYear);
+    const mockRegion = params.get("mockRegion");
+    const regionGroup = yearGroup?.regions.find((r) => r.region === mockRegion);
+    const cardCls = "group block rounded-[28px] border-2 border-[#9a3412] bg-[#fff7ed] p-5 shadow-[0_4px_0_#9a3412] transition hover:-translate-y-0.5";
+    return (
+      <div className="zone-theme-question-bank space-y-6">
+        <ZoneHeader zone="question-bank" kicker="StudyNova / Mock Exams" title="模擬考" subtitle="先選學年度，再選地區，最後選細分試卷。" />
+        <div className="flex flex-wrap gap-2 text-sm font-bold">
+          <Link href="/question-bank" className="rounded-full border-2 border-[#1e293b] bg-white px-4 py-2">← 題庫大雜燴</Link>
+          {yearGroup && <Link href="/question-bank?mock=1" className="rounded-full border-2 border-[#9a3412] bg-white px-4 py-2">{yearGroup.year} 學年度</Link>}
+          {regionGroup && <span className="rounded-full border-2 border-[#9a3412] bg-[#9a3412] px-4 py-2 text-white">{regionGroup.region}</span>}
+        </div>
+        {loading && <Card><Skeleton lines={6} /></Card>}
+        {error && <ErrorState message={error} onRetry={reloadAll} />}
+        {!loading && !error && mockYears.length === 0 && <EmptyState icon="⌁" title="模擬考尚未開放" hint="模擬考試卷匯入後會出現在這裡。" />}
+        {!loading && !error && !yearGroup && mockYears.map((y) => (
+          <Link key={String(y.year)} href={`/question-bank?mock=1&mockYear=${y.year ?? ""}`} className={cardCls}>
+            <span className="block text-xl font-black text-[#7c2d12]">{y.year ? `${y.year} 學年度` : "學年度未標示"}</span>
+            <span className="mt-1 block text-xs text-muted">{y.regions.map(r=>r.region).join("・")}・共 {y.hubs.length} 份</span>
+          </Link>
+        ))}
+        {!loading && !error && yearGroup && !regionGroup && yearGroup.regions.map((r) => (
+          <Link key={r.region} href={`/question-bank?mock=1&mockYear=${yearGroup.year}&mockRegion=${encodeURIComponent(r.region)}`} className={cardCls}>
+            <span className="block text-xl font-black text-[#7c2d12]">{r.region}</span>
+            <span className="mt-1 block text-xs text-muted">{r.subdivisions.map(x=>x.label).join("・")}・共 {r.hubs.length} 份</span>
+          </Link>
+        ))}
+        {!loading && !error && regionGroup && regionGroup.subdivisions.map((sub) => (
+          <section key={sub.label} className="space-y-2">
+            <h3 className="text-sm font-black text-[#9a3412]">{sub.label}</h3>
+            {sub.hubs.map((hub) => (
+              <Link key={hub.id} href={`/exam-hubs/${hub.id}`} prefetch={false} className={cardCls}>
+                <span className="block text-base font-black text-[#7c2d12]">{hub.name}</span>
+                <span className="mt-1 block text-xs text-muted">共 {hub.questionCount} 題・限時 100 分鐘・自動計分滿分 {hub.targetScore ?? 72} 分</span>
+              </Link>
+            ))}
+          </section>
+        ))}
+      </div>
+    );
+  }
 
   // 第一步：還沒選年級，先選年級。
   if (!grade) {
@@ -126,32 +171,10 @@ function QuestionBankInner() {
                 <span className="shrink-0 text-lg text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#4338ca]" aria-hidden="true">→</span>
               </span>
             </Link>
-            {/* 模擬考就在題庫裡（Wei 2026-12-15）：grade=0 不分年級，
-                依學年度＋主辦單位分組；沒匯入時誠實顯示尚未開放。 */}
-            <section aria-label="模擬考" className="space-y-3">
-              <div>
-                <h2 className="text-xl font-black text-[#1e293b]">模擬考</h2>
-                <p className="mt-1 text-xs leading-5 text-muted">依學年度與主辦單位分類・不分年級・限時 100 分鐘</p>
-              </div>
-              {groupMockHubs(hubs).length === 0 ? (
-                <EmptyState icon="⌁" title="模擬考尚未開放" hint="模擬考試卷匯入後會出現在這裡。" />
-              ) : groupMockHubs(hubs).map((group) => (
-                <div key={`${group.year ?? "?"}-${group.organizer}`} className="space-y-2">
-                  <h3 className="text-sm font-black text-[#9a3412]">{group.year ? `${group.year} 學年度` : "學年度未標示"}・{group.organizer}</h3>
-                  {group.hubs.map((hub) => (
-                    <Link key={hub.id} href={`/exam-hubs/${hub.id}`} prefetch={false} className="group block rounded-[24px] border-2 border-[#9a3412] bg-[#fff7ed] p-4 shadow-[0_4px_0_#9a3412] transition hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-[#9a3412]/50">
-                      <span className="flex items-center justify-between gap-3">
-                        <span className="min-w-0">
-                          <span className="block text-base font-black text-[#7c2d12]">{hub.name}</span>
-                          <span className="mt-1 block text-xs text-muted">共 {hub.questionCount} 題・自動計分滿分 {hub.targetScore ?? 72} 分</span>
-                        </span>
-                        <span aria-hidden="true" className="shrink-0 text-lg text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#9a3412]">→</span>
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              ))}
-            </section>
+            <Link href="/question-bank?mock=1" className="group block rounded-[28px] border-2 border-[#9a3412] bg-[#fff7ed] p-5 shadow-[0_4px_0_#9a3412] transition hover:-translate-y-0.5">
+              <span className="block text-xl font-black text-[#7c2d12]">模擬考</span>
+              <span className="mt-1 block text-xs leading-5 text-muted">先選學年度，再選地區與細分・不分年級・限時 100 分鐘{hubs.some(h=>isMockHub(h)) ? `・共 ${hubs.filter(h=>isMockHub(h)).length} 份試卷` : ""}</span>
+            </Link>
             <p className="text-xs leading-5 text-muted">段考試卷只顯示該年級的內容；學測與模擬考不分年級。</p>
           </>
         )}

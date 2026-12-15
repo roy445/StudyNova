@@ -2171,6 +2171,17 @@ button:not(:disabled):active { transform: translateY(2px); }
   .cosmetic-name, .cosmetic-name::after { animation: none; }
 }
 
+/* 禮包組合預覽舞台（Wei 2026-12-15 高級感）：緩慢光澤掃過深色舞台。 */
+.bundle-stage-sheen { left: -40%; animation: bundle-stage-sheen 4.5s ease-in-out infinite; }
+@keyframes bundle-stage-sheen {
+  0%, 55% { transform: translateX(0) skewX(-14deg); opacity: 0; }
+  70% { opacity: 1; }
+  100% { transform: translateX(460%) skewX(-14deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bundle-stage-sheen { animation: none; opacity: 0; }
+}
+
 /* Floating mobile bottom dock (Wei 2026-12-14): detached pill, visibly
    scrollable — next item peeks at the edge, fade + animated chevron +
    progress bar. Placed last so it wins over the flat .bottom-nav rules. */

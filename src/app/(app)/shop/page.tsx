@@ -26,6 +26,21 @@ type CouponView = { id: string; monthKey: string; grade: number; rank: number; n
 type CouponsResponse = { migrationMissing: boolean; coupons: CouponView[]; decorBundles: Array<{ code: string; name: string }> };
 type BundlesResponse = { enabled: boolean; reason: string | null; bundles: BundleView[] };
 
+/**
+ * 禮包組合預覽舞台（Wei 2026-12-15「禮包一樣要可以預覽，高級感」）：
+ * 每包用自己的頭像同時套上該包的頭像框＋名稱樣式＋稱號，一眼看完整組合。
+ * 深色舞台＋金箔細邊＋柔光底座做高級感，配色仍守網站薄荷／深綠／金；
+ * 頭像在 AvatarFrame 內縮至 72% 且裝飾遮罩挖空中心，框不蓋原頭像。
+ */
+const BUNDLE_STAGE: Record<string, { stage: string; glow: string; foil: string; label: string }> = {
+  "mint-starter": { stage: "linear-gradient(160deg,#0B3D36 0%,#0a5c4d 55%,#0e9f8a 130%)", glow: "rgba(94,234,212,.55)", foil: "#f3d27a", label: "MINT STARTER" },
+  "exam-boost": { stage: "linear-gradient(160deg,#3a2403 0%,#7c4a03 55%,#d97706 130%)", glow: "rgba(250,204,21,.5)", foil: "#fde68a", label: "EXAM BOOST" },
+  "sakura-decor": { stage: "linear-gradient(160deg,#3d0a24 0%,#831843 55%,#db2777 130%)", glow: "rgba(249,168,212,.55)", foil: "#fbcfe8", label: "SAKURA SET" },
+  "ocean-decor": { stage: "linear-gradient(160deg,#06283d 0%,#075985 55%,#0284c7 130%)", glow: "rgba(125,211,252,.55)", foil: "#bae6fd", label: "OCEAN SET" },
+  "galaxy-flagship": { stage: "linear-gradient(160deg,#171233 0%,#4c1d95 55%,#7c3aed 130%)", glow: "rgba(196,181,253,.6)", foil: "#f3d27a", label: "GALAXY FLAGSHIP" },
+};
+const BUNDLE_STAGE_FALLBACK = { stage: "linear-gradient(160deg,#0B3D36,#0e9f8a)", glow: "rgba(94,234,212,.5)", foil: "#f3d27a", label: "STUDYNOVA SET" };
+
 export default function ShopPage() {
   const shop = useApi<ShopState>("/shop");
   const bundles = useApi<BundlesResponse>("/shop/bundles");
@@ -203,24 +218,63 @@ export default function ShopPage() {
             )}
             {bundles.loading && <Skeleton lines={4} />}
             {bundles.data && !bundles.data.enabled && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{bundles.data.reason ?? "禮包目前暫停販售。"}</p>}
-            <div className="grid gap-3 md:grid-cols-3">
-              {(bundles.data?.bundles ?? []).map((bundle) => (
-                <div key={bundle.code} className="flex flex-col rounded-2xl border border-amber-200 bg-gradient-to-b from-amber-50 to-white p-4">
-                  <p className="text-base font-black">{bundle.name}</p>
-                  <p className="mt-1 text-xs leading-5 text-muted">{bundle.description}</p>
-                  <ul className="mt-3 space-y-1.5 text-sm">
-                    {bundle.includesPro
-                      ? <li>✓ Nova Pro {bundle.plan ? `${bundle.plan.days} 天` : "方案暫停"}{bundle.plan ? `（${bundle.plan.priceNova} Nova）` : ""}</li>
-                      : <li>✓ 純裝飾組合，不含 PRO</li>}
-                    {bundle.items.map((item) => <li key={`${item.kind}:${item.code}`}>✓ {item.name}{item.owned ? "（已擁有，不收費）" : `（${item.priceNova} Nova）`}</li>)}
-                  </ul>
-                  <div className="mt-auto pt-4">
-                    <Button className="w-full" variant="gold" loading={busyCode === `bundle:${bundle.code}`} disabled={!bundle.available || bundle.priceNova == null || balance < bundle.priceNova} onClick={() => void buyBundle(bundle)}>
-                      {!bundle.available ? (bundle.reason ?? "暫停販售") : bundle.priceNova == null ? "暫停販售" : balance < bundle.priceNova ? `Nova 不足（${bundle.priceNova}）` : `購買禮包・${bundle.priceNova} Nova`}
-                    </Button>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {(bundles.data?.bundles ?? []).map((bundle) => {
+                const theme = BUNDLE_STAGE[bundle.code] ?? BUNDLE_STAGE_FALLBACK;
+                const frameItem = bundle.items.find((i) => i.kind === "frame");
+                const titleItem = bundle.items.find((i) => i.kind === "title");
+                const styleItem = bundle.items.find((i) => i.kind === "name_style");
+                return (
+                <article key={bundle.code} className="flex flex-col overflow-hidden rounded-[1.4rem] border border-black/5 bg-white shadow-[0_18px_40px_-18px_rgba(11,61,54,.45)]">
+                  {/* 組合預覽舞台：自己的頭像＋這包的框／名稱樣式／稱號同時呈現 */}
+                  <div className="relative overflow-hidden px-4 pb-5 pt-4 text-center" style={{ background: theme.stage }}>
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(ellipse 70% 55% at 50% 38%, ${theme.glow} 0%, transparent 70%)` }} />
+                    <div aria-hidden="true" className="bundle-stage-sheen pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-2 rounded-[1.1rem] border border-white/20" />
+                    <div className="relative flex items-center justify-between text-[10px] font-black tracking-[0.22em] text-white/70">
+                      <span>{theme.label}</span>
+                      <span className="rounded-full border px-2 py-0.5 tracking-normal" style={{ borderColor: theme.foil, color: theme.foil }}>
+                        {bundle.includesPro ? `含 PRO${bundle.plan ? ` ${bundle.plan.days} 天` : ""}` : "純裝飾・不含 PRO"}
+                      </span>
+                    </div>
+                    <div className="relative mt-2 grid place-items-center">
+                      <div aria-hidden="true" className="absolute bottom-1 h-4 w-28 rounded-[50%] bg-black/35 blur-[6px]" />
+                      <AvatarFrame frameCode={frameItem?.code} size={112}>
+                        <UserAvatar userId={user?.userId} avatarSeed={effectiveAvatarSeed} displayName={user?.displayName} size={112} />
+                      </AvatarFrame>
+                    </div>
+                    <p className="relative mx-auto mt-2 flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full bg-white/90 px-3 py-1 shadow-[0_6px_18px_rgba(0,0,0,.28)] backdrop-blur">
+                      <CosmeticName name={user?.displayName ?? "StudyNova 同學"} nameStyleCode={styleItem?.code} className="max-w-full truncate text-lg font-black " />
+                      <TitleBadge titleCode={titleItem?.code} className="max-w-[10rem]" />
+                    </p>
+                    <p className="relative mt-1 text-[11px] font-bold text-white/75">用你的頭像與名字預覽・框不會蓋住頭像</p>
                   </div>
-                </div>
-              ))}
+                  <div className="flex flex-1 flex-col p-4">
+                    <p className="text-base font-black">{bundle.name}</p>
+                    <p className="mt-1 text-xs leading-5 text-muted">{bundle.description}</p>
+                    <ul className="mt-3 space-y-1.5 text-sm">
+                      {bundle.includesPro
+                        ? <li className="flex justify-between gap-2"><span>✓ Nova Pro {bundle.plan ? `${bundle.plan.days} 天` : "方案暫停"}</span>{bundle.plan && <span className="tabular-nums text-muted">{bundle.plan.priceNova} Nova</span>}</li>
+                        : <li>✓ 純裝飾組合，不含 PRO</li>}
+                      {bundle.items.map((item) => (
+                        <li key={`${item.kind}:${item.code}`} className="flex justify-between gap-2">
+                          <span>✓ <span className="text-muted">{item.kind === "frame" ? "頭像框" : item.kind === "title" ? "稱號" : "名稱樣式"}・</span>{item.name}</span>
+                          <span className="shrink-0 tabular-nums text-muted">{item.owned ? "已擁有・不收費" : `${item.priceNova} Nova`}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-auto pt-4">
+                      {bundle.priceNova != null && bundle.available && (
+                        <p className="mb-2 text-right text-sm text-muted">合計 <span className="text-xl font-black tabular-nums text-[var(--mint-teal-dark)]">{bundle.priceNova}</span> Nova</p>
+                      )}
+                      <Button className="w-full" variant="gold" loading={busyCode === `bundle:${bundle.code}`} disabled={!bundle.available || bundle.priceNova == null || balance < bundle.priceNova} onClick={() => void buyBundle(bundle)}>
+                        {!bundle.available ? (bundle.reason ?? "暫停販售") : bundle.priceNova == null ? "暫停販售" : balance < bundle.priceNova ? `Nova 不足（${bundle.priceNova}）` : `購買禮包・${bundle.priceNova} Nova`}
+                      </Button>
+                    </div>
+                  </div>
+                </article>
+                );
+              })}
             </div>
           </Card>
 

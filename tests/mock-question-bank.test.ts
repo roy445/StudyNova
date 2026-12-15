@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { groupMockHubs, hubGradeMatchesOrUngraded, isMockHub } from "@/lib/question-bank";
+import { classifyMockHubs, groupMockHubs, hubGradeMatchesOrUngraded, isMockHub } from "@/lib/question-bank";
 
 const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), "utf8");
 const mock = (name: string, year: number, organizer: string) => ({
@@ -28,11 +28,18 @@ describe("mock exams in question bank (Wei 2026-12-15)", () => {
     expect(groups[0].year).toBe(113);
     expect(groups.at(-1)?.year).toBe(111);
   });
-  it("question-bank landing renders mock section linking to paper page", () => {
+  it("classifies year then region then subdivision", () => {
+    const hubs=[mock("113 北北基模擬考英文",113,"北北基高級中等學校聯合模擬考試"),mock("112 臺中區第一次聯合複習考試英文",112,"臺中市立高級中等學校第一次聯合複習考試"),mock("112 新竹區聯合模擬考英文",112,"新竹區聯合模擬考試")];
+    const years=classifyMockHubs(hubs as never);
+    expect(years.map(y=>y.year)).toEqual([113,112]);
+    expect(years[1].regions.map(r=>r.region)).toEqual(expect.arrayContaining(["臺中區","新竹區"]));
+    expect(years[1].regions.find(r=>r.region==="臺中區")?.subdivisions[0].label).toBe("第一次");
+  });
+  it("landing only entry, mock flow is three levels", () => {
     const page = read("src/app/(app)/question-bank/page.tsx");
-    expect(page).toContain('aria-label="模擬考"');
-    expect(page).toContain("groupMockHubs(hubs)");
-    expect(page).toContain("依學年度與主辦單位分類");
+    expect(page).toContain('href="/question-bank?mock=1"');
+    expect(page).toContain("先選學年度，再選地區，最後選細分試卷");
+    expect(page).toContain("mockRegion");
     expect(page).toContain("模擬考尚未開放");
   });
 });
