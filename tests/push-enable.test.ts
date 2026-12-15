@@ -13,7 +13,7 @@ describe("push enable never hangs silently", () => {
   });
 
   it("registers the service worker on click instead of only awaiting .ready", () => {
-    expect(lib).toContain('navigator.serviceWorker.register("/sw.js")');
+    expect(lib).toContain('navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })');
     expect(lib).toContain("SKIP_WAITING");
     // 每一步都有逾時：權限、註冊、ready、訂閱、儲存
     expect(lib.match(/withTimeout\(/g)?.length).toBeGreaterThanOrEqual(6);
@@ -26,7 +26,9 @@ describe("push enable never hangs silently", () => {
   });
 
   it("validates the VAPID public key shape", () => {
-    expect(lib).toContain("bytes.length !== 65");
+    // 形狀檢查已抽到 lib/vapid（client/server 共用），這裡確認有接上。
+    const vapid = readFileSync("src/lib/vapid.ts", "utf8");
+    expect(vapid).toContain("bytes.length === 65");
     expect(lib).toContain("推播金鑰格式不正確");
   });
 
@@ -46,5 +48,102 @@ describe("push enable never hangs silently", () => {
     expect(profile).toContain('role="alert"');
     expect(profile).not.toContain("await navigator.serviceWorker.ready");
     expect(shell).not.toContain("await navigator.serviceWorker.ready");
+  });
+});
+
+import { deniedPermissionMessage, inAppBrowserMessage, isAndroid, isInAppBrowser } from "@/lib/push-enable";
+import { cleanVapidKey, isValidVapidPrivateKey, isValidVapidPublicKey, vapidConfigValid } from "@/lib/vapid";
+
+const notifyServer = readFileSync("src/server/notify.ts", "utf8");
+const popupComponent = readFileSync("src/components/NotificationReminderPopup.tsx", "utf8");
+
+function base64Url(bytes: number[]): string {
+  return Buffer.from(bytes).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+const validPublicKey = base64Url([0x04, ...Array.from({ length: 64 }, (_, i) => i + 1)]);
+const validPrivateKey = base64Url(Array.from({ length: 32 }, (_, i) => i + 1));
+
+describe("push enable root-cause fixes (2026-12-15 「還是開啟不了」)", () => {
+  it("requests permission before any network await (Safari user-gesture)", () => {
+    // requestPermission 必須出現在 loadConfig 的 await 之前，
+    // 否則先等 /push/config 會讓 Safari 權限視窗不跳出。
+    const permissionAt = lib.indexOf("Notification.requestPermission()");
+    const loadConfigAt = lib.indexOf("options.loadConfig()");
+    expect(permissionAt).toBeGreaterThan(-1);
+    expect(loadConfigAt).toBeGreaterThan(permissionAt);
+    // 呼叫端 onClick 直接呼叫，不先 await 設定請求。
+    expect(profile).not.toContain("push.data ?? await");
+    expect(shell).not.toContain("await withTimeout(\n        apiGet<{ configured: boolean; publicKey: string }>(\"/push/config\")");
+    expect(popupComponent).toContain("enablePushNotifications({");
+  });
+
+  it("detects in-app browsers and tells the student to open Safari/Chrome", () => {
+    expect(isInAppBrowser("Mozilla/5.0 (iPhone) AppleWebKit Line/14.0")).toBe(true);
+    expect(isInAppBrowser("Mozilla/5.0 (Linux; Android 14) Instagram 300.0")).toBe(true);
+    expect(isInAppBrowser("Mozilla/5.0 (iPhone) FBAN/FBIOS")).toBe(true);
+    expect(isInAppBrowser("Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile Safari/537.36")).toBe(false);
+    expect(lib).toContain("IN_APP_BROWSER_MESSAGE");
+    expect(lib).toContain("內建瀏覽器");
+  });
+
+  it("does not reuse a stale subscription whose key is missing or different", () => {
+    expect(lib).toContain("!existingKey || !sameBytes");
+    // InvalidStateError（金鑰衝突）自動退訂重試一次。
+    expect(lib).toContain('err.name !== "InvalidStateError"');
+    expect(lib).toContain('updateViaCache: "none"');
+  });
+
+  it("keeps the server error code and hint instead of dropping them", () => {
+    const apiErr = Object.assign(new Error("伺服器推播設定還沒完成，請通知管理員"), {
+      code: "SN-ADMIN-9509",
+      hint: "管理員：確認 VAPID 設定",
+      display: "伺服器推播設定還沒完成，請通知管理員（SN-ADMIN-9509）；管理員：確認 VAPID 設定",
+    });
+    expect(describePushError(apiErr)).toContain("SN-ADMIN-9509");
+    // fetch 的 TypeError 是網路問題，不是瀏覽器不支援。
+    expect(describePushError(new TypeError("Failed to fetch"))).toContain("網路連不上");
+  });
+
+  it("validates VAPID key shapes and strips pasted quotes", () => {
+    expect(isValidVapidPublicKey(validPublicKey)).toBe(true);
+    expect(isValidVapidPublicKey(`"${validPublicKey}"`)).toBe(true);
+    expect(cleanVapidKey(`  "${validPublicKey}"\n`)).toBe(validPublicKey);
+    // 公私鑰貼反、貼到私鑰當公鑰、亂字串都要擋下。
+    expect(isValidVapidPublicKey(validPrivateKey)).toBe(false);
+    expect(isValidVapidPublicKey("not-a-key")).toBe(false);
+    expect(isValidVapidPrivateKey(validPrivateKey)).toBe(true);
+    expect(isValidVapidPrivateKey(validPublicKey)).toBe(false);
+    expect(vapidConfigValid({ publicKey: validPublicKey, privateKey: validPrivateKey, subject: "mailto:a@b.c" })).toBe(true);
+    expect(vapidConfigValid({ publicKey: validPublicKey, privateKey: validPrivateKey, subject: "admin@studynova.ai" })).toBe(false);
+    expect(vapidConfigValid({ publicKey: "", privateKey: "", subject: "mailto:a@b.c" })).toBe(false);
+  });
+
+  it("server pushConfigured validates format, not just presence", () => {
+    expect(notifyServer).toContain("vapidConfigValid({");
+    expect(notifyServer).not.toContain("Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY)");
+  });
+
+  it("profile status distinguishes this device from other devices", () => {
+    expect(profile).toContain("getThisDevicePushSubscribed");
+    expect(profile).toContain("這台裝置已開啟通知");
+    expect(profile).toContain("這台裝置尚未開啟");
+    // 測試推播要分清楚：未設定／送出失敗／沒有訂閱／已送出。
+    expect(profile).toContain("res.configured");
+    expect(profile).toContain("res.failed > 0");
+  });
+});
+
+describe("Android phone first (Wei 2026-12-15)", () => {
+  const androidChrome = "Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile Safari/537.36";
+  it("detects Android and gives Chrome steps, not Safari steps", () => {
+    expect(isAndroid(androidChrome)).toBe(true);
+    expect(isAndroid("Mozilla/5.0 (iPhone) Safari/604.1")).toBe(false);
+    expect(deniedPermissionMessage(androidChrome)).toContain("Android");
+    expect(deniedPermissionMessage(androidChrome)).toContain("Chrome");
+    expect(deniedPermissionMessage(androidChrome)).toContain("網站設定");
+    expect(deniedPermissionMessage(androidChrome)).not.toContain("Safari");
+    expect(inAppBrowserMessage(`${androidChrome} Line/14.0`)).toContain("在 Chrome 開啟");
+    expect(popupComponent).toContain("deniedPermissionMessage");
+    expect(popupComponent).toContain("inAppBrowserMessage");
   });
 });

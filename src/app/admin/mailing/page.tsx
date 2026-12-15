@@ -14,6 +14,7 @@ import {
   shouldPollBulkSend,
 } from "@/lib/mailing-send-status";
 import { PendingRegistrationsPanel } from "./PendingRegistrationsPanel";
+import { DeletionCasesPanel } from "./DeletionCasesPanel";
 
 /* ------------------------------------------------------------------ types */
 
@@ -87,9 +88,56 @@ const SCENARIO_LABEL: Record<string, string> = {
   general: "一般通知",
   announcement: "公告轉寄",
   custom: "自訂",
+  redesign_announcement: "大改版全員信",
+  welcome: "新用戶歡迎信",
+  new_paper: "新考卷上架通知",
+  exam_reminder: "段考提醒",
+  pro_notice: "Nova Pro 通知",
+  study_reminder: "學習提醒",
+  maintenance: "系統維護通知",
+  festival: "節慶問候",
+  nova_reward: "Nova 點數獎勵通知",
+  invite_friends: "邀請好友",
 };
 
+type CampaignTotals = { recipients: number; sent: number; failed: number; opened: number; clicked: number; loggedInAfter: number; claimed: number };
+type CampaignItem = { id: string; bulkSendId: string | null; scenario: string; claimDays: number; linkExpiresAt: string | null; trackingWindowDays: number; isTest: boolean; createdAt: string; totals: CampaignTotals };
+type CampaignRecipient = { id: string; userId: string; name: string; novaId: string; email: string; sendStatus: string; sentAt: string | null; openedAt: string | null; openCount: number; clickedAt: string | null; clickCount: number; firstLoginAfterAt: string | null; loginCountAfter: number; claimedAt: string | null; claimedByNovaId: string | null };
+type CampaignStats = { campaign: CampaignItem; totals: CampaignTotals; rates: { sentRate: number | null; openRate: number | null; clickRate: number | null; loginRate: number | null; claimRate: number | null; clickToClaimRate: number | null }; page: number; pageSize: number; recipients: CampaignRecipient[] };
+
 const GRADE_LABEL: Record<number, string> = { 1: "國一", 2: "國二", 3: "國三", 4: "高一", 5: "高二", 6: "高三" };
+
+/* 寄送紀錄：每一封信（自動＋手動）都在這裡，種類與狀態一律中文顯示。 */
+const EMAIL_KIND_LABEL: Record<string, string> = {
+  mailing_bulk: "大量寄送",
+  inactivity_warning: "刪除警告信",
+  deletion_pre_notice: "刪除前通知信（30 分鐘）",
+  account_deleted: "帳號刪除完成信",
+  email_verification: "註冊驗證碼",
+  password_reset: "密碼重設",
+  pending_registration_reminder: "未完成註冊提醒",
+  announcement_email: "公告信",
+  pro_renewal_letter: "Pro 續約信",
+  pro_reward: "Pro 獎勵信",
+  account_reactivate: "帳號重新啟動",
+  reactivate: "帳號重新啟動",
+  tester_feedback: "測試員回饋通知",
+  account: "帳號通知",
+  system: "系統信",
+};
+
+const EMAIL_STATUS_LABEL: Record<string, string> = {
+  sent: "已寄出",
+  failed: "寄送失敗",
+  not_configured: "SMTP 未設定，未寄出",
+  pending: "寄送中／待確認",
+};
+
+const EMAIL_ORIGIN_LABEL: Record<string, string> = {
+  automatic: "自動",
+  manual: "手動",
+  unknown: "未標記（舊紀錄）",
+};
 
 /** 預設的大聲版不活躍提醒範本（正式版，與後端 DEFAULT_TEMPLATES 的 inactivity_warning 相同內容）。後端首次開頁會寫入相同內容；這裡只在表為空時提供一鍵建立。 */
 const LOUD_TEMPLATE = {
@@ -282,6 +330,17 @@ export default function AdminMailingPage() {
   const [notifLink, setNotifLink] = useState("/dashboard");
   const [notifPush, setNotifPush] = useState(true);
   const [confirmSend, setConfirmSend] = useState(false);
+  /* 大改版全員信：Wei 自己產生的體驗連結貼在這裡，寄送前先檢查。 */
+  const [experienceLink, setExperienceLink] = useState("");
+  const [claimExpiresAt, setClaimExpiresAt] = useState("");
+  const [trackingWindowDays, setTrackingWindowDays] = useState("30");
+  const [experienceCheck, setExperienceCheck] = useState<{ ok: boolean; message: string; warnings: string[] } | null>(null);
+  const [experienceCheckBusy, setExperienceCheckBusy] = useState(false);
+  const isRedesignTemplate = selectedTemplate?.scenario === "redesign_announcement";
+  const campaignsQuery = useApi<{ campaigns: CampaignItem[] }>("/admin/mailing/campaigns");
+  const [selectedCampaignId, setSelectedCampaignId] = useState("");
+  const campaignStatsPath = selectedCampaignId ? `/admin/mailing/campaigns/${selectedCampaignId}/stats?page=1&pageSize=100` : null;
+  const campaignStats = useApi<CampaignStats>(campaignStatsPath, [campaignStatsPath]);
   const [sendResult, setSendResult] = useState<{ bulkSendId: string; total: number; capped?: boolean; message?: string; scheduledAt?: string; track?: boolean } | null>(null);
   const [bulkStatus, setBulkStatus] = useState<BulkSendStatus | null>(null);
   const [resumeBusy, setResumeBusy] = useState(false);
@@ -318,6 +377,43 @@ export default function AdminMailingPage() {
     return { name, days, last, deadlineDate, loginLink };
   }, [selectedTemplate, emailVariables, deadlineDate, loginLink]);
 
+  /** 寄送前檢查 Wei 貼上的體驗連結（用目前收件人預覽人數驗證可領次數夠不夠）。 */
+  const checkExperienceLink = async () => {
+    if (!experienceLink.trim()) {
+      setExperienceCheck({ ok: false, message: "請先貼上你產生的 30 天 PRO 體驗連結。", warnings: [] });
+      return;
+    }
+    setExperienceCheckBusy(true);
+    try {
+      const result = await apiPost<{ ok: boolean; message: string; warnings: string[] }>("/admin/mailing/campaigns/validate-experience", {
+        experienceLink: experienceLink.trim(),
+        recipientCount: preview?.count ?? undefined,
+        ...(claimExpiresAt ? { claimExpiresAt: parseTaipeiDateTimeInput(claimExpiresAt) ?? undefined } : {}),
+      });
+      setExperienceCheck({ ok: true, message: result.message, warnings: result.warnings ?? [] });
+    } catch (error) {
+      setExperienceCheck({ ok: false, message: errorMessage(error), warnings: [] });
+    } finally {
+      setExperienceCheckBusy(false);
+    }
+  };
+
+  const downloadCampaignCsv = async (campaignId: string) => {
+    try {
+      const res = await fetch(`/api/v1/admin/mailing/campaigns/${campaignId}/export.csv`, { credentials: "same-origin" });
+      if (!res.ok) throw new Error("CSV 下載失敗，請重新整理後再試");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `studynova-campaign-${campaignId.slice(0, 8)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.push("error", errorMessage(error));
+    }
+  };
+
   const submitSend = async () => {
     try {
       const recipients = await resolveRecipients();
@@ -334,16 +430,28 @@ export default function AdminMailingPage() {
         if (!selectedTemplate) throw new Error("請先選擇信件範本");
         const scheduledAtMs = sendAt ? Date.parse(parseTaipeiDateTimeInput(sendAt) ?? "") : NaN;
         const isScheduled = Number.isFinite(scheduledAtMs) && scheduledAtMs > Date.now();
-        const result = await apiPost<{ bulkSendId: string; queued: boolean; total: number; capped: boolean; status: string; message: string }>(
+        const result = await apiPost<{ bulkSendId: string; campaignId?: string | null; warnings?: string[]; queued: boolean; total: number; capped: boolean; status: string; message: string }>(
           "/admin/mailing/send-email",
           {
             templateId: selectedTemplate.id,
             ...recipients,
             variables,
             ...(sendAt ? { sendAt: parseTaipeiDateTimeInput(sendAt) ?? undefined } : {}),
+            ...(isRedesignTemplate
+              ? {
+                  experienceLink: experienceLink.trim(),
+                  ...(claimExpiresAt ? { claimExpiresAt: parseTaipeiDateTimeInput(claimExpiresAt) ?? undefined } : {}),
+                  trackingWindowDays: Number(trackingWindowDays) || 30,
+                }
+              : {}),
             confirm: true,
           },
         );
+        if (result.campaignId) {
+          setSelectedCampaignId(result.campaignId);
+          void campaignsQuery.reload();
+        }
+        result.warnings?.forEach((warning) => toast.push("error", warning));
         setSendResult({
           bulkSendId: result.bulkSendId,
           total: result.total,
@@ -382,14 +490,26 @@ export default function AdminMailingPage() {
       return;
     }
     try {
-      const result = await apiPost<{ bulkSendId: string; total: number; message: string }>("/admin/mailing/send-email", {
+      const result = await apiPost<{ bulkSendId: string; campaignId?: string | null; total: number; message: string }>("/admin/mailing/send-email", {
         templateId: selectedTemplate.id,
         audience: "users",
         audienceIds: [],
         userIds: [singleUser.id],
         variables: { ...emailVariables, deadlineDate, loginLink },
+        ...(isRedesignTemplate
+          ? {
+              experienceLink: experienceLink.trim(),
+              ...(claimExpiresAt ? { claimExpiresAt: parseTaipeiDateTimeInput(claimExpiresAt) ?? undefined } : {}),
+              trackingWindowDays: Number(trackingWindowDays) || 30,
+              isTest: true,
+            }
+          : {}),
         confirm: true,
       });
+      if (result.campaignId) {
+        setSelectedCampaignId(result.campaignId);
+        void campaignsQuery.reload();
+      }
       toast.push("success", result.message || `測試信已排入佇列（${singleUser.email}）`);
       setSendResult({ bulkSendId: result.bulkSendId, total: result.total, message: result.message, track: true });
     } catch (error) {
@@ -412,7 +532,7 @@ export default function AdminMailingPage() {
    *  重新整理後也能用，因為任務編號來自伺服器的任務狀態，不是頁面暫存。 */
   const showLogsForBulk = (id: string) => {
     setLogBulkId(id);
-    setLogQuery({ kind: "mailing_bulk", bulkId: id, recipient: "" });
+    setLogQuery({ kind: "mailing_bulk", origin: "", bulkId: id, recipient: "" });
     document.getElementById("send-logs")?.scrollIntoView({ behavior: "smooth" });
   };
 
@@ -664,7 +784,7 @@ export default function AdminMailingPage() {
   const [resetResult, setResetResult] = useState<{ link: string; expiresAt: string; customerMessage: string } | null>(null);
   const [emailForm, setEmailForm] = useState({ to: "", displayName: "", kind: "reactivate", link: "", note: "", expiresText: "" });
   const [emailResult, setEmailResult] = useState<string | null>(null);
-  const [linkForm, setLinkForm] = useState({ kind: "password_reset", email: "", value: "30", expiresMinutes: "60", reason: "" });
+  const [linkForm, setLinkForm] = useState({ kind: "password_reset", email: "", value: "30", expiresMinutes: "60", maxRedemptions: "1", reason: "" });
   const [linkResult, setLinkResult] = useState<{ link: string; code?: string; label: string; expiresAt?: string | null; customerMessage: string } | null>(null);
   const [paperGrade, setPaperGrade] = useState("4");
   const [paperSemester, setPaperSemester] = useState("1");
@@ -678,13 +798,15 @@ export default function AdminMailingPage() {
 
   /* ------------------------------------------------------------- 寄送紀錄 */
   const [logKind, setLogKind] = useState("");
+  const [logOrigin, setLogOrigin] = useState("");
   const [logBulkId, setLogBulkId] = useState("");
   const [logRecipient, setLogRecipient] = useState("");
-  const [logQuery, setLogQuery] = useState<{ kind: string; bulkId: string; recipient: string } | null>(null);
+  const [logQuery, setLogQuery] = useState<{ kind: string; origin: string; bulkId: string; recipient: string } | null>(null);
   const logsPath = useMemo(() => {
     if (!logQuery) return null;
     const params = new URLSearchParams({ limit: "100" });
     if (logQuery.kind) params.set("kind", logQuery.kind);
+    if (logQuery.origin) params.set("origin", logQuery.origin);
     if (logQuery.bulkId) params.set("mailingBulkSendId", logQuery.bulkId);
     if (logQuery.recipient) params.set("recipient", logQuery.recipient);
     return `/admin/communication-logs?${params.toString()}`;
@@ -763,6 +885,8 @@ export default function AdminMailingPage() {
       </header>
 
       <PendingRegistrationsPanel smtpConfigured={overview.data?.smtpConfigured ?? false} />
+
+      <DeletionCasesPanel smtpConfigured={overview.data?.smtpConfigured ?? false} />
 
       {overview.data && overview.data.counts.deletionCandidates > 0 && (
         <section aria-label="刪除候選人警告" className="rounded-3xl border-2 border-[#e5484d] bg-[#e5484d] p-5 text-white shadow-[0_4px_0_#1e293b] sm:p-6">
@@ -946,6 +1070,37 @@ export default function AdminMailingPage() {
                 ))}
               </Select>
             </Field>
+            {isRedesignTemplate && (
+              <div className="mt-3 space-y-3 rounded-2xl border-2 border-[#0e9f8a] bg-[#f4faf9] p-4">
+                <p className="text-sm font-black text-[#0B3D36]">大改版全員信：貼上你產生的 30 天 PRO 體驗連結</p>
+                <ol className="list-decimal space-y-1 pl-5 text-xs leading-5 text-slate-600">
+                  <li>先在下方「分類連結中心」選「Pro 資格」，獎勵數值填 <b>30</b>、「可領人數」填至少等於收件人數（全員信不要填 1，不然只有第一個人領得到）、有效時間填領取期限（例如 30 天 = 43200 分鐘），按「產生連結」。</li>
+                  <li>把產生的連結貼到下面欄位，按「檢查連結」確認可領次數夠。</li>
+                  <li>收件對象選「全部使用者」，看收件人預覽人數，確認後寄出。每位收件人信裡的領取連結都是逐人的，開信／點連結／登入／領取都會記錄到下方「大改版活動成效」。</li>
+                </ol>
+                <Field label="會員體驗連結（必填）" hint="貼完整連結或兌換碼都可以；系統會驗證是 PRO 30 天、未過期、可領次數夠，不合格會擋下不寄。">
+                  <Input value={experienceLink} onChange={(event) => { setExperienceLink(event.target.value); setExperienceCheck(null); }} placeholder="https://study-nova-psi.vercel.app/profile?tab=pro&coupon=SN-PRO-…" />
+                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="領取截止（選填）" hint="台北時間；留空以兌換碼到期日為準">
+                    <Input type="datetime-local" value={claimExpiresAt} onChange={(event) => setClaimExpiresAt(event.target.value)} />
+                  </Field>
+                  <Field label="成效追蹤天數" hint="寄出後幾天內的登入算「寄信後登入」">
+                    <Input type="number" min={1} max={180} value={trackingWindowDays} onChange={(event) => setTrackingWindowDays(event.target.value)} />
+                  </Field>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="outline" loading={experienceCheckBusy} onClick={() => void checkExperienceLink()}>檢查連結</Button>
+                  <span className="text-xs text-slate-500">目前收件人預覽：{preview ? `${preview.count} 人` : "計算中…"}</span>
+                </div>
+                {experienceCheck && (
+                  <div className={`rounded-xl p-3 text-xs leading-5 ${experienceCheck.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`} role="status">
+                    <p className="font-bold">{experienceCheck.ok ? "✓ " : "✕ "}{experienceCheck.message}</p>
+                    {experienceCheck.warnings.map((warning) => <p key={warning} className="mt-1 font-bold text-amber-700">⚠ {warning}</p>)}
+                  </div>
+                )}
+              </div>
+            )}
             {!hasLoudTemplate && (
               <div className="mt-3 rounded-xl border border-amber-300/25 bg-amber-300/[.07] p-3 text-xs leading-5 text-[#92400e]">
                 還沒有「不活躍提醒」範本。
@@ -1119,6 +1274,119 @@ export default function AdminMailingPage() {
         )}
       </section>
 
+      {/* ------------------------------------------------- 大改版活動成效 */}
+      <section id="campaign-stats" className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.18em] text-[#0b6fa4]/75">Campaign results</p>
+            <h2 className="mt-1 text-xl font-bold">大改版活動成效</h2>
+            <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500">
+              寄出／開信／點連結／寄信後登入／領取 30 天，每個人都有紀錄。開信是信中追蹤圖被載入才算：圖片被擋會低估、部分信箱預載會高估，只能當參考；「寄信後登入」只證明登入時間在寄信之後，不證明是這封信造成的。
+            </p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => { void campaignsQuery.reload(); void campaignStats.reload(); }}>重新整理成效</Button>
+        </div>
+
+        {campaignsQuery.loading && <Skeleton lines={3} />}
+        {campaignsQuery.error && <ErrorState message={campaignsQuery.error} onRetry={campaignsQuery.reload} />}
+        {!campaignsQuery.loading && !(campaignsQuery.data?.campaigns.length) && (
+          <EmptyState icon="✉" title="還沒有大改版活動" hint="用「大改版全員信」範本寄出後，這裡會出現成效統計。" />
+        )}
+
+        {(campaignsQuery.data?.campaigns.length ?? 0) > 0 && (
+          <div className="grid gap-3 lg:grid-cols-[320px_1fr]">
+            <div className="space-y-2">
+              {(campaignsQuery.data?.campaigns ?? []).map((campaign) => (
+                <button
+                  key={campaign.id}
+                  type="button"
+                  onClick={() => setSelectedCampaignId(campaign.id)}
+                  className={`w-full rounded-2xl border-2 p-3 text-left text-xs leading-5 ${selectedCampaignId === campaign.id ? "border-[#0e9f8a] bg-[#f4faf9]" : "border-[#e2e8f0] bg-white"}`}
+                >
+                  <span className="flex flex-wrap items-center gap-2">
+                    <b className="text-sm text-[#1e293b]">{formatTaipeiDateTime(campaign.createdAt)}</b>
+                    {campaign.isTest && <Badge tone="gold">測試寄送</Badge>}
+                  </span>
+                  <span className="mt-1 block text-slate-500">
+                    收件 {campaign.totals.recipients}・已寄 {campaign.totals.sent}・開信 {campaign.totals.opened}・點連結 {campaign.totals.clicked}・登入 {campaign.totals.loggedInAfter}・領取 {campaign.totals.claimed}
+                  </span>
+                  <span className="block text-slate-400">追蹤 {campaign.trackingWindowDays} 天{campaign.linkExpiresAt ? `・領取截止 ${formatTaipeiDate(campaign.linkExpiresAt)}` : ""}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="min-w-0">
+              {!selectedCampaignId && <EmptyState icon="👈" title="選一次寄送看成效" hint="左邊選一筆活動，這裡會顯示總數、比率與逐人名單。" />}
+              {selectedCampaignId && campaignStats.loading && <Skeleton lines={5} />}
+              {selectedCampaignId && campaignStats.error && <ErrorState message={campaignStats.error} onRetry={campaignStats.reload} />}
+              {campaignStats.data && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <Stat label="已寄出" value={`${campaignStats.data.totals.sent}/${campaignStats.data.totals.recipients}`} hint={`寄出率 ${campaignStats.data.rates.sentRate ?? "—"}%・失敗 ${campaignStats.data.totals.failed}`} />
+                    <Stat label="已開信（參考）" value={campaignStats.data.totals.opened} hint={`開信率 ${campaignStats.data.rates.openRate ?? "—"}%（以已寄出計）`} />
+                    <Stat label="已點領取連結" value={campaignStats.data.totals.clicked} hint={`點擊率 ${campaignStats.data.rates.clickRate ?? "—"}%`} />
+                    <Stat label="已領 30 天 PRO" value={campaignStats.data.totals.claimed} hint={`領取率 ${campaignStats.data.rates.claimRate ?? "—"}%・點了有領 ${campaignStats.data.rates.clickToClaimRate ?? "—"}%`} />
+                  </div>
+                  <p className="text-xs leading-5 text-slate-500">
+                    寄信後 {campaignStats.data.campaign.trackingWindowDays} 天內登入：<b>{campaignStats.data.totals.loggedInAfter} 人</b>（{campaignStats.data.rates.loginRate ?? "—"}%，以已寄出計）。逐封寄送紀錄在下方「寄送紀錄」也查得到（kind = mailing_bulk）。
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => void downloadCampaignCsv(campaignStats.data!.campaign.id)}>匯出 CSV（全部收件人）</Button>
+                    {campaignStats.data.campaign.bulkSendId && (
+                      <Button size="sm" variant="ghost" onClick={() => showLogsForBulk(campaignStats.data!.campaign.bulkSendId!)}>查看寄送紀錄</Button>
+                    )}
+                  </div>
+
+                  {/* 桌面：逐人表格 */}
+                  <div className="hidden overflow-x-auto sm:block">
+                    <table className="w-full min-w-[860px] text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#e2e8f0] text-slate-500">
+                          <th className="py-2 pr-2">收件人</th><th className="py-2 pr-2">寄出</th><th className="py-2 pr-2">開信</th>
+                          <th className="py-2 pr-2">點連結</th><th className="py-2 pr-2">寄信後登入</th><th className="py-2">領取 30 天</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {campaignStats.data.recipients.map((r) => (
+                          <tr key={r.id} className="border-b border-[#e2e8f0] align-top last:border-0">
+                            <td className="py-2 pr-2"><b>{r.name}</b><span className="block break-all text-slate-500">{r.novaId}・{r.email}</span></td>
+                            <td className="py-2 pr-2">{r.sentAt ? formatTaipeiDateTime(r.sentAt) : r.sendStatus === "failed" ? "失敗" : "未寄出"}</td>
+                            <td className="py-2 pr-2">{r.openedAt ? `${formatTaipeiDateTime(r.openedAt)}（${r.openCount} 次）` : "—"}</td>
+                            <td className="py-2 pr-2">{r.clickedAt ? `${formatTaipeiDateTime(r.clickedAt)}（${r.clickCount} 次）` : "—"}</td>
+                            <td className="py-2 pr-2">{r.firstLoginAfterAt ? `${formatTaipeiDateTime(r.firstLoginAfterAt)}（${r.loginCountAfter} 次）` : "—"}</td>
+                            <td className="py-2">{r.claimedAt ? <span className="font-bold text-emerald-700">✓ {formatTaipeiDateTime(r.claimedAt)}{r.claimedByNovaId && r.claimedByNovaId !== r.novaId ? `（由 ${r.claimedByNovaId} 領取）` : ""}</span> : "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* 手機：逐人卡片 */}
+                  <div className="space-y-2 sm:hidden">
+                    {campaignStats.data.recipients.map((r) => (
+                      <article key={r.id} className="rounded-2xl border border-[#e2e8f0] p-3 text-xs leading-5">
+                        <p className="font-bold text-[#1e293b]">{r.name} <span className="font-normal text-slate-500">{r.novaId}</span></p>
+                        <p className="break-all text-slate-500">{r.email}</p>
+                        <dl className="mt-2 space-y-1 text-slate-600">
+                          <div className="flex justify-between gap-2"><dt>寄出</dt><dd className="text-right">{r.sentAt ? formatTaipeiDateTime(r.sentAt) : r.sendStatus === "failed" ? "失敗" : "未寄出"}</dd></div>
+                          <div className="flex justify-between gap-2"><dt>開信</dt><dd className="text-right">{r.openedAt ? `${formatTaipeiDateTime(r.openedAt)}（${r.openCount}）` : "—"}</dd></div>
+                          <div className="flex justify-between gap-2"><dt>點連結</dt><dd className="text-right">{r.clickedAt ? `${formatTaipeiDateTime(r.clickedAt)}（${r.clickCount}）` : "—"}</dd></div>
+                          <div className="flex justify-between gap-2"><dt>寄信後登入</dt><dd className="text-right">{r.firstLoginAfterAt ? `${formatTaipeiDateTime(r.firstLoginAfterAt)}（${r.loginCountAfter}）` : "—"}</dd></div>
+                          <div className="flex justify-between gap-2"><dt>領取 30 天</dt><dd className="text-right">{r.claimedAt ? `✓ ${formatTaipeiDateTime(r.claimedAt)}` : "—"}</dd></div>
+                        </dl>
+                      </article>
+                    ))}
+                  </div>
+                  {campaignStats.data.totals.recipients > campaignStats.data.recipients.length && (
+                    <p className="text-xs text-slate-400">名單先顯示 {campaignStats.data.recipients.length} 人（共 {campaignStats.data.totals.recipients} 人），全部名單請匯出 CSV。</p>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* --------------------------------------------------------- 範本管理 */}
       <section className="space-y-4 rounded-3xl border border-[#e2e8f0] bg-white p-4 shadow-[0_2px_0_#e2e8f0,0_8px_24px_rgba(30,41,59,0.06)] sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1183,6 +1451,7 @@ export default function AdminMailingPage() {
                 <option value="general">一般通知</option>
                 <option value="announcement">公告轉寄</option>
                 <option value="custom">自訂</option>
+                <option value="redesign_announcement">大改版全員信</option>
               </Select>
             </Field>
           </div>
@@ -1290,7 +1559,15 @@ export default function AdminMailingPage() {
               <p className="text-sm font-semibold">郵件訊息（{communication.data?.emails.length ?? 0}）</p>
               {(communication.data?.emails ?? []).map((item) => (
                 <details key={String(item.id)} className="rounded-xl border border-[#e2e8f0] bg-white p-3 text-xs">
-                  <summary className="cursor-pointer break-all"><b>{String(item.status)}</b>・{String(item.recipient)}・{String(item.subject)}</summary>
+                  <summary className="cursor-pointer break-all">
+                    <Badge tone={String(item.origin) === "automatic" ? "cyan" : String(item.origin) === "manual" ? "gold" : "muted"}>
+                      {EMAIL_ORIGIN_LABEL[String(item.origin ?? "unknown")] ?? String(item.origin)}
+                    </Badge>{" "}
+                    <b>{EMAIL_STATUS_LABEL[String(item.status)] ?? String(item.status)}</b>・
+                    {EMAIL_KIND_LABEL[String(item.kind)] ?? String(item.kind)}・
+                    {String(item.displayName || "")} {String(item.recipient)}・{String(item.subject)}
+                    <span className="block text-slate-400">{formatTaipeiDateTime(String(item.sentAt ?? item.createdAt))}</span>
+                  </summary>
                   <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-slate-500">{JSON.stringify(item, null, 2)}</pre>
                 </details>
               ))}
@@ -1326,9 +1603,10 @@ export default function AdminMailingPage() {
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="使用者 Email（測試員連結必填）"><Input type="email" value={linkForm.email} onChange={(event) => setLinkForm({ ...linkForm, email: event.target.value })} placeholder="student@example.com" /></Field>
               <Field label="獎勵數值（天數／點數）"><Input type="number" min={1} value={linkForm.value} onChange={(event) => setLinkForm({ ...linkForm, value: event.target.value })} /></Field>
+              <Field label="可領人數（Pro／Nova 連結）" hint="單人獎勵填 1；大改版全員信填至少等於收件人數"><Input type="number" min={1} max={100000} value={linkForm.maxRedemptions} onChange={(event) => setLinkForm({ ...linkForm, maxRedemptions: event.target.value })} /></Field>
             </div>
             <div className="mt-3"><Field label="原因"><Input value={linkForm.reason} onChange={(event) => setLinkForm({ ...linkForm, reason: event.target.value })} placeholder="例如：申訴審核通過" /></Field></div>
-            <Button className="mt-3" onClick={async () => { try { const result = await apiPost<{ link: string; code?: string; label: string; expiresAt?: string | null; customerMessage: string }>("/admin/action-links", { kind: linkForm.kind, email: linkForm.email || undefined, value: Number(linkForm.value), expiresMinutes: Number(linkForm.expiresMinutes), reason: linkForm.reason || undefined, baseUrl: window.location.origin }); setLinkResult(result); toast.push("success", `已產生${result.label}`); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生連結</Button>
+            <Button className="mt-3" onClick={async () => { try { const result = await apiPost<{ link: string; code?: string; label: string; expiresAt?: string | null; customerMessage: string }>("/admin/action-links", { kind: linkForm.kind, email: linkForm.email || undefined, value: Number(linkForm.value), expiresMinutes: Number(linkForm.expiresMinutes), maxRedemptions: Number(linkForm.maxRedemptions) || 1, reason: linkForm.reason || undefined, baseUrl: window.location.origin }); setLinkResult(result); toast.push("success", `已產生${result.label}`); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生連結</Button>
             {linkResult && <div className="mt-3 space-y-2 rounded-xl border border-teal-300/25 bg-teal-300/[.06] p-3 text-xs"><b className="text-[#0b6fa4]">{linkResult.label}</b><Input readOnly value={linkResult.link} /><Button size="sm" variant="ghost" onClick={() => void copyText(linkResult.link, toast, "已複製連結")}>複製連結</Button>{linkResult.code && <p className="break-all text-slate-500">兌換碼：{linkResult.code}</p>}{linkResult.expiresAt && <p className="text-slate-500">有效期限：{formatTaipeiDateTime(linkResult.expiresAt)}</p>}<pre className="whitespace-pre-wrap break-all rounded-lg bg-[#f1f5f9] p-2 text-slate-500">{linkResult.customerMessage}</pre></div>}
           </Card>
         </div>
@@ -1394,20 +1672,27 @@ export default function AdminMailingPage() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[.18em] text-[#0b6fa4]/75">Send logs</p>
           <h2 className="mt-1 text-xl font-bold">寄送紀錄</h2>
-          <p className="mt-1 text-xs leading-5 text-slate-500">依種類、任務編號或收件 Email 篩選寄送紀錄；最近的大量寄送任務列在下方。</p>
+          <p className="mt-1 text-xs leading-5 text-slate-500">所有信都在這裡：系統自動寄的（驗證碼、重設密碼、排程公告等）與你手動寄的都會記錄，成功失敗都看得到。依來源、種類、任務編號或收件 Email 篩選。</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">
+        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_1fr_auto] sm:items-end">
+          <Field label="來源">
+            <Select value={logOrigin} onChange={(event) => setLogOrigin(event.target.value)}>
+              <option value="">全部（自動＋手動）</option>
+              <option value="automatic">自動寄出</option>
+              <option value="manual">手動寄出</option>
+            </Select>
+          </Field>
           <Field label="種類">
             <Select value={logKind} onChange={(event) => setLogKind(event.target.value)}>
               <option value="">全部</option>
-              <option value="mailing_bulk">大量寄送</option>
-              <option value="inactivity_warning">不活躍提醒</option>
-              <option value="account">帳號通知</option>
+              {Object.entries(EMAIL_KIND_LABEL).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
             </Select>
           </Field>
           <Field label="任務編號"><Input value={logBulkId} onChange={(event) => setLogBulkId(event.target.value)} placeholder="mailing bulk-send id" /></Field>
           <Field label="收件 Email（片段）"><Input value={logRecipient} onChange={(event) => setLogRecipient(event.target.value)} placeholder="例如：@example.com" /></Field>
-          <Button onClick={() => setLogQuery({ kind: logKind, bulkId: logBulkId.trim(), recipient: logRecipient.trim() })}>查詢紀錄</Button>
+          <Button onClick={() => setLogQuery({ kind: logKind, origin: logOrigin, bulkId: logBulkId.trim(), recipient: logRecipient.trim() })}>查詢紀錄</Button>
         </div>
         {filteredLogs.loading && <Skeleton lines={3} />}
         {filteredLogs.error && <ErrorState message={filteredLogs.error} onRetry={filteredLogs.reload} />}
@@ -1470,6 +1755,7 @@ export default function AdminMailingPage() {
             <>
               <p>範本：<b>{selectedTemplate?.name ?? "未選擇"}</b></p>
               <p className="break-words">主旨：<b>{emailSubject || "（未填）"}</b></p>
+              {isRedesignTemplate && <p className="break-all">體驗連結：<b>{experienceLink.trim() || "（未貼上，不能寄）"}</b>{claimExpiresAt ? `・領取截止 ${claimExpiresAt.replace("T", " ")}（台北時間）` : ""}・成效追蹤 {trackingWindowDays || 30} 天</p>}
               {sendAt && <p>排程：<b>{sendAt}（台北時間）</b></p>}
             </>
           )}
@@ -1480,7 +1766,7 @@ export default function AdminMailingPage() {
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirmSend(false)}>取消</Button>
-            <Button onClick={() => void submitSend()} disabled={(sendChannel !== "notification" && !overview.data?.smtpConfigured) || (preview?.count ?? 0) === 0}>
+            <Button onClick={() => void submitSend()} disabled={(sendChannel !== "notification" && !overview.data?.smtpConfigured) || (preview?.count ?? 0) === 0 || (isRedesignTemplate && sendChannel !== "notification" && !experienceLink.trim())}>
               確認寄出
             </Button>
           </div>

@@ -1,6 +1,17 @@
 import nodemailer from "nodemailer";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { emailMessageLogs } from "@/db/schema";
+
+/** 寄送來源：automatic＝系統自動寄出（驗證碼、重設密碼、排程公告等）；
+ *  manual＝管理員在後台手動寄出。每一封都寫進寄送紀錄並標記來源，
+ *  Wei 在後台看得到全部，不可以有沒紀錄的信。 */
+export type EmailOrigin = "automatic" | "manual";
+
+export function deriveEmailOrigin(metadata: { actorId?: string | null; origin?: EmailOrigin }): EmailOrigin {
+  if (metadata.origin) return metadata.origin;
+  return metadata.actorId ? "manual" : "automatic";
+}
 
 export type AccountEmailKind = "reactivate" | "password_reset" | "pro_reward" | "inactivity_warning" | "email_verification" | "pending_registration_reminder";
 
@@ -125,30 +136,46 @@ function smtpFailureReason(error: unknown) {
   return { code, reason: `Gmail SMTP 寄信失敗（${code}）：請確認 Gmail 帳號、應用程式密碼與 Vercel 環境變數` };
 }
 
-async function recordEmailLog(values: typeof emailMessageLogs.$inferInsert) {
-  try {
-    await db.insert(emailMessageLogs).values(values);
-  } catch (error) {
-    console.error("[email] message log unavailable", error);
-  }
-}
-
-export async function sendAccountEmail(to: string, email: EmailMessage, metadata: { actorId?: string | null; kind?: string; displayName?: string; metadata?: Record<string, unknown>; redactBody?: boolean } = {}) {
+/**
+ * 寄信唯一入口。順序是刻意的：先把紀錄寫進 email_message_logs（status
+ * pending），寫成功才真的寄，寄完再更新狀態。紀錄寫不進去就不寄——
+ * 不可以有後台看不到的信（Wei 2026-12-15 要求：自動寄的也要進寄送紀錄）。
+ * 代價：drizzle/0232 的 origin 欄位還沒跑之前寄信會被擋下並回報原因，
+ * 所以 SQL 要在部署前／同時跑，不要先推程式。
+ */
+export async function sendAccountEmail(to: string, email: EmailMessage, metadata: { actorId?: string | null; kind?: string; displayName?: string; metadata?: Record<string, unknown>; redactBody?: boolean; origin?: EmailOrigin } = {}) {
   const loggedTextBody = metadata.redactBody ? "[信件內容已遮蔽：包含一次性驗證碼或重設連結]" : email.text;
   const loggedHtmlBody = metadata.redactBody ? "[信件內容已遮蔽：包含一次性驗證碼或重設連結]" : email.html;
+  const origin = deriveEmailOrigin(metadata);
+  const base = { actorId: metadata.actorId ?? null, recipient: to, displayName: metadata.displayName ?? "", kind: metadata.kind ?? "account", origin, subject: email.subject, textBody: loggedTextBody, htmlBody: loggedHtmlBody, metadata: metadata.metadata ?? {} };
+  let logId: string;
+  try {
+    const [row] = await db.insert(emailMessageLogs).values({ ...base, status: "pending" }).returning({ id: emailMessageLogs.id });
+    logId = row.id;
+  } catch (error) {
+    console.error("[email] message log insert failed; email NOT sent", error);
+    return { sent: false, configured: smtpConfigured(), code: "EMAIL_LOG_FAILED", reason: "寄送紀錄寫入失敗，為了不寄出沒有紀錄的信，這封信已取消寄送。請確認資料庫與 drizzle/0232 是否已執行。" };
+  }
+  const finishLog = async (patch: Partial<typeof emailMessageLogs.$inferInsert>) => {
+    try {
+      await db.update(emailMessageLogs).set(patch).where(eq(emailMessageLogs.id, logId));
+    } catch (error) {
+      console.error("[email] message log update failed (pending record remains visible in admin)", { logId, error });
+    }
+  };
   const config = smtpConfig();
   if (!config) {
-    await recordEmailLog({ actorId: metadata.actorId ?? null, recipient: to, displayName: metadata.displayName ?? "", kind: metadata.kind ?? "account", subject: email.subject, textBody: loggedTextBody, htmlBody: loggedHtmlBody, status: "not_configured", error: "SMTP_NOT_CONFIGURED", metadata: metadata.metadata ?? {} });
+    await finishLog({ status: "not_configured", error: "SMTP_NOT_CONFIGURED" });
     return { sent: false, configured: false, reason: "尚未設定 Gmail SMTP：SMTP_USER 與 SMTP_PASSWORD", code: "SMTP_NOT_CONFIGURED" };
   }
   try {
     const transporter = nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure, auth: config.auth });
     const result = await transporter.sendMail({ from: config.from, to, subject: email.subject, html: email.html, text: email.text });
-    await recordEmailLog({ actorId: metadata.actorId ?? null, recipient: to, displayName: metadata.displayName ?? "", kind: metadata.kind ?? "account", subject: email.subject, textBody: loggedTextBody, htmlBody: loggedHtmlBody, status: "sent", providerMessageId: result.messageId, metadata: metadata.metadata ?? {}, sentAt: new Date() });
+    await finishLog({ status: "sent", providerMessageId: result.messageId, sentAt: new Date() });
     return { sent: true, configured: true, id: result.messageId };
   } catch (error) {
     const failure = smtpFailureReason(error);
-    await recordEmailLog({ actorId: metadata.actorId ?? null, recipient: to, displayName: metadata.displayName ?? "", kind: metadata.kind ?? "account", subject: email.subject, textBody: loggedTextBody, htmlBody: loggedHtmlBody, status: "failed", error: failure.reason, metadata: { ...(metadata.metadata ?? {}), code: failure.code } });
+    await finishLog({ status: "failed", error: failure.reason, metadata: { ...(metadata.metadata ?? {}), code: failure.code } });
     console.error("[email] Gmail SMTP send failed", { code: failure.code, host: config.host, port: config.port, secure: config.secure, userConfigured: Boolean(config.auth.user), fromConfigured: Boolean(config.from) });
     return { sent: false, configured: true, code: failure.code, reason: failure.reason };
   }
@@ -159,7 +186,7 @@ export async function sendPasswordResetEmail(input: { to: string; displayName: s
   return sendAccountEmail(
     input.to,
     accountEmailTemplate({ kind: "password_reset", displayName: input.displayName, link: input.link, expiresText: input.expiresText, resetCode: input.resetCode, resetCodeExpiresText: input.resetCodeExpiresText }),
-    { kind: "password_reset", displayName: input.displayName, metadata: { linkRedacted: true, codeRedacted: Boolean(input.resetCode) }, redactBody: true },
+    { kind: "password_reset", origin: "automatic", displayName: input.displayName, metadata: { linkRedacted: true, codeRedacted: Boolean(input.resetCode) }, redactBody: true },
   );
 }
 
@@ -186,6 +213,7 @@ export async function sendEmailVerificationEmail(input: { to: string; displayNam
     emailVerificationTemplate(input),
     {
       kind: "email_verification",
+      origin: "automatic",
       displayName: input.displayName,
       metadata: { codeRedacted: true },
       redactBody: true,
@@ -253,8 +281,66 @@ export async function sendPendingRegistrationReminderEmail(input: {
     {
       actorId: input.actorId ?? null,
       kind: "pending_registration_reminder",
+      origin: "manual",
       displayName: input.displayName,
       metadata: { pendingRegistrationId: input.pendingRegistrationId },
     },
   );
+}
+
+/* ------------------------------------------------ 帳號刪除流程信件 */
+
+/**
+ * 刪除前通知信：管理員在待刪除清單按下刪除之前先寄這封——道歉、說明
+ * 原因、告知帳號將在 30 分鐘內被刪除。寄出成功後後台才開放刪除按鈕
+ * （見 src/server/deletion-flow.ts），順序由系統擋住，不靠人工記得。
+ */
+export function preDeleteNoticeEmailTemplate(input: { displayName: string; reason: string }) {
+  const reason = input.reason.trim() || "帳號長時間未登入使用";
+  const loginLink = `${appBaseUrl()}/login`;
+  const supportLink = `${appBaseUrl()}/support`;
+  const html = brandedEmailShell({
+    bodyHtml: `<p style="font-size:18px;font-weight:700">${escapeHtml(input.displayName)}，您好：</p>
+<p style="color:#526173;line-height:1.9">很抱歉，我們要通知您一件不太好的消息：您的 StudyNova 帳號即將被刪除。</p>
+<p style="color:#526173;line-height:1.9">刪除原因：<strong>${escapeHtml(reason)}</strong>。我們先前已經寄過提醒信，希望您能回來登入保留帳號，但一直沒有等到您回來。為了整理長期未使用的帳號，管理員決定刪除這個帳號。</p>
+<div style="text-align:center;margin:24px 0;padding:20px;border:2px solid #e5484d;border-radius:16px;background:#fff5f5">
+  <div style="font-size:20px;font-weight:800;color:#c81e1e">您的帳號將在 30 分鐘內被刪除</div>
+  <div style="font-size:13px;color:#64748b;margin-top:8px">刪除後，學習紀錄、作答進度與 Nova 點數都會一併移除，無法復原。</div>
+</div>
+<p style="color:#526173;line-height:1.9">如果您現在立刻登入，還有機會保住帳號；登入後請盡快透過客服中心聯絡我們，告訴我們您想保留帳號，我們會停止刪除。</p>
+<div style="text-align:center;margin:28px 0">
+  <a href="${escapeHtml(loginLink)}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700;margin:0 4px 8px">立即登入</a>
+  <a href="${escapeHtml(supportLink)}" style="display:inline-block;padding:14px 24px;background:#ffffff;color:#0b7a6b;text-decoration:none;border:2px solid #0e9f8a;border-radius:12px;font-weight:700;margin:0 4px 8px">聯絡客服</a>
+</div>
+<p style="color:#526173;line-height:1.9">造成您的不便，我們真的很抱歉。如果帳號最後還是被刪除了，之後想再使用 StudyNova，隨時歡迎您重新註冊，我們會寄一封信附上註冊連結。</p>
+<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(loginLink)}</p>`,
+  });
+  const text = `${input.displayName}，您好：\n\n很抱歉，我們要通知您一件不太好的消息：您的 StudyNova 帳號即將被刪除。\n\n刪除原因：${reason}。我們先前已經寄過提醒信，希望您能回來登入保留帳號，但一直沒有等到您回來。為了整理長期未使用的帳號，管理員決定刪除這個帳號。\n\n您的帳號將在 30 分鐘內被刪除。刪除後，學習紀錄、作答進度與 Nova 點數都會一併移除，無法復原。\n\n如果您現在立刻登入，還有機會保住帳號；登入後請盡快透過客服中心聯絡我們，告訴我們您想保留帳號，我們會停止刪除。\n立即登入：${loginLink}\n聯絡客服：${supportLink}\n\n造成您的不便，我們真的很抱歉。如果帳號最後還是被刪除了，之後想再使用 StudyNova，隨時歡迎您重新註冊，我們會寄一封信附上註冊連結。\n\nStudyNova 團隊 敬上\n聯絡我們：${STUDY_NOVA_CONTACT_EMAIL}`;
+  return { subject: "很抱歉，您的 StudyNova 帳號將在 30 分鐘內被刪除｜StudyNova", html, text };
+}
+
+/**
+ * 刪除完成通知信：寫明已刪除的帳號名稱，下方附註冊連結，想再用可以
+ * 重新註冊（待刪除流程刪除不留封鎖紀錄，同一個 Email 可以再註冊）。
+ */
+export function accountDeletedEmailTemplate(input: { displayName: string; novaId: string; reason: string }) {
+  const reason = input.reason.trim() || "帳號長時間未登入使用";
+  const registerLink = `${appBaseUrl()}/register`;
+  const html = brandedEmailShell({
+    bodyHtml: `<p style="font-size:18px;font-weight:700">${escapeHtml(input.displayName)}，您好：</p>
+<p style="color:#526173;line-height:1.9">您的 StudyNova 帳號已經刪除完成。很抱歉造成您的不便，也謝謝您曾經使用 StudyNova。</p>
+<div style="margin:24px 0;padding:20px;border:1px solid #e2e8f0;border-radius:16px;background:#f4faf9">
+  <div style="font-size:13px;color:#64748b">已刪除帳號名稱</div>
+  <div style="font-size:22px;font-weight:800;color:#1e293b;margin-top:4px">${escapeHtml(input.displayName)}</div>
+  <div style="font-size:13px;color:#64748b;margin-top:6px">Nova ID：${escapeHtml(input.novaId)}・刪除原因：${escapeHtml(reason)}</div>
+</div>
+<p style="color:#526173;line-height:1.9">帳號的學習紀錄、作答進度與 Nova 點數都已一併移除，無法復原。如果您之後還想使用 StudyNova，歡迎重新註冊一個新帳號，重新開始學習：</p>
+<div style="text-align:center;margin:28px 0">
+  <a href="${escapeHtml(registerLink)}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">重新註冊 StudyNova</a>
+</div>
+<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(registerLink)}</p>
+<p style="color:#526173;line-height:1.9">如果您認為這次刪除有誤，或有任何疑問，歡迎回信或透過客服中心聯絡我們。</p>`,
+  });
+  const text = `${input.displayName}，您好：\n\n您的 StudyNova 帳號已經刪除完成。很抱歉造成您的不便，也謝謝您曾經使用 StudyNova。\n\n已刪除帳號名稱：${input.displayName}\nNova ID：${input.novaId}\n刪除原因：${reason}\n\n帳號的學習紀錄、作答進度與 Nova 點數都已一併移除，無法復原。如果您之後還想使用 StudyNova，歡迎重新註冊一個新帳號，重新開始學習：\n${registerLink}\n\n如果您認為這次刪除有誤，或有任何疑問，歡迎回信或透過客服中心聯絡我們。\n\nStudyNova 團隊 敬上\n聯絡我們：${STUDY_NOVA_CONTACT_EMAIL}`;
+  return { subject: "您的 StudyNova 帳號已刪除｜StudyNova", html, text };
 }

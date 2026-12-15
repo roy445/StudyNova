@@ -11,7 +11,7 @@ import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
 import { prepareAvatarImage, verifyAvatarImageLoads } from "@/lib/avatar-upload";
 import { PRO_RIGHTS } from "@/lib/pro-rights";
-import { describePushError, enablePushNotifications, withTimeout } from "@/lib/push-enable";
+import { describePushError, enablePushNotifications, getThisDevicePushSubscribed, withTimeout } from "@/lib/push-enable";
 import { isAppleMobile, isStandaloneDisplay } from "@/lib/pwa-install";
 
 type Novi = {
@@ -69,6 +69,20 @@ function ProfileInner() {
   const [pushError, setPushError] = useState<string | null>(null);
   const [pushPermission, setPushPermission] = useState<string | null>(() => (typeof window !== "undefined" && "Notification" in window ? Notification.permission : null));
   const [pushNeedsHomeScreen] = useState(() => typeof window !== "undefined" && isAppleMobile(navigator.userAgent) && !isStandaloneDisplay());
+  // 這台裝置本機有沒有訂閱（null = 查不到）。舊版只看帳號在所有裝置的
+  // 訂閱總數，別台開過就顯示「已開啟」，這台其實收不到通知。
+  const [pushThisDevice, setPushThisDevice] = useState<boolean | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () => {
+      if ("Notification" in window) setPushPermission(Notification.permission);
+      void getThisDevicePushSubscribed().then((value) => { if (!cancelled) setPushThisDevice(value); });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { cancelled = true; window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
+  }, []);
 
   const profile = novi.data?.profile;
 
@@ -103,32 +117,29 @@ function ProfileInner() {
     }
   }
 
-  async function enablePush() {
+  function enablePush() {
     setPushError(null);
     setPushStep("正在開啟通知…");
-    try {
-      // 每一步都有逾時（見 lib/push-enable）：卡住會停下來講清楚，不會無限轉圈。
-      const config = push.data ?? await withTimeout(
-        apiGet<{ configured: boolean; publicKey: string; subscriptions: number }>("/push/config"),
-        10_000,
-        "讀取通知設定太久了。請確認網路正常，重新整理頁面再按一次。",
-      );
-      await enablePushNotifications({
-        configured: config.configured,
-        publicKey: config.publicKey,
-        saveSubscription: (subscription) => apiPost("/push/subscribe", subscription),
-        onStep: setPushStep,
-      });
+    // 點擊當下直接呼叫共用流程：先要權限、才讀伺服器設定。
+    // 先 await 網路請求會讓 Safari 的權限詢問視窗不跳出（見 lib/push-enable）。
+    enablePushNotifications({
+      cachedConfig: push.data,
+      loadConfig: () => apiGet<{ configured: boolean; publicKey: string; subscriptions: number }>("/push/config", { fresh: true }),
+      saveSubscription: (subscription) => apiPost("/push/subscribe", subscription),
+      onStep: setPushStep,
+    }).then(async () => {
       if ("Notification" in window) setPushPermission(Notification.permission);
+      setPushThisDevice(true);
       toast.push("success", "已開啟推播通知");
       await push.reload();
-    } catch (err) {
+    }).catch((err: unknown) => {
+      if ("Notification" in window) setPushPermission(Notification.permission);
       const message = describePushError(err);
       setPushError(message);
       toast.push("error", message);
-    } finally {
+    }).finally(() => {
       setPushStep(null);
-    }
+    });
   }
 
   // 詢問 AI 的額度（Wei 2026-12-12：用量機制只留詢問 AI）：這裡只列 ai_solution /
@@ -331,9 +342,9 @@ function ProfileInner() {
           {tab === "security" && (
           <div className="space-y-4">
           <Card title="🔔 推播通知" subtitle="開啟後，公告、簽到提醒與重要訊息會即時通知你" className="!border-2 !border-[#0e9f8a] bg-[#D9F2EE]">
-            <p className="text-sm font-bold text-[#0B3D36]">{push.data && !push.data.configured ? "伺服器尚未設定推播金鑰（VAPID），請通知管理員" : pushPermission === "denied" ? "⚠️ 這台裝置的通知權限被擋下了，要先到瀏覽器（或手機）設定改成「允許」" : pushNeedsHomeScreen ? "📱 iPhone／iPad 請先把 StudyNova 加入主畫面，再從主畫面圖示開啟才能開通知" : push.data && push.data.subscriptions > 0 ? `✅ 已開啟・${push.data.subscriptions} 個裝置已訂閱` : "尚未開啟・開啟後這台裝置就能收到通知"}</p>
+            <p className="text-sm font-bold text-[#0B3D36]">{push.data && !push.data.configured ? "伺服器推播設定還沒完成（VAPID 金鑰未設定或格式錯誤），請通知管理員" : push.error && !push.data ? `讀取通知設定失敗：${push.error}` : pushPermission === "denied" ? "⚠️ 這台裝置的通知權限被擋下了，要先到瀏覽器（或手機）設定改成「允許」，再回來按開啟" : pushNeedsHomeScreen ? "📱 iPhone／iPad 請先把 StudyNova 加入主畫面，再從主畫面圖示開啟才能開通知" : pushPermission === "granted" && pushThisDevice ? `✅ 這台裝置已開啟通知${push.data && push.data.subscriptions > 1 ? `・共 ${push.data.subscriptions} 個裝置已訂閱` : ""}` : pushPermission === "granted" ? "⚠️ 這台裝置已允許通知，但還沒完成訂閱，請按下面的按鈕完成開啟" : push.data && push.data.subscriptions > 0 ? `其他裝置已訂閱（${push.data.subscriptions} 個），這台裝置尚未開啟` : "尚未開啟・開啟後這台裝置就能收到通知"}</p>
             <Button size="lg" full className="mt-3 !bg-[#0B3D36] !text-base" loading={pushStep !== null} onClick={enablePush}>
-              {pushStep ?? "🔔 開啟通知"}
+              {pushStep ?? (pushPermission === "granted" && pushThisDevice ? "重新確認這台裝置的通知" : "🔔 開啟通知")}
             </Button>
             {pushError && <p role="alert" className="mt-3 rounded-xl border-2 border-[#e5484d] bg-white p-3 text-sm font-bold leading-6 text-[#7a2e25]">{pushError}</p>}
             <Button
@@ -343,8 +354,11 @@ function ProfileInner() {
               className="mt-2"
               onClick={async () => {
                 try {
-                  const res = await withTimeout(apiPost<{ sent: number }>("/push/test"), 15_000, "送出測試推播太久了。請確認網路正常再試一次。");
-                  toast.push(res.sent > 0 ? "success" : "info", res.sent > 0 ? `已送出 ${res.sent} 則測試推播` : "還沒有裝置訂閱通知，請先按上面的「開啟通知」");
+                  const res = await withTimeout(apiPost<{ sent: number; failed: number; configured: boolean }>("/push/test"), 15_000, "送出測試推播太久了。請確認網路正常再試一次。");
+                  if (!res.configured) toast.push("error", "伺服器推播設定還沒完成（VAPID 金鑰未設定或格式錯誤），請通知管理員");
+                  else if (res.sent > 0) toast.push("success", `已送出 ${res.sent} 則測試推播，請看這台裝置有沒有收到`);
+                  else if (res.failed > 0) toast.push("error", "測試推播送出失敗：訂閱可能已失效或伺服器金鑰配對錯誤。請先按上面的「開啟通知」重新訂閱；還是不行請把這段訊息截圖給管理員");
+                  else toast.push("info", "還沒有裝置訂閱通知，請先按上面的「開啟通知」");
                 } catch (err) {
                   toast.push("error", describePushError(err));
                 }

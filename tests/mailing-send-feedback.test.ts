@@ -159,7 +159,7 @@ describe("mailing page send-feedback wiring", () => {
   it("the send log is reachable from the status panel after refresh (not only from in-memory sendResult)", () => {
     expect(page).toContain("showLogsForBulk");
     expect(page).toContain("onClick={() => showLogsForBulk(bulkStatus.id)}");
-    expect(page).toContain("setLogQuery({ kind: \"mailing_bulk\", bulkId: id, recipient: \"\" })");
+    expect(page).toContain("setLogQuery({ kind: \"mailing_bulk\", origin: \"\", bulkId: id, recipient: \"\" })");
   });
 
   it("resume restarts tracking for the resumed task", () => {

@@ -171,18 +171,25 @@ describe("mailing template dedupe (static)", () => {
   const repoRoot = process.cwd();
   const schemaSrc = readFileSync(join(repoRoot, "src", "db", "schema", "mailing.ts"), "utf8");
   const migration0190 = readFileSync(join(repoRoot, "drizzle", "0190_mailing_default_template_unique.sql"), "utf8");
+  const migration0233 = readFileSync(join(repoRoot, "drizzle", "0233_mailing_campaign.sql"), "utf8");
   const dedupeSql = readFileSync(join(repoRoot, "drizzle", "mailing_dedupe_default_templates.sql"), "utf8");
   const pageSrc = readFileSync(join(repoRoot, "src", "app", "admin", "mailing", "page.tsx"), "utf8");
 
-  it("the 10 default scenarios agree across seed, schema, migration and dedupe SQL", () => {
+  it("the 11 default scenarios agree across seed, schema, migration and dedupe SQL", () => {
     const seeded = [...DEFAULT_TEMPLATES.map((t) => t.scenario)].sort();
     expect([...DEFAULT_MAILING_TEMPLATE_SCENARIOS].sort()).toEqual(seeded);
-    expect(seeded).toHaveLength(10);
+    expect(seeded).toHaveLength(11);
     for (const scenario of seeded) {
       expect(schemaSrc).toContain(`"${scenario}"`);
-      expect(migration0190).toContain(`'${scenario}'`);
+      // 原 10 個在 0190；redesign_announcement 是第 11 個，在 0233 更新索引。
+      if (scenario === "redesign_announcement") expect(migration0233).toContain(`'${scenario}'`);
+      else expect(migration0190).toContain(`'${scenario}'`);
       expect(dedupeSql).toContain(`'${scenario}'`);
     }
+    expect(migration0233).toContain("mailing_campaigns");
+    expect(migration0233).toContain("mailing_campaign_recipients");
+    expect(migration0233).toContain('REFERENCES "users"("id")');
+    expect(migration0233).not.toContain('REFERENCES "users"("user_id")');
   });
 
   it("the schema has a partial unique index on scenario (not a plain unique index)", () => {
@@ -274,13 +281,16 @@ describe("DEFAULT_TEMPLATES (formal library)", () => {
     festivalName: "農曆新年",
     maintenanceDate: "2026-12-16",
     maintenanceWindow: "凌晨 2:00–4:00（台北時間）",
+    experienceLink: "https://study-nova-psi.vercel.app/experience/claim?preview=1",
+    experienceCode: "SN-PRO-TESTONLY",
+    claimDeadline: "請在 2027-01-12 前領取，逾期連結失效。",
   };
 
-  it("has 10 templates with unique scenarios", () => {
-    expect(DEFAULT_TEMPLATES).toHaveLength(10);
+  it("has 11 templates with unique scenarios", () => {
+    expect(DEFAULT_TEMPLATES).toHaveLength(11);
     const scenarios = DEFAULT_TEMPLATES.map((t) => t.scenario);
-    expect(new Set(scenarios).size).toBe(10);
-    for (const scenario of ["inactivity_warning", "welcome", "new_paper", "exam_reminder", "pro_notice", "study_reminder", "maintenance", "festival", "nova_reward", "invite_friends"]) {
+    expect(new Set(scenarios).size).toBe(11);
+    for (const scenario of ["inactivity_warning", "welcome", "new_paper", "exam_reminder", "pro_notice", "study_reminder", "maintenance", "festival", "nova_reward", "invite_friends", "redesign_announcement"]) {
       expect(scenarios).toContain(scenario);
     }
   });
@@ -786,18 +796,18 @@ describeScratch("resolveMailingRecipients (scratch Postgres)", () => {
     }
   });
 
-  it("ensureDefaultTemplates: inserts the 10 defaults, never duplicates, upgrades only the untouched old inactivity template", async () => {
+  it("ensureDefaultTemplates: inserts the 11 defaults, never duplicates, upgrades only the untouched old inactivity template", async () => {
     const scenarios = DEFAULT_TEMPLATES.map((t) => t.scenario);
     // 從乾淨狀態開始（只清預設情境的範本，不動管理員自訂的）。
     await db.delete(mailingTemplates).where(inArray(mailingTemplates.scenario, scenarios));
     try {
       await ensureDefaultTemplates();
       let rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, scenarios));
-      expect(rows).toHaveLength(10);
+      expect(rows).toHaveLength(11);
       // 再跑一次也不重複
       await ensureDefaultTemplates();
       rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, scenarios));
-      expect(rows).toHaveLength(10);
+      expect(rows).toHaveLength(11);
       // 舊版大聲提醒（HTML 版）會被升級成正式版
       const current = DEFAULT_TEMPLATES.find((t) => t.scenario === "inactivity_warning")!;
       await db.delete(mailingTemplates).where(eq(mailingTemplates.scenario, "inactivity_warning"));
@@ -812,7 +822,7 @@ describeScratch("resolveMailingRecipients (scratch Postgres)", () => {
       const kept = (await db.select().from(mailingTemplates).where(eq(mailingTemplates.scenario, "inactivity_warning")))[0];
       expect(kept.body).toBe("<p>管理員自訂內文</p>");
       rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, scenarios));
-      expect(rows).toHaveLength(10);
+      expect(rows).toHaveLength(11);
     } finally {
       await db.delete(mailingTemplates).where(inArray(mailingTemplates.scenario, scenarios));
     }
@@ -890,11 +900,11 @@ describeScratch("resolveMailingRecipients (scratch Postgres)", () => {
     try {
       await Promise.all(Array.from({ length: 5 }, () => ensureDefaultTemplates()));
       let rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, [...DEFAULT_MAILING_TEMPLATE_SCENARIOS]));
-      expect(rows).toHaveLength(10);
+      expect(rows).toHaveLength(11);
       expect(new Set(rows.map((r) => r.scenario)).size).toBe(10);
       await ensureDefaultTemplates();
       rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, [...DEFAULT_MAILING_TEMPLATE_SCENARIOS]));
-      expect(rows).toHaveLength(10);
+      expect(rows).toHaveLength(11);
     } finally {
       await cleanTemplateTestRows();
     }
@@ -1016,7 +1026,7 @@ describeScratch("resolveMailingRecipients (scratch Postgres)", () => {
     try {
       await ensureDefaultTemplates();
       const rows = await db.select().from(mailingTemplates).where(inArray(mailingTemplates.scenario, [...DEFAULT_MAILING_TEMPLATE_SCENARIOS]));
-      expect(rows).toHaveLength(10);
+      expect(rows).toHaveLength(11);
       expect(new Set(rows.map((r) => r.scenario)).size).toBe(10);
     } finally {
       await cleanTemplateTestRows();

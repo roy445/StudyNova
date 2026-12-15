@@ -24,10 +24,12 @@ import { fetchAvatarDisplay } from "../avatar-display";
 import { syncOnboardingMemory } from "../novi-memory";
 import { notify, resolveAudience } from "../notify";
 import { appBaseUrl, sendPasswordResetEmail } from "../email";
+import { handleLoginAfterDeletionWarning } from "../deletion-flow";
 import { invalidatePasswordResetCodes, issuePasswordResetCode, resetPasswordWithCode } from "../password-reset-code";
 import { checkDisplayName } from "../name-moderation";
 import { getRegistrationControl } from "../registration";
 import { handleReferralRegistration, maybeQualifyReferral } from "../referrals";
+import { recordCampaignLogin } from "../mailing-campaign";
 import { resendPendingRegistration, startPendingRegistration, verifyPendingRegistrationCode } from "../email-verification";
 import { deleteObject, objectOwner, putObject, readObject } from "@/server/storage";
 
@@ -284,6 +286,8 @@ export const routes: RouteDef[] = [
 
       await ensureUserEconomy(user.userId);
       const firstLogin = !user.lastLoginAt;
+      /* 待刪除流程中回來登入 → 取消案件、移出清單、通知管理員（不擋登入）。 */
+      await handleLoginAfterDeletionWarning(user);
       await db.update(users).set({ lastLoginAt: new Date(), inactiveReminderCount: 0, inactiveFirstNotifiedAt: null, inactiveSecondNotifiedAt: null, deletionScheduledAt: null, updatedAt: new Date() }).where(eq(users.userId, user.userId));
       await clearLoginFailures(identifier);
       await createSession(user.userId, { ip: ctx.ip, userAgent: ctx.req.headers.get("user-agent") ?? "" });
@@ -292,6 +296,8 @@ export const routes: RouteDef[] = [
       // inviter reward. Fire-and-forget — a failure here must never delay
       // or fail the login; it retries on the next login.
       void maybeQualifyReferral(user.userId).catch(() => undefined);
+      // 大改版活動成效：寄信後追蹤期內的登入（fire-and-forget，失敗不影響登入）。
+      void recordCampaignLogin(user.userId).catch(() => undefined);
       return { userId: user.userId, novaId: user.novaId, displayName: user.displayName, role: user.role, onboarded: user.onboarded, firstLogin };
     },
   }),
@@ -331,6 +337,8 @@ export const routes: RouteDef[] = [
       }
       if (!isAdminRole(user.role)) throw forbidden("此入口只允許管理員使用");
       if (user.status !== "active") throw fail("AUTH_ACCOUNT_BLOCKED", { message: "此管理員帳號目前無法登入。" });
+      /* 待刪除流程中回來登入 → 取消案件、移出清單、通知管理員（不擋登入）。 */
+      await handleLoginAfterDeletionWarning(user);
       await db.update(users).set({ lastLoginAt: new Date(), inactiveReminderCount: 0, inactiveFirstNotifiedAt: null, inactiveSecondNotifiedAt: null, deletionScheduledAt: null, updatedAt: new Date() }).where(eq(users.userId, user.userId));
       await clearLoginFailures(identifier);
       await createSession(user.userId, { ip: ctx.ip, userAgent: ctx.req.headers.get("user-agent") ?? "" });

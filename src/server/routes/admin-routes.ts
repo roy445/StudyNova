@@ -85,7 +85,10 @@ import { analysisPrompt, qualityGate } from "../question-analysis";
 import { getAiPolicy, policyInstructions } from "../ai-policy";
 import { checkDisplayName } from "../name-moderation";
 import { getRegistrationControl } from "../registration";
+import { cancelDeletionCase, deleteDeletionCaseUser, deletionCaseBlockReason, listDeletionCases, sendDeletionWarning, sendPreDeleteNotice } from "../deletion-flow";
 import { assertNoDefaultTemplate, ensureDefaultTemplates, generateTemplatePreview, getMailingOverview, isDefaultTemplateConflict, listInactiveUsers, listMailingTemplates, recordManualReminder, resolveMailingRecipients, startMailingBulkSend } from "../mailing";
+import { createMailingCampaign, exportCampaignCsv, experienceClaimDeadlineText, getCampaignStats, listMailingCampaigns, validateExperienceLink } from "../mailing-campaign";
+import { DEFAULT_TRACKING_WINDOW_DAYS, REDESIGN_SCENARIO } from "@/lib/redesign-campaign";
 import { getPkConfig, normalizePkConfig } from "../pk-config";
 import { deletePendingRegistration, listPendingRegistrationsForAdmin, sendPendingRegistrationReminders } from "../email-verification";
 import { finishPkMatch } from "./pk-routes";
@@ -309,7 +312,7 @@ export const routes: RouteDef[] = [
     auth: "admin",
     handler: async (ctx) => {
       const admin = ctx.requireUser();
-      const body = await ctx.json(z.object({ kind: z.enum(["password_reset", "appeal", "reactivate", "pro_reward", "nova_reward", "tester_approved", "tester_rejected"]), email: z.string().email().optional(), value: z.number().int().min(1).max(3650).optional(), expiresMinutes: z.number().int().min(10).max(10080).default(60), reason: z.string().max(300).optional(), baseUrl: z.string().url().optional() }));
+      const body = await ctx.json(z.object({ kind: z.enum(["password_reset", "appeal", "reactivate", "pro_reward", "nova_reward", "tester_approved", "tester_rejected"]), email: z.string().email().optional(), value: z.number().int().min(1).max(3650).optional(), expiresMinutes: z.number().int().min(10).max(129600).default(60), maxRedemptions: z.number().int().min(1).max(100000).default(1), reason: z.string().max(300).optional(), baseUrl: z.string().url().optional() }));
       const origin = body.baseUrl ?? new URL(ctx.req.url).origin;
       if (body.kind === "tester_approved" || body.kind === "tester_rejected") {
         if (!body.email) throw badRequest("測試員資格連結需要申請者 Email");
@@ -340,7 +343,9 @@ export const routes: RouteDef[] = [
       if (body.kind === "appeal") { const link = `${origin}/login?appeal=1`; return { kind: body.kind, link, label: "帳號申訴入口", customerMessage: accountLinkCopy({ kind: body.kind, link, reason: body.reason }) }; }
       if (body.kind === "reactivate") { const link = `${origin}/login`; return { kind: body.kind, link, label: "帳號重新啟動入口", customerMessage: accountLinkCopy({ kind: body.kind, link, reason: body.reason }) }; }
       const code = `SN-${body.kind === "pro_reward" ? "PRO" : "NOVA"}-${randomToken(8).toUpperCase()}`;
-      const coupon = await db.insert(coupons).values({ code, kind: body.kind === "pro_reward" ? "pro" : "nova", value: body.value ?? (body.kind === "pro_reward" ? 30 : 100), maxRedemptions: 1, endsAt: new Date(Date.now() + body.expiresMinutes * 60_000), createdBy: admin.userId }).returning({ id: coupons.id, code: coupons.code, endsAt: coupons.endsAt, value: coupons.value });
+      /* maxRedemptions 預設 1（單人獎勵）；大改版全員信的體驗連結要填
+         至少等於收件人數，寄送前 validateExperienceLink 會再擋一次。 */
+      const coupon = await db.insert(coupons).values({ code, kind: body.kind === "pro_reward" ? "pro" : "nova", value: body.value ?? (body.kind === "pro_reward" ? 30 : 100), maxRedemptions: body.maxRedemptions, endsAt: new Date(Date.now() + body.expiresMinutes * 60_000), createdBy: admin.userId }).returning({ id: coupons.id, code: coupons.code, endsAt: coupons.endsAt, value: coupons.value });
       await adminLog({ actorId: admin.userId, action: `action-link.${body.kind}`, targetType: "coupon", targetId: coupon[0].id, reason: "管理員連結中心", after: coupon[0], ip: ctx.ip });
       const link = `${origin}/profile?tab=pro&coupon=${encodeURIComponent(code)}`;
       await recordGeneratedLink({ actorId: admin.userId, kind: body.kind, targetType: "coupon", targetId: coupon[0].id, recipient: body.email ?? "", url: link, code, value: coupon[0].value, expiresAt: coupon[0].endsAt, reason: body.reason ?? "管理員連結中心", metadata: { source: "action-links", emailProvided: Boolean(body.email) } });
@@ -563,6 +568,8 @@ export const routes: RouteDef[] = [
             }
             case "delete_account": {
               if (before.userId === admin.userId) throw fail("ADMIN_TARGET_PROTECTED", { message: "不能刪除目前登入中的管理員帳號" });
+              const deletionBlock = await deletionCaseBlockReason(userId);
+              if (deletionBlock) throw badRequest(deletionBlock);
               const administrators = await db.select({ userId: users.userId }).from(users).where(or(eq(users.role, "admin"), eq(users.role, "owner")));
               for (const administrator of administrators) {
                 await notify({ userId: administrator.userId, kind: "security", title: "管理員刪除帳號通知", body: `管理員 ${admin.displayName} 已刪除帳號 ${before.displayName}（${before.email}）。原因：${body.reason}`, link: "/admin", dedupeKey: `account-delete:${userId}:${administrator.userId}:${Date.now()}` });
@@ -1040,7 +1047,7 @@ export const routes: RouteDef[] = [
         for (const userId of targets) {
           const target = (await db.select({ email: users.email, displayName: users.displayName }).from(users).where(eq(users.userId, userId)).limit(1))[0];
           if (!target?.email) continue;
-          const result = await sendAccountEmail(target.email, systemAnnouncementEmailTemplate({ displayName: target.displayName, title: body.title, body: body.body, link: body.link, category: body.category, tags: body.tags }));
+          const result = await sendAccountEmail(target.email, systemAnnouncementEmailTemplate({ displayName: target.displayName, title: body.title, body: body.body, link: body.link, category: body.category, tags: body.tags }), { actorId: admin.userId, kind: "announcement_email", origin: "manual", displayName: target.displayName, metadata: { announcementId: rows[0].id, userId } });
           if (result.sent) emailSent += 1;
         }
       }
@@ -2046,7 +2053,7 @@ export const routes: RouteDef[] = [
         const link = `${body.baseUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://study-nova-psi.vercel.app"}/login`;
         const message = accountEmailTemplate({ kind: "reactivate", displayName: target?.displayName ?? "StudyNova 使用者", link, note: body.adminNote });
         await recordGeneratedLink({ actorId: admin.userId, kind: "reactivate", targetType: "account_appeal", targetId: appeal.id, recipient: appeal.contactEmail, url: link, reason: body.adminNote ?? "申訴審核通過", metadata: { source: "account-appeal" } });
-        const email = body.sendEmail ? await sendAccountEmail(appeal.contactEmail, message, { actorId: admin.userId, kind: "account_reactivate", displayName: target?.displayName, metadata: { appealId: appeal.id } }) : { sent: false, configured: smtpConfigured(), reason: "未要求寄信" };
+        const email = body.sendEmail ? await sendAccountEmail(appeal.contactEmail, message, { actorId: admin.userId, kind: "account_reactivate", origin: "manual", displayName: target?.displayName, metadata: { appealId: appeal.id } }) : { sent: false, configured: smtpConfigured(), reason: "未要求寄信" };
         return { appealId: appeal.id, status: body.status, email, customerMessage: message.text, subject: message.subject };
       }
       return { appealId: appeal.id, status: body.status, email: { sent: false, configured: smtpConfigured(), reason: "未解封" } };
@@ -2061,13 +2068,13 @@ export const routes: RouteDef[] = [
       const body = await ctx.json(z.object({ to: z.string().email(), displayName: z.string().min(1).max(80), kind: z.enum(["reactivate", "password_reset", "pro_reward", "inactivity_warning"]), link: z.string().url().optional(), expiresText: z.string().max(120).optional(), note: z.string().max(1000).optional() }));
       if (!body.link && body.kind !== "inactivity_warning") throw badRequest("此類型通知信需要登入或操作連結");
       const message = accountEmailTemplate({ ...body, link: body.link ?? `${new URL(ctx.req.url).origin}/login` });
-      const result = await sendAccountEmail(body.to, message, { actorId: ctx.requireUser().userId, kind: body.kind, displayName: body.displayName, metadata: { source: "account-emails", link: body.link, note: body.note ?? "" } });
+      const result = await sendAccountEmail(body.to, message, { actorId: ctx.requireUser().userId, kind: body.kind, origin: "manual", displayName: body.displayName, metadata: { source: "account-emails", link: body.link, note: body.note ?? "" } });
       // 單封不活躍提醒信寄出成功時，順手寫手動提醒紀錄（重設 7 天寬限期、
       // 次數 +1、清除舊自動排程殘留）。寄送失敗不寫；寫入失敗不影響回應。
       if (body.kind === "inactivity_warning" && result.sent) {
         try {
           const target = (await db.select({ userId: users.userId }).from(users).where(eq(users.email, body.to)).limit(1))[0];
-          if (target) await recordManualReminder(target.userId);
+          if (target) await recordManualReminder(target.userId, new Date(), ctx.requireUser().userId);
         } catch (error) {
           console.error("[account-emails] failed to record manual reminder", { to: body.to, error });
         }
@@ -2085,6 +2092,7 @@ export const routes: RouteDef[] = [
       const kind = (ctx.query.get("kind") ?? "").trim();
       const mailingBulkSendId = (ctx.query.get("mailingBulkSendId") ?? "").trim();
       const recipient = (ctx.query.get("recipient") ?? "").trim();
+      const origin = (ctx.query.get("origin") ?? "").trim();
       const [links, emails] = await Promise.all([
         db.select().from(linkGenerationLogs).orderBy(desc(linkGenerationLogs.createdAt)).limit(limit),
         db
@@ -2095,6 +2103,7 @@ export const routes: RouteDef[] = [
               kind ? eq(emailMessageLogs.kind, kind) : undefined,
               mailingBulkSendId ? sql`${emailMessageLogs.metadata}->>'mailingBulkSendId' = ${mailingBulkSendId}` : undefined,
               recipient ? ilike(emailMessageLogs.recipient, `%${recipient}%`) : undefined,
+              origin ? eq(emailMessageLogs.origin, origin) : undefined,
             ),
           )
           .orderBy(desc(emailMessageLogs.createdAt))
@@ -2102,6 +2111,50 @@ export const routes: RouteDef[] = [
       ]);
       return { links, emails, generatedAt: new Date().toISOString() };
     },
+  }),
+
+  /* ------------------------------------------- 待刪除清單（手動刪除） */
+  route({
+    method: "GET",
+    path: "/admin/mailing/deletion-cases",
+    auth: "admin",
+    handler: async () => listDeletionCases(),
+  }),
+
+  route({
+    method: "POST",
+    path: "/admin/mailing/deletion-cases/:id/warning",
+    auth: "admin",
+    handler: async (ctx) => sendDeletionWarning(ctx.params.id, ctx.requireUser().userId),
+  }),
+
+  route({
+    method: "POST",
+    path: "/admin/mailing/deletion-cases/:id/pre-delete-notice",
+    auth: "admin",
+    handler: async (ctx) => {
+      const body = await ctx.json(z.object({ reason: z.string().max(300).optional() })).catch(() => ({ reason: undefined }));
+      return sendPreDeleteNotice(ctx.params.id, ctx.requireUser().userId, body.reason);
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/admin/mailing/deletion-cases/:id/delete",
+    auth: "admin",
+    handler: async (ctx) => {
+      const admin = ctx.requireUser();
+      const body = await ctx.json(z.object({ reason: z.string().max(300).optional(), confirm: z.literal(true) }));
+      void body.confirm;
+      return deleteDeletionCaseUser(ctx.params.id, admin, body.reason);
+    },
+  }),
+
+  route({
+    method: "POST",
+    path: "/admin/mailing/deletion-cases/:id/cancel",
+    auth: "admin",
+    handler: async (ctx) => cancelDeletionCase(ctx.params.id, ctx.requireUser().userId),
   }),
 
   /* ------------------------------------------------- mailing center */
@@ -2232,6 +2285,12 @@ export const routes: RouteDef[] = [
           userIds: z.array(z.string().uuid()).max(500).default([]),
           variables: z.record(z.string(), z.string()).default({}),
           sendAt: z.string().datetime().optional(),
+          // 大改版全員信專用：Wei 自己產生的體驗連結（必填）、領取截止（選填）、
+          // 成效追蹤天數、是否測試寄送（測試活動在成效清單會標示）。
+          experienceLink: z.string().max(500).optional(),
+          claimExpiresAt: z.string().datetime().optional(),
+          trackingWindowDays: z.number().int().min(1).max(180).optional(),
+          isTest: z.boolean().default(false),
           confirm: z.boolean(),
         }),
       );
@@ -2240,6 +2299,41 @@ export const routes: RouteDef[] = [
       const template = (await db.select().from(mailingTemplates).where(eq(mailingTemplates.id, body.templateId)).limit(1))[0];
       if (!template) throw notFound("找不到範本");
       const sendAt = body.sendAt ? new Date(body.sendAt) : null;
+      /* 大改版全員信：沒有 Wei 產生的體驗連結、或連結領不到 30 天／
+         可領次數不夠收件人，一律擋下不寄。驗證通過才建立活動紀錄，
+         之後開信／點擊／登入／領取都記在這筆活動下。 */
+      let campaignId: string | null = null;
+      let experienceWarnings: string[] = [];
+      let variables = body.variables;
+      let onBulkSendCreated: ((input: { bulkSendId: string; recipients: Array<{ id: string; email: string }> }) => Promise<void>) | undefined;
+      if (template.scenario === REDESIGN_SCENARIO) {
+        if (!body.experienceLink?.trim()) throw badRequest("大改版全員信需要先貼上你產生的 30 天 PRO 體驗連結，沒有連結不能寄。");
+        const claimExpiresAt = body.claimExpiresAt ? new Date(body.claimExpiresAt) : null;
+        const { profiles } = await resolveMailingRecipients({ audience: body.audience, audienceIds: body.audienceIds, userIds: body.userIds });
+        if (!profiles.length) throw badRequest("沒有收件人");
+        const validated = await validateExperienceLink({ experienceLink: body.experienceLink, recipientCount: profiles.length, claimExpiresAt });
+        experienceWarnings = validated.warnings;
+        variables = {
+          ...body.variables,
+          experienceCode: validated.code,
+          claimDeadline: experienceClaimDeadlineText({ claimExpiresAt, couponExpiresAt: validated.couponExpiresAt }),
+        };
+        onBulkSendCreated = async ({ bulkSendId, recipients }) => {
+          const campaign = await createMailingCampaign({
+            bulkSendId,
+            templateId: template.id,
+            scenario: template.scenario,
+            couponId: validated.couponId,
+            code: validated.code,
+            claimExpiresAt,
+            trackingWindowDays: body.trackingWindowDays ?? DEFAULT_TRACKING_WINDOW_DAYS,
+            isTest: body.isTest,
+            createdBy: admin.userId,
+            recipients: recipients.map((r) => ({ userId: r.id, email: r.email })),
+          });
+          campaignId = campaign.id;
+        };
+      }
       const started = await startMailingBulkSend({
         adminId: admin.userId,
         channel: "email",
@@ -2250,12 +2344,13 @@ export const routes: RouteDef[] = [
         audience: body.audience,
         audienceIds: body.audienceIds,
         userIds: body.userIds,
-        variables: body.variables,
+        variables,
         sendAt,
+        onBulkSendCreated,
         enqueue: (job) => queue().enqueue(job),
       });
-      await adminLog({ actorId: admin.userId, action: "mailing.send_email", targetType: "mailing_bulk_send", targetId: started.bulkSendId, after: { templateId: template.id, scenario: template.scenario, total: started.total, sendAt: sendAt?.toISOString() ?? null }, ip: ctx.ip });
-      return { bulkSendId: started.bulkSendId, queued: started.queued, total: started.total, capped: started.capped, status: started.status, message: `已排入寄送佇列，共 ${started.total} 位收件人` };
+      await adminLog({ actorId: admin.userId, action: "mailing.send_email", targetType: "mailing_bulk_send", targetId: started.bulkSendId, after: { templateId: template.id, scenario: template.scenario, total: started.total, sendAt: sendAt?.toISOString() ?? null, campaignId, isTest: body.isTest }, ip: ctx.ip });
+      return { bulkSendId: started.bulkSendId, campaignId, warnings: experienceWarnings, queued: started.queued, total: started.total, capped: started.capped, status: started.status, message: `已排入寄送佇列，共 ${started.total} 位收件人` };
     },
   }),
 
@@ -2317,7 +2412,7 @@ export const routes: RouteDef[] = [
       const body = await ctx.json(
         z.object({
           name: z.string().min(1).max(80),
-          scenario: z.enum(["inactivity_warning", "general", "announcement", "custom"]),
+          scenario: z.enum(["inactivity_warning", "general", "announcement", "custom", "redesign_announcement"]),
           subject: z.string().max(200).default(""),
           body: z.string().max(10000).default(""),
           variables: z.array(z.string().max(60)).max(50).default([]),
@@ -2348,7 +2443,7 @@ export const routes: RouteDef[] = [
       const body = await ctx.json(
         z.object({
           name: z.string().min(1).max(80).optional(),
-          scenario: z.enum(["inactivity_warning", "general", "announcement", "custom"]).optional(),
+          scenario: z.enum(["inactivity_warning", "general", "announcement", "custom", "redesign_announcement"]).optional(),
           subject: z.string().max(200).optional(),
           body: z.string().max(10000).optional(),
           variables: z.array(z.string().max(60)).max(50).optional(),
@@ -2448,6 +2543,85 @@ export const routes: RouteDef[] = [
       });
       await adminLog({ actorId: admin.userId, action: "mailing.bulk_send.resume", targetType: "mailing_bulk_send", targetId: row.id, after: { status: row.status, sent: row.sent }, ip: ctx.ip });
       return { bulkSendId: row.id, queued, total: row.total, status: row.status };
+    },
+  }),
+
+
+  /* ------------------------------------------- 大改版活動成效 */
+  route({
+    method: "POST",
+    path: "/admin/mailing/campaigns/validate-experience",
+    auth: "admin",
+    handler: async (ctx) => {
+      const body = await ctx.json(
+        z.object({
+          experienceLink: z.string().min(1).max(500),
+          recipientCount: z.number().int().min(0).max(100000).optional(),
+          claimExpiresAt: z.string().datetime().optional(),
+        }),
+      );
+      const validated = await validateExperienceLink({
+        experienceLink: body.experienceLink,
+        recipientCount: body.recipientCount,
+        claimExpiresAt: body.claimExpiresAt ? new Date(body.claimExpiresAt) : null,
+      });
+      return {
+        ok: true,
+        code: validated.code,
+        claimDays: validated.claimDays,
+        remainingRedemptions: validated.remainingRedemptions,
+        couponExpiresAt: validated.couponExpiresAt?.toISOString() ?? null,
+        warnings: validated.warnings,
+        message: `連結可用：PRO ${validated.claimDays} 天，還可領 ${validated.remainingRedemptions} 次${validated.couponExpiresAt ? `，兌換碼到期 ${validated.couponExpiresAt.toISOString().slice(0, 10)}` : "，兌換碼未設到期日"}。`,
+      };
+    },
+  }),
+
+  route({
+    method: "GET",
+    path: "/admin/mailing/campaigns",
+    auth: "admin",
+    handler: async () => {
+      const items = await listMailingCampaigns(20);
+      return {
+        campaigns: items.map(({ campaign, totals }) => ({
+          id: campaign.id,
+          bulkSendId: campaign.bulkSendId,
+          scenario: campaign.scenario,
+          claimDays: campaign.claimDays,
+          linkExpiresAt: campaign.linkExpiresAt?.toISOString() ?? null,
+          trackingWindowDays: campaign.trackingWindowDays,
+          isTest: campaign.isTest,
+          createdAt: campaign.createdAt.toISOString(),
+          totals,
+        })),
+      };
+    },
+  }),
+
+  route({
+    method: "GET",
+    path: "/admin/mailing/campaigns/:id/stats",
+    auth: "admin",
+    handler: async (ctx) => {
+      const page = Math.max(1, Number(ctx.query.get("page") ?? 1) || 1);
+      const pageSize = Math.min(200, Math.max(10, Number(ctx.query.get("pageSize") ?? 50) || 50));
+      return getCampaignStats(ctx.params.id, { page, pageSize });
+    },
+  }),
+
+  route({
+    method: "GET",
+    path: "/admin/mailing/campaigns/:id/export.csv",
+    auth: "admin",
+    handler: async (ctx) => {
+      const csv = await exportCampaignCsv(ctx.params.id);
+      return new Response(csv, {
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": `attachment; filename="studynova-campaign-${ctx.params.id.slice(0, 8)}.csv"`,
+        },
+      });
     },
   }),
 

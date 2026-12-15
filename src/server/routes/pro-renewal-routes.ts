@@ -85,7 +85,7 @@ export const routes: RouteDef[] = [
     // body can never differ. The real send status is returned as-is; a
     // failure (e.g. SMTP not configured) is never reported as sent.
     const message = proRenewalLetterEmailTemplate({ displayName: target.displayName, letter: body.letter });
-    const result = await sendAccountEmail(target.email, message, { actorId: admin.userId, kind: "pro_renewal_letter", displayName: target.displayName, metadata: { userId: target.userId } });
+    const result = await sendAccountEmail(target.email, message, { actorId: admin.userId, kind: "pro_renewal_letter", origin: "manual", displayName: target.displayName, metadata: { userId: target.userId } });
     await adminLog({ actorId: admin.userId, action: "membership.renewal_letter.send", targetType: "user", targetId: target.userId, reason: `寄送 Nova Pro 續約信件給 ${target.displayName}（${target.email}）`, after: { sent: result.sent, configured: result.configured, subject: message.subject }, ip: ctx.ip });
     return { ...result, subject: message.subject };
   }}),

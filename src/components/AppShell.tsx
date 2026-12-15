@@ -23,7 +23,8 @@ import { useExamModeFlag } from "@/components/exam-mode";
 import GiftRain from "@/components/GiftRain";
 import type { MaintenanceState } from "@/server/maintenance";
 import { PRO_RIGHTS } from "@/lib/pro-rights";
-import { describePushError, enablePushNotifications, withTimeout } from "@/lib/push-enable";
+import { describePushError, enablePushNotifications } from "@/lib/push-enable";
+import NotificationReminderPopup from "@/components/NotificationReminderPopup";
 
 export type ShellUser = {
   userId: string;
@@ -98,7 +99,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   // waits for first paint / idle — the page itself never waits
   // on any of it. shellReady flips once, shortly after entry.
   const [shellReady, setShellReady] = useState(false);
-  const [notificationPromptStage, setNotificationPromptStage] = useState<0 | 1 | 2 | 3 | null>(null);
   const [inAppBrowser] = useState(() => typeof navigator !== "undefined" && /FBAN|FBAV|Instagram|Line\/|Twitter|MicroMessenger|; wv\)|WebView/i.test(navigator.userAgent || ""));
   const [androidDevice] = useState(() => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || ""));
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
@@ -315,15 +315,9 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       localStorage.setItem("sn-visit-count", String(visits));
     } catch { /* private mode: treat as a first visit */ }
     const guideTimer = !newAccountPending && !standalone && visits >= 2 && !localStorage.getItem("sn-install-guide-seen") ? window.setTimeout(() => setInstallGuideOpen(true), 5_000) : undefined;
-    // New-account notification prompt: same idea — after a real delay,
-    // never 240ms into the first entry.
-    const notificationTimer = newAccountPending ? window.setTimeout(() => {
-      sessionStorage.removeItem("sn-new-account-notification-pending");
-      if ("Notification" in window && Notification.permission !== "granted") setNotificationPromptStage(0);
-    }, 10_000) : undefined;
     const onInstall = (event: Event) => { event.preventDefault(); setInstallPrompt(event as InstallPromptEvent); };
     window.addEventListener("beforeinstallprompt", onInstall);
-    return () => { if (guideTimer) window.clearTimeout(guideTimer); if (notificationTimer) window.clearTimeout(notificationTimer); cancelIdle?.(); window.removeEventListener("beforeinstallprompt", onInstall); window.removeEventListener("online", syncOfflineQueue); };
+    return () => { if (guideTimer) window.clearTimeout(guideTimer); cancelIdle?.(); window.removeEventListener("beforeinstallprompt", onInstall); window.removeEventListener("online", syncOfflineQueue); };
   }, []);
 
 
@@ -481,25 +475,19 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     }
   }, [redeemCode, toast]);
 
-  async function enablePush(): Promise<boolean> {
-    try {
-      // 共用有逾時的流程（lib/push-enable）：卡住會停下來講清楚，不無限轉圈。
-      const config = await withTimeout(
-        apiGet<{ configured: boolean; publicKey: string }>("/push/config"),
-        10_000,
-        "讀取通知設定太久了。請確認網路正常，重新整理頁面再按一次。",
-      );
-      await enablePushNotifications({
-        configured: config.configured,
-        publicKey: config.publicKey,
-        saveSubscription: (subscription) => apiPost("/push/subscribe", subscription),
-      });
-      toast.push("success", "PWA 推播已啟用；新的學習提醒會通知你");
+  function enablePush(): Promise<boolean> {
+    // 點擊當下直接呼叫共用流程：先要權限、才讀伺服器設定。
+    // 先 await 網路請求會讓 Safari 的權限詢問視窗不跳出（見 lib/push-enable）。
+    return enablePushNotifications({
+      loadConfig: () => apiGet<{ configured: boolean; publicKey: string }>("/push/config", { fresh: true }),
+      saveSubscription: (subscription) => apiPost("/push/subscribe", subscription),
+    }).then(() => {
+      toast.push("success", "推播已啟用；新的學習提醒會通知你");
       return true;
-    } catch (error) {
+    }).catch((error: unknown) => {
       toast.push("error", describePushError(error));
       return false;
-    }
+    });
   }
   const unread = notif.data?.unread ?? 0;
   // Realtime Nova balance (Wei 2026-12-14): header chip updates the moment
@@ -880,14 +868,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
         </div>
       </Modal>
 
-      <Modal open={notificationPromptStage !== null} onClose={() => setNotificationPromptStage(null)} title={notificationPromptStage === 0 ? "要開啟 StudyNova 通知嗎？" : notificationPromptStage === 1 ? "😢 你確定嗎？" : notificationPromptStage === 2 ? "😠 你確定？" : "好吧，你贏了"}>
-        <div className="space-y-4 text-sm">
-          {notificationPromptStage === 0 && <><p className="leading-7 text-muted">開啟後可以收到段考提醒、每週小考、學習活動與 Novi 的重要通知。你也可以稍後在個人設定中開啟。</p><div className="flex gap-2"><Button full onClick={async () => { if (await enablePush()) setNotificationPromptStage(null); }}>開啟通知</Button><Button full variant="ghost" onClick={() => setNotificationPromptStage(1)}>不要</Button></div></>}
-          {notificationPromptStage === 1 && <><p className="text-center text-4xl" aria-hidden="true">😢</p><p className="text-center leading-7 text-muted">通知可以提醒你段考、學習活動和 Novi 訊息喔。你確定不要嗎？</p><div className="flex gap-2"><Button full onClick={async () => { if (await enablePush()) setNotificationPromptStage(null); }}>好啦，開啟通知</Button><Button full variant="ghost" onClick={() => setNotificationPromptStage(2)}>我還是不要</Button></div></>}
-          {notificationPromptStage === 2 && <><p className="text-center text-4xl" aria-hidden="true">😠</p><p className="text-center leading-7 text-muted">你確定？我不會再問一次囉！</p><div className="flex gap-2"><Button full onClick={async () => { if (await enablePush()) setNotificationPromptStage(null); }}>好啦，開啟通知</Button><Button full variant="ghost" onClick={() => setNotificationPromptStage(3)}>就是不要</Button></div></>}
-          {notificationPromptStage === 3 && <><p className="text-center text-4xl" aria-hidden="true">😮‍💨</p><p className="leading-7 text-muted">好吧，你贏了，不開就不開。<br />但是如果你隨時想通，都可以到個人設定去開啟喔。<span className="ml-1" aria-hidden="true">♥</span></p><div className="flex gap-2"><Link href="/profile?tab=profile" className="focus-ring flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[#7CC7E8] px-4 text-sm text-[#0B6FA4] hover:bg-[#E3F3FB]" onClick={() => setNotificationPromptStage(null)}>前往個人設定</Link><Button full variant="ghost" onClick={() => setNotificationPromptStage(null)}>我知道了</Button></div></>}
-        </div>
-      </Modal>
             {/* First-login PWA and notification guide */}
       <Modal open={installGuideOpen} onClose={() => { localStorage.setItem("sn-install-guide-seen", "1"); setInstallGuideOpen(false); }} title="先把 StudyNova 加到主畫面">
         <div className="space-y-3 text-sm">
@@ -941,6 +921,13 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           ))}
         </div>
       </Modal>
+
+      {/* 記得開啟提醒跳窗（Wei 2026-12-15）：考試中不出現，其他視窗開著時不疊。 */}
+      <NotificationReminderPopup
+        examMode={examMode}
+        pathname={pathname}
+        suppressed={Boolean(usageRules?.required) || installGuideOpen || notifOpen || searchOpen}
+      />
 
       {proClaims.data?.claims[0] && (
         <Modal open onClose={() => undefined} title={proClaims.data.claims[0].title}>

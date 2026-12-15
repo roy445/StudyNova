@@ -23,6 +23,7 @@ import { badRequest, conflict, fail, notFound } from "../core";
 import { allFeatureStates, exchangeNovaForPro, getCommerceAccess, grantLearningReward, grantMembership, grantNova, grantXp, isProUser, requireCommerceAccess } from "../economy";
 import { notify } from "../notify";
 import { adminCheckins, checkinStatus, doCheckin, taipeiToday } from "../checkin";
+import { markCampaignClaimedForCoupon } from "../mailing-campaign";
 
 export const routes: RouteDef[] = [
   route({
@@ -261,6 +262,8 @@ export const routes: RouteDef[] = [
         const { grantMembership } = await import("../economy");
         await grantMembership({ userId: user.userId, days: coupon.value, actorId: user.userId, reason: `優惠碼：${code}`, action: "extend" });
       }
+      // 若這組碼是大改版體驗碼，補上活動領取歸因（成效不漏記；失敗不影響兌換）。
+      void markCampaignClaimedForCoupon(coupon.id, user.userId).catch(() => undefined);
       await notify({ userId: user.userId, kind: "reward", title: "🎁 優惠碼兌換成功", body: `${code}：${coupon.kind === "pro" ? `Nova Pro ${coupon.value} 天` : `${coupon.value} ${coupon.kind.toUpperCase()}`}`, link: "/profile" });
       return { redeemed: true, kind: coupon.kind, value: coupon.value };
     },

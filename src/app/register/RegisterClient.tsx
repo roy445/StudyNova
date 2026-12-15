@@ -18,6 +18,9 @@ export default function RegisterClient({ maintenance }: { maintenance: Maintenan
   const searchParams = useSearchParams();
   const testerSignup = searchParams.get("tester") === "1";
   const refCode = (searchParams.get("ref") ?? "").trim();
+  // 大改版體驗領取：註冊完成後回到領取頁（只接受站內領取路徑，避免開放轉址）。
+  const requestedNext = searchParams.get("next") ?? "";
+  const safeNext = requestedNext.startsWith("/experience/claim?") ? requestedNext : null;
   const [inviterName, setInviterName] = useState<string | null>(null);
   const [inviteeBonus, setInviteeBonus] = useState(30);
   const toast = useToast();
@@ -332,8 +335,8 @@ export default function RegisterClient({ maintenance }: { maintenance: Maintenan
             </Button>
           </div>
 
-          <Button full size="lg" className="mt-3" onClick={() => router.replace(created.tester ? "/tester" : "/onboarding")}>
-            下一步：設定學習目標 →
+          <Button full size="lg" className="mt-3" onClick={() => router.replace(created.tester ? "/tester" : safeNext ?? "/onboarding")}>
+            {safeNext ? "下一步：領取 30 天 PRO 體驗 →" : "下一步：設定學習目標 →"}
           </Button>
         </div>
       </div>

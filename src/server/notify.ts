@@ -2,11 +2,28 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import webpush from "web-push";
 import { db } from "@/db";
 import { notifications, pushSubscriptions, users, memberships, groupMembers } from "@/db/schema";
+import { cleanVapidKey, vapidConfigValid } from "@/lib/vapid";
 
 let vapidReady = false;
 
+/**
+ * VAPID 是否真的可用：不只檢查「有沒有值」，還檢查格式
+ * （公鑰 65 bytes P-256 點、私鑰 32 bytes、subject 是 mailto:/https:）。
+ * 以前金鑰貼錯也回 configured: true，學生按下開啟才失敗，
+ * 測試推播還誤報成「還沒有裝置訂閱」。格式正確仍不保證公私鑰同對，
+ * 配對錯誤會在送出時以 401/403 出現在 [push] delivery failed log。
+ */
 export function pushConfigured(): boolean {
-  return Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+  return vapidConfigValid({
+    publicKey: process.env.VAPID_PUBLIC_KEY,
+    privateKey: process.env.VAPID_PRIVATE_KEY,
+    subject: process.env.VAPID_SUBJECT || "mailto:admin@studynova.ai",
+  });
+}
+
+/** 給 client 的 VAPID 公鑰（清掉貼上時常見的引號／空白）。 */
+export function vapidPublicKey(): string {
+  return cleanVapidKey(process.env.VAPID_PUBLIC_KEY);
 }
 
 function ensureVapid() {
@@ -14,8 +31,8 @@ function ensureVapid() {
   try {
     webpush.setVapidDetails(
       (process.env.VAPID_SUBJECT || "mailto:admin@studynova.ai").trim(),
-      process.env.VAPID_PUBLIC_KEY!.trim(),
-      process.env.VAPID_PRIVATE_KEY!.trim(),
+      cleanVapidKey(process.env.VAPID_PUBLIC_KEY),
+      cleanVapidKey(process.env.VAPID_PRIVATE_KEY),
     );
     vapidReady = true;
     return true;

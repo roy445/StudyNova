@@ -1,6 +1,7 @@
 import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  accountDeletionCases,
   DEFAULT_MAILING_TEMPLATE_SCENARIOS,
   defaultMailingTemplateScenarioCondition,
   emailMessageLogs,
@@ -14,6 +15,12 @@ import { addDaysStr, badRequest, notFound, todayStr } from "./core";
 import { getDbErrorInfo } from "./db-errors";
 import { appBaseUrl, brandedEmailShell, sendAccountEmail, smtpConfigured } from "./email";
 import { notify, notifyAdmins, pushConfigured, resolveAudience, type NotifyInput } from "./notify";
+import {
+  getCampaignForBulkSend,
+  markCampaignRecipientFailed,
+  markCampaignRecipientSent,
+  prepareCampaignRecipientLinks,
+} from "./mailing-campaign";
 
 /* ------------------------------------------------ 寄件專區（手動制） */
 /* 全部 mailing 業務邏輯：不活躍旗標、範本渲染、收件人解析、bulk-send 執行、
@@ -318,6 +325,41 @@ export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject:
     ].join(""),
     variables: ["name", "loginLink", "supportLink"],
   },
+  {
+    /* 大改版全員信（2026-12-15）：一次寄給全部註冊者。文案只寫目前真的
+       上線的功能；{{experienceLink}}／{{experienceCode}}／{{claimDeadline}}
+       由寄送時 Wei 貼上的體驗連結帶入（逐人追蹤連結由系統產生，
+       見 mailing-campaign.ts），範本本身不寫死任何兌換碼。 */
+    name: "大改版全員信（30 天 PRO 體驗）",
+    scenario: "redesign_announcement",
+    subject: "StudyNova 大改版了 — 謝謝您很早就加入，送您 30 天 PRO 體驗",
+    body: [
+      `<div style="background:#0B3D36;color:#fff;text-align:center;padding:26px 18px;border-radius:16px"><div style="font-size:13px;letter-spacing:3px;color:#7fe3cf;font-weight:700">STUDYNOVA 大改版</div><div style="font-size:28px;font-weight:800;line-height:1.4;margin-top:8px">高中英文題庫，全面升級</div><div style="font-size:14px;line-height:1.8;color:#d7f2ea;margin-top:8px">題庫、考試、單字、排行榜與個人頁都換了新樣子</div></div>`,
+      `<p style="${BODY_P}">{{name}}，您好：</p>`,
+      `<p style="${BODY_P}">謝謝您在 StudyNova 還很早期的時候就註冊加入。這段時間我們把網站大改版了一次，這封信把重要的改變一次整理給您；信的最後還有一份專門給早期註冊者的 <strong>30 天 PRO 會員體驗</strong>，記得領取。</p>`,
+      `<p style="font-size:18px;font-weight:800;color:#0B3D36;margin:24px 0 6px">一、題庫大雜燴：考卷都在同一個地方</p>`,
+      `<p style="${BODY_P}">段考考卷依年級、學期與第幾次段考整理；學測歷屆試題（111–115 年）與模擬考（依學年度與主辦單位分類）也都收進題庫大雜燴，另外還有獨立的聽力專區。找卷子不用再到處翻，進題庫就能開始刷題。</p>`,
+      `<p style="font-size:18px;font-weight:800;color:#0B3D36;margin:24px 0 6px">二、考試模式：更接近真的考試</p>`,
+      `<p style="${BODY_P}">開始作答前會先顯示注意事項；段考計時 60 分鐘、學測依科目計時、聽力固定 50 分鐘並自動播放（不能快轉，和真的聽力考試一樣）。全部題目都作答完才能交卷，題號會用顏色標示作答狀態，比較不容易漏題。</p>`,
+      `<p style="font-size:18px;font-weight:800;color:#0B3D36;margin:24px 0 6px">三、交卷後有解析與評語</p>`,
+      `<p style="${BODY_P}">交卷後除了成績與官方答案，還會附上解析與整體評語，幫您看出錯在哪裡、下次怎麼改。解析與評語由 AI 生成，畫面上會清楚標示；答案本身以官方答案為準。</p>`,
+      `<p style="font-size:18px;font-weight:800;color:#0B3D36;margin:24px 0 6px">四、單字總匯可以匯出 PDF</p>`,
+      `<p style="${BODY_P}">單字總匯整理了要背的單字，現在可以匯出成 PDF，印出來或存在手機裡隨時複習。</p>`,
+      `<p style="font-size:18px;font-weight:800;color:#0B3D36;margin:24px 0 6px">五、Nova、簽到、排行榜與寶箱</p>`,
+      `<p style="${BODY_P}">學習可以賺 Nova 點數；每天簽到有集章進度；排行榜改成每月結算、依年級分開排名（高一和高三不用混在一起比），名次獎勵與累積寶箱也會發放專屬外觀獎勵。</p>`,
+      `<p style="font-size:18px;font-weight:800;color:#0B3D36;margin:24px 0 6px">六、Novi、公告與通知</p>`,
+      `<p style="${BODY_P}">AI 助手 Novi 可以直接在頁面上打開聊天，不用跳頁；公告換了新樣式比較好讀；通知按鈕也做得更明顯，有新消息比較不會漏掉。</p>`,
+      `<p style="font-size:18px;font-weight:800;color:#0B3D36;margin:24px 0 6px">七、個人頁與商店重新整理</p>`,
+      `<p style="${BODY_P}">個人設定依帳號、學習、安全與通知等分類整理；新增「PRO 權限」頁，一眼看懂您已擁有的權利與 PRO 的權利；商店也新增了組合包，買之前會先扣掉您已經擁有的裝飾，不會重複收費。</p>`,
+      `<p style="font-size:18px;font-weight:800;color:#0B3D36;margin:24px 0 6px">八、手機桌面圖示換新 Logo</p>`,
+      `<p style="${BODY_P}">如果您之前把 StudyNova 加入手機主畫面，圖示可能還是舊 Logo。把舊圖示刪掉、重新加入主畫面一次，就會換成新的 SN 字標圖示，開啟通知也會比較順。</p>`,
+      `<div style="background:#f4faf9;border:2px solid #0e9f8a;border-radius:16px;padding:22px 18px;margin:28px 0;text-align:center"><div style="font-size:20px;font-weight:800;color:#0B3D36;line-height:1.5">早期註冊者專屬：30 天 PRO 會員體驗</div><p style="${BODY_P}">因為您很早就加入，我們送您 30 天 Nova Pro 體驗：學習獎勵雙倍 Nova、AI 額度提高、金色 PRO 身分、匯出不加浮水印等權利，領取後在「PRO 權限」頁都看得到。{{claimDeadline}}每個帳號限領一次；如果您已經是 PRO，30 天會往後延（永久 PRO 不受影響）。</p><div style="margin:18px 0"><a href="{{experienceLink}}" style="${BODY_BTN}">領取 30 天 PRO 體驗</a></div><p style="${BODY_MUTED}">點按鈕後登入（或註冊）即可領取。若按鈕無法使用，請將下方連結貼到瀏覽器：<br>{{experienceLink}}<br>也可以登入後到個人頁「PRO 權限」輸入兌換碼：<strong>{{experienceCode}}</strong></p></div>`,
+      `<div style="text-align:center;margin:24px 0"><a href="{{questionBankLink}}" style="display:inline-block;padding:12px 22px;background:#ffffff;color:#0B3D36;border:2px solid #0B3D36;text-decoration:none;border-radius:12px;font-weight:700">先去題庫大雜燴看看</a></div>`,
+      `<p style="${BODY_P}">如果您很久沒回來了，帳號與學習紀錄都還在，從 <a href="{{loginLink}}" style="color:#0e9f8a">登入頁</a> 回來就能接著用。使用上有任何問題，或對新版有建議，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 告訴我們——早期使用者的意見對我們最重要。</p>`,
+      `<p style="${BODY_P}">敬祝 學業進步，也謝謝您陪 StudyNova 走到今天。</p>`,
+    ].join(""),
+    variables: ["name", "experienceLink", "experienceCode", "claimDeadline", "questionBankLink", "loginLink", "supportLink"],
+  },
 ];
 
 /* 舊版大聲提醒（2026-12-13 之前的預設文案）：只用來判斷資料庫裡的範本
@@ -454,7 +496,7 @@ export function isDefaultTemplateConflict(error: unknown): boolean {
  * deletionScheduledAt（此後永不寫入）。寄送失敗不寫，旗標不變。
  * inactiveSecondNotifiedAt 始終不用。
  */
-export async function recordManualReminder(userId: string, now = new Date()): Promise<void> {
+export async function recordManualReminder(userId: string, now = new Date(), actorId?: string | null): Promise<void> {
   await db
     .update(users)
     .set({
@@ -464,6 +506,53 @@ export async function recordManualReminder(userId: string, now = new Date()): Pr
       updatedAt: now,
     })
     .where(eq(users.userId, userId));
+  await upsertDeletionCaseOnWarning(userId, now, actorId ?? null);
+}
+
+/**
+ * 警告信寄出成功 → 待刪除案件開始（或重設）7 天倒數。所有警告路徑都經過
+ * recordManualReminder（大量寄送 inactivity_warning、單封帳號通知、待刪除
+ * 清單的寄警告信），所以案件在這裡統一建立，不會漏。重寄警告信＝倒數
+ * 重設、清除先前的刪除前通知狀態（要重新走 30 分鐘通知那一步）。
+ * 案件表還沒建好（0232 未跑）時只記 log，不擋提醒紀錄本身。
+ */
+export async function upsertDeletionCaseOnWarning(userId: string, now = new Date(), actorId: string | null = null): Promise<void> {
+  try {
+    const user = (await db.select({ displayName: users.displayName, email: users.email, novaId: users.novaId }).from(users).where(eq(users.userId, userId)).limit(1))[0];
+    if (!user) return;
+    const deadlineAt = new Date(now.getTime() + INACTIVE_REMINDER_GRACE_DAYS * DAY_MS);
+    await db
+      .insert(accountDeletionCases)
+      .values({
+        userId,
+        displayName: user.displayName,
+        email: user.email,
+        novaId: user.novaId,
+        status: "warning",
+        reason: "久未登入，經提醒後仍未回來，由管理員決定刪除",
+        warningSentAt: now,
+        deadlineAt,
+        createdBy: actorId,
+      })
+      .onConflictDoUpdate({
+        target: accountDeletionCases.userId,
+        targetWhere: sql`${accountDeletionCases.status} IN ('warning', 'pre_delete_notice_sent')`,
+        set: {
+          displayName: user.displayName,
+          email: user.email,
+          novaId: user.novaId,
+          status: "warning",
+          warningSentAt: now,
+          deadlineAt,
+          loginAfterWarningAt: null,
+          preDeleteNoticeSentAt: null,
+          cancelledAt: null,
+          updatedAt: now,
+        },
+      });
+  } catch (error) {
+    console.error("[mailing] failed to upsert deletion case on warning", { userId, error });
+  }
 }
 
 /* ------------------------------------------------------ 不活躍名單 */
@@ -702,6 +791,11 @@ export async function generateTemplatePreview(
         festivalName: "農曆新年",
         maintenanceDate: addDaysStr(todayStr(now), 3),
         maintenanceWindow: "凌晨 2:00–4:00（台北時間）",
+        // 大改版全員信預覽範例值：只是預覽長相，不是真的兌換碼；真正寄送時
+        // 由 Wei 貼上的體驗連結逐人產生追蹤連結帶入。
+        experienceLink: `${appBaseUrl()}/experience/claim?preview=1`,
+        experienceCode: "（寄送時帶入你產生的兌換碼）",
+        claimDeadline: "領取期限以領取頁顯示為準，建議盡早領取。",
         ...(input.variables ?? {}),
       };
   const subject = renderTemplate(template.subject, values);
@@ -737,12 +831,16 @@ export async function startMailingBulkSend(input: {
   link?: string;
   push?: boolean;
   sendAt?: Date | null;
+  /** 活動（campaign）建立 hook：在任務建立後、排入佇列前呼叫，拿到已解析
+   *  的收件人清單。hook 失敗會把任務標記 failed 並 throw，絕不寄出沒有
+   *  成效追蹤的大改版信。 */
+  onBulkSendCreated?: (input: { bulkSendId: string; recipients: MailingRecipientPreview[] }) => Promise<void>;
   enqueue: (job: { name: "mailing_bulk_send"; payload: Record<string, unknown>; uniqueKey: string; runAt?: Date }) => Promise<{ queued: boolean }>;
 }): Promise<{ bulkSendId: string; queued: boolean; total: number; capped: boolean; status: string }> {
   if (input.channel !== "notification" && !smtpConfigured()) {
     throw badRequest("尚未設定 Gmail SMTP：SMTP_USER 與 SMTP_PASSWORD，無法寄信");
   }
-  const { ids } = await resolveMailingRecipients({ audience: input.audience, audienceIds: input.audienceIds, userIds: input.userIds });
+  const { ids, profiles } = await resolveMailingRecipients({ audience: input.audience, audienceIds: input.audienceIds, userIds: input.userIds });
   if (!ids.length) throw badRequest("沒有收件人");
   const rows = await db
     .insert(mailingBulkSends)
@@ -762,6 +860,14 @@ export async function startMailingBulkSend(input: {
     })
     .returning();
   const bulkSend = rows[0];
+  if (input.onBulkSendCreated) {
+    try {
+      await input.onBulkSendCreated({ bulkSendId: bulkSend.id, recipients: profiles });
+    } catch (error) {
+      await db.update(mailingBulkSends).set({ status: "failed", error: "活動建立失敗，未寄出", updatedAt: new Date() }).where(eq(mailingBulkSends.id, bulkSend.id));
+      throw error;
+    }
+  }
   const runAt = input.sendAt && input.sendAt > new Date() ? input.sendAt : undefined;
   const { queued } = await input.enqueue({
     name: "mailing_bulk_send",
@@ -794,11 +900,17 @@ export interface MailingStore {
   /** 已有一筆同 bulkSendId 且 status = "sent" 的 email log 的收件 email（小寫）。 */
   listSentEmailRecipients(bulkSendId: string): Promise<Set<string>>;
   getRecipient(userId: string): Promise<MailingRecipientProfile | null>;
-  recordReminder(userId: string, now: Date): Promise<void>;
+  recordReminder(userId: string, now: Date, actorId?: string | null): Promise<void>;
   updateBulkSend(
     id: string,
     patch: { sent: number; failed: number; skipped: number; status: string; error?: string; completedAt?: Date | null },
   ): Promise<void>;
+  /* 大改版活動（campaign）成效追蹤：選填，舊測試 fake store 不實作也不受影響。
+     getCampaignId 回 null = 這次寄送沒有活動，走原本流程。 */
+  getCampaignId?(bulkSendId: string): Promise<string | null>;
+  prepareCampaignLinks?(input: { campaignId: string; userId: string; email: string }): Promise<{ experienceLink: string; openPixelUrl: string; experienceCode: string; claimDeadline: string }>;
+  markCampaignSent?(campaignId: string, userId: string, now: Date): Promise<void>;
+  markCampaignFailed?(campaignId: string, userId: string, now: Date): Promise<void>;
 }
 
 export const dbMailingStore: MailingStore = {
@@ -840,8 +952,8 @@ export const dbMailingStore: MailingStore = {
     };
   },
 
-  async recordReminder(userId, now) {
-    await recordManualReminder(userId, now);
+  async recordReminder(userId, now, actorId) {
+    await recordManualReminder(userId, now, actorId);
   },
 
   async updateBulkSend(id, patch) {
@@ -850,18 +962,35 @@ export const dbMailingStore: MailingStore = {
       .set({ sent: patch.sent, failed: patch.failed, skipped: patch.skipped, status: patch.status, error: patch.error ?? "", completedAt: patch.completedAt ?? null, updatedAt: new Date() })
       .where(eq(mailingBulkSends.id, id));
   },
+
+  async getCampaignId(bulkSendId) {
+    const campaign = await getCampaignForBulkSend(bulkSendId);
+    return campaign?.id ?? null;
+  },
+
+  async prepareCampaignLinks(input) {
+    return prepareCampaignRecipientLinks(input);
+  },
+
+  async markCampaignSent(campaignId, userId, now) {
+    await markCampaignRecipientSent(campaignId, userId, now);
+  },
+
+  async markCampaignFailed(campaignId, userId, now) {
+    await markCampaignRecipientFailed(campaignId, userId, now);
+  },
 };
 
 export type MailingEmailSender = (
   to: string,
   message: { subject: string; html: string; text: string },
-  meta: { actorId: string | null; kind: string; displayName: string; metadata: Record<string, unknown> },
+  meta: { actorId: string | null; kind: string; displayName: string; metadata: Record<string, unknown>; origin?: "automatic" | "manual" },
 ) => Promise<{ sent: boolean; configured: boolean }>;
 
 async function defaultSendEmail(
   to: string,
   message: { subject: string; html: string; text: string },
-  meta: { actorId: string | null; kind: string; displayName: string; metadata: Record<string, unknown> },
+  meta: { actorId: string | null; kind: string; displayName: string; metadata: Record<string, unknown>; origin?: "automatic" | "manual" },
 ): Promise<{ sent: boolean; configured: boolean }> {
   return sendAccountEmail(to, message, meta);
 }
@@ -925,6 +1054,21 @@ export async function runMailingBulkSend(
   try {
     await store.setRunning(row.id);
     const sentEmails = await store.listSentEmailRecipients(row.id);
+    /* 大改版活動：有 campaign 才做逐人追蹤連結／開信圖／成效記錄；
+       查不到 campaign（一般寄送）完全走原本流程。查 campaign 失敗時
+       若 scenario 是大改版就直接失敗，不要寄出無法追蹤、連結可能錯誤的信。 */
+    let campaignId: string | null = null;
+    if (store.getCampaignId) {
+      try {
+        campaignId = await store.getCampaignId(row.id);
+      } catch (error) {
+        if (row.scenario === "redesign_announcement") throw error;
+        console.error("[mailing] campaign lookup failed", { bulkSendId: row.id, error });
+      }
+    }
+    if (row.scenario === "redesign_announcement" && wantsEmail && !campaignId) {
+      throw new Error("大改版全員信找不到活動紀錄，已停止寄送（請從寄件專區重新寄送，不要直接續寄舊任務）");
+    }
     let emailAttempts = 0;
     let capped = false;
     for (const userId of row.recipientIds) {
@@ -935,7 +1079,14 @@ export async function runMailingBulkSend(
         console.error("[mailing] bulk-send recipient missing", { bulkSendId: row.id, userId });
         continue;
       }
-      const values = buildTemplateValues(profile, job.variables ?? {}, now);
+      let values = buildTemplateValues(profile, job.variables ?? {}, now);
+      let openPixelUrl = "";
+      const willEmail = wantsEmail && profile.email.trim() && !sentEmails.has(profile.email.toLowerCase());
+      if (campaignId && willEmail && store.prepareCampaignLinks) {
+        const links = await store.prepareCampaignLinks({ campaignId, userId: profile.userId, email: profile.email });
+        values = { ...values, experienceLink: links.experienceLink, experienceCode: links.experienceCode, claimDeadline: links.claimDeadline };
+        openPixelUrl = links.openPixelUrl;
+      }
       const subject = renderTemplate(row.subject, values).rendered;
       const body = renderTemplate(row.body, values).rendered;
       if (wantsEmail) {
@@ -950,26 +1101,37 @@ export async function runMailingBulkSend(
           }
           emailAttempts += 1;
           try {
+            const pixel = openPixelUrl ? `<img src="${openPixelUrl}" width="1" height="1" alt="" style="display:none" />` : "";
             const result = await sendEmail(
               profile.email,
-              { subject, html: mailingHtmlShell({ bodyHtml: body }), text: htmlToText(body) },
-              { actorId: row.createdBy, kind: "mailing_bulk", displayName: profile.displayName, metadata: { mailingBulkSendId: row.id, templateId: row.templateId, scenario: row.scenario } },
+              { subject, html: mailingHtmlShell({ bodyHtml: body + pixel }), text: htmlToText(body) },
+              { actorId: row.createdBy, kind: "mailing_bulk", origin: "manual", displayName: profile.displayName, metadata: { mailingBulkSendId: row.id, templateId: row.templateId, scenario: row.scenario, ...(campaignId ? { campaignId } : {}) } },
             );
             if (result.sent) {
               sent += 1;
               sentEmails.add(profile.email.toLowerCase());
+              if (campaignId && store.markCampaignSent) {
+                try { await store.markCampaignSent(campaignId, profile.userId, now); }
+                catch (error) { console.error("[mailing] failed to mark campaign sent", { bulkSendId: row.id, userId: profile.userId, error }); }
+              }
               if (row.scenario === "inactivity_warning") {
                 try {
-                  await store.recordReminder(profile.userId, now);
+                  await store.recordReminder(profile.userId, now, row.createdBy);
                 } catch (error) {
                   console.error("[mailing] failed to record manual reminder", { bulkSendId: row.id, userId: profile.userId, error });
                 }
               }
             } else {
               failed += 1;
+              if (campaignId && store.markCampaignFailed) {
+                try { await store.markCampaignFailed(campaignId, profile.userId, now); } catch { /* 成效記錄失敗不影響寄送結果 */ }
+              }
             }
           } catch (error) {
             failed += 1;
+            if (campaignId && store.markCampaignFailed) {
+              try { await store.markCampaignFailed(campaignId, profile.userId, now); } catch { /* 同上 */ }
+            }
             console.error("[mailing] bulk-send email failed", { bulkSendId: row.id, userId: profile.userId, error });
           }
         }

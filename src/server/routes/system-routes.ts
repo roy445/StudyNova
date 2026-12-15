@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { pushSubscriptions, notifications, users, novaTransactions, questions, jobQueue, weeklyExamWeeks, storageObjects, featurePermissions, customizationCategories, customizationVersions } from "@/db/schema";
 import { route, type Ctx, type RouteDef } from "../router";
 import { badRequest, fail, hashPassword, verifyPassword, generateNovaId, safeErrorMessage, toCsv, todayStr } from "../core";
-import { listNotifications, markRead, unreadCount, pushConfigured, sendPush, notify, resolveAudience } from "../notify";
+import { listNotifications, markRead, unreadCount, pushConfigured, vapidPublicKey, sendPush, notify, resolveAudience } from "../notify";
 import { CRON_TASKS, queue, runCronTask, isWeekOpen, type CronTask } from "../queue";
 import { getGradeRolloverSummary } from "../grade-promotion";
 import { storageHealth, activeDriver, putObject, readObject, deleteObject } from "../storage";
@@ -105,7 +105,7 @@ export const routes: RouteDef[] = [
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const subs = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, user.userId));
-      return { configured: pushConfigured(), publicKey: (process.env.VAPID_PUBLIC_KEY ?? "").trim(), subscriptions: subs.length };
+      return { configured: pushConfigured(), publicKey: vapidPublicKey(), subscriptions: subs.length };
     },
   }),
 
@@ -116,7 +116,7 @@ export const routes: RouteDef[] = [
     handler: async (ctx) => {
       const user = ctx.requireUser();
       const body = await ctx.json(
-        z.object({ endpoint: z.string().url().max(600), keys: z.object({ p256dh: z.string().max(300), auth: z.string().max(300) }) }),
+        z.object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().min(1).max(300), auth: z.string().min(1).max(300) }) }),
       );
       if (!pushConfigured()) throw fail("ADMIN_PUSH_NOT_CONFIGURED");
       await db
@@ -238,7 +238,7 @@ export const routes: RouteDef[] = [
       }
       out.push({ name: "OCR / TTS", status: aiConfigured() ? "healthy" : "warning", detail: aiConfigured() ? "使用 AI Provider 視覺與語音能力" : "需要 AI Provider" });
       try { const cjk = await runCjkHealth(); out.push({ name: "CJK Font", status: cjk.healthy ? "healthy" : "error", detail: cjk.healthy ? `Noto Sans CJK TC 已嵌入（${cjk.bytes} bytes）` : `字型健康檢查失敗：${cjk.missingGlyphs.join(",") || cjk.pdf.error || cjk.image.error || "renderer"}` }); } catch (error) { out.push({ name: "CJK Font", status: "error", detail: error instanceof Error ? error.message : String(error) }); }
-      out.push({ name: "Push", status: pushConfigured() ? "healthy" : "warning", detail: pushConfigured() ? "VAPID 已設定" : "未設定 VAPID 金鑰" });
+      out.push({ name: "Push", status: pushConfigured() ? "healthy" : "warning", detail: pushConfigured() ? "VAPID 已設定且格式正確" : "VAPID 未設定或格式錯誤（檢查 VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT 是否在 Production 環境）" });
       out.push({ name: "Cron", status: process.env.CRON_SECRET ? "healthy" : "warning", detail: process.env.CRON_SECRET ? "CRON_SECRET 已設定" : "未設定 CRON_SECRET" });
       try {
         const [obj] = await db.select({ c: sql<number>`count(*)::int`, bytes: sql<number>`coalesce(sum(${storageObjects.sizeBytes}),0)::int` }).from(storageObjects);

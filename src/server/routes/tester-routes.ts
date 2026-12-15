@@ -51,7 +51,7 @@ async function sendFeedbackAlerts(input: { recipientIds: string[]; excludeUserId
   const preferences = await db.select({ userId: testerFeedbackNotificationPreferences.userId }).from(testerFeedbackNotificationPreferences).where(and(eq(testerFeedbackNotificationPreferences.emailEnabled, true), inArray(testerFeedbackNotificationPreferences.userId, recipientIds)));
   if (!preferences.length) return;
   const emailUsers = await db.select({ userId: users.userId, email: users.email, displayName: users.displayName }).from(users).where(inArray(users.userId, preferences.map((item) => item.userId)));
-  await Promise.all(emailUsers.map((user) => sendAccountEmail(user.email, systemAnnouncementEmailTemplate({ displayName: user.displayName, title: input.title, body: input.body, link: `${input.baseUrl}/tester`, category: "測試員 Beta 回饋" }), { kind: "tester_feedback", displayName: user.displayName, metadata: { postId: input.postId } })));
+  await Promise.all(emailUsers.map((user) => sendAccountEmail(user.email, systemAnnouncementEmailTemplate({ displayName: user.displayName, title: input.title, body: input.body, link: `${input.baseUrl}/tester`, category: "測試員 Beta 回饋" }), { kind: "tester_feedback", origin: "automatic", displayName: user.displayName, metadata: { postId: input.postId } })));
 }
 
 async function testerAnalytics(days: number) {

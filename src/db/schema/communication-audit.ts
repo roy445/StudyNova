@@ -43,6 +43,10 @@ export const emailMessageLogs = pgTable(
     recipient: text("recipient").notNull(),
     displayName: text("display_name").notNull().default(""),
     kind: text("kind").notNull().default("system"),
+    /* automatic（系統自動寄出）| manual（管理員手動寄出）| unknown（此欄位
+       上線前的舊紀錄，無法回溯）。新寄出的每一封都必須標記，後台寄送紀錄
+       靠它分自動／手動。見 drizzle/0232。 */
+    origin: text("origin").notNull().default("unknown"),
     subject: text("subject").notNull(),
     textBody: text("text_body").notNull().default(""),
     htmlBody: text("html_body").notNull().default(""),

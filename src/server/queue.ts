@@ -484,7 +484,7 @@ const handlers: Record<JobName, (payload: JobPayload) => Promise<string>> = {
       if (created) sent += 1;
       if (announcement.email) {
         const profile = (await db.select({ email: users.email, displayName: users.displayName }).from(users).where(eq(users.userId, target.userId)).limit(1))[0];
-        if (profile?.email) await sendAccountEmail(profile.email, systemAnnouncementEmailTemplate({ displayName: profile.displayName, title: announcement.title, body: announcement.body, link: announcement.link, category: announcement.category, tags: announcement.tags }));
+        if (profile?.email) await sendAccountEmail(profile.email, systemAnnouncementEmailTemplate({ displayName: profile.displayName, title: announcement.title, body: announcement.body, link: announcement.link, category: announcement.category, tags: announcement.tags }), { kind: "announcement_email", origin: "automatic", displayName: profile.displayName, metadata: { announcementId: announcement.id, userId: target.userId, source: "scheduled_announcement" } });
       }
     }
     return `已推播公告 ${announcement.title}，通知 ${sent} 位使用者`;
