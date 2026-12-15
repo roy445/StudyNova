@@ -46,7 +46,7 @@ export const routes: RouteDef[] = [
       try {
         const membership = (await grantMembership({ userId: user.userId, days: claim.days, actorId: claim.grantedBy ?? user.userId, reason: claim.reason || claim.title, action: claim.action === "extend" ? "extend" : "grant" }))[0];
         await db.update(proClaimGrants).set({ expiresAt: membership?.expiresAt ?? null }).where(eq(proClaimGrants.id, claim.id));
-        await notify({ userId: user.userId, kind: "membership_claimed", title: "Nova Pro 已啟用", body: `你已領取 ${claim.days} 天 Nova Pro 資格。`, link: "/profile?tab=pass", dedupeKey: `pro-claimed:${claim.id}` });
+        await notify({ userId: user.userId, kind: "membership_claimed", title: "Nova Pro 已啟用", body: `你已領取 ${claim.days} 天 Nova Pro 資格。`, link: "/profile?tab=pro", dedupeKey: `pro-claimed:${claim.id}` });
         return { claimed: true, claim: { ...claim, expiresAt: membership?.expiresAt ?? null } };
       } catch (error) {
         await db.update(proClaimGrants).set({ status: "pending", claimedAt: null }).where(eq(proClaimGrants.id, claim.id));
@@ -199,7 +199,7 @@ export const routes: RouteDef[] = [
       const result = await exchangeNovaForPro({ userId: user.userId, days: plan.days, priceNova: plan.priceNova, requestId: idempotencyKey });
       if (result.status === "conflict") throw conflict("此兌換請求識別碼已被使用");
       const transaction = result.transaction;
-      await notify({ userId: user.userId, kind: "membership", title: "✨ Nova Pro 兌換成功", body: `已使用 ${plan.priceNova} Nova 兌換 ${plan.days} 天 Nova Pro。`, link: "/profile?tab=pass", dedupeKey: `proexchange-notify:${transaction.id}` });
+      await notify({ userId: user.userId, kind: "membership", title: "✨ Nova Pro 兌換成功", body: `已使用 ${plan.priceNova} Nova 兌換 ${plan.days} 天 Nova Pro。`, link: "/profile?tab=pro", dedupeKey: `proexchange-notify:${transaction.id}` });
       return { exchanged: result.status === "exchanged", plan, transaction, balance: (await db.select().from(novaAccounts).where(eq(novaAccounts.userId, user.userId)).limit(1))[0]?.balance ?? 0 };
     },
   }),

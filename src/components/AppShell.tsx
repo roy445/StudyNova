@@ -20,9 +20,9 @@ import { NOVA_BALANCE_EVENT } from "@/lib/nova-balance";
 import GiftEventPopup from "@/components/GiftEventPopup";
 import NoviFloatingChat from "@/components/NoviFloatingChat";
 import { useExamModeFlag } from "@/components/exam-mode";
-import { PWA_ICON_VERSION, PWA_KEYS, PWA_REINSTALL_URL, PWA_REINSTALL_SNOOZE_MS, shouldPromptPwaReinstall } from "@/lib/pwa-reinstall";
 import GiftRain from "@/components/GiftRain";
 import type { MaintenanceState } from "@/server/maintenance";
+import { PRO_RIGHTS } from "@/lib/pro-rights";
 
 export type ShellUser = {
   userId: string;
@@ -100,8 +100,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
-  const [reinstallPromptOpen, setReinstallPromptOpen] = useState(false);
-  const [reinstallLinkCopied, setReinstallLinkCopied] = useState(false);
   // Non-essential shell work (gift rain/popup, install/usage guides)
   // waits for first paint / idle — the page itself never waits
   // on any of it. shellReady flips once, shortly after entry.
@@ -323,20 +321,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
       localStorage.setItem("sn-visit-count", String(visits));
     } catch { /* private mode: treat as a first visit */ }
     const guideTimer = !newAccountPending && !standalone && visits >= 2 && !localStorage.getItem("sn-install-guide-seen") ? window.setTimeout(() => setInstallGuideOpen(true), 5_000) : undefined;
-    // PWA icon check (Wei 2026-12-15): content auto-updates, but the
-    // home-screen LOGO does not. Browsers cannot read that icon, so use
-    // standalone + first-seen/icon-version markers and ask once.
-    let reinstallTimer: number | undefined;
-    try {
-      const now = Date.now();
-      if (!localStorage.getItem(PWA_KEYS.firstSeen)) localStorage.setItem(PWA_KEYS.firstSeen, String(now));
-      const num = (key: string) => { const v = Number(localStorage.getItem(key)); return Number.isFinite(v) && v > 0 ? v : null; };
-      if (shouldPromptPwaReinstall({ standalone, now, firstSeenAt: num(PWA_KEYS.firstSeen), iconVersion: localStorage.getItem(PWA_KEYS.iconVersion), snoozeUntil: num(PWA_KEYS.snoozeUntil), dismissedVersion: localStorage.getItem(PWA_KEYS.dismissedVersion) })) {
-        reinstallTimer = window.setTimeout(() => setReinstallPromptOpen(true), 3_000);
-      }
-    } catch { /* private mode */ }
-    const onAppInstalled = () => { try { localStorage.setItem(PWA_KEYS.iconVersion, PWA_ICON_VERSION); localStorage.setItem(PWA_KEYS.firstSeen, String(Date.now())); } catch {} };
-    window.addEventListener("appinstalled", onAppInstalled);
     // New-account notification prompt: same idea — after a real delay,
     // never 240ms into the first entry.
     const notificationTimer = newAccountPending ? window.setTimeout(() => {
@@ -345,7 +329,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
     }, 10_000) : undefined;
     const onInstall = (event: Event) => { event.preventDefault(); setInstallPrompt(event as InstallPromptEvent); };
     window.addEventListener("beforeinstallprompt", onInstall);
-    return () => { if (guideTimer) window.clearTimeout(guideTimer); if (reinstallTimer) window.clearTimeout(reinstallTimer); window.removeEventListener("appinstalled", onAppInstalled); if (notificationTimer) window.clearTimeout(notificationTimer); cancelIdle?.(); window.removeEventListener("beforeinstallprompt", onInstall); window.removeEventListener("online", syncOfflineQueue); };
+    return () => { if (guideTimer) window.clearTimeout(guideTimer); if (notificationTimer) window.clearTimeout(notificationTimer); cancelIdle?.(); window.removeEventListener("beforeinstallprompt", onInstall); window.removeEventListener("online", syncOfflineQueue); };
   }, []);
 
 
@@ -916,32 +900,6 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
           {notificationPromptStage === 3 && <><p className="text-center text-4xl" aria-hidden="true">😮‍💨</p><p className="leading-7 text-muted">好吧，你贏了，不開就不開。<br />但是如果你隨時想通，都可以到個人設定去開啟喔。<span className="ml-1" aria-hidden="true">♥</span></p><div className="flex gap-2"><Link href="/profile?tab=profile" className="focus-ring flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[#7CC7E8] px-4 text-sm text-[#0B6FA4] hover:bg-[#E3F3FB]" onClick={() => setNotificationPromptStage(null)}>前往個人設定</Link><Button full variant="ghost" onClick={() => setNotificationPromptStage(null)}>我知道了</Button></div></>}
         </div>
       </Modal>
-      <Modal open={reinstallPromptOpen && !examMode} onClose={() => { try { localStorage.setItem(PWA_KEYS.snoozeUntil, String(Date.now() + PWA_REINSTALL_SNOOZE_MS)); } catch {} setReinstallPromptOpen(false); }} title="主畫面 LOGO 可能還是舊的">
-        <div className="space-y-3 text-sm">
-          <div className="flex items-center gap-3 rounded-2xl bg-[#E6F7F3] p-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/icon-192.png?v=${PWA_ICON_VERSION}`} alt="StudyNova 新 LOGO" className="h-14 w-14 rounded-2xl" />
-            <p className="leading-6 text-muted">網站內容會自動更新，但主畫面的 LOGO 不會。如果你的圖示還不是這個新 LOGO，請重新安裝一次。</p>
-          </div>
-          <div className="grid gap-2 text-xs text-muted sm:grid-cols-2">
-            <div className="glass-soft p-3"><p className="font-semibold text-[#1E293B]">iPhone／iPad</p><p className="mt-1">長按主畫面舊圖示 → 移除 App → 用 Safari 開 StudyNova → 分享 → 加入主畫面。</p></div>
-            <div className="glass-soft p-3"><p className="font-semibold text-[#1E293B]">Android</p><p className="mt-1">長按主畫面舊圖示 → 解除安裝 → 用 Chrome 開 StudyNova → ⋮ → 安裝應用程式。</p></div>
-          </div>
-          <div className="rounded-2xl border border-[#BFE8DC] bg-[#F4FBF8] p-3">
-            <p className="text-xs font-semibold text-[#1E293B]">重新安裝時，用瀏覽器開啟這個連結：</p>
-            <div className="mt-2 flex items-center gap-2">
-              <a href={PWA_REINSTALL_URL} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate rounded-xl bg-white px-3 py-2.5 text-xs font-medium text-[#0B6FA4] underline decoration-[#7CC7E8] underline-offset-2">{PWA_REINSTALL_URL}</a>
-              <Button variant="ghost" className="shrink-0 whitespace-nowrap" onClick={async () => { try { await navigator.clipboard.writeText(PWA_REINSTALL_URL); setReinstallLinkCopied(true); window.setTimeout(() => setReinstallLinkCopied(false), 2000); } catch { setReinstallLinkCopied(false); } }}>{reinstallLinkCopied ? "已複製 ✓" : "複製連結"}</Button>
-            </div>
-            <p aria-live="polite" className="mt-1.5 min-h-4 text-[11px] text-[#0F766E]">{reinstallLinkCopied ? "連結已複製，貼到 Safari／Chrome 開啟即可。" : ""}</p>
-          </div>
-          <p className="text-[11px] text-muted">重新安裝不會刪掉你的帳號和學習紀錄。</p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button full onClick={() => { try { localStorage.setItem(PWA_KEYS.dismissedVersion, PWA_ICON_VERSION); localStorage.setItem(PWA_KEYS.iconVersion, PWA_ICON_VERSION); } catch {} setReinstallPromptOpen(false); }}>我的已經是新 LOGO</Button>
-            <Button full variant="ghost" onClick={() => { try { localStorage.setItem(PWA_KEYS.snoozeUntil, String(Date.now() + PWA_REINSTALL_SNOOZE_MS)); } catch {} setReinstallPromptOpen(false); }}>稍後提醒我</Button>
-          </div>
-        </div>
-      </Modal>
             {/* First-login PWA and notification guide */}
       <Modal open={installGuideOpen} onClose={() => { localStorage.setItem("sn-install-guide-seen", "1"); setInstallGuideOpen(false); }} title="先把 StudyNova 加到主畫面">
         <div className="space-y-3 text-sm">
@@ -1005,10 +963,15 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
               <p className="mt-1 text-sm text-muted">這份資格已準備好，點擊領取後才會正式啟用。</p>
             </div>
             {proClaims.data.claims[0].reason && <p className="text-sm leading-6 text-muted">授予原因：{proClaims.data.claims[0].reason}</p>}
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+              <p className="text-sm font-black text-amber-900">領取後你會得到這些 PRO 權利</p>
+              <ul className="mt-2 grid gap-1.5 text-sm text-amber-900 sm:grid-cols-2">{PRO_RIGHTS.map((r) => <li key={r.title}>✓ {r.title}</li>)}</ul>
+            </div>
             <Button className="w-full" loading={claimingPro} onClick={async () => {
               setClaimingPro(true);
               try {
                 await apiPost(`/pro/claims/${proClaims.data!.claims[0].id}/claim`, {});
+                router.push("/profile?tab=pro&obtained=1");
                 await Promise.all([proClaims.reload(), account.reload()]);
                 toast.push("success", "Nova Pro 已啟用");
               } catch (error) {

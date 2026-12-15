@@ -342,7 +342,7 @@ export const routes: RouteDef[] = [
       const code = `SN-${body.kind === "pro_reward" ? "PRO" : "NOVA"}-${randomToken(8).toUpperCase()}`;
       const coupon = await db.insert(coupons).values({ code, kind: body.kind === "pro_reward" ? "pro" : "nova", value: body.value ?? (body.kind === "pro_reward" ? 30 : 100), maxRedemptions: 1, endsAt: new Date(Date.now() + body.expiresMinutes * 60_000), createdBy: admin.userId }).returning({ id: coupons.id, code: coupons.code, endsAt: coupons.endsAt, value: coupons.value });
       await adminLog({ actorId: admin.userId, action: `action-link.${body.kind}`, targetType: "coupon", targetId: coupon[0].id, reason: "管理員連結中心", after: coupon[0], ip: ctx.ip });
-      const link = `${origin}/profile?tab=pass&coupon=${encodeURIComponent(code)}`;
+      const link = `${origin}/profile?tab=pro&coupon=${encodeURIComponent(code)}`;
       await recordGeneratedLink({ actorId: admin.userId, kind: body.kind, targetType: "coupon", targetId: coupon[0].id, recipient: body.email ?? "", url: link, code, value: coupon[0].value, expiresAt: coupon[0].endsAt, reason: body.reason ?? "管理員連結中心", metadata: { source: "action-links", emailProvided: Boolean(body.email) } });
       return { kind: body.kind, link, code, value: coupon[0].value, expiresAt: coupon[0].endsAt?.toISOString?.() ?? null, label: body.kind === "pro_reward" ? "Pro 資格連結" : "Nova 獎勵連結", customerMessage: accountLinkCopy({ kind: body.kind, link, value: coupon[0].value, expiresText: `${body.expiresMinutes} 分鐘`, reason: body.reason }) };
     },
@@ -521,7 +521,7 @@ export const routes: RouteDef[] = [
             case "grant_pro":
             case "extend_pro": {
               await db.insert(proClaimGrants).values({ userId, grantedBy: admin.userId, title: body.title?.trim() || "你收到一份 Nova Pro 資格", days: body.days ?? 30, reason: body.reason, action: body.action === "grant_pro" ? "grant" : "extend" });
-              await notify({ userId, kind: "membership_claim", title: body.title?.trim() || "你收到一份 Nova Pro 資格", body: `你收到 ${body.days ?? 30} 天 Nova Pro 資格，下一次上線時點擊「立即領取」即可啟用。`, link: "/profile?tab=pass", push: true, dedupeKey: `pro-claim:${userId}:${Date.now()}` });
+              await notify({ userId, kind: "membership_claim", title: body.title?.trim() || "你收到一份 Nova Pro 資格", body: `你收到 ${body.days ?? 30} 天 Nova Pro 資格，下一次上線時點擊「立即領取」即可啟用。`, link: "/profile?tab=pro", push: true, dedupeKey: `pro-claim:${userId}:${Date.now()}` });
               break;
             }
             case "revoke_pro": {

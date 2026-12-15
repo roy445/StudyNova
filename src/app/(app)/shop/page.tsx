@@ -8,6 +8,8 @@ import { Button, Card, EmptyState, Skeleton, useToast } from "@/components/ui";
 import { UserAvatar } from "@/components/UserAvatar";
 import { apiDelete, apiPost, errorMessage, useApi } from "@/lib/api";
 import { prepareAvatarImage, verifyAvatarImageLoads } from "@/lib/avatar-upload";
+import { confirmNovaSpend } from "@/components/NovaCostNotice";
+import { PRO_RIGHTS } from "@/lib/pro-rights";
 import type { ShopCosmeticView, ShopState } from "@/server/routes/avatar-shop-routes";
 
 type MeResponse = {
@@ -19,8 +21,13 @@ type MeResponse = {
  * Wei 2026-12-14：頭像不提供可選圖案，自己上傳就好；沒有上傳時
  * 顯示預設機器人。框／稱號／名稱樣式都用自己的頭像與名字即時預覽。
  */
+type BundleView = { code: string; name: string; description: string; plan: { id: string; days: number; priceNova: number } | null; items: Array<{ kind: string; code: string; name: string; priceNova: number; owned: boolean }>; priceNova: number | null };
+type BundlesResponse = { enabled: boolean; reason: string | null; bundles: BundleView[] };
+
 export default function ShopPage() {
   const shop = useApi<ShopState>("/shop");
+  const bundles = useApi<BundlesResponse>("/shop/bundles");
+  const [bundleObtained, setBundleObtained] = useState<string | null>(null);
   const me = useApi<MeResponse>("/auth/me");
   const toast = useToast();
   const [busyCode, setBusyCode] = useState<string | null>(null);
@@ -40,7 +47,7 @@ export default function ShopPage() {
     try {
       await fn();
       toast.push("success", okMsg);
-      await shop.reload();
+      await Promise.all([shop.reload(), bundles.reload()]);
     } catch (err) {
       toast.push("error", errorMessage(err));
     } finally {
@@ -93,6 +100,22 @@ export default function ShopPage() {
     run(`equip:${item.kind}:${item.code}`, () => apiPost(`/shop/cosmetics/${item.kind}/${item.code}/equip`), `已裝備「${item.name}」`);
   const unequipCosmetic = (kind: "title" | "name_style") =>
     run(`unequip:${kind}`, () => apiPost(`/shop/cosmetics/${kind}/unequip`), kind === "title" ? "已卸下稱號" : "已卸下名稱樣式");
+
+  const buyBundle = async (bundle: BundleView) => {
+    if (bundle.priceNova == null || !bundle.plan) return;
+    if (!confirmNovaSpend(`購買禮包「${bundle.name}」`, bundle.priceNova, balance)) return;
+    setBusyCode(`bundle:${bundle.code}`);
+    try {
+      const res = await apiPost<{ days: number; priceNova: number; balance: number }>(`/shop/bundles/${bundle.code}/buy`, { requestId: crypto.randomUUID() });
+      setBundleObtained(bundle.name);
+      toast.push("success", `已購買「${bundle.name}」，Nova Pro ${res.days} 天已生效`);
+      await Promise.all([shop.reload(), bundles.reload(), me.reload()]);
+    } catch (err) {
+      toast.push("error", errorMessage(err));
+    } finally {
+      setBusyCode(null);
+    }
+  };
 
   const shopFrames = state?.frames.filter((f) => f.source === "shop") ?? [];
   const exclusiveFrames = state?.frames.filter((f) => f.source === "weekly_top3") ?? [];
@@ -151,6 +174,36 @@ export default function ShopPage() {
 
           <Card title="💰 我的 Nova" subtitle="購買頭像框、稱號與名稱樣式會直接從這裡扣點">
             <p className="text-2xl font-bold tabular-nums">{balance} <span className="text-sm font-normal text-muted">Nova</span></p>
+          </Card>
+
+          <Card title="🎁 組合禮包" subtitle="一次買齊 PRO 天數與裝飾；價格是既有 PRO 方案與既有商品價格加總，已擁有的裝飾不重複收費">
+            {bundleObtained && (
+              <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4" role="status">
+                <p className="font-black text-amber-900">「{bundleObtained}」購買完成，你已取得 Nova Pro</p>
+                <p className="mt-1 text-sm text-amber-800">你現在得到了這些權利：</p>
+                <ul className="mt-2 grid gap-1 text-sm text-amber-900 sm:grid-cols-2">{PRO_RIGHTS.map((r) => <li key={r.title}>✓ {r.title}</li>)}</ul>
+                <Link href="/profile?tab=pro&obtained=1" className="mt-3 inline-block text-sm font-bold underline underline-offset-2">查看我的 PRO 權限</Link>
+              </div>
+            )}
+            {bundles.loading && <Skeleton lines={4} />}
+            {bundles.data && !bundles.data.enabled && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{bundles.data.reason ?? "禮包目前暫停販售。"}</p>}
+            <div className="grid gap-3 md:grid-cols-3">
+              {(bundles.data?.bundles ?? []).map((bundle) => (
+                <div key={bundle.code} className="flex flex-col rounded-2xl border border-amber-200 bg-gradient-to-b from-amber-50 to-white p-4">
+                  <p className="text-base font-black">{bundle.name}</p>
+                  <p className="mt-1 text-xs leading-5 text-muted">{bundle.description}</p>
+                  <ul className="mt-3 space-y-1.5 text-sm">
+                    <li>✓ Nova Pro {bundle.plan ? `${bundle.plan.days} 天` : "方案暫停"}{bundle.plan ? `（${bundle.plan.priceNova} Nova）` : ""}</li>
+                    {bundle.items.map((item) => <li key={`${item.kind}:${item.code}`}>✓ {item.name}{item.owned ? "（已擁有，不收費）" : `（${item.priceNova} Nova）`}</li>)}
+                  </ul>
+                  <div className="mt-auto pt-4">
+                    <Button className="w-full" variant="gold" loading={busyCode === `bundle:${bundle.code}`} disabled={!bundles.data?.enabled || bundle.priceNova == null || balance < bundle.priceNova} onClick={() => void buyBundle(bundle)}>
+                      {bundle.priceNova == null ? "暫停販售" : balance < bundle.priceNova ? `Nova 不足（${bundle.priceNova}）` : `購買禮包・${bundle.priceNova} Nova`}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </Card>
 
           <Card title="😊 我的頭像" subtitle="自己上傳就好；沒有上傳時會顯示預設機器人">

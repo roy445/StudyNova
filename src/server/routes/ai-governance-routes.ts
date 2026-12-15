@@ -54,7 +54,7 @@ async function grantActivePro(selected: Array<{ userId: string; score: number; r
     await db.insert(memberships).values({ userId: item.userId, tier: "pro", expiresAt, grantedBy: actorId }).onConflictDoUpdate({ target: memberships.userId, set: { tier: "pro", expiresAt, grantedBy: actorId, updatedAt: now } });
     await db.insert(membershipHistory).values({ userId: item.userId, action: "active_account_monthly", tier: "pro", days: proDays, reason: item.explanation || `本月活躍帳號評選第 ${item.rank} 名`, actorId });
     await db.insert(activeAccountScores).values({ period: currentPeriod, userId: item.userId, score: item.score, rank: item.rank, selected: true, factors: item.factors ?? {}, explanation: item.explanation ?? "", proGranted: true }).onConflictDoUpdate({ target: [activeAccountScores.period, activeAccountScores.userId], set: { score: item.score, rank: item.rank, selected: true, factors: item.factors ?? {}, explanation: item.explanation ?? "", proGranted: true } });
-    await notify({ userId: item.userId, kind: "membership", title: "本月活躍帳號已獲得 Nova Pro", body: `${item.explanation || "你持續使用 StudyNova 並完成學習活動"}；已自動贈送 ${proDays} 天，不涉及付費。`, link: "/profile?tab=pass", dedupeKey: `active-pro:${currentPeriod}:${item.userId}` });
+    await notify({ userId: item.userId, kind: "membership", title: "本月活躍帳號已獲得 Nova Pro", body: `${item.explanation || "你持續使用 StudyNova 並完成學習活動"}；已自動贈送 ${proDays} 天，不涉及付費。`, link: "/profile?tab=pro", dedupeKey: `active-pro:${currentPeriod}:${item.userId}` });
     granted.push(item.userId);
   }
   return granted;

@@ -40,7 +40,7 @@ export const routes: RouteDef[] = [
     const user = ctx.requireUser();
     const body = await ctx.json(z.object({ wantsRenewal: z.boolean(), reason: z.string().max(2000).default(""), requestedFeatures: z.array(z.string().max(100)).max(20).default([]), otherFeedback: z.string().max(2000).default("") }));
     const row = (await db.insert(proRenewalRequests).values({ userId: user.userId, ...body }).onConflictDoUpdate({ target: proRenewalRequests.userId, set: { ...body, updatedAt: new Date() } }).returning())[0];
-    await notify({ userId: user.userId, kind: "membership", title: "已收到 Nova Pro 續約意願", body: "管理員已可查看你的續約意願與回饋。", link: "/profile?tab=pass", dedupeKey: `pro-renewal-submitted:${user.userId}:${row.updatedAt.getTime()}` });
+    await notify({ userId: user.userId, kind: "membership", title: "已收到 Nova Pro 續約意願", body: "管理員已可查看你的續約意願與回饋。", link: "/profile?tab=pro", dedupeKey: `pro-renewal-submitted:${user.userId}:${row.updatedAt.getTime()}` });
     await notifyAdmins({ kind: "membership", title: `${user.displayName} 想續約 Nova Pro`, body: `原因：${(body.reason || "未提供").slice(0, 120)}`, link: "/admin/pro-renewals", dedupeKey: `pro-renewal-admin:${user.userId}:${row.updatedAt.getTime()}` });
     return { request: row };
   }}),
@@ -99,7 +99,7 @@ export const routes: RouteDef[] = [
     const row = (await db.insert(proActivationLinks).values({ tokenHash: sha256(token), targetUserId, targetEmail, days: body.days, expiresAt, createdBy: admin.userId }).returning())[0];
     await adminLog({ actorId: admin.userId, action: "membership.activation_link.create", targetType: "user", targetId: targetUserId, reason: `Nova Pro ${body.days} 天一次性啟用連結`, after: { linkId: row.id, expiresAt: expiresAt.toISOString(), days: body.days }, ip: ctx.ip });
     const baseUrl = body.baseUrl ?? "";
-    const link = `${baseUrl}/profile?tab=pass&proActivation=${encodeURIComponent(token)}`;
+    const link = `${baseUrl}/profile?tab=pro&proActivation=${encodeURIComponent(token)}`;
     return { link, expiresAt: expiresAt.toISOString(), days: body.days, customerMessage: buildActivationCustomerMessage({ days: body.days, linkExpiresAt: expiresAt, link }) };
   }}),
   route({ method: "POST", path: "/membership/pro-activation/redeem", auth: "user", handler: async (ctx) => {
@@ -110,7 +110,7 @@ export const routes: RouteDef[] = [
     const claimed = (await db.update(proActivationLinks).set({ usedAt: now }).where(and(eq(proActivationLinks.id, link.id), isNull(proActivationLinks.usedAt))).returning())[0];
     if (!claimed) throw fail("SYS_CONFLICT", { message: "Nova Pro 啟用連結已經使用過。" });
     const membershipResult = await grantMembership({ userId: user.userId, days: link.days, actorId: user.userId, reason: `管理員 Nova Pro ${link.days} 天一次性啟用連結`, action: "extend" });
-    await notify({ userId: user.userId, kind: "membership", title: `✨ Nova Pro ${link.days} 天已啟用`, body: `新到期日：${expiresText(membershipResult[0]?.expiresAt)}`, link: "/profile?tab=pass", dedupeKey: `pro-activation:${link.id}` });
+    await notify({ userId: user.userId, kind: "membership", title: `✨ Nova Pro ${link.days} 天已啟用`, body: `新到期日：${expiresText(membershipResult[0]?.expiresAt)}`, link: "/profile?tab=pro", dedupeKey: `pro-activation:${link.id}` });
     return { activated: true, membership: membershipResult[0] };
   }}),
 ];

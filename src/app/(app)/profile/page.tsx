@@ -10,6 +10,7 @@ import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, shareContent, useAp
 import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
 import { prepareAvatarImage, verifyAvatarImageLoads } from "@/lib/avatar-upload";
+import { PRO_RIGHTS } from "@/lib/pro-rights";
 
 type Novi = {
   profile: { name: string; level: number; xp: number; skin: string; core: string; effect: string; float: string; voice: string; title: string; badge: string; frame: string } | null;
@@ -27,15 +28,13 @@ function ProfileInner() {
   // The gift box tab was removed (gift events now pop up on login /
   // online, and a notification is sent at publish time); an old
   // ?tab=giftbox link falls back to the profile tab.
-  // 個人設定只留帳號基本項目：個人資料、Nova 紀錄、我的通行證。
-  // 舊連結（?tab=footprint / novi / shop / achievements / giftbox）一律回到個人資料。
+  // 設定依用途分類；舊 ?tab=pass 連結自動改到 PRO 權限。
   const [tab, setTab] = useState(() => {
-    const t = params.get("tab") ?? "profile";
-    // An old ?tab=giftbox link falls back to the profile tab; any other
-    // unknown tab (footprint / novi / shop / achievements) does too.
-    const fallback = t === "giftbox" ? "profile" : t;
-    return ["profile", "nova", "pass"].includes(fallback) ? fallback : "profile";
+    const t = params.get("tab") ?? "account";
+    const mapped = t === "pass" ? "pro" : t === "profile" ? "account" : t;
+    return ["account", "learning", "security", "nova", "pro"].includes(mapped) ? mapped : "account";
   });
+  const [proObtained, setProObtained] = useState(() => params.get("obtained") === "1");
   const me = useApi<{ user: { userId: string; novaId: string; displayName: string; avatarSeed: string; email: string; role: string; isPro: boolean; proExpiresAt: string | null; avatarChoice: string; equippedFrameCode: string | null; equippedTitleCode?: string | null; equippedNameStyleCode?: string | null }; settings: Record<string, unknown> | null; nova: number }>("/auth/me");
   const novi = useApi<Novi>("/novi");
   const nova = useApi<{ account: { balance: number; lifetimeEarned: number; lifetimeSpent: number }; ledger: Array<{ id: string; amount: number; reason: string; createdAt: string; balanceAfter: number }>; xp: Array<{ id: string; amount: number; reason: string; createdAt: string }> }>("/nova");
@@ -61,7 +60,7 @@ function ProfileInner() {
     const token = params.get("proActivation");
     if (!token || autoRedeemed.current) return;
     autoRedeemed.current = true;
-    void apiPost("/membership/pro-activation/redeem", { token }).then(() => { toast.push("success", "Nova Pro 3 天已啟用"); void Promise.all([membership.reload(), renewal.reload(), me.reload()]); }).catch((err) => toast.push("error", errorMessage(err)));
+    void apiPost("/membership/pro-activation/redeem", { token }).then(() => { setTab("pro"); setProObtained(true); toast.push("success", "Nova Pro 3 天已啟用"); void Promise.all([membership.reload(), renewal.reload(), me.reload()]); }).catch((err) => toast.push("error", errorMessage(err)));
   }, [params, toast, membership, renewal, me]);
   const [pwd, setPwd] = useState({ current: "", next: "" });
 
@@ -73,6 +72,7 @@ function ProfileInner() {
     autoRedeemed.current = true;
     setCoupon(linkedCoupon.toUpperCase());
     void apiPost<{ kind: string; value: number }>("/coupons/redeem", { code: linkedCoupon }).then(async (res) => {
+      if (res.kind === "pro") { setTab("pro"); setProObtained(true); }
       toast.push("success", `連結兌換成功：${res.kind === "pro" ? `Nova Pro ${res.value} 天` : `${res.value} ${res.kind.toUpperCase()}`}`);
       await Promise.all([nova.reload(), membership.reload(), me.reload()]);
     }).catch((err) => toast.push("error", errorMessage(err)));
@@ -176,17 +176,19 @@ function ProfileInner() {
 
       <Tabs
         tabs={[
-          { key: "profile", label: "個人資料", icon: "◎" },
-          { key: "nova", label: "Nova 紀錄", icon: "✦" },
-          { key: "pass", label: "我的通行證", icon: "▤" },
+          { key: "account", label: "帳號", icon: "◎" },
+          { key: "learning", label: "學習", icon: "⌁" },
+          { key: "security", label: "安全與通知", icon: "▣" },
+          { key: "nova", label: "Nova", icon: "✦" },
+          { key: "pro", label: "PRO 權限", icon: "♛" },
         ]}
         active={tab}
         onChange={setTab}
       />
 
-      {tab === "profile" && (
+      {["account", "learning", "security"].includes(tab) && (
         <div className="grid gap-4 lg:grid-cols-2">
-          {(me.data?.user.role === "admin" || me.data?.user.role === "owner") && (
+          {tab === "account" && (me.data?.user.role === "admin" || me.data?.user.role === "owner") && (
             <Card className="border-[#B45309]/40 bg-[#1cb0f6]" title="▣ 後台權力擁有者入口" subtitle="手機版也可以從這裡管理使用者、公告、推播、PRO 與每週小考。">
               <Link href="/admin" className="focus-ring flex items-center justify-between gap-3 rounded-xl border border-[#B45309]/30 bg-[#B45309]/10 px-4 py-3 text-sm text-[#92400E] transition hover:bg-[#B45309]/20">
                 <span><strong>進入管理後台</strong><span className="ml-2 text-xs text-muted">管理員專用</span></span>
@@ -194,7 +196,7 @@ function ProfileInner() {
               </Link>
             </Card>
           )}
-          <Card title="◎ 個人資料">
+          {tab === "account" && <Card title="帳號資料">
             <div className="space-y-3">
               <div className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-white p-3">
                 <UserAvatar userId={me.data?.user.userId} avatarSeed={effectiveAvatarSeed} displayName={me.data?.user.displayName} avatarChoice={me.data?.user.avatarChoice} frameCode={me.data?.user.equippedFrameCode} size={56} onImageError={() => setAvatarLoadError("你上傳的頭像圖片載入失敗，所以暫時顯示預設機器人。請重新整理；若還是失敗，請重新上傳一次。")} className="ring-2 ring-white/15" />
@@ -223,9 +225,9 @@ function ProfileInner() {
               </Button>
               <p className="text-xs text-muted">Email：{me.data?.user.email}（僅用於密碼重設）</p>
             </div>
-          </Card>
+          </Card>}
 
-          <Card title="⌁ 學習設定" subtitle="修改後會立即影響每日單字量">
+          {tab === "learning" && <Card title="學習設定" subtitle="修改後會立即影響每日單字量">
             {settings.loading && <Skeleton lines={4} />}
             {settings.data && (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -313,9 +315,9 @@ function ProfileInner() {
                 </Field>
               </div>
             )}
-          </Card>
+          </Card>}
 
-          <Card title="▣ 安全與通知">
+          {tab === "security" && <Card title="安全與通知">
             <div className="space-y-3">
               <Field label="目前密碼">
                 <Input type="password" value={pwd.current} onChange={(e) => setPwd({ ...pwd, current: e.target.value })} />
@@ -356,7 +358,7 @@ function ProfileInner() {
                 </div>
               </div>
             </div>
-          </Card>
+          </Card>}
         </div>
       )}
 
@@ -384,29 +386,44 @@ function ProfileInner() {
         </div>
       )}
 
-      {tab === "pass" && (
+      {tab === "pro" && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card title="▤ 我的通行證">
-            <div className={`rounded-2xl p-4 ${membership.data?.isPro ? "gold-ring bg-[#1cb0f6]" : "border border-[var(--line)]"}`}>
-              <p className="text-lg font-bold">{membership.data?.isPro ? "Nova Pro 會員" : "免費方案"}</p>
-              <p className="text-xs text-muted">
-                {membership.data?.membership?.expiresAt ? `到期日：${new Date(membership.data.membership.expiresAt).toLocaleDateString("zh-TW")}` : "Nova Pro 由管理員授予，無法自行購買"}
+          <Card title="PRO 權限" subtitle="目前方案、你已擁有的權利，以及取得 PRO 後會得到的權利都在這一頁">
+            {proObtained && membership.data?.isPro && (
+              <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4" role="status">
+                <p className="text-base font-black text-amber-900">你已取得 Nova Pro</p>
+                <p className="mt-1 text-sm text-amber-800">你現在得到了以下權利，立即生效：</p>
+                <ul className="mt-2 grid gap-1.5 text-sm text-amber-900 sm:grid-cols-2">
+                  {PRO_RIGHTS.map((r) => <li key={r.title}>✓ {r.title}</li>)}
+                </ul>
+              </div>
+            )}
+            <div className={`rounded-2xl p-4 ${membership.data?.isPro ? "border border-amber-300 bg-gradient-to-br from-amber-50 to-white" : "border border-[var(--line)] bg-white"}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-lg font-black">{membership.data?.isPro ? "目前是 Nova Pro" : "目前是免費方案"}</p>
+                <Badge tone={membership.data?.isPro ? "gold" : "muted"}>{membership.data?.isPro ? "PRO 生效中" : "尚未取得 PRO"}</Badge>
+              </div>
+              <p className="mt-1 text-sm text-muted">
+                {membership.data?.isPro
+                  ? membership.data?.membership?.expiresAt ? `到期日：${new Date(membership.data.membership.expiresAt).toLocaleDateString("zh-TW")}` : "永久有效，沒有到期日"
+                  : "取得 PRO 後，下面標示的權利會立即生效。"}
               </p>
-              {membership.data?.isPro && (
-                  <ul className="mt-2 grid gap-1 text-xs sm:grid-cols-2">
-                    <li><span className="mr-1 text-[#92400e]">✓</span>學習獎勵雙倍 Nova</li>
-                    <li><span className="mr-1 text-[#92400e]">✓</span>金色流動身分與專屬徽章</li>
-                    <li><span className="mr-1 text-[#92400e]">✓</span>進階 AI 額度與較長對話</li>
-                    <li><span className="mr-1 text-[#92400e]">✓</span>限定公告與專屬獎勵</li>
-                  </ul>
-              )}
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                {PRO_RIGHTS.map((r) => (
+                  <div key={r.title} className="rounded-xl border border-[var(--line)] bg-white p-3">
+                    <p className="text-sm font-bold">{membership.data?.isPro ? "✓" : "○"} {r.title}</p>
+                    <p className="mt-1 text-xs leading-5 text-muted">{r.detail}</p>
+                    <p className="mt-1 text-[11px] font-bold text-[#0B6FA4]">{membership.data?.isPro ? "你目前擁有" : "取得 PRO 後擁有"}</p>
+                  </div>
+                ))}
+              </div>
             </div>
             {proPlans.data?.enabled ? <div className="mt-4 rounded-2xl border border-[#B45309]/25 bg-[#B45309]/5 p-3">
               <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-[#92400e]">用 Nova 點數兌換 Nova Pro</p><Badge tone="gold">可累加</Badge></div>
               <p className="mt-1 text-xs text-muted">天數越長總價越高；如果目前仍是 Pro，兌換天數會接續到現有到期日，不會覆蓋原本期限。按下兌換前會先顯示扣除的 Nova。</p>
               <p className="mt-2 rounded-xl border border-[#B45309]/25 bg-[#B45309]/8 px-3 py-2 text-xs text-[#92400E]">每個方案按鈕都會先顯示本次實際扣除的 Nova，確認後才會兌換。</p>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                {proPlans.data?.plans.map((plan) => <Button key={plan.id} variant={plan.days >= 30 ? "gold" : "ghost"} onClick={async () => { if (!confirmNovaSpend(`兌換 Nova Pro ${plan.days} 天`, plan.priceNova, nova.data?.account.balance ?? null)) return; try { const res = await apiPost<{ plan: { days: number; priceNova: number }; balance: number }>("/membership/pro-exchange", { planId: plan.id, requestId: crypto.randomUUID() }); toast.push("success", `已累加 Nova Pro ${res.plan.days} 天，剩餘 ${res.balance} Nova`); await Promise.all([nova.reload(), membership.reload(), me.reload()]); } catch (err) { toast.push("error", errorMessage(err)); } }}>{membership.data?.isPro ? `再加 ${plan.days} 天・✦ ${plan.priceNova} Nova` : `${plan.days} 天・✦ ${plan.priceNova} Nova`}</Button>)}
+                {proPlans.data?.plans.map((plan) => <Button key={plan.id} variant={plan.days >= 30 ? "gold" : "ghost"} onClick={async () => { if (!confirmNovaSpend(`兌換 Nova Pro ${plan.days} 天`, plan.priceNova, nova.data?.account.balance ?? null)) return; try { const res = await apiPost<{ plan: { days: number; priceNova: number }; balance: number }>("/membership/pro-exchange", { planId: plan.id, requestId: crypto.randomUUID() }); setProObtained(true); toast.push("success", `已累加 Nova Pro ${res.plan.days} 天，剩餘 ${res.balance} Nova`); await Promise.all([nova.reload(), membership.reload(), me.reload()]); } catch (err) { toast.push("error", errorMessage(err)); } }}>{membership.data?.isPro ? `再加 ${plan.days} 天・✦ ${plan.priceNova} Nova` : `${plan.days} 天・✦ ${plan.priceNova} Nova`}</Button>)}
               </div>
             </div> : <div className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-300/5 p-3 text-sm"><p className="font-semibold text-[#92400e]">Nova Pro 自行購買目前暫停</p><p className="mt-1 text-xs leading-6 text-muted">管理員正在更新會員購買方案；既有會員資格、管理員授予與優惠碼兌換不受影響。</p></div>}
             <div className="mt-3">
@@ -417,6 +434,7 @@ function ProfileInner() {
                     onClick={async () => {
                       try {
                         const res = await apiPost<{ kind: string; value: number }>("/coupons/redeem", { code: coupon });
+                        if (res.kind === "pro") setProObtained(true);
                         toast.push("success", `兌換成功：${res.kind === "pro" ? `Nova Pro ${res.value} 天` : `${res.value} ${res.kind.toUpperCase()}`}`);
                         setCoupon("");
                         await Promise.all([nova.reload(), membership.reload(), me.reload()]);

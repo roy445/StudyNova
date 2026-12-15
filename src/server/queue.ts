@@ -362,7 +362,7 @@ const handlers: Record<JobName, (payload: JobPayload) => Promise<string>> = {
         kind: "membership",
         title: "⏳ Nova Pro 即將到期",
         body: `你的 Nova Pro 還有約 3 天到期（${m.expiresAt?.toISOString().slice(0, 10)}），如果希望續約，請填寫續約意願。`,
-        link: "/profile?tab=pass",
+        link: "/profile?tab=pro",
         dedupeKey: `proexp:${m.userId}:${m.expiresAt?.toISOString().slice(0, 10)}`,
         push: true,
       });

@@ -1,9 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, gte, sql } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
-import { userAvatarFrames, userAvatarSettings, userCosmeticItems } from "@/db/schema";
+import { membershipHistory, memberships, novaAccounts, novaProExchangeTransactions, novaProExchangePlans, novaTransactions, userAvatarFrames, userAvatarSettings, userCosmeticItems } from "@/db/schema";
 import { route, type RouteDef } from "../router";
 import { badRequest, fail, notFound } from "../core";
-import { grantNova, novaBalance } from "../economy";
+import { getCommerceAccess, grantNova, novaBalance, requireCommerceAccess } from "../economy";
+import { SHOP_BUNDLES, bundleItem, bundlePrice, pickBundlePlan } from "@/lib/shop-bundles";
 import { ALL_FRAMES, getAvatarFrame, isPurchasableFrame } from "@/lib/avatar-frames";
 import { CHEST_NAME_STYLES, CHEST_TITLES, NAME_STYLE_COSMETICS, TITLE_COSMETICS, getCosmetic, type CosmeticKind } from "@/lib/cosmetics";
 import { isMissingColumnError, isMissingRelationError } from "../db-diagnostics";
@@ -145,6 +147,44 @@ async function ensureAvatarSettings(userId: string) {
   await db.insert(userAvatarSettings).values({ userId }).onConflictDoNothing();
 }
 
+
+async function bundleViews(userId: string) {
+  const access = await getCommerceAccess();
+  const plans = access.proPurchaseEnabled
+    ? await db.select().from(novaProExchangePlans).where(eq(novaProExchangePlans.enabled, true)).orderBy(asc(novaProExchangePlans.days))
+    : [];
+  let ownedFrames = new Set<string>();
+  let ownedCosmetics = new Set<string>();
+  let migrationMissing = false;
+  try {
+    const state = await readUserAvatarState(userId);
+    ownedFrames = new Set(state.ownedFrameCodes);
+    ownedCosmetics = new Set(state.ownedCosmetics.map((o) => `${o.kind}:${o.code}`));
+    migrationMissing = state.cosmeticsMigrationMissing;
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+    migrationMissing = true;
+  }
+  return {
+    enabled: access.proPurchaseEnabled && plans.length > 0 && !migrationMissing,
+    reason: !access.proPurchaseEnabled ? "Nova Pro 自行購買目前暫停，禮包也暫停販售。" : plans.length === 0 ? "目前沒有可用的 PRO 方案，禮包暫停販售。" : migrationMissing ? "商店資料表尚未啟用，請管理員先執行遷移。" : null,
+    bundles: SHOP_BUNDLES.map((def) => {
+      const plan = pickBundlePlan(plans, def.planRank);
+      const items = def.items.map((ref) => {
+        const item = bundleItem(ref)!;
+        const owned = ref.kind === "frame" ? ownedFrames.has(ref.code) : ownedCosmetics.has(`${ref.kind}:${ref.code}`);
+        return { ...item, owned };
+      });
+      return {
+        code: def.code, name: def.name, description: def.description,
+        plan: plan ? { id: plan.id, days: plan.days, priceNova: plan.priceNova } : null,
+        items,
+        priceNova: plan ? bundlePrice(plan.priceNova, items) : null,
+      };
+    }),
+  };
+}
+
 export const routes: RouteDef[] = [
   route({
     method: "GET",
@@ -231,6 +271,68 @@ export const routes: RouteDef[] = [
         cosmeticsMigrationMissing: state.cosmeticsMigrationMissing,
       };
       return result;
+    },
+  }),
+
+
+  route({
+    method: "GET",
+    path: "/shop/bundles",
+    auth: "user",
+    rate: { limit: 60, windowSec: 60 },
+    handler: async (ctx) => bundleViews(ctx.requireUser().userId),
+  }),
+
+  route({
+    method: "POST",
+    path: "/shop/bundles/:code/buy",
+    auth: "user",
+    rate: { limit: 20, windowSec: 60 },
+    handler: async (ctx) => {
+      const user = ctx.requireUser();
+      await requireCommerceAccess("pro_purchase");
+      const def = SHOP_BUNDLES.find((b) => b.code === ctx.params.code);
+      if (!def) throw notFound("找不到這個禮包");
+      const body = await ctx.json(z.object({ requestId: z.string().uuid() }));
+      const result = await db.transaction(async (tx) => {
+        const prior = (await tx.select().from(novaProExchangeTransactions).where(eq(novaProExchangeTransactions.idempotencyKey, body.requestId)).limit(1))[0];
+        if (prior) {
+          if (prior.userId !== user.userId) throw badRequest("此購買請求識別碼已被使用");
+          return { already: true, days: prior.days, priceNova: prior.priceNova };
+        }
+        const plans = await tx.select().from(novaProExchangePlans).where(eq(novaProExchangePlans.enabled, true)).orderBy(asc(novaProExchangePlans.days));
+        const plan = pickBundlePlan(plans, def.planRank);
+        if (!plan) throw badRequest("目前沒有可用的 PRO 方案，禮包暫停販售");
+        const ownedFrameRows = await tx.select({ frameCode: userAvatarFrames.frameCode }).from(userAvatarFrames).where(eq(userAvatarFrames.userId, user.userId));
+        const ownedCosmeticRows = await tx.select({ kind: userCosmeticItems.kind, code: userCosmeticItems.code }).from(userCosmeticItems).where(eq(userCosmeticItems.userId, user.userId));
+        const ownedFrames = new Set(ownedFrameRows.map((r) => r.frameCode));
+        const ownedCosmetics = new Set(ownedCosmeticRows.map((r) => `${r.kind}:${r.code}`));
+        const items = def.items.map((ref) => ({ ...bundleItem(ref)!, owned: ref.kind === "frame" ? ownedFrames.has(ref.code) : ownedCosmetics.has(`${ref.kind}:${ref.code}`) }));
+        const priceNova = bundlePrice(plan.priceNova, items);
+        await tx.insert(novaAccounts).values({ userId: user.userId }).onConflictDoNothing();
+        const debited = await tx.update(novaAccounts)
+          .set({ balance: sql`${novaAccounts.balance} - ${priceNova}`, lifetimeSpent: sql`${novaAccounts.lifetimeSpent} + ${priceNova}`, updatedAt: new Date() })
+          .where(and(eq(novaAccounts.userId, user.userId), gte(novaAccounts.balance, priceNova)))
+          .returning({ balance: novaAccounts.balance });
+        if (!debited[0]) throw fail("NOVA_INSUFFICIENT");
+        await tx.insert(novaTransactions).values({ userId: user.userId, amount: -priceNova, balanceAfter: debited[0].balance, reason: `購買禮包：${def.name}（含 Nova Pro ${plan.days} 天）`, source: "shop_bundle", actorId: user.userId, idempotencyKey: `bundle:${body.requestId}` });
+        for (const item of items) {
+          if (item.owned) continue;
+          if (item.kind === "frame") await tx.insert(userAvatarFrames).values({ userId: user.userId, frameCode: item.code, source: "shop_bundle" }).onConflictDoNothing();
+          else await tx.insert(userCosmeticItems).values({ userId: user.userId, kind: item.kind, code: item.code, source: "shop_bundle" }).onConflictDoNothing();
+        }
+        await tx.insert(memberships).values({ userId: user.userId, tier: "free" }).onConflictDoNothing();
+        const membership = (await tx.select().from(memberships).where(eq(memberships.userId, user.userId)).for("update").limit(1))[0];
+        const now = new Date();
+        const permanent = membership?.tier === "pro" && !membership.expiresAt;
+        const base = membership?.tier === "pro" && membership.expiresAt && new Date(membership.expiresAt) > now ? new Date(membership.expiresAt) : now;
+        const expiresAt = permanent ? null : new Date(base.getTime() + plan.days * 86_400_000);
+        if (!permanent) await tx.update(memberships).set({ tier: "pro", expiresAt, grantedBy: user.userId, updatedAt: now }).where(eq(memberships.userId, user.userId));
+        await tx.insert(membershipHistory).values({ userId: user.userId, action: "extend", tier: "pro", days: plan.days, reason: `禮包 ${def.name} 含 Nova Pro ${plan.days} 天`, actorId: user.userId });
+        await tx.insert(novaProExchangeTransactions).values({ userId: user.userId, days: plan.days, priceNova, idempotencyKey: body.requestId });
+        return { already: false, days: plan.days, priceNova, balance: debited[0].balance, expiresAt };
+      });
+      return { bundle: def.code, name: def.name, ...result, balance: result.balance ?? await novaBalance(user.userId) };
     },
   }),
 

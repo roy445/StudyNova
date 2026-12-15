@@ -110,7 +110,7 @@ describe("Item 1 — customer letter states the granted days and expiry", () => 
 describe("Item 1 — activation link days are admin-chosen end to end", () => {
   it("link message with 7 days states 7天, the 1-hour link validity, and the grant", () => {
     const linkExpiresAt = new Date(Date.now() + 60 * 60_000);
-    const message = buildActivationCustomerMessage({ days: 7, linkExpiresAt, link: "https://example.com/profile?tab=pass&proActivation=abc" });
+    const message = buildActivationCustomerMessage({ days: 7, linkExpiresAt, link: "https://example.com/profile?tab=pro&proActivation=abc" });
     expect(message).toContain("Nova Pro 7 天啟用連結");
     expect(message).toContain("有效期限為 1 小時");
     expect(message).toContain(`並於 ${taipeiText(linkExpiresAt)} 失效`);
