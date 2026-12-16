@@ -86,8 +86,11 @@ describe("push enable root-cause fixes (2026-12-15 「還是開啟不了」)", (
     expect(lib).toContain("內建瀏覽器");
   });
 
-  it("does not reuse a stale subscription whose key is missing or different", () => {
-    expect(lib).toContain("!existingKey || !sameBytes");
+  it("only unsubscribes on proven key mismatch, keeps unknown-key subscription (PWA regression)", () => {
+    // Samsung PWA 常不回報 applicationServerKey；查不到就退訂會把
+    // 以前能用的訂閱弄壞（Wei 2026-12-16：PWA 以前可以）。
+    expect(lib).toContain("existingKey && !sameBytes");
+    expect(lib).not.toContain("!existingKey || !sameBytes");
     // InvalidStateError（金鑰衝突）自動退訂重試一次。
     expect(lib).toContain('name !== "InvalidStateError"');
     expect(lib).toContain('updateViaCache: "none"');
@@ -167,7 +170,7 @@ describe("Samsung Internet + quiet-blocked permission (Wei 2026-12-16 「通知�
   it("permission left at default gives site-settings steps instead of retry loop", () => {
     expect(permissionNotGrantedMessage(samsung)).toContain("網站與下載");
     expect(permissionNotGrantedMessage(androidChrome)).toContain("網站設定");
-    expect(lib).toContain("permissionNotGrantedMessage(navigator.userAgent)");
+    expect(lib).toContain("permissionNotGrantedMessage(navigator.userAgent, isStandaloneDisplay())");
     expect(lib).not.toContain("還沒允許通知。請再按一次");
   });
 
@@ -180,6 +183,15 @@ describe("Samsung Internet + quiet-blocked permission (Wei 2026-12-16 「通知�
   it("passes the VAPID key as Uint8Array, not the underlying ArrayBuffer", () => {
     expect(lib).toContain("function vapidKeyToUint8Array(base64String: string): Uint8Array");
     expect(lib).not.toContain("return bytes.buffer as ArrayBuffer");
+  });
+
+  it("standalone PWA denied steps use app settings, not browser menus", () => {
+    const denied = deniedPermissionMessage(samsung, true);
+    expect(denied).toContain("長按 StudyNova 圖示");
+    expect(denied).toContain("應用程式資訊");
+    expect(denied).not.toContain("網站與下載");
+    expect(permissionNotGrantedMessage(samsung, true)).toContain("長按 StudyNova 圖示");
+    expect(lib).toContain("deniedPermissionMessage(navigator.userAgent, isStandaloneDisplay())");
   });
 
   it("profile denied status shows the browser-specific steps", () => {

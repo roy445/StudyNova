@@ -194,7 +194,7 @@ export default function NotificationReminderPopup({
           )}
           {!done && variant === "denied" && (
             <>
-              <p>{deniedPermissionMessage(typeof navigator !== "undefined" ? navigator.userAgent : "")}</p>
+              <p>{deniedPermissionMessage(typeof navigator !== "undefined" ? navigator.userAgent : "", isStandaloneDisplay())}</p>
               <p className="rounded-xl bg-[#FEF3C7] px-3 py-2 text-[13px] font-bold leading-6 text-[#B45309]">
                 改好之後，到「個人設定 → 安全與通知」按「開啟通知」就完成了。
               </p>

@@ -73,7 +73,13 @@ export function inAppBrowserMessage(userAgent: string): string {
   return IN_APP_BROWSER_MESSAGE;
 }
 
-export function deniedPermissionMessage(userAgent: string): string {
+export function deniedPermissionMessage(userAgent: string, standalone = false): string {
+  // PWA（主畫面圖示開啟）沒有瀏覽器選單和網址列，叫學生去瀏覽器設定
+  // 根本找不到；要講 App 的路徑：長按圖示 → 應用程式資訊 → 通知。
+  // Wei 2026-12-16 用 PWA、以前可以開，教學卻只講瀏覽器。
+  if (standalone && isAndroid(userAgent)) {
+    return "這支 App 的通知權限之前被拒絕了，所以按了也不會跳出詢問視窗。請回到主畫面，長按 StudyNova 圖示 →「應用程式資訊」（或手機「設定」→「應用程式」→「StudyNova」）→「通知」改成允許，再回來按「開啟通知」。";
+  }
   if (isSamsungInternet(userAgent)) {
     return "這台手機的 Samsung Internet 之前拒絕了通知權限，所以按了也不會跳出詢問視窗（去 Chrome 改沒有用，兩個瀏覽器分開算）。請在 Samsung Internet 右下角點「☰」→「設定」→「網站與下載」→「通知」，把 StudyNova 從封鎖改成允許；另外到手機「設定」→「應用程式」→「Samsung Internet」→「通知」確認是開啟的，再回來按「開啟通知」。";
   }
@@ -88,7 +94,10 @@ export function deniedPermissionMessage(userAgent: string): string {
  * 擋下詢問）。以前只說「再按一次」，但安靜擋下時按幾次都不會跳窗，
  * 學生就卡死在「開啟不了」。這裡直接給網站設定路徑。
  */
-export function permissionNotGrantedMessage(userAgent: string): string {
+export function permissionNotGrantedMessage(userAgent: string, standalone = false): string {
+  if (standalone && isAndroid(userAgent)) {
+    return "還沒允許通知，詢問視窗可能被擋下了。請回到主畫面，長按 StudyNova 圖示 →「應用程式資訊」→「通知」確認允許（或手機「設定」→「應用程式」→「StudyNova」→「通知」），再回來按「開啟通知」。";
+  }
   if (isSamsungInternet(userAgent)) {
     return "還沒允許通知，而且詢問視窗可能被 Samsung Internet 擋下了，再按一次也不會跳出來。請在 Samsung Internet 右下角點「☰」→「設定」→「網站與下載」→「通知」，確認通知是開啟、StudyNova 不在封鎖名單；再到手機「設定」→「應用程式」→「Samsung Internet」→「通知」確認開啟，然後回來按「開啟通知」。";
   }
@@ -206,7 +215,7 @@ export async function enablePushNotifications(options: {
     throw new PushEnableError("這個瀏覽器不支援推播通知。請改用最新版 Chrome，或在 iPhone／iPad 上先把網站加入主畫面、再從主畫面圖示開啟。");
   }
   if (Notification.permission === "denied") {
-    throw new PushEnableError(deniedPermissionMessage(navigator.userAgent));
+    throw new PushEnableError(deniedPermissionMessage(navigator.userAgent, isStandaloneDisplay()));
   }
   // 已知伺服器沒設定好就不要先跟學生要權限、要完才說開不了。
   if (options.cachedConfig) assertConfigUsable(options.cachedConfig);
@@ -219,12 +228,12 @@ export async function enablePushNotifications(options: {
       "等不到通知權限視窗：可能被瀏覽器擋下了。請看網址列旁邊有沒有鈴鐺／通知圖示，點它改成「允許」；或到瀏覽器設定開啟 StudyNova 的通知，再回來按一次。",
     );
     if (permission === "denied") {
-      throw new PushEnableError(`你拒絕了通知權限。${deniedPermissionMessage(navigator.userAgent)}`);
+      throw new PushEnableError(`你拒絕了通知權限。${deniedPermissionMessage(navigator.userAgent, isStandaloneDisplay())}`);
     }
     if (permission !== "granted") {
       // default：視窗被關掉或被瀏覽器安靜擋下。只說再按一次會卡死，
       // 直接給這個瀏覽器的網站通知設定路徑。
-      throw new PushEnableError(permissionNotGrantedMessage(navigator.userAgent));
+      throw new PushEnableError(permissionNotGrantedMessage(navigator.userAgent, isStandaloneDisplay()));
     }
   }
 
@@ -267,9 +276,12 @@ export async function enablePushNotifications(options: {
   );
   if (existing) {
     const existingKey = existing.options.applicationServerKey;
-    // 金鑰對不上、或瀏覽器沒回報金鑰（無法證明是同一把）時，
-    // 舊訂閱可能綁著舊 VAPID 金鑰：沿用會變成「顯示已開啟、永遠收不到」。
-    if (!existingKey || !sameBytes(new Uint8Array(existingKey), new Uint8Array(applicationServerKey))) {
+    // 只有「證明金鑰對不上」才退訂重訂。瀏覽器沒回報金鑰（Samsung
+    // Internet PWA 常見）不代表訂閱壞掉：以前能用的訂閱被我們主動
+    // 退掉、重新訂閱又失敗，就變成「以前可以、現在開不了」
+    // （Wei 2026-12-16 PWA 回歸）。查不到金鑰就沿用既有訂閱，
+    // 存回伺服器即可。
+    if (existingKey && !sameBytes(new Uint8Array(existingKey), new Uint8Array(applicationServerKey))) {
       await withTimeout(existing.unsubscribe(), 8_000, "清除舊的通知訂閱太久了。請重新整理頁面再按一次。").catch(() => undefined);
       existing = null;
     }
