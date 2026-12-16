@@ -61,6 +61,21 @@ describe("floating mobile bottom dock (Wei 2026-12-14)", () => {
     expect(shell).toContain('print:hidden bottom-nav floating-bottom-nav');
   });
 
+  it("個人設定 is last in the mobile bottom nav only (Wei 2026-12-16)", () => {
+    // 底欄用 buildMobileStudentNav：個人設定移到最後，桌機側欄不動。
+    expect(shell).toContain("function buildMobileStudentNav()");
+    expect(shell).toContain('items.filter((item) => item.href !== "/profile")');
+    expect(shell).toContain('items.filter((item) => item.href === "/profile")');
+    expect(shell).toContain("{buildMobileStudentNav().map((item) => {");
+    // 桌機側欄仍用原清單。
+    expect(shell).toContain("{buildStudentNav().map((item) => {");
+    // 底欄順序：首頁 → Novi AI → 排行榜 → 商店 → 簽到 → 題庫大雜燴 → 單字總匯三明治 → 個人設定
+    const labels = [...shell.matchAll(/\{ href: "(\/[^"]+)", label: "([^"]+)"/g)].map((m) => m[2]);
+    const mobileLabels = [...labels.filter((label) => label !== "個人設定"), "個人設定"];
+    expect(mobileLabels).toEqual(["首頁", "Novi AI", "排行榜", "商店", "簽到", "題庫大雜燴", "單字總匯三明治", "個人設定"]);
+    expect(mobileLabels[mobileLabels.length - 1]).toBe("個人設定");
+  });
+
   it("學測歷屆試題 lives in the question bank, not the nav (Wei 17:46)", () => {
     expect(shell).not.toContain('{ href: "/gsat", label: "學測歷屆"');
     expect(shell).toContain("isStudentNavActive");

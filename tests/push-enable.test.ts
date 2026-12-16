@@ -51,7 +51,7 @@ describe("push enable never hangs silently", () => {
   });
 });
 
-import { deniedPermissionMessage, inAppBrowserMessage, isAndroid, isInAppBrowser } from "@/lib/push-enable";
+import { deniedPermissionMessage, inAppBrowserMessage, isAndroid, isInAppBrowser, isSamsungInternet, permissionNotGrantedMessage } from "@/lib/push-enable";
 import { cleanVapidKey, isValidVapidPrivateKey, isValidVapidPublicKey, vapidConfigValid } from "@/lib/vapid";
 
 const notifyServer = readFileSync("src/server/notify.ts", "utf8");
@@ -89,7 +89,7 @@ describe("push enable root-cause fixes (2026-12-15 「還是開啟不了」)", (
   it("does not reuse a stale subscription whose key is missing or different", () => {
     expect(lib).toContain("!existingKey || !sameBytes");
     // InvalidStateError（金鑰衝突）自動退訂重試一次。
-    expect(lib).toContain('err.name !== "InvalidStateError"');
+    expect(lib).toContain('name !== "InvalidStateError"');
     expect(lib).toContain('updateViaCache: "none"');
   });
 
@@ -145,5 +145,44 @@ describe("Android phone first (Wei 2026-12-15)", () => {
     expect(inAppBrowserMessage(`${androidChrome} Line/14.0`)).toContain("在 Chrome 開啟");
     expect(popupComponent).toContain("deniedPermissionMessage");
     expect(popupComponent).toContain("inAppBrowserMessage");
+  });
+});
+
+describe("Samsung Internet + quiet-blocked permission (Wei 2026-12-16 「通知還是開啟不了」)", () => {
+  const samsung = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0.0.0 Mobile Safari/537.36";
+  const androidChrome = "Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile Safari/537.36";
+
+  it("detects Samsung Internet and gives Samsung steps, not Chrome steps", () => {
+    expect(isSamsungInternet(samsung)).toBe(true);
+    expect(isSamsungInternet(androidChrome)).toBe(false);
+    const denied = deniedPermissionMessage(samsung);
+    expect(denied).toContain("Samsung Internet");
+    expect(denied).toContain("網站與下載");
+    expect(denied).toContain("去 Chrome 改沒有用");
+    // 手機系統層的瀏覽器 App 通知也要確認。
+    expect(denied).toContain("應用程式");
+    expect(deniedPermissionMessage(androidChrome)).toContain("應用程式");
+  });
+
+  it("permission left at default gives site-settings steps instead of retry loop", () => {
+    expect(permissionNotGrantedMessage(samsung)).toContain("網站與下載");
+    expect(permissionNotGrantedMessage(androidChrome)).toContain("網站設定");
+    expect(lib).toContain("permissionNotGrantedMessage(navigator.userAgent)");
+    expect(lib).not.toContain("還沒允許通知。請再按一次");
+  });
+
+  it("AbortError subscribe retries once after clearing stale subscription", () => {
+    expect(lib).toContain('name !== "InvalidStateError" && name !== "AbortError"');
+    expect(lib).toContain("正在自動重試一次");
+    expect(lib).toContain("registration.update()");
+  });
+
+  it("passes the VAPID key as Uint8Array, not the underlying ArrayBuffer", () => {
+    expect(lib).toContain("function vapidKeyToUint8Array(base64String: string): Uint8Array");
+    expect(lib).not.toContain("return bytes.buffer as ArrayBuffer");
+  });
+
+  it("profile denied status shows the browser-specific steps", () => {
+    expect(profile).toContain("deniedPermissionMessage(typeof navigator");
   });
 });

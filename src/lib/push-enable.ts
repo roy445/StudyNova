@@ -56,6 +56,16 @@ export function isAndroid(userAgent: string): boolean {
   return /Android/i.test(userAgent);
 }
 
+/**
+ * Samsung Internet（Wei 手機截圖就是 Samsung Browser，2026-12-16）。
+ * 它支援 Web Push，但網站通知設定在它自己的選單裡，跟 Chrome 是
+ * 兩套互不相通的儲存：叫他去 Chrome 改，回到 Samsung 還是被擋，
+ * 就會變成「通知還是開啟不了」。教學必須照他正在用的瀏覽器講。
+ */
+export function isSamsungInternet(userAgent: string): boolean {
+  return /SamsungBrowser\//i.test(userAgent);
+}
+
 export function inAppBrowserMessage(userAgent: string): string {
   if (isAndroid(userAgent)) {
     return "你現在是在 App 的內建瀏覽器裡（例如 LINE、Instagram、Facebook、Threads），這裡沒辦法開啟通知。請點右上角「⋯」，選「在 Chrome 開啟」（或複製連結貼到 Chrome），再到個人設定 → 安全與通知按「開啟通知」。";
@@ -64,10 +74,28 @@ export function inAppBrowserMessage(userAgent: string): string {
 }
 
 export function deniedPermissionMessage(userAgent: string): string {
+  if (isSamsungInternet(userAgent)) {
+    return "這台手機的 Samsung Internet 之前拒絕了通知權限，所以按了也不會跳出詢問視窗（去 Chrome 改沒有用，兩個瀏覽器分開算）。請在 Samsung Internet 右下角點「☰」→「設定」→「網站與下載」→「通知」，把 StudyNova 從封鎖改成允許；另外到手機「設定」→「應用程式」→「Samsung Internet」→「通知」確認是開啟的，再回來按「開啟通知」。";
+  }
   if (isAndroid(userAgent)) {
-    return "這台 Android 手機之前拒絕了通知權限，所以按了也不會跳出詢問視窗。請用 Chrome 開啟 StudyNova，點網址列左邊的圖示 →「權限」→「通知」改成「允許」；找不到的話，到 Chrome 右上角「⋮」→「設定」→「網站設定」→「通知」，把 StudyNova 改成允許，再回來按「開啟通知」。";
+    return "這台 Android 手機之前拒絕了通知權限，所以按了也不會跳出詢問視窗。請用 Chrome 開啟 StudyNova，點網址列左邊的圖示 →「權限」→「通知」改成「允許」；找不到的話，到 Chrome 右上角「⋮」→「設定」→「網站設定」→「通知」，把 StudyNova 改成允許；另外到手機「設定」→「應用程式」→「Chrome」→「通知」確認是開啟的，再回來按「開啟通知」。";
   }
   return "這台裝置之前拒絕了通知權限，所以按了也不會跳出詢問視窗。請到瀏覽器（或手機）設定裡，把 StudyNova 的通知改成「允許」，再回來按一次。";
+}
+
+/**
+ * 按了開啟、權限卻停在 default（詢問視窗被關掉，或瀏覽器用安靜方式
+ * 擋下詢問）。以前只說「再按一次」，但安靜擋下時按幾次都不會跳窗，
+ * 學生就卡死在「開啟不了」。這裡直接給網站設定路徑。
+ */
+export function permissionNotGrantedMessage(userAgent: string): string {
+  if (isSamsungInternet(userAgent)) {
+    return "還沒允許通知，而且詢問視窗可能被 Samsung Internet 擋下了，再按一次也不會跳出來。請在 Samsung Internet 右下角點「☰」→「設定」→「網站與下載」→「通知」，確認通知是開啟、StudyNova 不在封鎖名單；再到手機「設定」→「應用程式」→「Samsung Internet」→「通知」確認開啟，然後回來按「開啟通知」。";
+  }
+  if (isAndroid(userAgent)) {
+    return "還沒允許通知，而且詢問視窗可能被 Chrome 安靜擋下了，再按一次也不會跳出來。請點網址列左邊的圖示 →「權限」→「通知」改成「允許」（或到 Chrome「⋮」→「設定」→「網站設定」→「通知」把 StudyNova 改成允許），再到手機「設定」→「應用程式」→「Chrome」→「通知」確認開啟，然後回來按「開啟通知」。";
+  }
+  return "通知還沒允許。請在跳出的視窗按「允許」；視窗一直沒跳出來的話，到瀏覽器設定把 StudyNova 的通知改成「允許」再回來按開啟。";
 }
 
 /** 把瀏覽器／伺服器丟出的錯誤翻成白話中文；伺服器錯誤保留代碼與提示。 */
@@ -85,7 +113,11 @@ export function describePushError(err: unknown): string {
   const message = err instanceof Error ? err.message : "";
   if (/[一-鿿]/.test(message)) return message;
   if (name === "NotAllowedError") return deniedPermissionMessage(typeof navigator !== "undefined" ? navigator.userAgent : "");
-  if (name === "AbortError") return "瀏覽器連不上推播服務，開啟失敗。請確認網路正常、稍等一下再試；一直失敗的話，重新整理頁面或把網站重新加入主畫面再試。";
+  if (name === "AbortError") {
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+    if (isSamsungInternet(ua)) return "Samsung Internet 連不上推播服務，開啟失敗（已經自動重試一次）。請確認網路正常，到手機「設定」→「應用程式」→「Samsung Internet」→「通知」確認開啟，稍等一下再按一次；一直失敗的話，把網站從主畫面移除、重新加入後再試。";
+    return "瀏覽器連不上推播服務，開啟失敗（已經自動重試一次）。請確認網路正常、稍等一下再試；一直失敗的話，重新整理頁面或把網站重新加入主畫面再試。";
+  }
   if (name === "InvalidStateError") return "這台裝置的舊推播訂閱和現在的設定對不上。請重新整理頁面再按一次；還是不行的話，把網站從主畫面移除、重新加入後再開啟。";
   if (name === "NotSupportedError") return "這個瀏覽器不支援推播通知。請改用最新版 Chrome，或在 iPhone／iPad 上先把網站加入主畫面、再從主畫面圖示開啟。";
   // fetch 的 TypeError 是網路問題，不是瀏覽器不支援（舊版誤判）。
@@ -96,13 +128,16 @@ export function describePushError(err: unknown): string {
   return "開啟通知失敗，請重新整理頁面後再試一次。一直失敗的話，把這段訊息截圖給管理員。";
 }
 
-export function vapidKeyToUint8Array(base64String: string): ArrayBuffer {
+export function vapidKeyToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const bytes = decodeBase64Url(cleanVapidKey(base64String));
   // VAPID 公鑰是未壓縮的 P-256 點：65 bytes、第一個 byte 是 0x04。
   if (!bytes || bytes.length !== 65 || bytes[0] !== 0x04) {
     throw new PushEnableError("伺服器的推播金鑰格式不正確，請通知管理員檢查 VAPID 設定。");
   }
-  return bytes.buffer as ArrayBuffer;
+  // 直接傳 Uint8Array（BufferSource），不要傳底層 ArrayBuffer：
+  // 部分 Android 瀏覽器（Samsung Internet 等）對 ArrayBuffer 形式
+  // 的 applicationServerKey 接受度較差，Uint8Array 是最相容的寫法。
+  return new Uint8Array(bytes);
 }
 
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
@@ -112,7 +147,7 @@ function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
 export type PushConfig = { configured: boolean; publicKey: string; subscriptions?: number };
 export type PushSubscriptionJson = { endpoint: string; keys: { p256dh: string; auth: string } };
 
-function assertConfigUsable(config: PushConfig): ArrayBuffer {
+function assertConfigUsable(config: PushConfig): Uint8Array<ArrayBuffer> {
   if (!config.configured || !cleanVapidKey(config.publicKey)) {
     throw new PushEnableError("伺服器推播設定還沒完成（VAPID 金鑰未設定或格式錯誤），現在還不能開啟通知，請通知管理員。");
   }
@@ -187,7 +222,9 @@ export async function enablePushNotifications(options: {
       throw new PushEnableError(`你拒絕了通知權限。${deniedPermissionMessage(navigator.userAgent)}`);
     }
     if (permission !== "granted") {
-      throw new PushEnableError("還沒允許通知。請再按一次，並在跳出的視窗按「允許」。");
+      // default：視窗被關掉或被瀏覽器安靜擋下。只說再按一次會卡死，
+      // 直接給這個瀏覽器的網站通知設定路徑。
+      throw new PushEnableError(permissionNotGrantedMessage(navigator.userAgent));
     }
   }
 
@@ -242,11 +279,16 @@ export async function enablePushNotifications(options: {
     try {
       subscription = await subscribe();
     } catch (err) {
-      // 既有訂閱綁著不同金鑰時 Chrome 丟 InvalidStateError：
-      // 退掉舊的再訂一次，不要直接叫學生重裝。
-      if (!(err instanceof Error) || err.name !== "InvalidStateError") throw err;
+      // InvalidStateError：既有訂閱綁著不同金鑰，退掉舊的再訂一次。
+      // AbortError：推播服務註冊失敗（Android/Samsung Internet 常見），
+      // 多半是暫時性的：清掉殘留訂閱、更新 service worker 後自動
+      // 重試一次，不要第一次失敗就叫學生自己想辦法。
+      const name = err instanceof Error ? err.name : "";
+      if (name !== "InvalidStateError" && name !== "AbortError") throw err;
+      step("訂閱沒有成功，正在自動重試一次…");
       const stale = await registration.pushManager.getSubscription().catch(() => null);
       if (stale) await withTimeout(stale.unsubscribe(), 8_000, "清除舊的通知訂閱太久了。請重新整理頁面再按一次。").catch(() => undefined);
+      await withTimeout(registration.update(), 8_000, "更新通知服務太久了。請重新整理頁面再按一次。").catch(() => undefined);
       subscription = await subscribe();
     }
   }

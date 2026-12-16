@@ -63,6 +63,19 @@ function buildStudentNav(): StudentNavItem[] {
   ];
 }
 
+/**
+ * 手機底下導覽列順序（Wei 2026-12-16）：個人設定放最後。
+ * 桌機側欄維持 buildStudentNav 原順序不動；底欄把學習入口排前面，
+ * 個人設定滑到最右邊最後一個。
+ */
+function buildMobileStudentNav(): StudentNavItem[] {
+  const items = buildStudentNav();
+  return [
+    ...items.filter((item) => item.href !== "/profile"),
+    ...items.filter((item) => item.href === "/profile"),
+  ];
+}
+
 
 
 
@@ -744,7 +757,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             aria-label="主要導覽項目，可左右滑動"
             className="mobile-nav-scroll no-scrollbar flex snap-x snap-proximity items-stretch justify-start gap-0.5 overflow-x-auto overscroll-x-contain px-1.5 pb-3 pt-1.5 touch-pan-x"
           >
-            {buildStudentNav().map((item) => {
+            {buildMobileStudentNav().map((item) => {
               const active = isStudentNavActive(pathname, item.href);
               return (
                 <li key={item.href} className="w-[62px] shrink-0 snap-start">

@@ -11,7 +11,7 @@ import { computeTotalUsage, isAiQuotaFeature } from "@/lib/plan-limit-text";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
 import { prepareAvatarImage, verifyAvatarImageLoads } from "@/lib/avatar-upload";
 import { PRO_RIGHTS } from "@/lib/pro-rights";
-import { describePushError, enablePushNotifications, getThisDevicePushSubscribed, withTimeout } from "@/lib/push-enable";
+import { deniedPermissionMessage, describePushError, enablePushNotifications, getThisDevicePushSubscribed, withTimeout } from "@/lib/push-enable";
 import { isAppleMobile, isStandaloneDisplay } from "@/lib/pwa-install";
 
 type Novi = {
@@ -342,7 +342,7 @@ function ProfileInner() {
           {tab === "security" && (
           <div className="space-y-4">
           <Card title="🔔 推播通知" subtitle="開啟後，公告、簽到提醒與重要訊息會即時通知你" className="!border-2 !border-[#0e9f8a] bg-[#D9F2EE]">
-            <p className="text-sm font-bold text-[#0B3D36]">{push.data && !push.data.configured ? "伺服器推播設定還沒完成（VAPID 金鑰未設定或格式錯誤），請通知管理員" : push.error && !push.data ? `讀取通知設定失敗：${push.error}` : pushPermission === "denied" ? "⚠️ 這台裝置的通知權限被擋下了，要先到瀏覽器（或手機）設定改成「允許」，再回來按開啟" : pushNeedsHomeScreen ? "📱 iPhone／iPad 請先把 StudyNova 加入主畫面，再從主畫面圖示開啟才能開通知" : pushPermission === "granted" && pushThisDevice ? `✅ 這台裝置已開啟通知${push.data && push.data.subscriptions > 1 ? `・共 ${push.data.subscriptions} 個裝置已訂閱` : ""}` : pushPermission === "granted" ? "⚠️ 這台裝置已允許通知，但還沒完成訂閱，請按下面的按鈕完成開啟" : push.data && push.data.subscriptions > 0 ? `其他裝置已訂閱（${push.data.subscriptions} 個），這台裝置尚未開啟` : "尚未開啟・開啟後這台裝置就能收到通知"}</p>
+            <p className="text-sm font-bold text-[#0B3D36]">{push.data && !push.data.configured ? "伺服器推播設定還沒完成（VAPID 金鑰未設定或格式錯誤），請通知管理員" : push.error && !push.data ? `讀取通知設定失敗：${push.error}` : pushPermission === "denied" ? `⚠️ ${deniedPermissionMessage(typeof navigator !== "undefined" ? navigator.userAgent : "")}` : pushNeedsHomeScreen ? "📱 iPhone／iPad 請先把 StudyNova 加入主畫面，再從主畫面圖示開啟才能開通知" : pushPermission === "granted" && pushThisDevice ? `✅ 這台裝置已開啟通知${push.data && push.data.subscriptions > 1 ? `・共 ${push.data.subscriptions} 個裝置已訂閱` : ""}` : pushPermission === "granted" ? "⚠️ 這台裝置已允許通知，但還沒完成訂閱，請按下面的按鈕完成開啟" : push.data && push.data.subscriptions > 0 ? `其他裝置已訂閱（${push.data.subscriptions} 個），這台裝置尚未開啟` : "尚未開啟・開啟後這台裝置就能收到通知"}</p>
             <Button size="lg" full className="mt-3 !bg-[#0B3D36] !text-base" loading={pushStep !== null} onClick={enablePush}>
               {pushStep ?? (pushPermission === "granted" && pushThisDevice ? "重新確認這台裝置的通知" : "🔔 開啟通知")}
             </Button>
