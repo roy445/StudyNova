@@ -130,7 +130,7 @@ describe("artifact kind normalization (invalid_value regression)", () => {
   it("server fetches all unit words without model listing", () => {
     const routes = readFileSync("src/server/routes/ai-routes.ts", "utf8");
     const brain = readFileSync("src/server/novi-site-brain.ts", "utf8");
-    expect(routes).toContain("buildUnitVocabArtifact(body.content)");
+    expect(routes).toContain("buildUnitVocabArtifact(effectiveUserText)");
     expect(brain).toContain("export async function buildUnitVocabArtifact");
     expect(routes).toContain("normalizeArtifactKind(payload.kind)");
     expect(routes).not.toContain("}).parse(payload)");

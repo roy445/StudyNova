@@ -98,6 +98,76 @@ export function detectNoviOutputIntent(userText: string): NoviOutputIntent {
   };
 }
 
+/**
+ * 對話接續句（Wei 2026-12-16：Novi 要讀對話上下文、接續話題）。
+ *
+ * 學生常只回「繼續」「那個」「剛剛的」「好」「換塗鴉風」——這些話本身
+ * 沒有主題、也沒有格式詞。舊版意圖判斷只看最新一句：Novi 問「需要我
+ * 把重點做成分區圖片嗎？」學生回「好」，產物 action 會被
+ * enforceNoviOutputIntent 當成「沒明確要求生成」直接砍掉；「那個再加
+ * 易混淆」也一樣。這裡把接續句跟上一則學生要求／Novi 上一則提議接
+ * 起來判斷意圖；學生明說不要／只要文字時，接續繼承不生效，新指示優先。
+ */
+const AFFIRMATION_PATTERN = /^(好|好啊|好的|要|要啊|可以|嗯|嗯嗯|對|對啊|就這樣|就這個|做吧|生成吧|開始吧|ok|okay|yes|yep)[。！!~～\s]*$/i;
+const CONTINUATION_PATTERN = /繼續|接著|往下|下一頁|第\s*\d+\s*頁/;
+const REFERENCE_PATTERN = /那個|這個|剛剛|剛才|上面那|上一則|前面那|這篇|那篇|這題|那題|這張|那張|這份|那份/;
+const EDIT_PATTERN = /再加|再做|再生成|再來一|換成|換.{0,4}風|改成|改一下|重做|重新做|跟剛剛一樣|照剛剛|一樣的|同樣的/;
+const REFERENCE_ACTION_PATTERN = /做|生成|換|改|加|整理|給我|翻譯|講解|解釋|說明|列出來/;
+
+/** 最新一句是不是在接續上一則話題（繼續／那個／剛剛的／好／換風格…）。 */
+export function isFollowUpReference(content: string): boolean {
+  const text = (content ?? "").trim();
+  if (!text || text.length > 60) return false;
+  return (
+    AFFIRMATION_PATTERN.test(text) ||
+    CONTINUATION_PATTERN.test(text) ||
+    REFERENCE_PATTERN.test(text) ||
+    EDIT_PATTERN.test(text) ||
+    /^第[一二三四五六七八九十\d]+個/.test(text)
+  );
+}
+
+/**
+ * 接續句的有效意圖文字：把上一則學生要求接在後面一起判斷格式／風格／
+ * 數量。學生這句寫在最前面，所以他新指定的風格、單字數、張數會先被
+ * 解析到（parseArtifactStyle／parseCount 都取最先出現的），上一則只
+ * 補上他沒重說的主題與格式。Novi 上一則主動提議做產物、學生回「好」
+ * 時，提議的格式也算學生已同意的要求。
+ * 純指涉提問（「那個單字什麼意思」）不繼承產物意圖，只靠對話紀錄回答。
+ */
+export function resolveEffectiveUserText(params: {
+  current: string;
+  previousUserText?: string | null;
+  previousAssistantText?: string | null;
+}): string {
+  const current = (params.current ?? "").trim();
+  if (!current || !isFollowUpReference(current)) return params.current ?? "";
+  const currentIntent = detectNoviOutputIntent(current);
+  // 學生明說不要產物／只要文字：新指示優先，不繼承上一則的產物要求。
+  if (currentIntent.declinedArtifact || currentIntent.wantsText) return params.current;
+  const affirmation = AFFIRMATION_PATTERN.test(current);
+  const shouldInherit =
+    affirmation ||
+    CONTINUATION_PATTERN.test(current) ||
+    EDIT_PATTERN.test(current) ||
+    (REFERENCE_PATTERN.test(current) && REFERENCE_ACTION_PATTERN.test(current));
+  if (!shouldInherit) return params.current;
+  const parts = [current];
+  const previousAssistant = params.previousAssistantText ?? "";
+  if (affirmation && /需要我|要我|要不要我/.test(previousAssistant) && /圖片|PDF|檔案|心智圖|手寫/.test(previousAssistant)) {
+    parts.push(
+      /PDF|檔案/.test(previousAssistant)
+        ? "把剛剛的內容做成 PDF 檔案"
+        : /心智圖/.test(previousAssistant)
+          ? "把剛剛的重點做成心智圖"
+          : "把剛剛的重點做成一張圖片",
+    );
+  }
+  const previousUser = (params.previousUserText ?? "").trim();
+  if (previousUser && previousUser !== current) parts.push(`（接續上一則學生要求：${previousUser}）`);
+  return parts.join("。");
+}
+
 export type NoviActionLike = { type?: string; payload?: Record<string, unknown>; preview?: string } | null;
 
 export type ArtifactCrowding = {
@@ -165,8 +235,17 @@ export function enforceNoviOutputIntent<T extends NoviActionLike>(params: {
   userText: string;
   reply: string;
   action: T;
+  /** 上一則學生訊息／Novi 上一則回覆：學生只回「好／繼續／那個」時接續判斷意圖。 */
+  previousUserText?: string | null;
+  previousAssistantText?: string | null;
 }): { reply: string; action: T; intent: NoviOutputIntent } {
-  const intent = detectNoviOutputIntent(params.userText);
+  const intent = detectNoviOutputIntent(
+    resolveEffectiveUserText({
+      current: params.userText,
+      previousUserText: params.previousUserText,
+      previousAssistantText: params.previousAssistantText,
+    }),
+  );
   let reply = params.reply;
   let action = params.action;
   const isArtifact = action?.type === "create_artifact";

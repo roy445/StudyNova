@@ -64,16 +64,43 @@ function buildStudentNav(): StudentNavItem[] {
 }
 
 /**
- * 手機底下導覽列順序（Wei 2026-12-16）：個人設定放最後。
- * 桌機側欄維持 buildStudentNav 原順序不動；底欄把學習入口排前面，
- * 個人設定滑到最右邊最後一個。
+ * 手機底下導覽列順序（Wei 2026-12-16）：單字總匯進前五、簽到往後、
+ * 個人設定放最後。前五個不用滑就看得到：首頁 → 單字總匯三明治 →
+ * 題庫大雜燴 → 排行榜 → Novi AI，後面才是商店 → 簽到 → 個人設定。
+ * 桌機側欄維持 buildStudentNav 原順序不動。
+ *
+ * 特殊標示（Wei 2026-12-16）：單字總匯、題庫大雜燴、排行榜加醒目的
+ * 薄荷金漸層藥丸底＋小徽章（推薦／歷屆／HOT）。「歷屆」指的是題庫
+ * 大雜燴裡面的學測歷屆與模考，所以徽章掛在題庫大雜燴上，不另外
+ * 占一個導覽入口。
  */
-function buildMobileStudentNav(): StudentNavItem[] {
+type MobileNavItem = StudentNavItem & { badge?: string; badgeLabel?: string };
+
+const MOBILE_NAV_ORDER = [
+  "/dashboard",
+  "/exam-vocabulary",
+  "/question-bank",
+  "/leaderboard",
+  "/ai",
+  "/shop",
+  "/checkin",
+  "/profile",
+] as const;
+
+const MOBILE_NAV_BADGES: Record<string, { badge: string; badgeLabel: string }> = {
+  "/exam-vocabulary": { badge: "推薦", badgeLabel: "推薦" },
+  "/question-bank": { badge: "歷屆", badgeLabel: "含學測歷屆與模考" },
+  "/leaderboard": { badge: "HOT", badgeLabel: "熱門" },
+};
+
+function buildMobileStudentNav(): MobileNavItem[] {
   const items = buildStudentNav();
-  return [
-    ...items.filter((item) => item.href !== "/profile"),
-    ...items.filter((item) => item.href === "/profile"),
-  ];
+  return MOBILE_NAV_ORDER.flatMap((href) => {
+    const item = items.find((entry) => entry.href === href);
+    if (!item) return [];
+    const special = MOBILE_NAV_BADGES[href];
+    return [special ? { ...item, ...special } : item];
+  });
 }
 
 
@@ -755,7 +782,7 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
             ref={mobileNavScrollRef}
             onScroll={updateMobileNavScroll}
             aria-label="主要導覽項目，可左右滑動"
-            className="mobile-nav-scroll no-scrollbar flex snap-x snap-proximity items-stretch justify-start gap-0.5 overflow-x-auto overscroll-x-contain px-1.5 pb-3 pt-1.5 touch-pan-x"
+            className="mobile-nav-scroll no-scrollbar flex snap-x snap-proximity items-stretch justify-start gap-0.5 overflow-x-auto overscroll-x-contain px-1.5 pb-3 pt-2.5 touch-pan-x"
           >
             {buildMobileStudentNav().map((item) => {
               const active = isStudentNavActive(pathname, item.href);
@@ -763,11 +790,12 @@ export function AppShell({ user, children, maintenance }: { user: ShellUser; chi
                 <li key={item.href} className="w-[62px] shrink-0 snap-start">
                   <Link
                     href={item.href}
-                    aria-label={item.href === "/checkin" && checkin.data && !checkin.data.signedToday ? "簽到，今日尚未簽到" : item.label}
+                    aria-label={item.href === "/checkin" && checkin.data && !checkin.data.signedToday ? "簽到，今日尚未簽到" : item.badgeLabel ? `${item.label}，${item.badgeLabel}` : item.label}
                     aria-current={active ? "page" : undefined}
                     onFocus={(event) => event.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" })}
-                    className={`mobile-nav-item app-nav-link focus-ring relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[18px] px-0.5 py-1 text-[10px] font-medium leading-none ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : "text-muted"}`}
+                    className={`mobile-nav-item app-nav-link focus-ring relative flex h-full min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[18px] px-0.5 py-1 text-[10px] font-medium leading-none ${item.badge ? "mobile-nav-item-special" : ""} ${active ? "bg-[#0e9f8a] font-bold text-white shadow-[0_3px_0_#1e293b] ring-2 ring-[#1e293b]" : item.badge ? "" : "text-muted"}`}
                   >
+                    {item.badge && <span className="mobile-nav-badge" aria-hidden="true">{item.badge}</span>}
                     {active && <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#ffc53d]" aria-hidden="true" />}
                     <span className="relative"><SymbolIcon name={item.icon} size={18} active={active} className="shrink-0" />{item.href === "/checkin" && checkin.data && !checkin.data.signedToday && <span aria-hidden="true" className="absolute -right-1.5 -top-1 h-2 w-2 rounded-full bg-[#dc2626] ring-2 ring-white" />}</span>
                     <span className="max-w-full break-words text-center leading-[1.25]">{item.label}</span>

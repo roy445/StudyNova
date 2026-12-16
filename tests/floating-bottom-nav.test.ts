@@ -40,8 +40,10 @@ describe("floating mobile bottom dock (Wei 2026-12-14)", () => {
   it("keeps content and the Novi dock clear of the floating dock", () => {
     expect(css).toContain("padding-bottom: calc(102px + env(safe-area-inset-bottom))");
     expect(css).toContain("bottom: calc(90px + env(safe-area-inset-bottom))");
+    // 段考衝刺頁已移除（Wei 2026-12-14），舊連結導向題庫大雜燴，
+    // 不再需要為它留底欄避讓距離。
     const examPrep = read("src/app/(app)/exam-prep/[id]/page.tsx");
-    expect(examPrep).toContain("bottom-[calc(90px+env(safe-area-inset-bottom))]");
+    expect(examPrep).toContain('redirect("/question-bank")');
   });
 
   it("auto-hides on scroll down and returns on scroll up (Wei 17:08)", () => {
@@ -61,19 +63,42 @@ describe("floating mobile bottom dock (Wei 2026-12-14)", () => {
     expect(shell).toContain('print:hidden bottom-nav floating-bottom-nav');
   });
 
-  it("個人設定 is last in the mobile bottom nav only (Wei 2026-12-16)", () => {
-    // 底欄用 buildMobileStudentNav：個人設定移到最後，桌機側欄不動。
+  it("mobile order: 單字總匯 in first five, 簽到 behind, 個人設定 last (Wei 2026-12-16)", () => {
+    // 底欄用 buildMobileStudentNav 的 MOBILE_NAV_ORDER，桌機側欄不動。
     expect(shell).toContain("function buildMobileStudentNav()");
-    expect(shell).toContain('items.filter((item) => item.href !== "/profile")');
-    expect(shell).toContain('items.filter((item) => item.href === "/profile")');
     expect(shell).toContain("{buildMobileStudentNav().map((item) => {");
     // 桌機側欄仍用原清單。
     expect(shell).toContain("{buildStudentNav().map((item) => {");
-    // 底欄順序：首頁 → Novi AI → 排行榜 → 商店 → 簽到 → 題庫大雜燴 → 單字總匯三明治 → 個人設定
-    const labels = [...shell.matchAll(/\{ href: "(\/[^"]+)", label: "([^"]+)"/g)].map((m) => m[2]);
-    const mobileLabels = [...labels.filter((label) => label !== "個人設定"), "個人設定"];
-    expect(mobileLabels).toEqual(["首頁", "Novi AI", "排行榜", "商店", "簽到", "題庫大雜燴", "單字總匯三明治", "個人設定"]);
+    const labelByHref = new Map(
+      [...shell.matchAll(/\{ href: "(\/[^"]+)", label: "([^"]+)"/g)].map((m) => [m[1], m[2]]),
+    );
+    const orderBlock = shell.match(/const MOBILE_NAV_ORDER = \[([\s\S]*?)\] as const;/);
+    expect(orderBlock).not.toBeNull();
+    const mobileHrefs = [...orderBlock![1].matchAll(/"(\/[^"]+)"/g)].map((m) => m[1]);
+    const mobileLabels = mobileHrefs.map((href) => labelByHref.get(href));
+    // 底欄順序：首頁 → 單字總匯三明治 → 題庫大雜燴 → 排行榜 → Novi AI → 商店 → 簽到 → 個人設定
+    expect(mobileLabels).toEqual(["首頁", "單字總匯三明治", "題庫大雜燴", "排行榜", "Novi AI", "商店", "簽到", "個人設定"]);
+    // 單字總匯在前五、簽到在前五之後、個人設定最後。
+    expect(mobileLabels.slice(0, 5)).toContain("單字總匯三明治");
+    expect(mobileLabels.indexOf("簽到")).toBeGreaterThanOrEqual(5);
     expect(mobileLabels[mobileLabels.length - 1]).toBe("個人設定");
+  });
+
+  it("單字總匯 / 題庫大雜燴（歷屆）/ 排行榜 get a special pill + badge (Wei 2026-12-16)", () => {
+    // 「歷屆」= 題庫大雜燴裡的學測歷屆與模考，徽章掛在題庫大雜燴上。
+    expect(shell).toContain('"/exam-vocabulary": { badge: "推薦"');
+    expect(shell).toContain('"/question-bank": { badge: "歷屆", badgeLabel: "含學測歷屆與模考" }');
+    expect(shell).toContain('"/leaderboard": { badge: "HOT"');
+    expect(shell).toContain("mobile-nav-item-special");
+    expect(shell).toContain('className="mobile-nav-badge"');
+    // 薄荷金漸層藥丸底＋金色小徽章；選取中維持實心青綠、只留徽章。
+    expect(css).toContain(".mobile-nav-scroll .mobile-nav-item-special:not([aria-current=\"page\"])");
+    expect(css).toContain("linear-gradient(135deg, #dcf7ee");
+    expect(css).toContain("#fff0bf");
+    expect(css).toContain(".mobile-nav-scroll .mobile-nav-item .mobile-nav-badge");
+    expect(css).toContain("background: #ffc53d");
+    // 徽章往上凸出藥丸，捲動列上方留白加大才不會被裁掉。
+    expect(shell).toContain("pb-3 pt-2.5");
   });
 
   it("學測歷屆試題 lives in the question bank, not the nav (Wei 17:46)", () => {

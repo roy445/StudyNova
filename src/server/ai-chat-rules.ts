@@ -12,8 +12,113 @@
  */
 
 import { detectNoviOutputIntent } from "@/lib/novi-output-intent";
-export { detectNoviOutputIntent, enforceNoviOutputIntent, normalizeArtifactKind } from "@/lib/novi-output-intent";
+export { detectNoviOutputIntent, enforceNoviOutputIntent, isFollowUpReference, normalizeArtifactKind, resolveEffectiveUserText } from "@/lib/novi-output-intent";
 export type { NoviOutputIntent, NoviOutputIntentKind } from "@/lib/novi-output-intent";
+
+/**
+ * 對話連續性規則（Wei 2026-12-16：Novi 必須讀對話上下文、接續話題）。
+ * 舊版系統提示詞完全沒提對話紀錄，還寫「要求不清楚就先問清楚」，學生
+ * 說「繼續／那個／剛剛的」時模型就反問指什麼、或重新打招呼。這條放
+ * 在系統提示詞最前面，明講紀錄是同一場對話、指涉詞一律指最近話題。
+ */
+export const NOVI_CONTINUITY_RULE =
+  "對話連續性規則（最優先）：下面「對話紀錄」是同一場對話由舊到新的完整紀錄，最後一則標「本次訊息」的學生訊息就是你要回覆的。回覆前先讀完整段紀錄，延續同一個主題、文章、單字、題目或產物，不要把每一句當成全新對話。" +
+  "學生說「繼續」「接著」「那個」「這個」「剛剛的」「上面那個」「這篇」「那題」「好」「要」「就這樣」「換一個」「再加」「改成」這類接續或指涉的話，一律指紀錄裡最近的主題、內容、你上一則的提議或你上一則問的問題，直接接著做，不要反問「你指什麼」「請提供文章／題目」，也不要重新自我介紹或打招呼。" +
+  "學生回「好／要／不要／第幾個」是在回答你上一則的問題或提議，照那個提議執行或調整，不要當成沒頭沒尾的新要求。" +
+  "「繼續」是從你上一則停下的地方接著寫：上一則若被截斷就從截斷處續寫，不要重頭來過、不要重複已經講完的內容。" +
+  "只有紀錄裡真的有兩個以上同等可能的指涉、選錯會做錯東西時，才用一句話確認是哪一個；學生明確換新主題時才換主題。「要求不清楚先問清楚」的規則不適用於能從對話紀錄判斷的接續句。";
+
+/** 每次送給模型的對話紀錄上限：最近 20 則、總長約 10000 字（舊版 12 則再 slice(-3500)，長文章一貼主題就被切掉）。 */
+export const NOVI_HISTORY_MAX_MESSAGES = 20;
+export const NOVI_HISTORY_MAX_CHARS = 10000;
+
+export type ConversationHistoryMessage = {
+  role: string;
+  content: string;
+  action?: unknown;
+  actionStatus?: string | null;
+};
+
+/** 過長訊息保留開頭（主題錨點）＋結尾（最新進度），中間明示省略，不切成無頭殘句。 */
+function clipHistoryMiddle(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const marker = "\n〔此則過長，中間省略〕\n";
+  const keep = Math.max(0, max - marker.length);
+  const head = Math.ceil(keep * 0.6);
+  return `${text.slice(0, head)}${marker}${text.slice(text.length - (keep - head))}`;
+}
+
+/**
+ * Novi 上一則提出的 action 也要進紀錄：產物的標題／內文只存在 action
+ * payload，訊息本身只有「好，我先列出來給你確認」一句。舊版只送
+ * role＋content，學生說「那個再加易混淆／換塗鴉風」時模型根本不知道
+ * 那個產物裡有什麼。最近一筆 action 給較長內文摘要，舊的只給標題。
+ */
+function historyActionSummary(message: ConversationHistoryMessage, isLatestAction: boolean): string {
+  const action = message.action as { type?: unknown; payload?: Record<string, unknown>; preview?: unknown } | null | undefined;
+  if (!action || typeof action.type !== "string" || !action.type) return "";
+  const payload = (action.payload ?? {}) as Record<string, unknown>;
+  const status =
+    message.actionStatus === "applied" ? "已執行" :
+    message.actionStatus === "pending" ? "等待學生同意" :
+    message.actionStatus === "rejected" ? "學生已拒絕" : "";
+  const title = typeof payload.title === "string" ? payload.title : typeof payload.name === "string" ? payload.name : "";
+  const kind = typeof payload.kind === "string" ? `（${payload.kind}）` : "";
+  const preview = typeof action.preview === "string" && action.preview.trim() ? `預覽：${action.preview.trim().slice(0, 200)}` : "";
+  const body = typeof payload.body === "string" ? payload.body : typeof payload.content === "string" ? payload.content : "";
+  const bodyExcerpt = body ? `內容：${clipHistoryMiddle(body, isLatestAction ? 1500 : 250)}` : "";
+  return [`〔Novi 提出的動作：${action.type}${title ? `「${title}」` : ""}${kind}${status ? `，${status}` : ""}〕`, preview, bodyExcerpt].filter(Boolean).join("\n");
+}
+
+/**
+ * 組送給模型的對話紀錄區塊。每則用 〔學生〕／〔Novi〕 明確分隔（舊版
+ * 只用換行接起來，多行內容分不清誰說的），最後一則標「本次訊息」。
+ * 新對話的自我介紹在已有後續對話時不送（占預算又害模型重新打招呼）。
+ * 超過總長預算時先縮最舊的訊息、再整則省略最舊的並明示，永遠保留
+ * 最近兩則（上一則回覆＋本次訊息），接續句才有東西可接。
+ */
+export function buildConversationHistoryPart(
+  messages: ConversationHistoryMessage[],
+  options?: { maxChars?: number; selfIntro?: string },
+): string {
+  const maxChars = options?.maxChars ?? NOVI_HISTORY_MAX_CHARS;
+  let rows = messages.slice(-NOVI_HISTORY_MAX_MESSAGES);
+  if (options?.selfIntro && rows.length > 2 && rows[0].role !== "user" && rows[0].content === options.selfIntro) {
+    rows = rows.slice(1);
+  }
+  const latestActionIndex = rows.reduce((found, row, index) => (historyActionSummary(row, false) ? index : found), -1);
+  type Entry = { header: string; content: string; summary: string };
+  const entries: Entry[] = rows.map((row, index) => {
+    const fromEnd = rows.length - 1 - index;
+    const contentCap = fromEnd === 0 ? 4000 : fromEnd === 1 ? 4000 : fromEnd <= 3 ? 2000 : 1200;
+    const isCurrent = fromEnd === 0;
+    return {
+      header: row.role === "user" ? (isCurrent ? "〔學生・本次訊息〕" : "〔學生〕") : "〔Novi〕",
+      content: clipHistoryMiddle(row.content ?? "", contentCap),
+      summary: historyActionSummary(row, index === latestActionIndex),
+    };
+  });
+  const header = "【對話紀錄（同一場對話，由舊到新；最後一則是本次要回覆的學生訊息）】";
+  let omittedOlder = false;
+  const render = () =>
+    [header, ...(omittedOlder ? ["〔更早的對話已省略，以下是最近的紀錄〕"] : []), ...entries.map((e) => [e.header, e.content, e.summary].filter(Boolean).join("\n"))].join("\n");
+  while (render().length > maxChars && entries.length > 2) {
+    if (entries[0].content.length > 200) {
+      entries[0] = { ...entries[0], content: clipHistoryMiddle(entries[0].content, 200), summary: "" };
+    } else {
+      entries.shift();
+      omittedOlder = true;
+    }
+  }
+  if (render().length > maxChars && entries.length === 2) {
+    // 本次訊息永遠完整保留；上一則回覆縮到預算內（保留開頭與結尾）。
+    const overflow = render().length - maxChars;
+    const previous = entries[0];
+    const target = Math.max(500, previous.content.length - overflow);
+    entries[0] = { ...previous, content: clipHistoryMiddle(previous.content, target) };
+  }
+  return render();
+}
 
 /** 翻譯規則：整篇翻完，不加前言、摘要、解說或分段「未完待續」。 */
 export const CHAT_TRANSLATION_RULE =
@@ -129,13 +234,13 @@ const ARTIFACT_HIGHLIGHTER_RULE =
   "螢光筆畫記是標準配備：產物裡的重點單字、片語和重點，一律用 ==...== 包起來（每處只包一個詞或短語），這些標記在 PDF 會真的畫成螢光底，不用等學生開口要求才標。不要用粗體 ** 來標示（粗體在 PDF 不會變色）。「重點標示規則（粗體最多 2 個、必要時才用）」只管聊天回覆，不管產物內文；產物內文該標的都要標，不要只標 2 個。";
 
 const ARTIFACT_NO_CONFIRM_RULE =
-  "先同意才生成（Wei 2026-12-15）：學生明確要求圖片／PDF／心智圖／手寫重點時才提出 create_artifact，系統先顯示預覽，學生點「同意生成」才做、點「不要」就不做；沒明確要求產物或說不要了，絕對不要提出 create_artifact。學生說幾個單字就只放幾個、說幾張圖就只給幾張，沒說張數預設 1 張，不要自己加區拆成多張。內容太多、一張會太擠時也不要自己拆：系統會先徵求學生同意分成比較多張，或維持原本張數用長圖排版完整放完；body 要完整，不要為了塞進一張刪內容。reply 只寫「好，我先列出來給你確認，你同意我再生成。」";
+  "先同意才生成（Wei 2026-12-15）：學生明確要求圖片／PDF／心智圖／手寫重點時才提出 create_artifact，系統先顯示預覽，學生點「同意生成」才做、點「不要」就不做；沒明確要求產物或說不要了，絕對不要提出 create_artifact。學生用接續句同意你上一則的產物提議（回「好／要」），或說「那個再加…／換…風／照剛剛的再做」時，視為明確要求產物，照對話紀錄裡那個產物的內容與格式提出新的 create_artifact 預覽，不要反問是哪個。學生說幾個單字就只放幾個、說幾張圖就只給幾張，沒說張數預設 1 張，不要自己加區拆成多張。內容太多、一張會太擠時也不要自己拆：系統會先徵求學生同意分成比較多張，或維持原本張數用長圖排版完整放完；body 要完整，不要為了塞進一張刪內容。reply 只寫「好，我先列出來給你確認，你同意我再生成。」";
 
 const ARTIFACT_QUALITY_RULE =
   "品質規則：產物不要放貼圖，也不要寫任何貼圖標記；版面保持乾淨，段落分明、行距舒服，重點才用螢光標記，字體跟網站一致，不要花俏裝飾。";
 
 const ARTIFACT_CLARIFY_RULE =
-  "要求不清楚時先問清楚：當不知道要翻哪篇文章、要做成什麼格式、要哪些單字、要不要加什麼時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好，不要跳出確認框）。可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才提出預覽等同意。不要為了問而問，也不要因為怕浪費次數而不敢問——問清楚再做，才不會浪費生成次數。建立筆記時如果需要確認，也只用文字問，不要跳出確認框。";
+  "要求不清楚時先問清楚：當不知道要翻哪篇文章、要做成什麼格式、要哪些單字、要不要加什麼，而且對話紀錄裡也判斷不出來時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好，不要跳出確認框）。能從對話紀錄判斷的接續句（繼續／那個／剛剛的／好）不算不清楚，直接照紀錄接著做。可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才提出預覽等同意。不要為了問而問，也不要因為怕浪費次數而不敢問——問清楚再做，才不會浪費生成次數。建立筆記時如果需要確認，也只用文字問，不要跳出確認框。";
 
 
 const ARTIFACT_IMAGE_ONLY_RULE =

@@ -41,7 +41,7 @@ import { formatProfileBlock, loadNoviMemory, loadUserSettings, NOVI_MEMORY_KEYS 
 import { buildUnitVocabArtifact, detectNoviZones, extractVocabSearch, isAdminDataRequest, noviSiteBrainPart, NOVI_ADMIN_REFUSAL_RULE, NOVI_SITE_BRAIN_RULE, NOVI_ZONES } from "../novi-site-brain";
 import { noviStatus, type NoviStatus } from "@/lib/novi-status";
 import { noviStatusStream } from "../novi-status-stream";
-import { artifactBodyRules, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, detectNoviOutputIntent, enforceNoviOutputIntent, isLongFormChatRequest, isTranslationArtifactRequest, normalizeArtifactKind, pageContextPart, PAGE_CONTEXT_OFF_HINT, PAGE_CONTEXT_RULE } from "../ai-chat-rules";
+import { artifactBodyRules, buildConversationHistoryPart, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, detectNoviOutputIntent, enforceNoviOutputIntent, isLongFormChatRequest, isTranslationArtifactRequest, normalizeArtifactKind, NOVI_CONTINUITY_RULE, NOVI_HISTORY_MAX_MESSAGES, pageContextPart, PAGE_CONTEXT_OFF_HINT, PAGE_CONTEXT_RULE, resolveEffectiveUserText } from "../ai-chat-rules";
 const MODES = {
   teacher: "學習教練模式：像一位有耐心的台灣國高中學習教練，先確認學生理解程度，再一步步教學。",
   solve: "解題模式：完整寫出解題步驟與最後答案，指出常見錯誤。",
@@ -59,7 +59,7 @@ const CONTEXT_KEYS = ["grades", "wrong", "materials", "plan", "tasks", "settings
 const AI_SOLUTION_MAX_FILE_BYTES = 18 * 1024 * 1024;
 const AI_SOLUTION_CONTENT_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/avif", "image/heic", "application/pdf"]);
 /** The database query is ordered newest-first; restore chronological order after limiting. */
-export function latestConversationMessages<T>(newestFirstRows: T[], limit = 16): T[] {
+export function latestConversationMessages<T>(newestFirstRows: T[], limit = NOVI_HISTORY_MAX_MESSAGES): T[] {
   return newestFirstRows.slice(0, limit).reverse();
 }
 function extractTruncatedJsonString(raw: string, fieldNames: string[]): string {
@@ -327,13 +327,33 @@ if (localMatch) await recordModerationViolation(moderationParams, localMatch, "l
 const classifierPromise = classifyUserContent(moderationParams);
 await consumeFeature(user.userId, body.featureKey);
 const [insertedUser] = await db.insert(aiMessages).values({ conversationId: conv.id, role: "user", content: body.content }).returning({ id: aiMessages.id });
+// 對話上下文（Wei 2026-12-16：Novi 要讀紀錄接續話題）：先載最近 20 則
+// （含剛寫入的本次訊息與 Novi 上次提出的 action），後面的意圖判斷、
+// 專區偵測、產物規則都用「接續上一則」後的有效文字，學生只回
+// 「繼續／那個／好／第 2 頁」也接得上。舊版只取 12 則再截尾 3500 字，
+// 長文章一貼主題就被切掉，action 內容也完全沒送給模型。
+const historyRows = await db
+  .select({ id: aiMessages.id, role: aiMessages.role, content: aiMessages.content, action: aiMessages.action, actionStatus: aiMessages.actionStatus })
+  .from(aiMessages)
+  .where(eq(aiMessages.conversationId, conv.id))
+  .orderBy(desc(aiMessages.createdAt))
+  .limit(NOVI_HISTORY_MAX_MESSAGES);
+const history = latestConversationMessages(historyRows, NOVI_HISTORY_MAX_MESSAGES);
+const currentIndex = history.findIndex((m) => m.id === insertedUser?.id);
+const beforeCurrent = currentIndex >= 0 ? history.slice(0, currentIndex) : history.slice(0, -1);
+const previousUserText = [...beforeCurrent].reverse().find((m) => m.role === "user")?.content ?? null;
+const previousAssistantText = [...beforeCurrent].reverse().find((m) => m.role !== "user")?.content ?? null;
+const effectiveUserText = resolveEffectiveUserText({ current: body.content, previousUserText, previousAssistantText });
 // 單元全部單字做圖/PDF：伺服器直接抓全部單字組產物，不經模型列字。
 // 模型列字會截斷、叫學生說「繼續」、漏字；這裡直接給同意卡（風格照學生說的）。
+// 用有效文字判斷：先聊 unit10 全部單字、再說「那個做成圖片」也走這條。
 {
-  const unitIntent = detectNoviOutputIntent(body.content);
+  const unitIntent = detectNoviOutputIntent(effectiveUserText);
   const wantsAllUnitWords = unitIntent.wantsArtifact && !unitIntent.requestedWordCount
-    && extractVocabSearch(body.content).unitNo !== null
-    && /全部|所有|全|單字|vocab|words?/i.test(body.content);
+    && extractVocabSearch(effectiveUserText).unitNo !== null
+    && /全部|所有|全|單字|vocab|words?/i.test(effectiveUserText)
+    // 只說「繼續」是接續上一則回覆，不要把上一則的產物要求再提議一次。
+    && !/^(繼續|接著|往下)[。！!\s]*$/.test(body.content.trim());
   if (wantsAllUnitWords) {
     const classifiedUnit = await classifierPromise;
     if (classifiedUnit.match) {
@@ -341,11 +361,11 @@ const [insertedUser] = await db.insert(aiMessages).values({ conversationId: conv
       await recordModerationViolation(moderationParams, classifiedUnit.match, classifiedUnit.detector);
     }
     emit(noviStatus("viewing_zone", "單字總匯"));
-    const unitArtifact = await buildUnitVocabArtifact(body.content).catch(() => null);
+    const unitArtifact = await buildUnitVocabArtifact(effectiveUserText).catch(() => null);
     if (unitArtifact) {
       const kind = unitIntent.wantsPdf && !unitIntent.wantsImage ? "pdf" : unitIntent.kind === "mind_map" ? "mind_map" : "handwritten_note";
       const enforcedUnit = enforceNoviOutputIntent({
-        userText: body.content,
+        userText: effectiveUserText,
         reply: "好，我先列出來給你確認，你同意我再生成。",
         action: { type: "create_artifact", payload: { kind, title: unitArtifact.title, body: unitArtifact.body }, preview: `${unitArtifact.title}，共 ${unitArtifact.count} 個單字全部放進去` },
       });
@@ -361,16 +381,15 @@ const [insertedUser] = await db.insert(aiMessages).values({ conversationId: conv
   }
 }
 if (body.pageContext && conv.allowContext.includes("page")) emit(noviStatus("viewing_page"));
-const requestedZones = detectNoviZones(body.content);
+// 專區偵測也用有效文字：「第 2 頁」本身沒有專區關鍵字，要接上一則的單元才讀得到下一頁。
+const requestedZones = detectNoviZones(effectiveUserText);
 if (requestedZones.length) {
   const labels = requestedZones.map((id) => id === "overview" ? "網站專區總覽" : NOVI_ZONES.find((z) => z.id === id)?.label ?? id);
   emit(noviStatus("viewing_zone", labels.join("、")));
 }
 if ((body.contextIds?.length ?? 0) > 0 || body.contextId) emit(noviStatus("viewing_attachment"));
-// 回覆前要準備的四組工作互相獨立，平行跑（以前是一個一個 await）。
-const [historyRows, context, policy, attachmentBundle, siteBrain] = await Promise.all([
-  // 先取最新 12 筆，再恢復成時間順序；長聊天室不應把整段歷史反覆送給模型。
-  db.select({ role: aiMessages.role, content: aiMessages.content }).from(aiMessages).where(eq(aiMessages.conversationId, conv.id)).orderBy(desc(aiMessages.createdAt)).limit(12),
+// 回覆前要準備的工作互相獨立，平行跑（以前是一個一個 await）。
+const [context, policy, attachmentBundle, siteBrain] = await Promise.all([
   buildContext(user.userId, conv.allowContext, conv.contextMaterialId, conv.id),
   getAiPolicy("ai_chat"),
   (async () => {
@@ -393,9 +412,8 @@ const [historyRows, context, policy, attachmentBundle, siteBrain] = await Promis
     return { attachmentText, attachmentParts };
   })(),
   // 全站大腦：提到專區才即時讀學生可見內容；後台請求在模組內直接擋下不查。
-  (async () => requestedZones.length ? noviSiteBrainPart(body.content, { isPro: await isProUser(user.userId).catch(() => false) }) : null)(),
+  (async () => requestedZones.length ? noviSiteBrainPart(effectiveUserText, { isPro: await isProUser(user.userId).catch(() => false) }) : null)(),
 ]);
-const history = latestConversationMessages(historyRows, 12);
 const { attachmentText, attachmentParts } = attachmentBundle;
 // 本頁內容：只有對話授權了 "page" 才用；只用在這一次回覆，不存進對話紀錄、不寫進記憶。
 const pagePart = pageContextPart(conv.allowContext, body.pageContext);
@@ -406,8 +424,9 @@ const { data, meta } = await runAiJson<{ reply?: string; importance?: string; ac
     userId: user.userId,
     system:
       `你是 StudyNova 的 AI 學習助理 Novi，服務台灣國高中學生。${MODES[conv.mode as keyof typeof MODES] ?? MODES.teacher}\n` +
+      NOVI_CONTINUITY_RULE + "\n" +
       policyInstructions(policy, { examMode: conv.mode === "exam" || conv.mode === "hint" }) + "\n" +
-      "你不能自行修改使用者資料。當學生的要求明確時，直接在 action 欄位提出要做的事。寫入或修改個人資料的 action（建立任務、筆記、教材、測驗、單字資料夾、修改計畫、儲存記憶），系統會先把預覽列出來，等學生點「執行」確認後才真正寫入；回覆要寫「好，我先列出來給你確認。」並說明會做什麼。生成檔案（create_artifact）也一樣先列預覽等學生點「同意生成」，回覆寫「好，我先列出來給你確認，你同意我再生成。」；學生沒明確說要圖片／PDF／心智圖／手寫重點時，絕對不要提出 create_artifact，只用文字回答；學生說不要了就不要提出。內容盡量放一張長圖；只有真的太多時系統才會問學生要不要拆，你不要自己拆、也不要為了塞進一張就刪內容，照常提出一份完整 body。學生指定風格（手寫／塗鴉／極簡／粉彩／可愛／深色／霓虹／復古／森系／海洋／星空／漫畫／水彩／黑板／雜誌／高級／運動或他自己的說法，可混合）時，系統會照該風格渲染，你在回覆裡提一句會用該風格；沒指定就用預設風格，不要反問風格。學生要「補充」時把補充寫進每個單字項目裡，不要自己新增易混淆／文法／片語等沒被要求的專區；挑幾個單字就只放那幾個。當要求不清楚時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好）；可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才提出產物預覽等同意。\n" +
+      "你不能自行修改使用者資料。當學生的要求明確時，直接在 action 欄位提出要做的事。寫入或修改個人資料的 action（建立任務、筆記、教材、測驗、單字資料夾、修改計畫、儲存記憶），系統會先把預覽列出來，等學生點「執行」確認後才真正寫入；回覆要寫「好，我先列出來給你確認。」並說明會做什麼。生成檔案（create_artifact）也一樣先列預覽等學生點「同意生成」，回覆寫「好，我先列出來給你確認，你同意我再生成。」；學生沒明確說要圖片／PDF／心智圖／手寫重點時，絕對不要提出 create_artifact，只用文字回答；學生說不要了就不要提出。內容盡量放一張長圖；只有真的太多時系統才會問學生要不要拆，你不要自己拆、也不要為了塞進一張就刪內容，照常提出一份完整 body。學生指定風格（手寫／塗鴉／極簡／粉彩／可愛／深色／霓虹／復古／森系／海洋／星空／漫畫／水彩／黑板／雜誌／高級／運動或他自己的說法，可混合）時，系統會照該風格渲染，你在回覆裡提一句會用該風格；沒指定就用預設風格，不要反問風格。學生要「補充」時把補充寫進每個單字項目裡，不要自己新增易混淆／文法／片語等沒被要求的專區；挑幾個單字就只放那幾個。當要求不清楚、且對話紀錄裡也判斷不出來時，不要提出 action，先用文字問清楚（一次問最關鍵的一兩個問題就好）；能從紀錄判斷的接續句（繼續／那個／剛剛的／好）直接照紀錄接著做，不要反問。可以繼續追問，直到學生說「直接生成」「就這樣做」「隨便」「快點」「你自己決定」這類明確要你直接做的話，或表現出不耐煩，才提出產物預覽等同意。\n" +
       '回傳 JSON：{"reply":"回覆內容（markdown）","importance":"normal|important|critical","action":{"type":"create_task|create_note|create_material|create_quiz|create_vocabulary_folder|update_plan|create_artifact|save_memory","payload":{...},"preview":"一句話說明將要做什麼"}|null}\n' +
       "記憶規則：本次對話內容只能透過對話紀錄暫存，不能自行寫入全站記憶。若使用者明確表達、且未來其他對話也確實需要的長期資料（稱呼、年級、學校、英文程度、學習目標、弱點科目、考試目標、學習習慣、偏好、每日目標），才提出 save_memory action，系統會先列出預覽、等學生點「執行」確認後才儲存；key 只能是 " + NOVI_MEMORY_KEYS.join("、") + "，payload 為 {key,value}。不得保存身分證、地址、聯絡方式、健康、財務或其他不必要私人資訊。\n" +
       "importance 規則：normal 是一般說明；important 是考試重點、常見錯誤或需要特別注意的內容；critical 是安全、截止時間、明確答案或不可忽略的關鍵提醒。回答中可用 markdown 條列整理內容。\n" +
@@ -418,18 +437,19 @@ const { data, meta } = await runAiJson<{ reply?: string; importance?: string; ac
       (isAdminDataRequest(body.content) ? NOVI_ADMIN_REFUSAL_RULE + "\n" : "") +
       "語氣規則：用平實、專業的語氣回答，像一位認真的學習助理。不要用口語裝熟，不要說「哈哈」「懂你」「加油」「幫妳生成了」「請確認」「囉」這類話；不要加表情符號；不要用感嘆號堆疊。一般回覆補充一點有用的解釋或下一步，不要只回一句空泛鼓勵；但學生只要圖片／檔案時例外，reply 只寫一句「好，我先列出來給你確認，你同意我再生成。」，不要加任何重點或說明。遇到錯誤、考試重點或重要提醒仍要清楚、準確、尊重。不要輸出貼圖網址、圖片 Markdown 或虛構貼圖代碼。\n" +
       "化學與數學公式規則：優先直接輸出 Unicode 化學式，例如 H₂O、CO₂、HCl、O₃、SO₄²⁻，不要輸出美元符號、LaTeX 分隔符或程式碼標記；元素名稱與元素符號要同時清楚顯示，例如 氫（H）、氧（O）、氯（Cl）。\n" +
-      artifactBodyRules(body.content) + "\n" +
+      artifactBodyRules(effectiveUserText) + "\n" +
       "create_task payload：{title, detail}；create_note payload：{title, subject, body}；create_material payload：{title, subject, content, summary}；create_quiz payload：{subject, topic, count, difficulty, sourceText}；create_vocabulary_folder payload：{name, vocabularyIds?:string[]}；create_artifact payload：{kind, title, body}，產物不要放貼圖、不要寫貼圖標記；update_plan payload：{blocks:[{subject,minutes,focus}]}。使用者說加入教材或保存教材重點時，提出 create_material；使用者說保存重點、整理筆記時，提出 create_note；使用者說把單字整理成資料夾時，提出 create_vocabulary_folder。\n" +
       "繁體中文回答。不得杜撰使用者資料。若本次訊息附有圖片，必須實際查看圖片；圖片是主要證據，OCR 文字只是輔助。不要回答使用者沒有傳圖片。",
     parts: [
       { kind: "text", text: context ? `使用者已授權的學習資料：\n${context}` : "使用者未授權任何個人資料，只能根據對話內容回答。" },
       ...(pagePart ? [{ kind: "text" as const, text: pagePart }] : []),
       ...(siteBrain ? [{ kind: "text" as const, text: siteBrain.part }] : []),
-      { kind: "text", text: `對話紀錄：\n${history.map((m) => `${m.role === "user" ? "學生" : "Novi"}：${m.content}`).join("\n").slice(-3500)}${attachmentText ? `\n\n本次訊息附圖辨識內容：\n${attachmentText}` : ""}` },
+      { kind: "text", text: `${buildConversationHistoryPart(history, { selfIntro: NOVI_SELF_INTRO })}${attachmentText ? `\n\n本次訊息附圖辨識內容：\n${attachmentText}` : ""}` },
       ...attachmentParts,
     ],
-    maxOutputTokens: chatReplyMaxOutputTokens(body.content),
-    longForm: isLongFormChatRequest(body.content),
+    // 「繼續」接續整篇翻譯時也要有長輸出空間，不能只看最新一句短話。
+    maxOutputTokens: chatReplyMaxOutputTokens(effectiveUserText),
+    longForm: isLongFormChatRequest(effectiveUserText),
   },
   {},
 );
@@ -465,7 +485,7 @@ const normalizedActionType = rawAction?.type ? (actionAliases[String(rawAction.t
 const proposedAction = rawAction && actionTypes.includes(normalizedActionType) && !(aiTruncated && normalizedActionType === "create_artifact") ? { ...rawAction, type: normalizedActionType } : null;
 // 意圖由伺服器強制，不靠模型自律：只要圖片就收成一句話，
 // 只要文字就拿掉產物，沒指定格式的文章分析不自動做產物。
-const enforced = enforceNoviOutputIntent({ userText: body.content, reply, action: proposedAction });
+const enforced = enforceNoviOutputIntent({ userText: body.content, reply, action: proposedAction, previousUserText, previousAssistantText });
 reply = enforced.reply;
 const action = enforced.action;
 const inserted = await db
@@ -630,14 +650,23 @@ if (action.type === "save_memory") {
   const parsed = artifactParsed.data;
   if (parsed.crowding && !body.artifactChoice) throw fail("AI_ARTIFACT_CHOICE_REQUIRED", { message: "內容比較多、放在原本張數會太擠，請先選：同意分成比較多張，或維持原本張數用長圖排版。" });
   // 產物種類以學生的話為準：AI 選錯（例如學生要圖片卻給 pdf）時，
-  // 以學生最近一句話糾正，不直接照 AI 的 kind 生產。
-  const lastUser = (await db.select({ content: aiMessages.content }).from(aiMessages).where(and(eq(aiMessages.conversationId, conv.id), eq(aiMessages.role, "user"))).orderBy(desc(aiMessages.createdAt)).limit(1))[0];
-  const kind = resolveArtifactKind(parsed.kind, lastUser?.content ?? "");
-  const isTranslationArtifact = isTranslationArtifactRequest(lastUser?.content ?? "");
+  // 以學生最近一句話糾正，不直接照 AI 的 kind 生產。最近一句是接續句
+  // （「好」「那個換塗鴉風」）時接上一則要求判斷格式／翻譯／風格，
+  // 不然同意生成後種類與內文規則會跟學生原本要的脫節。
+  const recentMessages = await db.select({ role: aiMessages.role, content: aiMessages.content }).from(aiMessages).where(eq(aiMessages.conversationId, conv.id)).orderBy(desc(aiMessages.createdAt)).limit(6);
+  const userMessages = recentMessages.filter((m) => m.role === "user");
+  const lastUser = userMessages[0];
+  const effectiveArtifactText = resolveEffectiveUserText({
+    current: lastUser?.content ?? "",
+    previousUserText: userMessages[1]?.content ?? null,
+    previousAssistantText: recentMessages.find((m) => m.role !== "user")?.content ?? null,
+  });
+  const kind = resolveArtifactKind(parsed.kind, effectiveArtifactText);
+  const isTranslationArtifact = isTranslationArtifactRequest(effectiveArtifactText);
   const sourceText = await collectArtifactSourceText(conv.id, user.userId);
   let created;
   try {
-    created = await createAiArtifact({ userId: user.userId, conversationId: conv.id, messageId: msg.id, kind, title: parsed.title, body: parsed.body, stickers: parsed.stickers, isTranslationArtifact, sourceText, userText: `${lastUser?.content ?? ""}${body.artifactStyle ? ` 風格：${body.artifactStyle}` : ""}`, artifactChoice: body.artifactChoice, crowding: parsed.crowding });
+    created = await createAiArtifact({ userId: user.userId, conversationId: conv.id, messageId: msg.id, kind, title: parsed.title, body: parsed.body, stickers: parsed.stickers, isTranslationArtifact, sourceText, userText: `${effectiveArtifactText}${body.artifactStyle ? ` 風格：${body.artifactStyle}` : ""}`, artifactChoice: body.artifactChoice, crowding: parsed.crowding });
   } catch (error) {
     console.error("[ai/artifact] generation failed", {
       actionType: action.type,
@@ -668,7 +697,7 @@ if (action.type === "save_memory") {
     pageCount: created.pageCount,
     omittedCount: created.omittedCount,
     zones: created.zones,
-    outputIntent: artifactMeta.outputIntent ?? detectNoviOutputIntent(lastUser?.content ?? "").kind,
+    outputIntent: artifactMeta.outputIntent ?? detectNoviOutputIntent(effectiveArtifactText).kind,
     // 圖片結果不帶內文預覽：聊天室只顯示圖片，不再倒一份文字。
     preview: isImageArtifact ? "" : artifact.preview,
     downloadable: true,

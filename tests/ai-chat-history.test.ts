@@ -3,10 +3,10 @@ import { latestConversationMessages, normalizeChatReply } from "@/server/routes/
 import { extractJson } from "@/server/ai";
 
 describe("AI chat history window", () => {
-  it("keeps the newest 16 messages and restores chronological order", () => {
-    const newestFirst = Array.from({ length: 20 }, (_, index) => ({ id: `m-${20 - index}`, createdAt: String(20 - index) }));
+  it("keeps the newest 20 messages and restores chronological order", () => {
+    const newestFirst = Array.from({ length: 24 }, (_, index) => ({ id: `m-${24 - index}`, createdAt: String(24 - index) }));
     expect(latestConversationMessages(newestFirst).map((item) => item.id)).toEqual(
-      Array.from({ length: 16 }, (_, index) => `m-${index + 5}`),
+      Array.from({ length: 20 }, (_, index) => `m-${index + 5}`),
     );
   });
 
