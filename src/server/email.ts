@@ -47,23 +47,51 @@ export const STUDY_NOVA_CONTACT_EMAIL = "r03259468@gmail.com";
  * 圖片旁邊一定保留文字字標，圖片被信箱擋住時品牌名稱仍然看得到。
  * 寄件專區（mailingHtmlShell）與帳號／公告信件都走這一個版式。
  */
+
+/** 信件內文清理（寄出時套用，資料庫裡的舊範本也適用）：
+ *  - 原始長網址不直接印在信裡（手機上會折成八九行、還露出追蹤參數），
+ *    改成短文字連結；純文字版仍保留完整網址（見 mailing.ts htmlToText）。
+ *  - 「請將下方連結貼到瀏覽器」改成「按鈕打不開時，點這裡」。 */
+export function cleanEmailBodyHtml(html: string): string {
+  let out = html
+    // 大改版全員信舊範本的不活躍文案（寄給全部註冊者，不該假設對方很久沒回來）
+    .replace(/如果您很久沒回來了，帳號與學習紀錄都還在，從 <a[^>]*>登入頁<\/a> 回來就能接著用。/g, "")
+    .replace(/點按鈕後登入（或註冊）即可領取/g, "點按鈕後登入即可領取")
+    .replace(/若按鈕無法使用，請將下方連結貼到瀏覽器：/g, "按鈕打不開時，點這裡：")
+    .replace(/如果按鈕無法使用，請將下方連結貼到瀏覽器：/g, "按鈕打不開時，點這裡：");
+  out = out.replace(/(?<!href=")(?<!href=')https?:\/\/[^\s<"]+/g, (url) => {
+    const label = url.includes("/experience/claim")
+      ? "開啟領取頁面"
+      : url.includes("/login")
+        ? "開啟登入頁"
+        : url.includes("/question-bank")
+          ? "開啟題庫大雜燴"
+          : url.includes("/support")
+            ? "開啟客服中心"
+            : url.includes("/register")
+              ? "開啟註冊頁"
+              : "開啟 StudyNova 連結";
+    return `<a href="${url}" style="color:#0b7a6b;font-weight:700;text-decoration:underline">${label}</a>`;
+  });
+  return out;
+}
+
 export function brandedEmailShell(input: { bodyHtml: string }): string {
   const logoUrl = brandAssetUrl(STUDY_NOVA_LOGO_URL);
   const noviUrl = brandAssetUrl(STUDY_NOVA_NOVI_AVATAR_URL);
   const siteUrl = appBaseUrl();
-  return `<!doctype html><html><body style="margin:0;background:#f4faf9;font-family:Arial,'Noto Sans TC',sans-serif;color:#1e293b"><div style="max-width:620px;margin:32px auto;padding:12px"><div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:24px;overflow:hidden"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#ffffff;border-bottom:3px solid #0e9f8a"><tr><td style="padding:20px 8px 20px 32px;vertical-align:middle"><img src="${logoUrl}" alt="StudyNova" width="48" height="48" style="display:block;border:0" /></td><td style="padding:20px 0;vertical-align:middle"><div style="font-size:24px;font-weight:800;color:#1e293b">Study<span style="color:#0e9f8a">Nova</span></div><div style="margin-top:4px;color:#64748b;font-size:13px">讓學習更聰明，讓進步看得見</div></td><td style="padding:20px 32px 20px 8px;vertical-align:middle;text-align:right"><img src="${noviUrl}" alt="Novi" width="56" height="56" style="display:block;border:0;border-radius:50%" /></td></tr></table><div style="padding:32px">${input.bodyHtml}</div><div style="padding:20px 32px;border-top:1px solid #e2e8f0"><p style="margin:0 0 4px;color:#1e293b;font-size:14px;font-weight:700">StudyNova 團隊 敬上</p><p style="margin:0;color:#64748b;font-size:12px;line-height:1.7">讓學習更聰明，讓進步看得見</p></div><div style="padding:16px 32px 20px;color:#64748b;font-size:12px;line-height:1.7">此信由 StudyNova 系統發送，請勿直接回覆。<br>聯絡我們：<a href="mailto:${STUDY_NOVA_CONTACT_EMAIL}" style="color:#0e9f8a">${STUDY_NOVA_CONTACT_EMAIL}</a>・<a href="${siteUrl}" style="color:#0e9f8a">study-nova-psi.vercel.app</a></div></div></div></body></html>`;
-}
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><style>@media only screen and (max-width:600px){.sn-outer{padding:8px!important;margin:12px auto!important}.sn-body{padding:22px 18px!important}.sn-head-l{padding-left:18px!important}.sn-head-r{padding-right:18px!important}.sn-foot{padding-left:18px!important;padding-right:18px!important}}</style></head><body style="margin:0;background:#eef6f4;font-family:Arial,'Noto Sans TC',sans-serif;color:#1e293b"><div class="sn-outer" style="max-width:620px;margin:32px auto;padding:12px"><div style="background:#ffffff;border:1px solid #d7e5e1;border-radius:24px;overflow:hidden"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#ffffff;border-bottom:3px solid #0e9f8a"><tr><td class="sn-head-l" style="padding:20px 8px 20px 32px;vertical-align:middle"><img src="${logoUrl}" alt="StudyNova" width="48" height="48" style="display:block;border:0" /></td><td style="padding:20px 0;vertical-align:middle"><div style="font-size:24px;font-weight:800;color:#1e293b">Study<span style="color:#0e9f8a">Nova</span></div><div style="margin-top:4px;color:#475569;font-size:13px">讓學習更聰明，讓進步看得見</div></td><td class="sn-head-r" style="padding:20px 32px 20px 8px;vertical-align:middle;text-align:right"><img src="${noviUrl}" alt="Novi" width="56" height="56" style="display:block;border:0;border-radius:50%" /></td></tr></table><div class="sn-body" style="padding:32px;font-size:16px">${cleanEmailBodyHtml(input.bodyHtml)}</div><div class="sn-foot" style="padding:20px 32px;border-top:1px solid #e2e8f0"><p style="margin:0 0 4px;color:#1e293b;font-size:14px;font-weight:700">StudyNova 團隊 敬上</p><p style="margin:0;color:#475569;font-size:12px;line-height:1.7">讓學習更聰明，讓進步看得見</p></div><div class="sn-foot" style="padding:16px 32px 20px;color:#475569;font-size:12px;line-height:1.7">此信由 StudyNova 系統發送，請勿直接回覆。<br>聯絡我們：<a href="mailto:${STUDY_NOVA_CONTACT_EMAIL}" style="color:#0b7a6b">${STUDY_NOVA_CONTACT_EMAIL}</a>・<a href="${siteUrl}" style="color:#0b7a6b">study-nova-psi.vercel.app</a></div></div></div></body></html>`;}
 
 export function accountEmailTemplate(input: { kind: AccountEmailKind; displayName: string; link: string; expiresText?: string; note?: string; resetCode?: string; resetCodeExpiresText?: string }) {
   const title = input.kind === "reactivate" ? "你的 StudyNova 帳號已重新啟動" : input.kind === "password_reset" ? "StudyNova 密碼重設通知" : input.kind === "inactivity_warning" ? "StudyNova 帳號即將永久刪除" : "你獲得了 StudyNova Pro 資格";
-  const intro = input.kind === "reactivate" ? "恭喜你！你的 StudyNova 帳號已完成重新啟動，現在可以重新登入並繼續學習。" : input.kind === "password_reset" ? "我們收到密碼重設要求，請點擊下方按鈕設定新密碼。" : input.kind === "inactivity_warning" ? "我們注意到你的帳號已經很久沒有登入或使用 StudyNova。如果你在 7 天內沒有重新登入，帳號與相關資料將會永久刪除，且無法復原。" : "恭喜你！你已獲得 StudyNova Nova Pro 資格，點擊下方按鈕即可啟用。";
+  const intro = input.kind === "reactivate" ? "恭喜你！你的 StudyNova 帳號已完成重新啟動，現在可以重新登入並繼續學習。" : input.kind === "password_reset" ? "我們收到密碼重設要求，請點擊下方按鈕設定新密碼。" : input.kind === "inactivity_warning" ? "我們注意到你的帳號已經很久沒有登入或使用 StudyNova。請在 7 天內重新登入保留帳號；逾期未登入，帳號與相關資料可能會被永久刪除，是否刪除由 StudyNova 管理員決定。" : "恭喜你！你已獲得 StudyNova Nova Pro 資格，點擊下方按鈕即可啟用。";
   const note = input.note ? `<p style="color:#526173;line-height:1.8">${escapeHtml(input.note)}</p>` : "";
   const expires = input.expiresText ? `<p style="color:#7b8794;font-size:13px">請注意：此連結將在 ${escapeHtml(input.expiresText)} 後失效，逾期後請回到登入頁重新寄送。</p>` : "";
   const buttonText = input.kind === "reactivate" ? "重新啟動帳號" : input.kind === "password_reset" ? "設定新密碼" : input.kind === "inactivity_warning" ? "立即重新登入" : "啟用 Pro 資格";
   const resetCodeBlock = input.kind === "password_reset" && input.resetCode ? `<div style="text-align:center;margin:24px 0;padding:20px;border:2px solid #0e9f8a;border-radius:16px;background:#f4faf9"><div style="font-size:13px;color:#64748b;margin-bottom:8px">在 StudyNova App 裡輸入這組驗證碼（不用點連結）</div><div style="font-size:40px;line-height:1.1;font-weight:900;letter-spacing:10px;color:#0b6fa4">${escapeHtml(input.resetCode)}</div><div style="font-size:13px;color:#64748b;margin-top:10px">驗證碼 ${escapeHtml(input.resetCodeExpiresText ?? "10 分鐘")}內有效，請勿提供給任何人</div></div><p style="color:#526173;line-height:1.8">已把 StudyNova 加入桌面／主畫面的話，建議直接開啟桌面上的 StudyNova App，點「忘記密碼」後輸入上方驗證碼與新密碼，全程都在 App 裡完成，不用跳到瀏覽器再退出重登。iPhone 的信件連結只會在 Safari 開啟，無法自動跳到主畫面 App，所以更建議用驗證碼。</p>` : "";
   const resetExtra = input.kind === "password_reset" ? `<p style="color:#526173;line-height:1.8">此連結只能使用一次。完成設定後，所有裝置都會被登出，請用新密碼重新登入。如果收件匣沒有看到這封信，請檢查<strong>垃圾郵件</strong>或<strong>促銷內容</strong>資料夾。若您沒有要求重設密碼，請忽略這封信，您的密碼不會被更改。</p>` : "";
   const html = brandedEmailShell({
-    bodyHtml: `<p style="font-size:18px;font-weight:700">${escapeHtml(input.displayName)}，您好：</p><p style="color:#526173;line-height:1.8">${intro}</p>${note}<div style="text-align:center;margin:28px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">${buttonText}</a></div>${resetCodeBlock}${expires}${resetExtra}<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(input.link)}</p>`,
+    bodyHtml: `<p style="font-size:18px;font-weight:700">${escapeHtml(input.displayName)}，您好：</p><p style="color:#526173;line-height:1.8">${intro}</p>${note}<div style="text-align:center;margin:28px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">${buttonText}</a></div>${resetCodeBlock}${expires}${resetExtra}<p style="color:#7b8794;font-size:13px;line-height:1.7">按鈕打不開時，點這裡：<a href="${escapeHtml(input.link)}" style="color:#0b7a6b;font-weight:700">開啟連結</a></p>`,
   });
   return { subject: `${title}｜StudyNova`, html, text: `${input.displayName}，您好：\n\n${intro}\n\n${input.kind === "password_reset" && input.resetCode ? `在 StudyNova App 裡輸入這組驗證碼（不用點連結）：${input.resetCode}\n驗證碼 ${input.resetCodeExpiresText ?? "10 分鐘"}內有效，請勿提供給任何人。已把 StudyNova 加入桌面／主畫面的話，直接開啟桌面上的 App，點「忘記密碼」後輸入驗證碼與新密碼即可； iPhone 連結只會在 Safari 開啟，無法自動跳到主畫面 App。\n\n` : ""}連結：${input.link}\n${input.expiresText ? `請注意：此連結將在 ${input.expiresText} 後失效，逾期後請回到登入頁重新寄送。` : ""}${input.kind === "password_reset" ? "\n此連結只能使用一次。完成設定後，所有裝置都會被登出，請用新密碼重新登入。如果收件匣沒有看到這封信，請檢查垃圾郵件或促銷內容資料夾。若您沒有要求重設密碼，請忽略這封信，您的密碼不會被更改。" : ""}` };
 }
@@ -80,7 +108,7 @@ export function systemAnnouncementEmailTemplate(input: { displayName: string; ti
   const tags = input.tags?.length ? `<div style="margin:18px 0">${input.tags.map((tag) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:5px 10px;border-radius:999px;background:#d9f2ee;color:#0b7a6b;font-size:12px">#${escapeHtml(tag)}</span>`).join("")}</div>` : "";
   const categoryLabel = `<p style="margin:0 0 8px;color:#0b7a6b;font-size:13px;font-weight:700">${escapeHtml(input.category ?? "系統公告")}</p>`;
   const html = brandedEmailShell({
-    bodyHtml: `<p style="font-size:14px;color:#526173">${escapeHtml(input.displayName)}，您好：</p>${categoryLabel}<h1 style="font-size:26px;line-height:1.35;color:#1e293b;margin:0 0 8px">${escapeHtml(input.title)}</h1>${tags}<p style="color:#526173;line-height:2;white-space:pre-line">${escapeHtml(input.body)}</p><div style="text-align:center;margin:30px 0"><a href="${escapeHtml(link)}" style="display:inline-block;padding:14px 26px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">立即查看公告</a></div><p style="color:#7b8794;font-size:13px">如果按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(link)}</p>`,
+    bodyHtml: `<p style="font-size:14px;color:#526173">${escapeHtml(input.displayName)}，您好：</p>${categoryLabel}<h1 style="font-size:26px;line-height:1.35;color:#1e293b;margin:0 0 8px">${escapeHtml(input.title)}</h1>${tags}<p style="color:#526173;line-height:2;white-space:pre-line">${escapeHtml(input.body)}</p><div style="text-align:center;margin:30px 0"><a href="${escapeHtml(link)}" style="display:inline-block;padding:14px 26px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">立即查看公告</a></div><p style="color:#7b8794;font-size:13px">按鈕打不開時，點這裡：<a href="${escapeHtml(link)}" style="color:#0b7a6b;font-weight:700">開啟公告</a></p>`,
   });
   return { subject: `📢 ${input.title}｜StudyNova`, html, text: `${input.displayName}，您好：\n\n${input.title}\n\n${input.body}\n\n立即查看：${link}\n\nStudyNova 敬上` };
 }
@@ -313,7 +341,7 @@ export function preDeleteNoticeEmailTemplate(input: { displayName: string; reaso
   <a href="${escapeHtml(supportLink)}" style="display:inline-block;padding:14px 24px;background:#ffffff;color:#0b7a6b;text-decoration:none;border:2px solid #0e9f8a;border-radius:12px;font-weight:700;margin:0 4px 8px">聯絡客服</a>
 </div>
 <p style="color:#526173;line-height:1.9">造成您的不便，我們真的很抱歉。如果帳號最後還是被刪除了，之後想再使用 StudyNova，隨時歡迎您重新註冊，我們會寄一封信附上註冊連結。</p>
-<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(loginLink)}</p>`,
+<p style="color:#7b8794;font-size:13px;line-height:1.7">按鈕打不開時，點這裡：<a href="${escapeHtml(loginLink)}" style="color:#0b7a6b;font-weight:700">開啟登入頁</a></p>`,
   });
   const text = `${input.displayName}，您好：\n\n很抱歉，我們要通知您一件不太好的消息：您的 StudyNova 帳號即將被刪除。\n\n刪除原因：${reason}。我們先前已經寄過提醒信，希望您能回來登入保留帳號，但一直沒有等到您回來。為了整理長期未使用的帳號，管理員決定刪除這個帳號。\n\n您的帳號將在 30 分鐘內被刪除。刪除後，學習紀錄、作答進度與 Nova 點數都會一併移除，無法復原。\n\n如果您現在立刻登入，還有機會保住帳號；登入後請盡快透過客服中心聯絡我們，告訴我們您想保留帳號，我們會停止刪除。\n立即登入：${loginLink}\n聯絡客服：${supportLink}\n\n造成您的不便，我們真的很抱歉。如果帳號最後還是被刪除了，之後想再使用 StudyNova，隨時歡迎您重新註冊，我們會寄一封信附上註冊連結。\n\nStudyNova 團隊 敬上\n聯絡我們：${STUDY_NOVA_CONTACT_EMAIL}`;
   return { subject: "很抱歉，您的 StudyNova 帳號將在 30 分鐘內被刪除｜StudyNova", html, text };
@@ -338,7 +366,7 @@ export function accountDeletedEmailTemplate(input: { displayName: string; novaId
 <div style="text-align:center;margin:28px 0">
   <a href="${escapeHtml(registerLink)}" style="display:inline-block;padding:14px 24px;background:#0e9f8a;color:white;text-decoration:none;border-radius:12px;font-weight:700">重新註冊 StudyNova</a>
 </div>
-<p style="color:#7b8794;font-size:13px;line-height:1.7">若按鈕無法使用，請將下方連結貼到瀏覽器：<br>${escapeHtml(registerLink)}</p>
+<p style="color:#7b8794;font-size:13px;line-height:1.7">按鈕打不開時，點這裡：<a href="${escapeHtml(registerLink)}" style="color:#0b7a6b;font-weight:700">開啟註冊頁</a></p>
 <p style="color:#526173;line-height:1.9">如果您認為這次刪除有誤，或有任何疑問，歡迎回信或透過客服中心聯絡我們。</p>`,
   });
   const text = `${input.displayName}，您好：\n\n您的 StudyNova 帳號已經刪除完成。很抱歉造成您的不便，也謝謝您曾經使用 StudyNova。\n\n已刪除帳號名稱：${input.displayName}\nNova ID：${input.novaId}\n刪除原因：${reason}\n\n帳號的學習紀錄、作答進度與 Nova 點數都已一併移除，無法復原。如果您之後還想使用 StudyNova，歡迎重新註冊一個新帳號，重新開始學習：\n${registerLink}\n\n如果您認為這次刪除有誤，或有任何疑問，歡迎回信或透過客服中心聯絡我們。\n\nStudyNova 團隊 敬上\n聯絡我們：${STUDY_NOVA_CONTACT_EMAIL}`;
