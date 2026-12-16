@@ -67,12 +67,21 @@ export default function AdminReleasesPage() {
   async function scheduleRelease(item: Release) {
     const scheduledAt = parseTaipeiDateTimeInput(scheduleInputs[item.id]);
     if (!scheduledAt) { toast.push("error", "請輸入有效的台灣時間排程日期與時間。" ); return; }
+    if (Date.parse(scheduledAt) < Date.now() + 10_000) { toast.push("error", "排程發布時間必須在未來（至少現在 10 秒後）。" ); return; }
     await withBusy(`schedule-${item.id}`, `v${item.version} 已排程發布`, () => apiPost(`/admin/releases/${item.id}/schedule`, { scheduledAt }));
   }
 
   async function saveFeature() {
     const releaseDate = featureForm.releaseDate ? parseTaipeiDateTimeInput(featureForm.releaseDate) : null;
     if (featureForm.releaseDate && !releaseDate) { toast.push("error", "Feature 發布時間格式無效。" ); return; }
+    const semver = (value: string) => /^\d+\.\d+\.\d+$/.test(value.trim()) ? value.trim().split(".").map(Number) : null;
+    const required = semver(featureForm.requiredVersion); const minimum = semver(featureForm.minimumVersion);
+    if (!required || !minimum) { toast.push("error", "Required／Minimum version 請填 SemVer 格式（例如 1.2.0）。" ); return; }
+    if (minimum.some((part, index) => part !== required[index] && minimum.slice(0, index).every((p, i) => p === required[i]) && part > required[index])) { toast.push("error", "Minimum version 不可高於 Required version。" ); return; }
+    if (featureForm.releaseStatus === "SCHEDULED" && (!releaseDate || Date.parse(releaseDate) <= Date.now())) { toast.push("error", "排程發布（SCHEDULED）必須設定未來的發布時間。" ); return; }
+    if (featureForm.releaseStatus === "SCHEDULED" && !featureForm.enabled) { toast.push("error", "排程發布但未勾選「啟用此功能」，到期也不會生效；請勾選啟用，或改回 DRAFT。" ); return; }
+    if (featureForm.releaseStatus === "PUBLISHED" && releaseDate && Date.parse(releaseDate) > Date.now()) { toast.push("error", "已發布（PUBLISHED）加上未來時間在時間到達前不會生效；請改選 SCHEDULED，或清除／改為過去時間。" ); return; }
+    if (featureForm.releaseStatus === "ARCHIVED" && featureForm.enabled) { toast.push("error", "已封存（ARCHIVED）不會生效，請取消勾選「啟用此功能」再儲存。" ); return; }
     const payload = { ...featureForm, releaseDate };
     await withBusy("feature-save", editingFeatureKey ? "Feature gate 已更新" : "Feature gate 已建立", async () => {
       await apiPost("/admin/releases/features", payload);
@@ -141,10 +150,10 @@ export default function AdminReleasesPage() {
         <Field label="功能名稱"><Input value={featureForm.featureName} onChange={(event) => setFeatureForm({ ...featureForm, featureName: event.target.value })} /></Field>
         <Field label="Required version"><Input value={featureForm.requiredVersion} onChange={(event) => setFeatureForm({ ...featureForm, requiredVersion: event.target.value })} /></Field>
         <Field label="Minimum version"><Input value={featureForm.minimumVersion} onChange={(event) => setFeatureForm({ ...featureForm, minimumVersion: event.target.value })} /></Field>
-        <Field label="發布狀態"><select className="h-10 rounded-xl border border-[var(--line)] bg-transparent px-3 text-sm" value={featureForm.releaseStatus} onChange={(event) => setFeatureForm({ ...featureForm, releaseStatus: event.target.value as ReleaseStatus })}><option value="DRAFT">DRAFT</option><option value="SCHEDULED">SCHEDULED</option><option value="PUBLISHED">PUBLISHED</option><option value="ARCHIVED">ARCHIVED</option></select></Field>
-        <Field label="Feature 發布／啟用時間（台灣，可留空）"><Input type="datetime-local" value={featureForm.releaseDate} onChange={(event) => setFeatureForm({ ...featureForm, releaseDate: event.target.value })} /></Field>
+        <Field label="發布狀態" hint={featureForm.releaseStatus === "SCHEDULED" ? "必須填未來的發布時間並勾選啟用，到期自動生效" : featureForm.releaseStatus === "PUBLISHED" ? "立即生效（發布時間留空或過去）；未勾選啟用＝已發布但停用" : featureForm.releaseStatus === "ARCHIVED" ? "封存後不生效，啟用勾選會自動取消" : "草稿不生效，啟用勾選只是預先設定"}><select className="h-10 rounded-xl border border-[var(--line)] bg-transparent px-3 text-sm" value={featureForm.releaseStatus} onChange={(event) => { const releaseStatus = event.target.value as ReleaseStatus; setFeatureForm({ ...featureForm, releaseStatus, enabled: releaseStatus === "ARCHIVED" ? false : featureForm.enabled }); }}><option value="DRAFT">DRAFT</option><option value="SCHEDULED">SCHEDULED</option><option value="PUBLISHED">PUBLISHED</option><option value="ARCHIVED">ARCHIVED</option></select></Field>
+        <Field label={featureForm.releaseStatus === "SCHEDULED" ? "Feature 發布／啟用時間（台灣，必填・未來時間）" : "Feature 發布／啟用時間（台灣，可留空）"}><Input type="datetime-local" value={featureForm.releaseDate} onChange={(event) => setFeatureForm({ ...featureForm, releaseDate: event.target.value })} /></Field>
       </div>
-      <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={featureForm.enabled} onChange={(event) => setFeatureForm({ ...featureForm, enabled: event.target.checked })} />啟用此功能</label>
+      <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={featureForm.releaseStatus === "ARCHIVED"} checked={featureForm.enabled} onChange={(event) => setFeatureForm({ ...featureForm, enabled: event.target.checked })} />啟用此功能{featureForm.releaseStatus === "DRAFT" ? "（草稿階段不會生效）" : featureForm.releaseStatus === "ARCHIVED" ? "（已封存，不可啟用）" : ""}</label>
       <div className="mt-3 flex flex-wrap gap-2"><Button loading={busyKey === "feature-save"} onClick={() => void saveFeature()}>{editingFeatureKey ? "儲存 Feature Gate" : "建立 Feature Gate"}</Button>{editingFeatureKey && <Button variant="outline" onClick={() => { setEditingFeatureKey(null); setFeatureForm(EMPTY_FEATURE); }}>取消編輯</Button>}</div>
       <div className="mt-4 space-y-2">{allFeatures.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-white p-3"><div><div className="flex flex-wrap items-center gap-2"><strong>{item.featureName}</strong><code className="text-xs text-[#0b6fa4]">{item.featureKey}</code><Badge tone={item.releaseStatus === "PUBLISHED" ? "green" : item.releaseStatus === "ARCHIVED" ? "rose" : "gold"}>{item.releaseStatus}</Badge><Badge tone={item.enabled ? "green" : "rose"}>{item.enabled ? "已啟用" : "已停用"}</Badge></div><p className="mt-1 text-xs text-muted">需要 v{item.requiredVersion} · 最低 v{item.minimumVersion}{item.releaseDate ? ` · ${formatTaipeiDateTime(item.releaseDate)}` : ""}</p></div><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => editFeature(item)}>編輯</Button>{item.releaseStatus !== "PUBLISHED" && item.releaseStatus !== "ARCHIVED" && <Button size="sm" onClick={() => void withBusy(`feature-publish-${item.featureKey}`, "Feature gate 已發布", () => apiPost(`/admin/releases/features/${item.featureKey}/publish`, {}))}>立即發布</Button>}{item.releaseStatus !== "ARCHIVED" && <Button size="sm" variant="outline" onClick={() => void withBusy(`feature-archive-${item.featureKey}`, "Feature gate 已封存", () => apiPost(`/admin/releases/features/${item.featureKey}/archive`, {}))}>封存</Button>}</div></div>)}{!allFeatures.length && <p className="text-sm text-muted">尚未設定 feature version gate。</p>}</div>
     </Card>

@@ -55,7 +55,22 @@ function ProfileInner() {
   const [coupon, setCoupon] = useState("");
   const [renewalReason, setRenewalReason] = useState("");
   const [renewalFeedback, setRenewalFeedback] = useState("");
-  const [renewalFeatures, setRenewalFeatures] = useState<string[]>([]);
+  const [renewalFeatures, setRenewalFeatures] = useState("");
+  const [renewalWants, setRenewalWants] = useState<boolean | null>(null);
+  const renewalInitialized = useRef(false);
+  // 表單先帶入已送出的意願；之後只改本機狀態，按送出才真的 POST，
+  // 不會選了下拉就立刻送出、也不會用空值蓋掉先前填的理由。
+  useEffect(() => {
+    if (renewalInitialized.current || !renewal.data) return;
+    renewalInitialized.current = true;
+    const request = renewal.data.request;
+    setRenewalWants(request?.wantsRenewal ?? true);
+    if (request) {
+      setRenewalReason(request.reason ?? "");
+      setRenewalFeedback(request.otherFeedback ?? "");
+      setRenewalFeatures((request.requestedFeatures ?? []).join("、"));
+    }
+  }, [renewal.data]);
   const autoRedeemed = useRef(false);
 
   useEffect(() => {
@@ -486,7 +501,7 @@ function ProfileInner() {
               <div className="mt-4 rounded-2xl border border-[#B45309]/40 bg-[#B45309]/10 p-4">
                 <p className="font-semibold text-[#92400E]">Nova Pro 還有 {renewal.data.daysRemaining} 天到期</p>
                 <p className="mt-1 text-xs leading-6 text-muted">Nova Pro 只能由管理員授予或延長。你可以留下續約意願與回饋，管理員會在後台處理。</p>
-                <div className="mt-3 grid gap-2"><Field label="是否希望續約"><Select value={renewal.data.request?.wantsRenewal ? "yes" : "no"} onChange={(e) => { const wants = e.target.value === "yes"; void apiPost("/membership/renewal", { wantsRenewal: wants, reason: renewalReason, requestedFeatures: renewalFeatures, otherFeedback: renewalFeedback }).then(() => { toast.push("success", "續約意願已送出"); void renewal.reload(); }).catch((err) => toast.push("error", errorMessage(err))); }}><option value="yes">我想續約</option><option value="no">目前不需要</option></Select></Field><Field label="原因／回饋"><Textarea value={renewalReason || renewal.data.request?.reason || ""} onChange={(e) => setRenewalReason(e.target.value)} placeholder="例如：希望繼續使用 Nova Pro" /></Field><Field label="想使用的功能"><Input value={renewalFeatures.join("、")} onChange={(e) => setRenewalFeatures(e.target.value.split(/[、,]/).map((v) => v.trim()).filter(Boolean))} placeholder="例如：更多 Nova 獎勵" /></Field><Field label="其他意見"><Textarea value={renewalFeedback || renewal.data.request?.otherFeedback || ""} onChange={(e) => setRenewalFeedback(e.target.value)} /></Field><Button size="sm" onClick={async () => { try { await apiPost("/membership/renewal", { wantsRenewal: true, reason: renewalReason, requestedFeatures: renewalFeatures, otherFeedback: renewalFeedback }); toast.push("success", "續約意願已送出"); await renewal.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>送出續約意願</Button></div>
+                <div className="mt-3 grid gap-2"><Field label="是否希望續約"><Select value={(renewalWants ?? true) ? "yes" : "no"} onChange={(e) => setRenewalWants(e.target.value === "yes")}><option value="yes">我想續約</option><option value="no">目前不需要</option></Select></Field><Field label="原因／回饋"><Textarea value={renewalReason} onChange={(e) => setRenewalReason(e.target.value)} placeholder="例如：希望繼續使用 Nova Pro" /></Field><Field label="想使用的功能"><Input value={renewalFeatures} onChange={(e) => setRenewalFeatures(e.target.value)} placeholder="例如：更多 Nova 獎勵" /></Field><Field label="其他意見"><Textarea value={renewalFeedback} onChange={(e) => setRenewalFeedback(e.target.value)} /></Field><Button size="sm" onClick={async () => { try { await apiPost("/membership/renewal", { wantsRenewal: renewalWants ?? true, reason: renewalReason, requestedFeatures: renewalFeatures.split(/[、,]/).map((v) => v.trim()).filter(Boolean), otherFeedback: renewalFeedback }); toast.push("success", "續約意願已送出"); await renewal.reload(); } catch (err) { toast.push("error", errorMessage(err)); } }}>送出續約意願</Button></div>
               </div>
             )}
             <div className="mt-3 space-y-1 text-xs text-muted">

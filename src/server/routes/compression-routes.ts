@@ -27,6 +27,21 @@ function safeTarget(value: string, unit: string) {
   return bytes;
 }
 
+// 自訂模式必須真的帶品質值（10–100）；其他模式不接受也不需要，避免欄位送了卻沒作用。
+// 品質存進既有 preview jsonb，不需改 schema，compression.ts 會讀出來用。
+function parseCustomQuality(form: FormData, mode: string) {
+  if (mode !== "custom") return null;
+  const raw = form.get("quality");
+  const quality = raw == null || raw === "" ? NaN : Number(raw);
+  if (!Number.isFinite(quality) || quality < 10 || quality > 100) throw fail("REQ_VALIDATION", { message: "自訂品質必須介於 10 與 100 之間" });
+  return Math.round(quality);
+}
+// 輸出格式必須符合檔案類型：PDF 不能輸出成圖片格式，圖片不能輸出成 PDF。
+function checkOutputFormat(outputFormat: string, isPdf: boolean) {
+  if (outputFormat === "pdf" && !isPdf) throw fail("REQ_VALIDATION", { message: "只有 PDF 檔案可以輸出為 PDF" });
+  if (isPdf && !["original", "pdf"].includes(outputFormat)) throw fail("REQ_VALIDATION", { message: "PDF 檔案只能輸出為 PDF，請改選「自動最佳格式」或「PDF」" });
+}
+
 export const routes = [
   route({
     method: "POST", path: "/compress/jobs", auth: "user", rate: { limit: 20, windowSec: 3600 },
@@ -54,9 +69,10 @@ export const routes = [
       const targetSize = safeTarget(String(form.get("targetSize") ?? "5"), String(form.get("targetUnit") ?? "MB"));
       const mode = z.enum(["precise", "best", "fast", "custom"]).parse(String(form.get("mode") ?? "precise"));
       const outputFormat = z.enum(["original", "webp", "jpeg", "avif", "pdf"]).parse(String(form.get("outputFormat") ?? "original"));
-      if (outputFormat === "pdf" && !isPdf) throw fail("REQ_VALIDATION", { message: "只有 PDF 檔案可以輸出為 PDF" });
+      checkOutputFormat(outputFormat, isPdf);
+      const customQuality = parseCustomQuality(form, mode);
       const stored = await putObject({ userId: user.userId, filename, mimeType: isPdf ? "application/pdf" : (IMAGE_MIMES.has(mime) ? mime : "image/jpeg"), data, allow: [isPdf ? "pdf" : "image"] });
-      const rows = await db.insert(compressionJobs).values({ userId: user.userId, sourceObjectId: stored.id, originalFilename: filename, mimeType: isPdf ? "application/pdf" : (IMAGE_MIMES.has(mime) ? mime : "image/jpeg"), originalSize: data.length, targetSize, mode, outputFormat }).returning();
+      const rows = await db.insert(compressionJobs).values({ userId: user.userId, sourceObjectId: stored.id, originalFilename: filename, mimeType: isPdf ? "application/pdf" : (IMAGE_MIMES.has(mime) ? mime : "image/jpeg"), originalSize: data.length, targetSize, mode, outputFormat, preview: customQuality == null ? {} : { customQuality } }).returning();
       const job = rows[0];
       await queue().enqueue({ name: "compression_process", payload: { jobId: job.id, settings: config }, uniqueKey: `compression:${job.id}` });
       void queue().drain(1);
@@ -81,16 +97,19 @@ export const routes = [
       const targetSize = safeTarget(String(form.get("targetSize") ?? "5"), String(form.get("targetUnit") ?? "MB"));
       const mode = z.enum(["precise", "best", "fast", "custom"]).parse(String(form.get("mode") ?? "precise"));
       const outputFormat = z.enum(["original", "webp", "jpeg", "avif", "pdf"]).parse(String(form.get("outputFormat") ?? "original"));
+      const customQuality = parseCustomQuality(form, mode);
       const batchId = randomUUID(); const batchName = String(form.get("batchName") ?? `批次壓縮 ${new Date().toLocaleDateString("zh-TW")}`).slice(0, 120); const jobs = [];
+      // 先整批驗證格式相容（例如圖片+PDF 混合只能用自動格式），避免建立一半才失敗。
+      for (const file of files) { const mime = (file.type || "").split(";")[0].toLowerCase(); checkOutputFormat(outputFormat, mime === "application/pdf" || PDF_EXTS.has(ext(file.name))); }
       for (const file of files) {
         const extension = ext(file.name); const mime = (file.type || "").split(";")[0].toLowerCase(); const isPdf = mime === "application/pdf" || PDF_EXTS.has(extension); const isImage = IMAGE_MIMES.has(mime) || IMAGE_EXTS.has(extension);
         if ((!isPdf && !isImage) || (isPdf && !config.allowPdf) || (isImage && !config.allowImages)) throw fail("FILE_MIME_UNSUPPORTED", { message: `不支援的檔案格式：${file.name}` });
-        if (outputFormat === "pdf" && !isPdf) throw fail("REQ_VALIDATION", { message: "只有 PDF 檔案可以輸出為 PDF" });
+        checkOutputFormat(outputFormat, isPdf);
         const data = Buffer.from(await file.arrayBuffer());
         if (!data.length) throw fail("FILE_EMPTY", { message: `檔案內容為空：${file.name}` });
         if (data.length > Number(config.maxOriginalBytes)) throw fail("FILE_TOO_LARGE", { message: `檔案過大：${file.name}` });
         const stored = await putObject({ userId: user.userId, filename: file.name.slice(0, 180), mimeType: isPdf ? "application/pdf" : (IMAGE_MIMES.has(mime) ? mime : "image/jpeg"), data, allow: [isPdf ? "pdf" : "image"] });
-        const [job] = await db.insert(compressionJobs).values({ userId: user.userId, sourceObjectId: stored.id, batchId, batchName, originalFilename: file.name.slice(0, 180), mimeType: isPdf ? "application/pdf" : (IMAGE_MIMES.has(mime) ? mime : "image/jpeg"), originalSize: data.length, targetSize, mode, outputFormat }).returning(); jobs.push(job);
+        const [job] = await db.insert(compressionJobs).values({ userId: user.userId, sourceObjectId: stored.id, batchId, batchName, originalFilename: file.name.slice(0, 180), mimeType: isPdf ? "application/pdf" : (IMAGE_MIMES.has(mime) ? mime : "image/jpeg"), originalSize: data.length, targetSize, mode, outputFormat, preview: customQuality == null ? {} : { customQuality } }).returning(); jobs.push(job);
       }
       await queue().enqueue({ name: "compression_batch", payload: { batchId, settings: config }, uniqueKey: `compression-batch:${batchId}` });
       void queue().drain(1);

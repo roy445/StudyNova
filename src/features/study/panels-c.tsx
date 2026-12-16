@@ -531,6 +531,7 @@ export function VoicePanel() {
   const [mode, setMode] = useState("reading");
   const [subject, setSubject] = useState("英文");
   const [reference, setReference] = useState("");
+  const [topic, setTopic] = useState("");
   const [uploading, setUploading] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
@@ -542,6 +543,10 @@ export function VoicePanel() {
   }, []);
 
   async function start() {
+    if (mode !== "speaking" && !reference.trim()) {
+      toast.push("error", mode === "recite" ? "背誦測試請先貼上要背誦的參考文本" : "朗讀評分請先貼上要朗讀的參考文本");
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const rec = new MediaRecorder(stream);
@@ -572,14 +577,19 @@ export function VoicePanel() {
   }
 
   async function upload() {
-    if (!blob || !confirmNovaSpend("AI 口說分析", voiceCost)) return;
+    if (!blob) return;
+    if (mode !== "speaking" && !reference.trim()) {
+      toast.push("error", mode === "recite" ? "背誦測試請先貼上要背誦的參考文本" : "朗讀評分請先貼上要朗讀的參考文本");
+      return;
+    }
+    if (!confirmNovaSpend("AI 口說分析", voiceCost)) return;
     setUploading(true);
     try {
       const fd = new FormData();
       fd.append("audio", blob, "record.webm");
       fd.append("mode", mode);
       fd.append("subject", subject);
-      fd.append("referenceText", reference);
+      fd.append("referenceText", mode === "speaking" ? (topic.trim() ? `對話主題：${topic.trim()}` : "") : reference);
       fd.append("durationSec", String(seconds));
       await apiPost("/voice", fd);
       toast.push("success", "AI 分析完成！");
@@ -613,9 +623,15 @@ export function VoicePanel() {
           </Select>
         </Field>
       </div>
-      <Field label="參考文本（背誦／朗讀時提供，AI 會比對漏字與順序）">
-        <Textarea value={reference} onChange={(e) => setReference(e.target.value)} placeholder="貼上課文或句子…" className="!min-h-[80px]" />
-      </Field>
+      {mode === "speaking" ? (
+        <Field label="對話主題" hint="AI 會依這個主題評估內容是否切題；留空則自由口說">
+          <Input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="例如：My weekend、校園生活、未來想做的事" />
+        </Field>
+      ) : (
+        <Field label={mode === "recite" ? "參考文本（要背誦的課文）" : "參考文本（要朗讀的課文）"} required hint="AI 會拿逐字稿與參考文本比對漏字與順序，所以朗讀／背誦必須提供">
+          <Textarea value={reference} onChange={(e) => setReference(e.target.value)} placeholder="貼上課文或句子…" className="!min-h-[80px]" />
+        </Field>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {!recording && !blob && <Button onClick={start}>● 開始錄音</Button>}

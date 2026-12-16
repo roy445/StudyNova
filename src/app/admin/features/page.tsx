@@ -13,7 +13,7 @@ type FeatureUsageSummary = { feature: string; users: number; total: number; atLi
  * 直接 onChange 就 PATCH，會在打字中途送出中間值（清空欄位會先送出 0＝未開放），
  * 而 PATCH 後的 reload 又會把輸入框重設為伺服器值，打字會被打斷。
  */
-function LimitNumberInput({ value, min, onCommit }: { value: number; min: number; onCommit: (next: number) => void }) {
+function LimitNumberInput({ value, min, onCommit, disabled = false }: { value: number; min: number; onCommit: (next: number) => void; disabled?: boolean }) {
   // draft 為 null 表示未編輯，直接顯示伺服器值；編輯中才用本機草稿，避免打字被 reload 打斷。
   const [draft, setDraft] = useState<string | null>(null);
   function commit(text: string | null) {
@@ -26,6 +26,7 @@ function LimitNumberInput({ value, min, onCommit }: { value: number; min: number
   return (
     <input
       type="number"
+      disabled={disabled}
       min={min}
       value={draft ?? String(value)}
       onChange={(event) => setDraft(event.target.value)}
@@ -34,7 +35,7 @@ function LimitNumberInput({ value, min, onCommit }: { value: number; min: number
       onKeyDown={(event) => {
         if (event.key === "Enter") (event.target as HTMLInputElement).blur();
       }}
-      className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[#f1f5f9] px-2 py-1"
+      className="mt-1 w-full rounded-lg border border-[var(--line)] bg-[#f1f5f9] px-2 py-1 disabled:cursor-not-allowed disabled:opacity-50"
     />
   );
 }
@@ -153,6 +154,7 @@ export default function AdminFeaturesPage() {
     return () => window.clearTimeout(timer);
   }, [service.data]);
   const features = useMemo(() => (state.data?.features ?? []).filter((feature) => (category === "全部" || categoryOf(feature.feature) === category) && `${feature.feature} ${feature.label}`.toLowerCase().includes(query.toLowerCase())), [category, query, state.data]);
+  const isRestoring = service.data?.enabled === false;
   async function update(feature: Feature, patch: Record<string, unknown>) {
     try { await apiPatch(`/admin/features/${feature.id}`, patch); await state.reload(); toast.push("success", `${feature.label} 設定已更新`); } catch (error) { toast.push("error", errorMessage(error)); }
   }
@@ -221,7 +223,7 @@ export default function AdminFeaturesPage() {
       <p className="mt-2 text-[11px] leading-4 text-muted">例如之前提過的 12/1：在這裡選 2026-12-01，到了那天用量限制自動開始；不用另外開關。想改天數的話直接改下方各功能的數字即可。</p>
     </Card>
     <Card title="全站服務總開關" subtitle="這是唯一的全站服務狀態來源；施工會在 server-side 擋住公開頁與學生端 App，不刪除 session、不清除 cookie，管理員仍可進入後台恢復。維護快捷中心也會同步這個開關。">
-      <div className="flex flex-wrap items-center gap-3"><span className={`rounded-full px-3 py-1 text-xs ${service.data?.enabled !== false ? "bg-teal-400/15 text-[#0B3D36]" : "bg-orange-400/15 text-[#E85A4A]"}`}>{service.data?.enabled !== false ? "🟢 正常服務" : "🟠 施工中"}</span><Button size="sm" variant={service.data?.enabled === false ? "primary" : "ghost"} loading={busy} onClick={() => void saveService(true)}>🚀 立即恢復網站</Button><Button size="sm" variant="ghost" loading={busy} onClick={() => void saveService(false)}>開始施工</Button></div>
+      <div className="flex flex-wrap items-center gap-3"><span className={`rounded-full px-3 py-1 text-xs ${service.data?.enabled !== false ? "bg-teal-400/15 text-[#0B3D36]" : "bg-orange-400/15 text-[#E85A4A]"}`}>{service.data?.enabled !== false ? "🟢 正常服務" : "🟠 施工中"}</span><Button size="sm" variant={isRestoring ? "primary" : "ghost"} disabled={!isRestoring} loading={busy} onClick={() => void saveService(true)}>🚀 立即恢復網站</Button><Button size="sm" variant="ghost" loading={busy} onClick={() => void saveService(false)}>{isRestoring ? "更新施工公告" : "開始施工"}</Button></div>
       <div className="mt-4">
         <p className="mb-1.5 text-xs font-semibold text-muted">快速帶入文案</p>
         <div className="flex flex-wrap gap-2">
@@ -229,16 +231,16 @@ export default function AdminFeaturesPage() {
             <button key={preset.id} type="button" onClick={() => applyServicePreset(preset)} className="focus-ring rounded-full border border-[var(--line)] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B3D36] transition hover:border-[#0E9F8A] hover:bg-[#D9F2EE]">{preset.label}</button>
           ))}
         </div>
-        <p className="mt-1.5 text-[11px] leading-4 text-muted">點一下帶入文案，可再修改。恢復網站時不需要填寫預計恢復時間。</p>
+        <p className="mt-1.5 text-[11px] leading-4 text-muted">{isRestoring ? "目前施工中：點一下帶入「恢復」文案，確認後按「立即恢復網站」；不需要填預計恢復時間。" : "目前正常服務：點一下帶入「開始施工」文案，確認後按「開始施工」。"}可再修改。</p>
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <Field label="公告類型"><Select value={maintenanceDraft.category} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, category: event.target.value as ServiceControl["category"] }))}><option value="maintenance">系統維護</option><option value="repair">系統修復</option><option value="major_release">重大版本更新</option></Select></Field>
-        <Field label="施工標題"><Input value={maintenanceDraft.title} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, title: event.target.value }))} /></Field>
+        <Field label={isRestoring ? "恢復公告標題" : "施工標題"}><Input value={maintenanceDraft.title} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, title: event.target.value }))} /></Field>
         <Field label="封條文字"><Input value={maintenanceDraft.badgeText} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, badgeText: event.target.value }))} /></Field>
-        <Field label="預計恢復時間（台灣時間）" hint="只在「開始施工」時使用；點「立即恢復網站」時不需要填寫，恢復就是現在"><Input type="datetime-local" value={maintenanceDraft.estimatedRecoveryAt} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, estimatedRecoveryAt: event.target.value }))} /></Field>
-        <Field label="維護原因"><Input value={maintenanceDraft.reason} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, reason: event.target.value }))} /></Field><Field label="自訂通知內容"><Input value={maintenanceDraft.message} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, message: event.target.value }))} /></Field>
+        {!isRestoring && <Field label="預計恢復時間（台灣時間）" hint="只在「開始施工」時使用"><Input type="datetime-local" value={maintenanceDraft.estimatedRecoveryAt} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, estimatedRecoveryAt: event.target.value }))} /></Field>}
+        <Field label={isRestoring ? "恢復原因（原維護原因）" : "維護原因"}><Input value={maintenanceDraft.reason} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, reason: event.target.value }))} /></Field><Field label={isRestoring ? "恢復通知內容" : "自訂通知內容"}><Input value={maintenanceDraft.message} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, message: event.target.value }))} /></Field>
       </div>
-      <Field label="施工說明"><Textarea value={maintenanceDraft.description} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, description: event.target.value }))} className="mt-1" /></Field>
+      <Field label={isRestoring ? "恢復說明" : "施工說明"}><Textarea value={maintenanceDraft.description} onChange={(event) => setMaintenanceDraft((draft) => ({ ...draft, description: event.target.value }))} className="mt-1" /></Field>
       {service.data && <div className="mt-4 grid gap-1 rounded-2xl border border-[var(--line)] bg-[#F4FAF9] p-3 text-xs text-muted sm:grid-cols-2"><span>開始時間：{service.data.startedAt ? formatTaipeiDateTime(service.data.startedAt) : "尚未施工"}</span><span>預計恢復（台灣時間）：{service.data.estimatedRecoveryAt ? formatTaipeiDateTime(service.data.estimatedRecoveryAt) : "未設定"}</span><span>最後修改管理員：{service.data.updatedByName ?? "—"}</span><span>最後修改時間：{service.data.updatedAt ? formatTaipeiDateTime(service.data.updatedAt) : "—"}</span></div>}
     </Card>
     <Card title="分類與功能總控" subtitle="關閉功能只會影響使用者端，不會刪除既有資料。">
@@ -248,9 +250,9 @@ export default function AdminFeaturesPage() {
     {state.error && <ErrorState message={state.error} onRetry={state.reload} />}
     <div className="grid gap-3 lg:grid-cols-2">{features.map((feature) => <Card key={feature.id} title={feature.label} subtitle={`${feature.category || categoryOf(feature.feature)} · ${feature.feature}`} action={<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={feature.enabled} onChange={(event) => void update(feature, { enabled: event.target.checked })} /> 啟用</label>}>
       <div className="mb-3 flex items-center gap-2 text-xs"><span className="text-muted">服務分類</span><Select value={feature.category || categoryOf(feature.feature)} onChange={(event) => void update(feature, { category: event.target.value })}>{Object.keys(CATEGORY).map((item) => <option key={item}>{item}</option>)}</Select></div>
-      <div className="grid grid-cols-2 gap-2 text-xs"><label className="rounded-xl bg-[#f1f5f9] p-2">免費每日<LimitNumberInput value={feature.freeDailyLimit} min={-1} onCommit={(v) => void update(feature, { freeDailyLimit: v })} /></label><label className="rounded-xl bg-[#f1f5f9] p-2">PRO 每日<LimitNumberInput value={feature.proDailyLimit} min={-1} onCommit={(v) => void update(feature, { proDailyLimit: v })} /></label><label className="rounded-xl bg-[#f1f5f9] p-2">每月上限<LimitNumberInput value={feature.monthlyLimit} min={0} onCommit={(v) => void update(feature, { monthlyLimit: v })} /></label><label className="rounded-xl bg-[#f1f5f9] p-2">Nova 成本<LimitNumberInput value={feature.novaCost} min={0} onCommit={(v) => void update(feature, { novaCost: v })} /></label></div>
+      <div className="grid grid-cols-2 gap-2 text-xs"><label className="rounded-xl bg-[#f1f5f9] p-2">免費每日{feature.proOnly ? "（僅 PRO，不適用）" : ""}<LimitNumberInput value={feature.freeDailyLimit} min={-1} disabled={feature.proOnly} onCommit={(v) => void update(feature, { freeDailyLimit: v })} /></label><label className="rounded-xl bg-[#f1f5f9] p-2">PRO 每日<LimitNumberInput value={feature.proDailyLimit} min={-1} onCommit={(v) => void update(feature, { proDailyLimit: v })} /></label><label className="rounded-xl bg-[#f1f5f9] p-2">每月上限<LimitNumberInput value={feature.monthlyLimit} min={0} onCommit={(v) => void update(feature, { monthlyLimit: v })} /></label><label className="rounded-xl bg-[#f1f5f9] p-2">Nova 成本<LimitNumberInput value={feature.novaCost} min={0} onCommit={(v) => void update(feature, { novaCost: v })} /></label></div>
       <p className="mt-2 text-[11px] leading-4 text-muted">每日數量填 -1 即不限量；填 0 表示未開放。{feature.feature === "ai_solution_upload" ? "AI 解題每上傳一個圖片／PDF 檔案計 1 個額度，單次最多 30 個。" : "每月上限填 0 時依每日額度推算；每日不限量且月上限為 0 時不設月上限。"}</p>
-      <p className="mt-1 text-[11px] leading-4 text-muted">{limitsActive ? `今日生效：免費 ${feature.freeDailyLimit < 0 ? "不限量" : `${feature.freeDailyLimit} 次／日`} · PRO ${feature.proDailyLimit < 0 ? "不限量" : `${feature.proDailyLimit} 次／日`}${feature.monthlyLimit > 0 ? ` · 每月 ${feature.monthlyLimit} 次` : ""}` : `尚未生效：目前不限量（自 ${effectiveFromRaw ? formatTaipeiDateTime(effectiveFromRaw) : ""} 起）`}</p>
+      <p className="mt-1 text-[11px] leading-4 text-muted">{limitsActive ? `今日生效：免費 ${feature.proOnly ? "不開放（僅 PRO）" : feature.freeDailyLimit < 0 ? "不限量" : `${feature.freeDailyLimit} 次／日`} · PRO ${feature.proDailyLimit < 0 ? "不限量" : `${feature.proDailyLimit} 次／日`}${feature.monthlyLimit > 0 ? ` · 每月 ${feature.monthlyLimit} 次` : ""}` : `尚未生效：目前不限量（自 ${effectiveFromRaw ? formatTaipeiDateTime(effectiveFromRaw) : ""} 起）`}</p>
       <FeatureUsageLine summary={usageByFeature.get(feature.feature)} />
       <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={feature.proOnly} onChange={(event) => void update(feature, { proOnly: event.target.checked })} /> 僅開放 PRO</label>
     </Card>)}</div>

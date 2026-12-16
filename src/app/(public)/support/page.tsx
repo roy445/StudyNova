@@ -44,6 +44,19 @@ const SEVERITIES = [
   ["blocker", "完全無法使用"],
 ];
 
+// 描述欄位標籤依分類變化：功能建議不是「問題與重現步驟」。
+const DESCRIPTION_LABELS: Record<string, string> = {
+  bug: "詳細描述與重現步驟",
+  ai: "AI 回應問題描述",
+  account: "帳號狀況描述",
+  weekly: "每週小考問題描述",
+  content: "教材／題目錯誤描述",
+  tester: "測試回報描述",
+  membership: "Nova／會員問題描述",
+  suggestion: "功能建議內容",
+  other: "詳細描述",
+};
+
 const STATUS_TONE: Record<string, "muted" | "cyan" | "green" | "rose"> = {
   open: "muted",
   in_progress: "cyan",
@@ -111,7 +124,7 @@ function SupportInner() {
     const title = form.title.trim();
     const description = form.description.trim();
     if (title.length < 4 || description.length < 10) {
-      toast.push("error", "請填寫至少 4 個字的標題，以及至少 10 個字的問題描述");
+      toast.push("error", `請填寫至少 4 個字的標題，以及至少 10 個字的${DESCRIPTION_LABELS[form.category] ?? DESCRIPTION_LABELS.other}`);
       return;
     }
     // 這個分類的必填補充欄位（例如功能異常的重現步驟、每週小考的週次）。
@@ -129,6 +142,9 @@ function SupportInner() {
       const reportFrom = resolveReportPageUrl(params.get("from"));
       const fields = {
         ...form,
+        // 功能建議沒有嚴重程度：欄位隱藏，送出固定用 low，避免切換分類前
+        // 選的 high／blocker 被誤送成建議的嚴重程度。
+        severity: form.category === "suggestion" ? "low" : form.severity,
         title,
         description,
         details,
@@ -188,7 +204,7 @@ function SupportInner() {
           >
             追蹤進度
           </Button>
-          <Button onClick={() => setCreated(null)}>再回報一個問題</Button>
+          <Button onClick={() => setCreated(null)}>再送出一則回報</Button>
         </div>
       </Card>
     );
@@ -220,8 +236,8 @@ function SupportInner() {
       {tab === "new" && (
         <Card>
           <form onSubmit={submit} className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="問題分類" required>
+            <div className={`grid gap-3 ${form.category === "suggestion" ? "" : "sm:grid-cols-2"}`}>
+              <Field label={form.category === "suggestion" ? "分類" : "問題分類"} required>
                 <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
                   {CATEGORIES.map(([k, l]) => (
                     <option key={k} value={k}>
@@ -230,19 +246,21 @@ function SupportInner() {
                   ))}
                 </Select>
               </Field>
-              <Field label="嚴重程度" required>
-                <Select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
-                  {SEVERITIES.map(([k, l]) => (
-                    <option key={k} value={k}>
-                      {l}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              {form.category !== "suggestion" && (
+                <Field label="嚴重程度" required>
+                  <Select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
+                    {SEVERITIES.map(([k, l]) => (
+                      <option key={k} value={k}>
+                        {l}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
             </div>
 
             {/* Wei 2026-12-13 21:43：依問題分類顯示不同的欄位。切換分類時共用欄位
-                （標題／描述／嚴重程度）保留，補充欄位的值也保留在 state 裡，切回來還在。 */}
+                （標題／描述；嚴重程度功能建議不顯示）保留，補充欄位的值也保留在 state 裡，切回來還在。 */}
             {(SUPPORT_CATEGORY_FIELDS[form.category] ?? []).length > 0 && (
               <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--mint-surface-2)] p-3">
                 <p className="text-xs font-bold text-muted">這個分類需要補充的資訊</p>
@@ -267,7 +285,7 @@ function SupportInner() {
               </div>
             )}
 
-            <Field label="標題" required hint="用一句話描述問題，例如「上傳 PDF 教材後一直顯示處理中」">
+            <Field label="標題" required hint={form.category === "suggestion" ? "用一句話說明你的建議，例如「希望單字卡可以自己選要複習的範圍」" : "用一句話描述問題，例如「上傳 PDF 教材後一直顯示處理中」"}>
               <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} required minLength={4} />
             </Field>
 
@@ -278,7 +296,7 @@ function SupportInner() {
               </div>
             )}
 
-            <Field label="詳細描述與重現步驟" required hint={SUPPORT_DESCRIPTION_HINTS[form.category] ?? SUPPORT_DESCRIPTION_HINTS.other}>
+            <Field label={DESCRIPTION_LABELS[form.category] ?? DESCRIPTION_LABELS.other} required hint={SUPPORT_DESCRIPTION_HINTS[form.category] ?? SUPPORT_DESCRIPTION_HINTS.other}>
               <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="!min-h-[150px]" required minLength={10} maxLength={4000} />
             </Field>
 

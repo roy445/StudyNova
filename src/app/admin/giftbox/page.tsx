@@ -7,6 +7,7 @@ import GiftEventCard, { type UserGiftEvent } from "@/components/GiftEventCard";
 import {
   DEFAULT_GIFT_PRIZES,
   giftPrizesTotal,
+  normalizeGiftPrize,
   parseGiftPrizes,
   prizeRewardText,
   type GiftEventStatus,
@@ -80,48 +81,79 @@ function todayPlus(days: number): string {
 
 function PrizeTableEditor({ prizes, onChange }: { prizes: GiftPrize[]; onChange: (next: GiftPrize[]) => void }) {
   const total = useMemo(() => giftPrizesTotal(prizes), [prizes]);
+  // Every edit goes through normalizeGiftPrize, so state (and therefore
+  // the payload and the 實際發放 preview) can never carry a non-kind
+  // amount the admin did not explicitly opt into as a combo.
   const updatePrize = (id: string, patch: Partial<GiftPrize>) =>
-    onChange(prizes.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+    onChange(prizes.map((row) => (row.id === id ? normalizeGiftPrize({ ...normalizeGiftPrize(row), ...patch }) : row)));
+  // Switching kind resets to kind-only: combo is dropped and only an
+  // amount matching the new kind (if the row already had one) survives.
+  const changeKind = (prize: GiftPrize, kind: GiftPrizeKind) =>
+    onChange(
+      prizes.map((row) =>
+        row.id === prize.id
+          ? normalizeGiftPrize({
+              id: row.id,
+              label: row.label,
+              kind,
+              ...(kind === "nova" && prize.nova ? { nova: prize.nova } : {}),
+              ...(kind === "xp" && prize.xp ? { xp: prize.xp } : {}),
+              ...(kind === "membership" && prize.days ? { days: prize.days } : {}),
+              probability: row.probability,
+            })
+          : row,
+      ),
+    );
   return (
     <div className="space-y-3">
-      {prizes.map((prize) => (
+      {prizes.map((rawPrize) => {
+        const prize = normalizeGiftPrize(rawPrize);
+        // Kind-only by default: show just the amount field matching the
+        // kind (none for permanent Pro). Extra fields appear only when
+        // 組合獎勵 is explicitly checked; permanent Pro never shows days.
+        const showNova = prize.kind === "nova" || prize.combo === true;
+        const showXp = prize.kind === "xp" || prize.combo === true;
+        const showDays = prize.kind === "membership" || (prize.combo === true && prize.kind !== "membership_permanent");
+        return (
         <div key={prize.id} className="rounded-xl border border-[var(--line)] p-3">
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
             <Field label="獎品名稱">
               <Input value={prize.label} onChange={(e) => updatePrize(prize.id, { label: e.target.value })} />
             </Field>
             <Field label="種類">
-              <Select
-                value={prize.kind}
-                onChange={(e) => {
-                  const kind = e.target.value as GiftPrizeKind;
-                  updatePrize(prize.id, kind === "membership_permanent" ? { kind, days: undefined } : { kind });
-                }}
-              >
+              <Select value={prize.kind} onChange={(e) => changeKind(prize, e.target.value as GiftPrizeKind)}>
                 {(Object.keys(KIND_LABELS) as GiftPrizeKind[]).map((kind) => (
                   <option key={kind} value={kind}>{KIND_LABELS[kind]}</option>
                 ))}
               </Select>
             </Field>
-            <Field label="Nova">
-              <Input type="number" min={0} value={amountValue(prize.nova)} onChange={(e) => updatePrize(prize.id, { nova: amountPatch(e.target.value) })} />
-            </Field>
-            <Field label="XP">
-              <Input type="number" min={0} value={amountValue(prize.xp)} onChange={(e) => updatePrize(prize.id, { xp: amountPatch(e.target.value) })} />
-            </Field>
-            <Field label="Pro 天數">
-              <Input
-                type="number"
-                min={0}
-                disabled={prize.kind === "membership_permanent"}
-                value={amountValue(prize.days)}
-                onChange={(e) => updatePrize(prize.id, { days: amountPatch(e.target.value) })}
-              />
-            </Field>
+            {showNova && (
+              <Field label={prize.kind === "nova" ? "Nova" : "額外 Nova"}>
+                <Input type="number" min={1} value={amountValue(prize.nova)} onChange={(e) => updatePrize(prize.id, { nova: amountPatch(e.target.value) })} />
+              </Field>
+            )}
+            {showXp && (
+              <Field label={prize.kind === "xp" ? "XP" : "額外 XP"}>
+                <Input type="number" min={1} value={amountValue(prize.xp)} onChange={(e) => updatePrize(prize.id, { xp: amountPatch(e.target.value) })} />
+              </Field>
+            )}
+            {showDays && (
+              <Field label={prize.kind === "membership" ? "Pro 天數" : "額外 Pro 天數"}>
+                <Input type="number" min={1} value={amountValue(prize.days)} onChange={(e) => updatePrize(prize.id, { days: amountPatch(e.target.value) })} />
+              </Field>
+            )}
             <Field label="機率（%）">
               <Input type="number" min={0} step={0.5} value={String(prize.probability)} onChange={(e) => updatePrize(prize.id, { probability: Number(e.target.value) || 0 })} />
             </Field>
           </div>
+          <label className="mt-2 flex items-center gap-2 text-xs text-muted">
+            <input
+              type="checkbox"
+              checked={prize.combo === true}
+              onChange={(e) => updatePrize(prize.id, { combo: e.target.checked ? true : undefined })}
+            />
+            組合獎勵（額外加發其他種類；不勾選就只發「{KIND_LABELS[prize.kind]}」這一種）
+          </label>
           <div className="mt-2 flex items-center justify-between gap-2">
             <span className="text-xs text-muted">
               實際發放：{prizeRewardText(prize)}
@@ -130,7 +162,8 @@ function PrizeTableEditor({ prizes, onChange }: { prizes: GiftPrize[]; onChange:
             <Button size="sm" variant="ghost" disabled={prizes.length <= 1} onClick={() => onChange(prizes.filter((row) => row.id !== prize.id))}>刪除</Button>
           </div>
         </div>
-      ))}
+        );
+      })}
       <div className="flex flex-wrap items-center gap-3">
         <Button size="sm" variant="ghost" onClick={() => onChange([...prizes, { id: newPrizeId(), label: "新獎品", kind: "nova", nova: 10, probability: 0 }])}>新增獎品</Button>
         <span className={`text-xs font-bold tabular-nums ${Math.abs(total - 100) < 0.001 ? "text-[#0B3D36]" : "text-[#C92A2E]"}`}>機率合計：{total}%{Math.abs(total - 100) < 0.001 ? "（正確）" : "（必須是 100%）"}</span>
@@ -159,7 +192,7 @@ function defaultForm(savedPrizes: GiftPrize[]): EventForm {
     endDate: todayPlus(6),
     dailyOpenTime: "20:00",
     maxDrawsPerUser: 1,
-    prizes: savedPrizes,
+    prizes: savedPrizes.map(normalizeGiftPrize),
   };
 }
 
@@ -192,12 +225,12 @@ export default function AdminGiftboxPage() {
 
   const saveDefaultPrizes = async () => {
     if (parseGiftPrizes({ prizes }) === null) {
-      toast.push("error", "獎品表無效：機率合計必須是 100%，且每列都要有名稱、機率與至少一種獎勵。");
+      toast.push("error", "獎品表無效：機率合計必須是 100%，且每列都要有名稱、機率與該種類的獎勵數量（永久 Pro 除外；組合獎勵需明確勾選）。");
       return;
     }
     setBusy(true);
     try {
-      await apiPut("/admin/settings/giftbox_prizes", { value: { prizes } });
+      await apiPut("/admin/settings/giftbox_prizes", { value: { prizes: prizes.map(normalizeGiftPrize) } });
       await settings.reload();
       setEditedPrizes(null);
       toast.push("success", "預設獎品表已儲存，新活動會用它來預填");
@@ -215,11 +248,12 @@ export default function AdminGiftboxPage() {
     }
     setBusy(true);
     try {
+      const payload = { ...form, prizes: form.prizes.map(normalizeGiftPrize) };
       if (editingId) {
-        await apiPut(`/admin/giftbox/events/${editingId}`, form);
+        await apiPut(`/admin/giftbox/events/${editingId}`, payload);
         toast.push("success", "活動已更新");
       } else {
-        const created = await apiPost<{ event: AdminEvent }>("/admin/giftbox/events", form);
+        const created = await apiPost<{ event: AdminEvent }>("/admin/giftbox/events", payload);
         setSelectedId(created.event.id);
         toast.push("success", "活動已建立（草稿），發布後才會公告給使用者");
       }
@@ -258,7 +292,7 @@ export default function AdminGiftboxPage() {
         endDate: form.endDate,
         dailyOpenTime: form.dailyOpenTime,
         maxDrawsPerUser: form.maxDrawsPerUser,
-        prizes: form.prizes,
+        prizes: form.prizes.map(normalizeGiftPrize),
         window: { state: "open", nextOpenAt: null, opensAt: form.dailyOpenTime, closesAt: null },
         active: true,
         drawsUsed: 0,
@@ -300,7 +334,7 @@ export default function AdminGiftboxPage() {
                     </span>
                   </button>
                   <span className="flex flex-wrap gap-1.5">
-                    <Button size="sm" variant="ghost" onClick={() => { setEditingId(event.id); setForm({ title: event.title, announcementTitle: event.announcementTitle, announcementBody: event.announcementBody, startDate: event.startDate, endDate: event.endDate, dailyOpenTime: event.dailyOpenTime, maxDrawsPerUser: event.maxDrawsPerUser, prizes: event.prizes }); setShowPreview(false); }}>編輯</Button>
+                    <Button size="sm" variant="ghost" onClick={() => { setEditingId(event.id); setForm({ title: event.title, announcementTitle: event.announcementTitle, announcementBody: event.announcementBody, startDate: event.startDate, endDate: event.endDate, dailyOpenTime: event.dailyOpenTime, maxDrawsPerUser: event.maxDrawsPerUser, prizes: event.prizes.map(normalizeGiftPrize) }); setShowPreview(false); }}>編輯</Button>
                     {event.status === "draft" && <Button size="sm" onClick={() => void setStatus(event, "scheduled")}>發布公告</Button>}
                     {event.status === "scheduled" && <Button size="sm" onClick={() => void setStatus(event, "live")}>立即上線</Button>}
                     {(event.status === "scheduled" || event.status === "live") && <Button size="sm" variant="ghost" onClick={() => void setStatus(event, "ended")}>結束活動</Button>}

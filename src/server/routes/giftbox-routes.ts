@@ -13,6 +13,7 @@ import {
   giftEventWindow,
   isDateStr,
   isGiftEventActive,
+  normalizeGiftPrize,
   parseDailyOpenTime,
   parseGiftPrizes,
   prizeRewardText,
@@ -147,7 +148,7 @@ const eventInputSchema = z
 
 function parseEventPrizesOrThrow(value: unknown): GiftPrize[] {
   const prizes = parseGiftPrizes(value);
-  if (!prizes) throw badRequest("獎品表無效：機率合計必須是 100%，且每列都要有名稱、機率與至少一種獎勵。");
+  if (!prizes) throw badRequest("獎品表無效：機率合計必須是 100%，且每列都要有名稱、機率與該種類的獎勵數量（永久 Pro 除外；組合獎勵需明確勾選）。");
   return prizes;
 }
 
@@ -288,7 +289,10 @@ export const routes: RouteDef[] = [
       const existing = await db.select({ id: giftboxClaims.id }).from(giftboxClaims).where(and(eq(giftboxClaims.userId, user.userId), eq(giftboxClaims.eventId, event.id)));
       if (existing.length >= event.maxDrawsPerUser) throw conflict("這個活動你已經抽過了。");
       const prizes = eventPrizes(event);
-      const prize = rollGiftPrize(prizes, (max) => randomInt(0, max));
+      // Normalize the rolled tier before granting/returning it: a
+      // non-combo prize grants only its kind's amount, whatever stray
+      // non-kind amounts a legacy/hand-edited row may carry.
+      const prize = normalizeGiftPrize(rollGiftPrize(prizes, (max) => randomInt(0, max)));
       // Insert with the next drawIndex; on a race (two opens at once) the
       // unique index rejects the second insert and we retry once with a
       // fresh count instead of letting the user lose the draw.
@@ -304,11 +308,16 @@ export const routes: RouteDef[] = [
         if (inserted[0]) {
           claimId = inserted[0].id;
           try {
-            if (prize.nova) await grantNova({ userId: user.userId, amount: prize.nova, reason: `禮物盒：${event.title} — ${prize.label}`, source: "giftbox", idempotencyKey });
-            if (prize.xp) await grantXp({ userId: user.userId, amount: prize.xp, reason: `禮物盒：${event.title} — ${prize.label}`, idempotencyKey });
+            // Defence in depth on top of normalizeGiftPrize: an amount
+            // is granted only when it matches the prize kind, or the
+            // prize is an explicit combo. Permanent Pro never also
+            // grants days.
+            const grantsKind = (kind: GiftPrize["kind"]) => prize.kind === kind || prize.combo === true;
+            if (prize.nova && grantsKind("nova")) await grantNova({ userId: user.userId, amount: prize.nova, reason: `禮物盒：${event.title} — ${prize.label}`, source: "giftbox", idempotencyKey });
+            if (prize.xp && grantsKind("xp")) await grantXp({ userId: user.userId, amount: prize.xp, reason: `禮物盒：${event.title} — ${prize.label}`, idempotencyKey });
             if (prize.kind === "membership_permanent") {
               await grantMembership({ userId: user.userId, days: 0, actorId: user.userId, reason: `禮物盒：${event.title} — ${prize.label}`, action: "grant", permanent: true });
-            } else if (prize.days) {
+            } else if (prize.days && grantsKind("membership")) {
               await grantMembership({ userId: user.userId, days: prize.days, actorId: user.userId, reason: `禮物盒：${event.title} — ${prize.label}`, action: "extend" });
             }
           } catch (error) {

@@ -10,6 +10,22 @@ import { FileImportProgress, type FileImportProgressState } from "@/components/f
 
 const SUBJECTS = ["國文", "英文", "數學", "自然", "社會", "理化", "生物", "歷史", "地理", "公民", "其他"];
 
+// 詞性辨識／單字意思 are English-vocabulary types; offering them for e.g.
+// 數學 produced nonsense prompts, so they only appear for 英文. There is no
+// 混合題型 option: the generate API takes a single type with no ratio
+// control, so a "mixed" choice could not honour any proportion.
+const QUESTION_TYPES: Array<{ value: string; label: string; englishOnly?: boolean }> = [
+  { value: "single", label: "單選題" },
+  { value: "multiple", label: "多選題" },
+  { value: "part_of_speech", label: "詞性辨識（n./v./adj./adv.）", englishOnly: true },
+  { value: "meaning", label: "單字意思四選一", englishOnly: true },
+  { value: "fill", label: "填空題" },
+  { value: "truefalse", label: "是非題" },
+  { value: "short", label: "簡答題" },
+  { value: "reading", label: "閱讀測驗" },
+];
+const questionTypesForSubject = (subject: string) => QUESTION_TYPES.filter((t) => !t.englishOnly || subject === "英文");
+
 type Quiz = { id: string; title: string; subject: string; difficulty: string; questionCount: number; timeLimitSec: number; createdAt: string; source: string };
 type Attempt = { id: string; quizId: string; status: string; score: number; total: number; correctCount: number; submittedAt: string | null };
 type QuizQuestion = { id: string; type: string; stem: string; options: string[]; metadata?: Record<string, unknown> };
@@ -26,7 +42,7 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
   const quotas = useApi<{ quotas: Array<{ feature: string; novaCost: number }> }>("/quotas");
   const quizGenerateCost = quotas.data?.quotas.find((item) => item.feature === "ai_practice")?.novaCost ?? null;
   const [genOpen, setGenOpen] = useState(autoGenerate);
-  const [form, setForm] = useState({ subject: "英文", topic: "", materialId: workspaceMaterialId, sourceText: "", exampleText: "", count: 5, difficulty: "normal", type: "single", timeLimitSec: 600 });
+  const [form, setForm] = useState({ subject: "英文", topic: "", materialId: workspaceMaterialId, sourceText: "", passage: "", exampleText: "", count: 5, difficulty: "normal", type: "single", timeLimitSec: 600 });
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [active, setActive] = useState<{ quiz: Quiz; questions: QuizQuestion[]; attemptId: string } | null>(null);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
@@ -75,6 +91,15 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
   }, [active, submit]);
 
   async function generate() {
+    const passage = form.type === "reading" ? form.passage.trim() : "";
+    if (form.type === "reading" && !passage && !form.materialId && !sourceFile && !form.sourceText.trim()) {
+      toast.push("error", "閱讀測驗請貼上閱讀文章，或選擇教材／上傳檔案／貼上教材內容");
+      return;
+    }
+    if (!form.materialId && !sourceFile && !form.sourceText.trim() && !passage && !form.topic.trim()) {
+      toast.push("error", "請上傳檔案、選擇教材、貼上內容，或填寫考試範圍");
+      return;
+    }
     if (!confirmNovaSpend("AI 產生測驗", quizGenerateCost)) return;
     setBusy(true);
     setGenerationProgress(8);
@@ -94,6 +119,10 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
         setFileProgress({ current: 1, total: 1, label: "檔案讀取完成", fileName: sourceFile.name, stage: "開始依完整教材產生題目…" });
         await materials.reload();
       }
+      // No dedicated passage parameter server-side: the passage rides in
+      // sourceText, or in exampleText when a material is selected (the API
+      // appends exampleText to the material content), labelled either way.
+      const passageBlock = passage ? `【指定閱讀文章（題組文章，請依此文章出閱讀測驗）】\n${passage}` : "";
       const payload: Record<string, unknown> = {
         subject: form.subject,
         topic: form.topic,
@@ -101,10 +130,10 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
         difficulty: form.difficulty,
         type: form.type,
         timeLimitSec: form.timeLimitSec,
-        exampleText: form.exampleText,
+        exampleText: materialId ? [passageBlock, form.exampleText].filter(Boolean).join("\n\n") : form.exampleText,
       };
       if (materialId) payload.materialId = materialId;
-      else payload.sourceText = form.sourceText;
+      else payload.sourceText = [passageBlock, form.sourceText].filter(Boolean).join("\n\n");
       const res = await apiPost<{ quiz: Quiz; generated: number }>("/quizzes/generate", payload);
       setGenerationProgress(100);
       toast.push("success", `已產生 ${res.generated} 題；測驗保存 3 天，可直接開始或稍後再用`);
@@ -317,7 +346,7 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
           <NovaCostNotice cost={quizGenerateCost} action="AI 產生測驗" />
           <div className="grid grid-cols-2 gap-3">
             <Field label="科目">
-              <Select value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })}>
+              <Select value={form.subject} onChange={(e) => { const subject = e.target.value; setForm({ ...form, subject, type: questionTypesForSubject(subject).some((t) => t.value === form.type) ? form.type : "single" }); }}>
                 {SUBJECTS.map((s) => (
                   <option key={s}>{s}</option>
                 ))}
@@ -332,21 +361,18 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
                 <option value="advanced">高難度</option>
               </Select>
             </Field>
-            <Field label="題型">
+            <Field label="題型" hint={form.subject === "英文" ? undefined : "詞性辨識、單字意思為英文專用題型"}>
               <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
-                <option value="single">單選題</option>
-                <option value="multiple">多選題</option>
-                <option value="part_of_speech">詞性辨識（n./v./adj./adv.）</option>
-                <option value="meaning">單字意思四選一</option>
-                <option value="fill">填空題</option>
-                <option value="truefalse">是非題</option>
-                <option value="short">簡答題</option>
-                <option value="reading">閱讀測驗</option>
-                <option value="mixed">混合題型</option>
+                {questionTypesForSubject(form.subject).map((t) => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
               </Select>
             </Field>
             <Field label="題數">
               <Input type="number" min={1} max={50} value={form.count} onChange={(e) => setForm({ ...form, count: Math.max(1, Math.min(50, Number(e.target.value))) })} />
+            </Field>
+            <Field label="作答時間（分鐘）" hint="開始測驗後的限時，1–120 分鐘">
+              <Input type="number" min={1} max={120} value={Math.round(form.timeLimitSec / 60)} onChange={(e) => setForm({ ...form, timeLimitSec: Math.max(1, Math.min(120, Number(e.target.value) || 1)) * 60 })} />
             </Field>
           </div>
           <Field label="使用教材（選填）">
@@ -373,13 +399,23 @@ export function QuizPanel({ autoGenerate = false }: { autoGenerate?: boolean }) 
               />
             </Field>
           )}
+          {form.type === "reading" && (
+            <Field label="閱讀文章（題組文章）" hint="貼上要出閱讀測驗的文章，題目會依這篇文章出題；若已選擇教材或上傳檔案，可留空改依教材出題">
+              <textarea
+                value={form.passage}
+                onChange={(e) => setForm({ ...form, passage: e.target.value })}
+                className="focus-ring min-h-[140px] w-full rounded-xl border border-[var(--line)] bg-[var(--mint-surface-2)] px-3 py-2 text-sm"
+                placeholder="貼上閱讀文章全文…"
+              />
+            </Field>
+          )}
           <Field label="考試範圍／章節" hint="也可以只填範圍，例如：高一英文・現在完成式、關係代名詞">
             <Input value={form.topic} onChange={(e) => setForm({ ...form, topic: e.target.value })} placeholder="輸入章節、單元或考試範圍" />
           </Field>
           <Field label="範例題目（選填）" hint="AI 會參考題型、文字風格、難度與選項設計，不會直接複製原題">
             <textarea value={form.exampleText} onChange={(e) => setForm({ ...form, exampleText: e.target.value })} className="focus-ring min-h-[100px] w-full rounded-xl border border-[var(--line)] bg-[var(--mint-surface-2)] px-3 py-2 text-sm" placeholder="貼上老師考卷或你希望參考的題目風格" />
           </Field>
-          {!form.materialId && !sourceFile && !form.sourceText.trim() && <p className="rounded-xl border border-[var(--mint-amber)]/25 bg-[var(--mint-amber)]/10 px-3 py-2 text-xs leading-5 text-[var(--mint-amber)]">請上傳要出題的檔案、選擇既有教材，或先到「教材專區」上傳內容後再回來出題。</p>}
+          {!form.materialId && !sourceFile && !form.sourceText.trim() && !(form.type === "reading" && form.passage.trim()) && !form.topic.trim() && <p className="rounded-xl border border-[var(--mint-amber)]/25 bg-[var(--mint-amber)]/10 px-3 py-2 text-xs leading-5 text-[var(--mint-amber)]">請上傳要出題的檔案、選擇既有教材、貼上內容，或填寫考試範圍。</p>}
           {busy && <div className="rounded-xl border border-[var(--mint-teal)]/30 bg-[var(--mint-teal)]/10 p-3" role="status" aria-live="polite"><div className="flex items-center justify-between text-xs"><span>AI 正在分析教材並建立題目…</span><span>{generationProgress}%</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--mint-surface-2)]"><div className="h-full rounded-full bg-[var(--mint-teal)]" style={{ width: `${generationProgress}%` }} /></div><p className="mt-1 text-[11px] text-muted">完成後可立即開始，或稍後從本區查看。</p></div>}
           <Button full loading={busy} onClick={generate}>
             產生測驗

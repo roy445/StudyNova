@@ -27,6 +27,12 @@ type ChallengeWord = { id: string; word: string; meaning: string; partOfSpeech: 
 type AnswerRecord = { number: number; word: string; prompt: string; expected: string; response: string; correct: boolean; timedOut: boolean };
 type TimeMode = "standard" | "sprint";
 
+// Listening (hear English, write the word), part-of-speech and meaning modes
+// have a fixed prompt/answer shape, so a zh<->en direction choice would be
+// ignored there; the direction field is hidden for those modes.
+const DIRECTIONLESS_MODES: ChallengeMode[] = ["listening", "part_of_speech", "meaning"];
+const directionApplies = (mode: ChallengeMode) => !DIRECTIONLESS_MODES.includes(mode);
+
 type QuizRunnerProps = { title: string; challengeId?: string; words: ChallengeWord[]; direction: "zh2en" | "en2zh" | "mixed"; difficulty: string; challengeMode?: ChallengeMode; timeMode?: TimeMode; onFinish: (score: number, total: number, durationSec: number, records: AnswerRecord[]) => Promise<void>; onExit: () => void };
 
 function secondsForMode(mode: ChallengeMode, timeMode: TimeMode) {
@@ -196,6 +202,7 @@ function ChallengeInner() {
   const [qr, setQr] = useState<{ svg: string; link: string; novaId: string } | null>(null);
   const [challengeOpen, setChallengeOpen] = useState(false);
   const [cForm, setCForm] = useState({ kind: "word", title: "", quizId: "", durationHours: 48, source: "catalog" as "catalog" | "mine" | "vocabulary", track: "junior" as "junior" | "senior", questionCount: 10, direction: "mixed" as "zh2en" | "en2zh" | "mixed", difficulty: "normal" as "easy" | "normal" | "hard", challengeMode: "choice" as ChallengeMode, timeMode: "standard" as TimeMode, competitionMode: "entertainment" as "entertainment" | "stake", stakeNova: 100 });
+  const [inviteIds, setInviteIds] = useState<string[]>([]);
   const [roomOpen, setRoomOpen] = useState(false);
   const [roomForm, setRoomForm] = useState({ name: "", kind: "room", goalMinutes: 120 });
   const [joinCode, setJoinCode] = useState("");
@@ -209,7 +216,7 @@ function ChallengeInner() {
       const words = selfForm.shuffle ? [...distinctWords].sort(() => Math.random() - 0.5) : distinctWords;
       if (!words.length) throw new Error("目前沒有可用的題目");
       const preparedWords = words.slice(0, selfForm.questionCount).map((word, index) => decorateChallengeWord(word, index, selfForm.challengeMode === "listening" ? "listening" : selfForm.challengeMode));
-      const nextSession = { title: `自我挑戰・${selfForm.source === "mine" ? "我的單字" : selfForm.source === "vocabulary" ? "字詞百科" : selfForm.track === "junior" ? "國中" : "高中"}`, words: preparedWords, direction: selfForm.direction, difficulty: selfForm.difficulty, challengeMode: selfForm.challengeMode, timeMode: selfForm.timeMode } as const;
+      const nextSession = { title: `自我挑戰・${selfForm.source === "mine" ? "我的單字" : selfForm.source === "vocabulary" ? "字詞百科" : selfForm.track === "junior" ? "國中" : "高中"}`, words: preparedWords, direction: directionApplies(selfForm.challengeMode) ? selfForm.direction : "en2zh" as const, difficulty: selfForm.difficulty, challengeMode: selfForm.challengeMode, timeMode: selfForm.timeMode } as const;
       setCountdown(3);
       window.setTimeout(() => setCountdown(2), 1000);
       window.setTimeout(() => setCountdown(1), 2000);
@@ -384,8 +391,8 @@ function ChallengeInner() {
               </Field>
               <Field label="題數"><Select value={String(selfForm.questionCount)} onChange={(e) => setSelfForm({ ...selfForm, questionCount: Number(e.target.value) })}><option value="5">5 題</option><option value="10">10 題</option><option value="20">20 題</option><option value="50">50 題</option><option value="100">100 題</option></Select></Field>
               <Field label="難度"><Select value={selfForm.difficulty} onChange={(e) => setSelfForm({ ...selfForm, difficulty: e.target.value as "easy" | "normal" | "hard" })}><option value="easy">簡單</option><option value="normal">普通</option><option value="hard">困難</option></Select></Field>
-              <Field label="題目方向"><Select value={selfForm.direction} onChange={(e) => setSelfForm({ ...selfForm, direction: e.target.value as "zh2en" | "en2zh" | "mixed" })}><option value="mixed">中英混合</option><option value="zh2en">中文 → 英文</option><option value="en2zh">英文 → 中文</option></Select></Field>
               <Field label="作答模式"><Select value={selfForm.challengeMode} onChange={(e) => setSelfForm({ ...selfForm, challengeMode: e.target.value as ChallengeMode })}><option value="choice">四選一</option><option value="meaning">多義選擇</option><option value="part_of_speech">詞性辨識</option><option value="handwriting">手寫作答</option><option value="listening">聽力・播放英文後手寫單字</option><option value="semantic_image">辨識語意・四圖選義</option><option value="confusable">易混淆辨析</option></Select></Field>
+              {directionApplies(selfForm.challengeMode) && <Field label="題目方向"><Select value={selfForm.direction} onChange={(e) => setSelfForm({ ...selfForm, direction: e.target.value as "zh2en" | "en2zh" | "mixed" })}><option value="mixed">中英混合</option><option value="zh2en">中文 → 英文</option><option value="en2zh">英文 → 中文</option></Select></Field>}
               <Field label="作答速度"><Select value={selfForm.timeMode} onChange={(e) => setSelfForm({ ...selfForm, timeMode: e.target.value as TimeMode })}><option value="standard">一般：依題型分配 25–45 秒</option><option value="sprint">速戰速決：每題 10 秒</option></Select></Field>
             </div>
             <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-muted"><input type="checkbox" checked={selfForm.shuffle} onChange={(e) => setSelfForm({ ...selfForm, shuffle: e.target.checked })} />每次開始時打亂題目</label>
@@ -520,7 +527,7 @@ function ChallengeInner() {
               </Button>
             </div>
             {rooms.loading && <Skeleton lines={3} />}
-            {!rooms.loading && !rooms.data?.rooms.length && <EmptyState icon="🏫" title="還沒有讀書房" hint="建立私人／好友／班級讀書房，一起計時讀書。" />}
+            {!rooms.loading && !rooms.data?.rooms.length && <EmptyState icon="🏫" title="還沒有讀書房" hint="建立好友或班級讀書房，一起計時讀書；成員用邀請碼加入。" />}
             <div className="grid gap-2 sm:grid-cols-2">
               {rooms.data?.rooms.map((r) => (
                 <div key={r.id} className="glass-soft p-3">
@@ -665,11 +672,11 @@ function ChallengeInner() {
           {cForm.kind === "word" && (
             <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="題庫來源"><Select value={cForm.source} onChange={(e) => setCForm({ ...cForm, source: e.target.value as "catalog" | "mine" | "vocabulary" })}><option value="catalog">分級單字</option><option value="mine">我的單字</option><option value="vocabulary" disabled={!vocabulary.data?.sourceAvailability?.unlocked}>字詞百科{vocabulary.data?.sourceAvailability?.unlocked ? "" : `（未開放・${vocabulary.data?.sourceAvailability?.totalWords ?? 0}/100）`}</option></Select></Field>
-              <Field label="詞庫"><Select value={cForm.track} disabled={cForm.source === "mine"} onChange={(e) => setCForm({ ...cForm, track: e.target.value as "junior" | "senior" })}><option value="junior">國中 2000 單</option><option value="senior">高中 7000 單</option></Select></Field>
+              <Field label="詞庫"><Select value={cForm.track} disabled={cForm.source === "mine" || cForm.source === "vocabulary"} onChange={(e) => setCForm({ ...cForm, track: e.target.value as "junior" | "senior" })}><option value="junior">國中 2000 單</option><option value="senior">高中 7000 單</option></Select></Field>
               <Field label="題數"><Select value={String(cForm.questionCount)} onChange={(e) => setCForm({ ...cForm, questionCount: Number(e.target.value) })}><option value="5">5 題</option><option value="10">10 題</option><option value="20">20 題</option><option value="50">50 題</option></Select></Field>
               <Field label="難度"><Select value={cForm.difficulty} onChange={(e) => setCForm({ ...cForm, difficulty: e.target.value as "easy" | "normal" | "hard" })}><option value="easy">簡單</option><option value="normal">普通</option><option value="hard">困難</option></Select></Field>
-                                <Field label="題目方向"><Select value={cForm.direction} onChange={(e) => setCForm({ ...cForm, direction: e.target.value as "zh2en" | "en2zh" | "mixed" })}><option value="mixed">中英混合</option><option value="zh2en">中文 → 英文</option><option value="en2zh">英文 → 中文</option></Select></Field>
               <Field label="作答模式"><Select value={cForm.challengeMode} onChange={(e) => setCForm({ ...cForm, challengeMode: e.target.value as ChallengeMode })}><option value="choice">四選一</option><option value="meaning">多義選擇</option><option value="part_of_speech">詞性辨識</option><option value="handwriting">手寫作答</option><option value="listening">聽力・播放英文後手寫單字</option><option value="semantic_image">辨識語意・四圖選義</option><option value="confusable">易混淆辨析</option></Select></Field>
+              {directionApplies(cForm.challengeMode) && <Field label="題目方向"><Select value={cForm.direction} onChange={(e) => setCForm({ ...cForm, direction: e.target.value as "zh2en" | "en2zh" | "mixed" })}><option value="mixed">中英混合</option><option value="zh2en">中文 → 英文</option><option value="en2zh">英文 → 中文</option></Select></Field>}
               <Field label="作答速度"><Select value={cForm.timeMode} onChange={(e) => setCForm({ ...cForm, timeMode: e.target.value as TimeMode })}><option value="standard">一般：依題型 25–45 秒</option><option value="sprint">速戰速決：每題 10 秒</option></Select></Field>
             </div>
           )}
@@ -685,6 +692,31 @@ function ChallengeInner() {
               </Select>
             </Field>
           )}
+          <div>
+            <span className="mb-1.5 flex items-center gap-1 text-xs font-bold text-[#334155]">邀請對手（好友）<span className="text-[#e5484d]">*</span></span>
+            {friends.data?.friends.length ? (
+              <div className="space-y-1.5">
+                <div className="flex gap-1.5">
+                  <Button size="sm" variant="ghost" onClick={() => setInviteIds((friends.data?.friends ?? []).slice(0, 20).map((f) => f.userId))}>全選</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setInviteIds([])}>清除</Button>
+                  <span className="self-center text-[11px] text-muted">已選 {inviteIds.length} 位</span>
+                </div>
+                <div className="max-h-44 space-y-1 overflow-y-auto">
+                  {friends.data.friends.map((f) => {
+                    const checked = inviteIds.includes(f.userId);
+                    return (
+                      <label key={f.userId} className="glass-soft flex cursor-pointer items-center gap-2 px-3 py-2 text-sm">
+                        <input type="checkbox" checked={checked} disabled={!checked && inviteIds.length >= 20} onChange={(e) => setInviteIds((ids) => e.target.checked ? [...ids, f.userId] : ids.filter((id) => id !== f.userId))} />
+                        <span className="min-w-0 flex-1 truncate">{f.displayName}</span>
+                        <span className="text-[11px] text-muted">{f.novaId}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : <p className="text-xs text-muted">還沒有好友，請先到「好友」分頁用 NOVA ID 加好友，再回來發起挑戰。</p>}
+            <span className="mt-1 block text-[11px] text-[#64748b]">只有勾選的好友會收到挑戰通知；最多邀請 20 位。</span>
+          </div>
           <Field label="持續時間（小時）">
             <Input type="number" min={1} max={168} value={cForm.durationHours} onChange={(e) => setCForm({ ...cForm, durationHours: Number(e.target.value) })} />
           </Field>
@@ -695,6 +727,8 @@ function ChallengeInner() {
           <Button
             full
             onClick={async () => {
+              const chosenInviteIds = inviteIds.filter((id) => friends.data?.friends.some((f) => f.userId === id));
+              if (!chosenInviteIds.length) { toast.push("error", "請至少選擇一位好友作為對手"); return; }
               try {
                 await apiPost("/challenges", {
                   kind: cForm.kind,
@@ -705,15 +739,16 @@ function ChallengeInner() {
                   track: cForm.track,
                   source: cForm.source,
                   questionCount: cForm.questionCount,
-                  direction: cForm.direction,
+                  direction: directionApplies(cForm.challengeMode) ? cForm.direction : "en2zh",
                   difficulty: cForm.difficulty,
                   challengeMode: cForm.challengeMode,
                   timeMode: cForm.timeMode,
                   competitionMode: cForm.competitionMode,
                   stakeNova: cForm.stakeNova,
-                  inviteIds: friends.data?.friends.map((f) => f.userId) ?? [],
+                  inviteIds: chosenInviteIds,
                 });
-                toast.push("success", "挑戰已建立，已通知好友");
+                toast.push("success", `挑戰已建立，已通知 ${chosenInviteIds.length} 位好友`);
+                setInviteIds([]);
                 setChallengeOpen(false);
                 await challenges.reload();
               } catch (err) {
@@ -729,12 +764,12 @@ function ChallengeInner() {
       <Modal open={roomOpen} onClose={() => setRoomOpen(false)} title="建立讀書房">
         <div className="space-y-3">
           <Field label="名稱" required>
-            <Input value={roomForm.name} onChange={(e) => setRoomForm({ ...roomForm, name: e.target.value })} />
+            <Input value={roomForm.name} onChange={(e) => setRoomForm({ ...roomForm, name: e.target.value })} placeholder={roomForm.kind === "class" ? "例如：高一甲班讀書房" : "例如：英文衝刺小組"} />
           </Field>
-          <Field label="類型">
+          <Field label="類型" hint={roomForm.kind === "class" ? "「班級」目前僅是分類標籤，沒有學校／年級／班級欄位，功能與好友讀書房相同；同學用邀請碼加入。" : "好友用邀請碼加入，一起計時讀書。"}>
             <Select value={roomForm.kind} onChange={(e) => setRoomForm({ ...roomForm, kind: e.target.value })}>
               <option value="room">好友讀書房</option>
-              <option value="class">班級</option>
+              <option value="class">班級讀書房（分類標籤）</option>
             </Select>
           </Field>
           <Field label="每日共同目標（分鐘）">

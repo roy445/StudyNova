@@ -25,6 +25,20 @@ const FEATURE_GUIDE: Record<string, string> = {
   ai_chat: "Novi AI 對話與學習解題",
   question_generation: "產生練習題與學習素材",
 };
+const EMPTY_ANN_FORM = { title: "", body: "", link: "/dashboard", targetFeature: "all", category: "general", announcementType: "general", importance: "normal", tags: "", audience: "all", audienceIds: "", pinned: false, marquee: false, notify: true, push: false, email: false, showHome: false, showPwa: false, ctaLabel: "", ctaUrl: "", image: "", status: "draft", startsAt: "", endsAt: "" };
+const COUPON_KINDS: Record<string, { label: string; unit: string; defaultValue: number }> = {
+  nova: { label: "Nova", unit: "Nova 數量", defaultValue: 100 },
+  xp: { label: "XP", unit: "XP 數量", defaultValue: 100 },
+  pro: { label: "Nova Pro 天數", unit: "Pro 天數（天）", defaultValue: 7 },
+};
+const AI_STRATEGY_HINT: Record<string, string> = {
+  direct: "直接給答案：提示程度不適用，允許直接答案固定開啟。",
+  guided: "引導式：用提示程度控制引導深度，可決定是否允許直接答案。",
+  teaching: "教學模式：完整講解觀念，提示程度與詳細解析都適用。",
+  exam: "考試模式：後端強制禁止直接揭露答案（勾選無效），只給不含答案的提示。",
+  structured: "結構化：依固定格式解析，提示程度與詳細解析都適用。",
+  custom: "自訂：以下方「自訂政策」文字為主，未填寫時等於沒有額外政策。",
+};
 async function prepareQuestionFile(file: File) {
   if (!file.type.startsWith("image/") || file.size <= 3 * 1024 * 1024 || typeof createImageBitmap === "undefined") return file;
   try {
@@ -98,7 +112,7 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
   const anns = useApi<{ announcements: Array<{ id: string; title: string; body: string; link: string; audience: string; pinned: boolean; marquee: boolean; startsAt: string; endsAt: string | null; targetFeature: string; status: string }> }>("/admin/announcements");
   const liveAnns = useApi<{ announcements: Array<{ id: string; title: string; body: string; link: string; pinned: boolean }> }>("/announcements");
   const announcementTemplates = useApi<{ templates: Array<{ id: string; name: string; title: string; body: string; announcementType: string; icon: string; ctaLabel: string; ctaUrl: string; defaultSettings: Record<string, unknown> }> }>("/admin/announcement-templates");
-  const coupons = useApi<{ coupons: Array<{ id: string; code: string; kind: string; value: number; maxRedemptions: number; redeemedCount: number; enabled: boolean }> }>("/admin/coupons");
+  const coupons = useApi<{ coupons: Array<{ id: string; code: string; kind: string; value: number; maxRedemptions: number; redeemedCount: number; enabled: boolean; endsAt: string | null }> }>("/admin/coupons");
   const bank = useApi<{ questions: Array<{ id: string; subject: string; topic: string; bankCategory: string; sourceLabel: string; bankId: string | null; origin: string; type: string; stem: string; level: string; difficulty: string; appearedCount: number }>; total: number }>(`/admin/questions${bankQuery ? `?${bankQuery}` : ""}`, [bankQuery]);
   const questionBanks = useApi<{ banks: Array<{ bank: { id: string; name: string; subject: string; bankKind: string; status: string }; questionCount: number }> }>("/admin/question-banks");
   const usage = useApi<{ usage: Array<{ feature: string; total: number; users: number }> }>("/admin/usage");
@@ -107,10 +121,12 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
 
   const [annOpen, setAnnOpen] = useState(false);
   const [selectedAnnouncementTemplate, setSelectedAnnouncementTemplate] = useState("");
-  const [annForm, setAnnForm] = useState({ title: "", body: "", link: "/dashboard", targetFeature: "all", category: "general", announcementType: "general", importance: "normal", tags: "", audience: "all", pinned: false, marquee: false, notify: true, push: false, email: false, showHome: false, showPwa: false, ctaLabel: "", ctaUrl: "", image: "", status: "published", startsAt: "", endsAt: "" });
+  const [annForm, setAnnForm] = useState({ ...EMPTY_ANN_FORM });
   const [pushForm, setPushForm] = useState({ title: "🐦 Novi 測試提醒", message: "你再不來複習，我就要拿望遠鏡找你啦 🔭", link: "/dashboard", audience: "all" });
   const [pushResult, setPushResult] = useState<{ targets: number; subscribedUsers: number; pushAttempted: number; pushFailed: number; notified: number; pushSent: number; configured: boolean } | null>(null);
-  const [couponForm, setCouponForm] = useState({ code: "", kind: "nova", value: 100, maxRedemptions: 50 });
+  const [couponForm, setCouponForm] = useState({ code: "", kind: "nova", value: 100, maxRedemptions: 50, endsAt: "" });
+  const [pushTemplate, setPushTemplate] = useState("custom");
+  const setPushField = (patch: Partial<typeof pushForm>) => { setPushTemplate("custom"); setPushForm((current) => ({ ...current, ...patch })); };
   const [importJson, setImportJson] = useState("");
   const [importResult, setImportResult] = useState<Record<string, unknown> | null>(null);
   const [jsonPreview, setJsonPreview] = useState<{ previews: Array<Record<string, unknown>>; summary: { total: number; ready: number; warnings: number; errors: number; duplicates: number }; issues: Array<Record<string, unknown>> } | null>(null);
@@ -176,14 +192,43 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
       setPendingBankFiles([]); toast.push("success", "檔案已上傳，開始分析題目內容"); void watchImport(created.jobId, mode === "auto");
     } catch (err) { toast.push("error", errorMessage(err)); } finally { setBankUploadBusy(false); }
   }
-  async function saveAnnouncement(status: "draft" | "published") {
+  function applyAnnouncementTemplate(preset: { title: string; body: string; announcementType: string; ctaLabel: string; ctaUrl: string; defaultSettings: Record<string, unknown> }) {
+    // 從空白表單開始套用，避免上一則公告的對象／標籤／時間等欄位殘留。
+    const settings = preset.defaultSettings ?? {};
+    const text = (key: string) => (typeof settings[key] === "string" ? (settings[key] as string) : undefined);
+    const flag = (key: string) => (typeof settings[key] === "boolean" ? (settings[key] as boolean) : undefined);
+    setAnnForm({
+      ...EMPTY_ANN_FORM,
+      title: preset.title, body: preset.body,
+      link: preset.ctaUrl || EMPTY_ANN_FORM.link,
+      announcementType: preset.announcementType, ctaLabel: preset.ctaLabel, ctaUrl: preset.ctaUrl,
+      category: text("category") ?? EMPTY_ANN_FORM.category,
+      importance: text("importance") ?? EMPTY_ANN_FORM.importance,
+      audience: ["all", "pro", "users", "group"].includes(text("audience") ?? "") ? text("audience")! : EMPTY_ANN_FORM.audience,
+      targetFeature: text("targetFeature") ?? EMPTY_ANN_FORM.targetFeature,
+      tags: text("tags") ?? "",
+      pinned: flag("pinned") ?? false, marquee: flag("marquee") ?? false,
+      notify: flag("notify") ?? true, push: flag("push") ?? false, email: flag("email") ?? false,
+      showHome: flag("showHome") ?? false, showPwa: flag("showPwa") ?? false,
+      status: "draft",
+    });
+    setAnnOpen(true);
+  }
+  async function saveAnnouncement() {
     try {
+      const status = annForm.status;
       const startsAt = annForm.startsAt ? parseTaipeiDateTimeInput(annForm.startsAt) : undefined;
       const endsAt = annForm.endsAt ? parseTaipeiDateTimeInput(annForm.endsAt) : null;
       if (annForm.startsAt && !startsAt || annForm.endsAt && !endsAt) { toast.push("error", "請輸入有效的台灣時間公告起訖時間"); return; }
       if (startsAt && endsAt && Date.parse(startsAt) >= Date.parse(endsAt)) { toast.push("error", "公告結束時間必須晚於開始時間"); return; }
-      const res = await apiPost<{ notified: number; scheduled: boolean }>("/admin/announcements", { ...annForm, status, startsAt, endsAt });
-      toast.push("success", status === "draft" ? "公告草稿已儲存；尚未顯示給學生" : `公告已發布，通知 ${res.notified} 位學生`);
+      if (status === "scheduled" && (!startsAt || Date.parse(startsAt) <= Date.now())) { toast.push("error", "已排程公告必須設定未來的開始時間"); return; }
+      if (status === "published" && startsAt && Date.parse(startsAt) > Date.now()) { toast.push("error", "開始時間在未來時請改選「已排程」，或清除開始時間立即發布"); return; }
+      const audienceIds = annForm.audienceIds.split(/[\s,，]+/).map((item) => item.trim()).filter(Boolean);
+      if ((annForm.audience === "users" || annForm.audience === "group") && !audienceIds.length) { toast.push("error", annForm.audience === "users" ? "指定使用者時請填入至少一位使用者 ID" : "指定群組時請填入至少一個群組 ID"); return; }
+      if (audienceIds.some((id) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) { toast.push("error", "使用者／群組 ID 格式不正確（需為 UUID，一行一個或以逗號分隔）"); return; }
+      const { audienceIds: _audienceIdsText, ...annPayload } = annForm;
+      const res = await apiPost<{ notified: number; scheduled: boolean }>("/admin/announcements", { ...annPayload, audienceIds, status, startsAt, endsAt });
+      toast.push("success", status === "draft" ? "公告草稿已儲存；尚未顯示給學生" : status === "scheduled" ? "公告已排程，開始時間到達後自動發布" : status === "archived" ? "公告已封存，不會顯示給學生" : `公告已發布，通知 ${res.notified} 位學生`);
       setAnnOpen(false);
       await anns.reload();
     } catch (err) { toast.push("error", errorMessage(err)); }
@@ -327,16 +372,17 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
                   </div>
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     <Field label="回答策略"><Select value={policy.strategy} onChange={async (e) => { await apiPatch(`/admin/ai/policies/${policy.feature}`, { strategy: e.target.value }); await policies.reload(); }}><option value="direct">直接答案</option><option value="guided">引導式</option><option value="teaching">教學模式</option><option value="exam">考試模式</option><option value="structured">結構化</option><option value="custom">自訂</option></Select></Field>
-                    <Field label="最大提示程度"><Select value={String(policy.maxHintLevel)} onChange={async (e) => { await apiPatch(`/admin/ai/policies/${policy.feature}`, { maxHintLevel: Number(e.target.value) }); await policies.reload(); }}><option value="0">0 — 不提示</option><option value="1">1 — 輕提示</option><option value="2">2 — 基本引導</option><option value="3">3 — 步驟提示</option><option value="4">4 — 詳細引導</option><option value="5">5 — 完整教學</option></Select></Field>
+                    <Field label="最大提示程度"><Select disabled={policy.strategy === "direct"} value={String(policy.maxHintLevel)} onChange={async (e) => { await apiPatch(`/admin/ai/policies/${policy.feature}`, { maxHintLevel: Number(e.target.value) }); await policies.reload(); }}><option value="0">0 — 不提示</option><option value="1">1 — 輕提示</option><option value="2">2 — 基本引導</option><option value="3">3 — 步驟提示</option><option value="4">4 — 詳細引導</option><option value="5">5 — 完整教學</option></Select></Field>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                    <label className="flex items-center gap-2"><input type="checkbox" checked={policy.allowDirectAnswer} onChange={async (e) => { await apiPatch(`/admin/ai/policies/${policy.feature}`, { allowDirectAnswer: e.target.checked }); await policies.reload(); }} className="accent-[#8b5cf6]" />允許直接答案</label>
+                    <label className="flex items-center gap-2"><input type="checkbox" disabled={policy.strategy === "exam" || policy.strategy === "direct"} checked={policy.strategy === "exam" ? false : policy.strategy === "direct" ? true : policy.allowDirectAnswer} onChange={async (e) => { await apiPatch(`/admin/ai/policies/${policy.feature}`, { allowDirectAnswer: e.target.checked }); await policies.reload(); }} className="accent-[#8b5cf6]" />允許直接答案{policy.strategy === "exam" ? "（考試模式強制禁止）" : policy.strategy === "direct" ? "（直接答案策略固定開啟）" : ""}</label>
                     <label className="flex items-center gap-2"><input type="checkbox" checked={policy.requireDetailedAnalysis} onChange={async (e) => { await apiPatch(`/admin/ai/policies/${policy.feature}`, { requireDetailedAnalysis: e.target.checked }); await policies.reload(); }} className="accent-[#8b5cf6]" />要求詳細解析</label>
                     <label className="flex items-center gap-2"><input type="checkbox" checked={policy.allowWebSearch} onChange={async (e) => { await apiPatch(`/admin/ai/policies/${policy.feature}`, { allowWebSearch: e.target.checked }); await policies.reload(); }} className="accent-[#8b5cf6]" />允許 AI 搜尋</label>
                     <label className="flex items-center gap-2"><input type="checkbox" checked={policy.enabled} onChange={async (e) => { await apiPatch(`/admin/ai/policies/${policy.feature}`, { enabled: e.target.checked }); await policies.reload(); }} className="accent-[#8b5cf6]" />啟用政策</label>
                     <label className="flex items-center gap-2"><input type="checkbox" checked={policy.proOnly} onChange={async (e) => { await apiPatch(`/admin/ai/policies/${policy.feature}`, { proOnly: e.target.checked }); await policies.reload(); }} className="accent-[#8b5cf6]" />僅限 Nova Pro</label>
                   </div>
-                  <Button size="sm" variant="ghost" className="mt-3" onClick={async () => { const value = window.prompt("管理員自訂政策（留空代表清除）", policy.systemPolicy); if (value === null) return; await apiPatch(`/admin/ai/policies/${policy.feature}`, { systemPolicy: value }); await policies.reload(); }}>修改自訂政策</Button>
+                  <p className="mt-2 text-[11px] leading-4 text-muted">{AI_STRATEGY_HINT[policy.strategy] ?? ""}{policy.strategy === "custom" && !policy.systemPolicy.trim() ? " ⚠️ 目前尚未填寫自訂政策。" : ""}</p>
+                  <Button size="sm" variant="ghost" className="mt-3" onClick={async () => { const value = window.prompt("管理員自訂政策（留空代表清除）", policy.systemPolicy); if (value === null) return; await apiPatch(`/admin/ai/policies/${policy.feature}`, { systemPolicy: value }); await policies.reload(); }}>{policy.strategy === "custom" ? "填寫／修改自訂政策（自訂策略必填）" : "修改自訂政策（選填）"}</Button>
                 </div>
               ))}
             </div>
@@ -487,34 +533,34 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
         <Card title="▤ 公告範例｜模板庫" subtitle="預先建立的公告模板，套用後只會填入編輯器，不會直接發布，也不會出現在學生端。">
           {announcementTemplates.loading && <Skeleton lines={3} />}
           <div className="grid gap-2 sm:grid-cols-2">
-            {announcementTemplates.data?.templates.map((preset) => <div key={preset.id} className="glass-soft p-3"><div className="flex items-start justify-between gap-2"><div><p className="text-sm font-semibold">{preset.icon} {preset.name}</p><p className="mt-1 text-xs text-muted">{preset.body}</p></div><Badge tone="muted">模板</Badge></div><p className="mt-2 text-[11px] text-[#0b6fa4]">預設 CTA：{preset.ctaLabel || "無"}・{preset.ctaUrl || "無連結"}</p><Button size="sm" variant="outline" className="mt-3" onClick={() => { const settings = preset.defaultSettings ?? {}; setAnnForm({ ...annForm, title: preset.title, body: preset.body, link: preset.ctaUrl || annForm.link, announcementType: preset.announcementType, ctaLabel: preset.ctaLabel, ctaUrl: preset.ctaUrl, marquee: settings.marquee === true, importance: typeof settings.importance === "string" ? settings.importance : annForm.importance, status: "draft" }); setAnnOpen(true); }}>套用此範例</Button></div>)}
+            {announcementTemplates.data?.templates.map((preset) => <div key={preset.id} className="glass-soft p-3"><div className="flex items-start justify-between gap-2"><div><p className="text-sm font-semibold">{preset.icon} {preset.name}</p><p className="mt-1 text-xs text-muted">{preset.body}</p></div><Badge tone="muted">模板</Badge></div><p className="mt-2 text-[11px] text-[#0b6fa4]">預設 CTA：{preset.ctaLabel || "無"}・{preset.ctaUrl || "無連結"}</p><Button size="sm" variant="outline" className="mt-3" onClick={() => applyAnnouncementTemplate(preset)}>套用此範例</Button></div>)}
           </div>
         </Card>
         <Card title="⌁ 推播測試" subtitle="可選擇全部使用者、PRO、一般使用者或管理員／後台權力擁有者；每位符合條件者都會建立站內通知並嘗試發送 Web Push。">
           <div className="grid gap-2 sm:grid-cols-3">
             <Field label="測試範例">
-              <Select value="custom" onChange={(e) => {
+              <Select value={pushTemplate} onChange={(e) => { setPushTemplate(e.target.value);
+                if (e.target.value === "custom") return;
                 const examples: Record<string, typeof pushForm> = {
-                  custom: pushForm,
                   welcome: { title: "StudyNova 今日摘要", message: "今日任務與學習摘要已更新，請前往 Dashboard 查看。", link: "/dashboard", audience: "all" },
                   inactive: { title: "StudyNova 複習提醒", message: "你的錯題與學習紀錄已保留，回到題庫大雜燴繼續刷題複習吧。", link: "/question-bank", audience: "users" },
                   weekly: { title: "🏁 每週小考開放", message: "準備好和好友比一場了嗎？現在就來挑戰！", link: "/weekly", audience: "all" },
                   reward: { title: "🎁 限定獎勵解鎖", message: "完成今日任務即可領取 Nova，快來看看！", link: "/profile?tab=nova", audience: "pro" },
                 };
-                setPushForm(examples[e.target.value] ?? examples.custom);
+                if (examples[e.target.value]) setPushForm(examples[e.target.value]);
               }}>
                 <option value="custom">自訂內容</option><option value="welcome">歡迎回來</option><option value="inactive">久未登入</option><option value="weekly">每週小考</option><option value="reward">限定獎勵</option>
               </Select>
             </Field>
-            <Field label="收件身分組"><Select value={pushForm.audience} onChange={(e) => setPushForm({ ...pushForm, audience: e.target.value })}><option value="all">全部啟用帳號</option><option value="pro">PRO 使用者</option><option value="users">一般使用者</option><option value="admin">管理員／後台權力擁有者</option></Select></Field>
-            <Field label="標題"><Input value={pushForm.title} onChange={(e) => setPushForm({ ...pushForm, title: e.target.value })} /></Field>
-            <Field label="跳轉連結"><Input value={pushForm.link} onChange={(e) => setPushForm({ ...pushForm, link: e.target.value })} /></Field>
+            <Field label="收件身分組"><Select value={pushForm.audience} onChange={(e) => setPushField({ audience: e.target.value })}><option value="all">全部啟用帳號</option><option value="pro">PRO 使用者</option><option value="users">一般使用者</option><option value="admin">管理員／後台權力擁有者</option></Select></Field>
+            <Field label="標題"><Input value={pushForm.title} onChange={(e) => setPushField({ title: e.target.value })} /></Field>
+            <Field label="跳轉連結"><Input value={pushForm.link} onChange={(e) => setPushField({ link: e.target.value })} /></Field>
           </div>
-          <Field label="通知內容"><Textarea value={pushForm.message} onChange={(e) => setPushForm({ ...pushForm, message: e.target.value })} /></Field>
+          <Field label="通知內容"><Textarea value={pushForm.message} onChange={(e) => setPushField({ message: e.target.value })} /></Field>
           <Button size="sm" className="mt-2" onClick={async () => { try { const result = await apiPost<{ targets: number; subscribedUsers: number; pushAttempted: number; pushFailed: number; notified: number; pushSent: number; configured: boolean }>("/admin/push/test", pushForm); setPushResult(result); toast.push("success", `目標 ${result.targets} 人，已訂閱 ${result.subscribedUsers} 人，Web Push 實際送達 ${result.pushSent} 台裝置`); } catch (err) { toast.push("error", errorMessage(err)); } }}>立即發送給選定身分組</Button>
           {pushResult && <p className="mt-2 text-xs text-muted">最近一次：目標 {pushResult.targets} 人・已訂閱 {pushResult.subscribedUsers} 人・嘗試 {pushResult.pushAttempted} 人・失敗 {pushResult.pushFailed} 人・站內通知 {pushResult.notified} 人・Web Push 實際送達 {pushResult.pushSent} 台・VAPID {pushResult.configured ? "已設定" : "未設定（僅站內通知）"}{pushResult.subscribedUsers < pushResult.targets ? "・部分使用者尚未在裝置開啟推播" : ""}{pushResult.pushFailed > 0 ? "・請重新開啟推播以更新訂閱" : ""}</p>}
         </Card>
-        <Card title="▤ 公告管理｜實際公告" subtitle="這裡管理已建立、發布、草稿、排程或已過期的實際公告；只有這裡的公告資料會影響學生端。" action={<Button size="sm" onClick={() => { setSelectedAnnouncementTemplate(""); setAnnForm({ ...annForm, status: "draft", title: "", body: "", ctaLabel: "", ctaUrl: "" }); setAnnOpen(true); }}>＋ 建立公告</Button>}>
+        <Card title="▤ 公告管理｜實際公告" subtitle="這裡管理已建立、發布、草稿、排程或已過期的實際公告；只有這裡的公告資料會影響學生端。" action={<Button size="sm" onClick={() => { setSelectedAnnouncementTemplate(""); setAnnForm({ ...EMPTY_ANN_FORM }); setAnnOpen(true); }}>＋ 建立公告</Button>}>
           {anns.loading && <Skeleton lines={3} />}
           <div className="space-y-2">
             {anns.data?.announcements.map((a) => (
@@ -566,19 +612,22 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
       {tab === "coupon" && (
         <Card title="▧ 優惠碼">
           <div className="mb-3 rounded-xl border border-[var(--line)] bg-[#F4FAF9] p-3 text-xs text-muted">你可以直接輸入自訂優惠碼，也可以讓系統產生唯一的 <span className="font-mono text-[#1cb0f6]">SN-XXXXXXXX</span> 代碼；產生後仍可手動修改，再按下建立。</div>
-          <div className="grid gap-2 sm:grid-cols-4">
+          <div className="grid gap-2 sm:grid-cols-5">
             <Field label="代碼">
               <div className="flex gap-2"><Input className="min-w-0 flex-1 font-mono uppercase" placeholder="例如：WELCOME100" value={couponForm.code} onChange={(e) => setCouponForm({ ...couponForm, code: e.target.value.toUpperCase() })} /><Button type="button" size="sm" variant="ghost" onClick={async () => { try { const result = await apiPost<{ code: string }>("/admin/coupons/generate"); setCouponForm((current) => ({ ...current, code: result.code })); toast.push("success", "已產生唯一優惠碼"); } catch (err) { toast.push("error", errorMessage(err)); } }}>自動生成</Button></div>
             </Field>
             <Field label="類型">
-              <Select value={couponForm.kind} onChange={(e) => setCouponForm({ ...couponForm, kind: e.target.value })}>
+              <Select value={couponForm.kind} onChange={(e) => { const kind = e.target.value; setCouponForm((current) => ({ ...current, kind, value: current.value === COUPON_KINDS[current.kind].defaultValue ? COUPON_KINDS[kind].defaultValue : current.value })); }}>
                 <option value="nova">Nova</option>
                 <option value="xp">XP</option>
                 <option value="pro">Nova Pro 天數</option>
               </Select>
             </Field>
-            <Field label="數值">
-              <Input type="number" value={couponForm.value} onChange={(e) => setCouponForm({ ...couponForm, value: Number(e.target.value) })} />
+            <Field label={`數值（${COUPON_KINDS[couponForm.kind].unit}）`} hint={couponForm.kind === "pro" ? "兌換後延長的 Pro 天數" : `兌換後獲得的 ${COUPON_KINDS[couponForm.kind].label}`}>
+              <Input type="number" min={1} value={couponForm.value} onChange={(e) => setCouponForm({ ...couponForm, value: Number(e.target.value) })} />
+            </Field>
+            <Field label="兌換期限（台灣時間）" hint="留空＝不限期">
+              <Input type="datetime-local" value={couponForm.endsAt} onChange={(e) => setCouponForm({ ...couponForm, endsAt: e.target.value })} />
             </Field>
             <Field label="總使用上限">
               <Input type="number" value={couponForm.maxRedemptions} onChange={(e) => setCouponForm({ ...couponForm, maxRedemptions: Number(e.target.value) })} />
@@ -589,9 +638,13 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
             className="mt-2"
             onClick={async () => {
               try {
-                await apiPost("/admin/coupons", couponForm);
+                const endsAt = couponForm.endsAt ? parseTaipeiDateTimeInput(couponForm.endsAt) : null;
+                if (couponForm.endsAt && !endsAt) { toast.push("error", "兌換期限格式無效，請重新選擇台灣時間"); return; }
+                if (endsAt && Date.parse(endsAt) <= Date.now()) { toast.push("error", "兌換期限必須晚於現在"); return; }
+                if (!Number.isInteger(couponForm.value) || couponForm.value < 1) { toast.push("error", `請輸入至少 1 的${COUPON_KINDS[couponForm.kind].unit}`); return; }
+                await apiPost("/admin/coupons", { ...couponForm, endsAt });
                 toast.push("success", "優惠碼已建立");
-                setCouponForm({ code: "", kind: "nova", value: 100, maxRedemptions: 50 });
+                setCouponForm({ code: "", kind: "nova", value: 100, maxRedemptions: 50, endsAt: "" });
                 await coupons.reload();
               } catch (err) {
                 toast.push("error", errorMessage(err));
@@ -605,7 +658,7 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
               <div key={c.id} className="glass-soft flex items-center justify-between px-3 py-2">
                 <span className="font-mono">{c.code}</span>
                 <span className="text-muted">
-                  {c.kind} +{c.value}・{c.redeemedCount}/{c.maxRedemptions}
+                  {COUPON_KINDS[c.kind]?.label ?? c.kind} +{c.value}{c.kind === "pro" ? " 天" : ""}・{c.redeemedCount}/{c.maxRedemptions}{c.endsAt ? `・期限 ${formatTaipeiDateTime(c.endsAt)}` : "・不限期"}
                 </span>
                 <button
                   className="underline"
@@ -626,7 +679,7 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
       <Modal open={annOpen} onClose={() => setAnnOpen(false)} title="發布公告">
         <div className="space-y-3">
           <Field label="從公告模板建立（只會填入草稿編輯器）">
-            <Select value={selectedAnnouncementTemplate} onChange={(e) => { const templateId = e.target.value; setSelectedAnnouncementTemplate(templateId); const preset = announcementTemplates.data?.templates.find((item) => item.id === templateId); if (preset) { const settings = preset.defaultSettings ?? {}; setAnnForm({ ...annForm, title: preset.title, body: preset.body, link: preset.ctaUrl || annForm.link, announcementType: preset.announcementType, ctaLabel: preset.ctaLabel, ctaUrl: preset.ctaUrl, marquee: settings.marquee === true, status: "draft" }); } }}>
+            <Select value={selectedAnnouncementTemplate} onChange={(e) => { const templateId = e.target.value; setSelectedAnnouncementTemplate(templateId); const preset = announcementTemplates.data?.templates.find((item) => item.id === templateId); if (preset) applyAnnouncementTemplate(preset); }}>
               <option value="">選擇公告模板…</option>
               {announcementTemplates.data?.templates.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
             </Select>
@@ -658,9 +711,16 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
             <Select value={annForm.audience} onChange={(e) => setAnnForm({ ...annForm, audience: e.target.value })}>
               <option value="all">全體學生</option>
               <option value="pro">Nova Pro 會員</option>
+              <option value="users">指定使用者（填使用者 ID）</option>
+              <option value="group">指定群組（填群組 ID）</option>
             </Select>
           </Field>
-          <Field label="內容狀態"><Select value={annForm.status} onChange={(e) => setAnnForm({ ...annForm, status: e.target.value })}><option value="draft">草稿</option><option value="scheduled">已排程</option><option value="published">已發布</option><option value="archived">已封存</option></Select></Field>
+          {(annForm.audience === "users" || annForm.audience === "group") && (
+            <Field label={annForm.audience === "users" ? "使用者 ID（UUID，一行一個或逗號分隔）" : "群組 ID（UUID，一行一個或逗號分隔）"} hint={annForm.audience === "users" ? "只有這些使用者會收到通知；公告列表仍依後端可見規則顯示" : "群組成員會收到通知"}>
+              <Textarea value={annForm.audienceIds} onChange={(e) => setAnnForm({ ...annForm, audienceIds: e.target.value })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+            </Field>
+          )}
+          <Field label="內容狀態" hint="下方按鈕會依這裡的狀態儲存：草稿不顯示、已排程需未來開始時間、已發布立即顯示、已封存不顯示"><Select value={annForm.status} onChange={(e) => setAnnForm({ ...annForm, status: e.target.value })}><option value="draft">草稿</option><option value="scheduled">已排程</option><option value="published">已發布</option><option value="archived">已封存</option></Select></Field>
           <div className="flex flex-wrap gap-3 text-xs">
             {([
               ["pinned", "置頂"],
@@ -682,7 +742,7 @@ export function AdminOpsPage({ initialTab = "ai", standalone = false }: { initia
               </label>
             ))}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2"><Button full variant="outline" onClick={() => void saveAnnouncement("draft")}>儲存草稿</Button><Button full onClick={() => void saveAnnouncement("published")}>發布公告</Button></div>
+          <Button full onClick={() => void saveAnnouncement()}>{annForm.status === "draft" ? "儲存草稿" : annForm.status === "scheduled" ? "排程公告" : annForm.status === "archived" ? "封存公告" : "發布公告"}</Button>
         </div>
       </Modal>
 

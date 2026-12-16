@@ -2278,6 +2278,9 @@ export const routes: RouteDef[] = [
       const body = await ctx.json(
         z.object({
           templateId: z.string().uuid(),
+          // 寄送區改過的主旨／內文（只影響這次寄送，不改範本本身）。
+          subject: z.string().trim().min(1).max(200).optional(),
+          body: z.string().min(1).max(20000).optional(),
           // audience 選填：未指定時只取 userIds（不得預設 "all"，否則「單一 Email／
           // 指定使用者／測試信」會誤寄給全體使用者）。
           audience: z.enum(["all", "pro", "users", "admin", "group"]).optional(),
@@ -2339,8 +2342,8 @@ export const routes: RouteDef[] = [
         channel: "email",
         scenario: template.scenario,
         templateId: template.id,
-        subject: template.subject,
-        body: template.body,
+        subject: body.subject ?? template.subject,
+        body: body.body ?? template.body,
         audience: body.audience,
         audienceIds: body.audienceIds,
         userIds: body.userIds,
@@ -2412,7 +2415,7 @@ export const routes: RouteDef[] = [
       const body = await ctx.json(
         z.object({
           name: z.string().min(1).max(80),
-          scenario: z.enum(["inactivity_warning", "general", "announcement", "custom", "redesign_announcement"]),
+          scenario: z.enum(["inactivity_warning", "general", "announcement", "custom", "redesign_announcement", "welcome", "new_paper", "exam_reminder", "pro_notice", "study_reminder", "maintenance", "festival", "nova_reward", "invite_friends"]),
           subject: z.string().max(200).default(""),
           body: z.string().max(10000).default(""),
           variables: z.array(z.string().max(60)).max(50).default([]),
@@ -2443,7 +2446,7 @@ export const routes: RouteDef[] = [
       const body = await ctx.json(
         z.object({
           name: z.string().min(1).max(80).optional(),
-          scenario: z.enum(["inactivity_warning", "general", "announcement", "custom", "redesign_announcement"]).optional(),
+          scenario: z.enum(["inactivity_warning", "general", "announcement", "custom", "redesign_announcement", "welcome", "new_paper", "exam_reminder", "pro_notice", "study_reminder", "maintenance", "festival", "nova_reward", "invite_friends"]).optional(),
           subject: z.string().max(200).optional(),
           body: z.string().max(10000).optional(),
           variables: z.array(z.string().max(60)).max(50).optional(),

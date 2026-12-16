@@ -14,6 +14,26 @@ const TYPES = [
   { key: "daily", label: "平時成績" },
 ];
 
+// 欄位標籤依成績類型變化：作業／平時成績不是「考試」，不能共用段考的講法。
+const TYPE_LABELS: Record<string, { nameLabel: string; namePlaceholder: string; dateLabel: string; scopeLabel: string; scopePlaceholder: string; averageLabel: string }> = {
+  midterm: { nameLabel: "考試名稱", namePlaceholder: "第一次段考", dateLabel: "考試日期", scopeLabel: "考試範圍", scopePlaceholder: "L1-L3", averageLabel: "班平均（選填）" },
+  quiz: { nameLabel: "小考名稱", namePlaceholder: "英文單字小考", dateLabel: "小考日期", scopeLabel: "小考範圍", scopePlaceholder: "Unit 3 單字", averageLabel: "班平均（選填）" },
+  mock: { nameLabel: "模擬考名稱", namePlaceholder: "第一次模擬考", dateLabel: "模擬考日期", scopeLabel: "模擬考範圍", scopePlaceholder: "全冊／學測範圍", averageLabel: "班平均（選填）" },
+  homework: { nameLabel: "作業名稱", namePlaceholder: "英文習作第 3 回", dateLabel: "完成日期", scopeLabel: "作業內容／範圍", scopePlaceholder: "習作 p.20-25", averageLabel: "班平均（選填）" },
+  daily: { nameLabel: "平時成績名稱", namePlaceholder: "課堂表現／平時測驗", dateLabel: "評量日期", scopeLabel: "評量範圍", scopePlaceholder: "L2 課文與單字", averageLabel: "班平均（選填）" },
+};
+// 選「其他」時要填實際科目名稱，否則所有其他科目會被併成同一科統計。
+function resolveSubject(subject: string, customSubject: string) {
+  return subject === "其他" ? customSubject.trim() : subject;
+}
+function CustomSubjectField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <Field label="其他科目名稱" required hint="填實際科目，例如地科、資訊；會用這個名稱統計與設定目標">
+      <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="例如：地科" maxLength={20} required />
+    </Field>
+  );
+}
+
 type Stats = { subject: string; count: number; average: number; best: number; worst: number; latest: number; first: number; trend: string; delta: number; series: Array<{ date: string; percentage: number; examName: string }> };
 type Record_ = { id: string; subject: string; examName: string; examType: string; examDate: string; score: number; fullScore: number; percentage: number; classAverage: number | null; scope: string; note: string };
 type Goal = { id: string; subject: string; targetScore: number | null; baselineScore: number | null; achievedAt: string | null };
@@ -27,9 +47,10 @@ export default function GradesPage() {
   const [goalOpen, setGoalOpen] = useState(false);
   const [analysis, setAnalysis] = useState<{ facts: string[]; summary: string; priority: string[]; suggestions: string[]; aiUsed: boolean } | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [form, setForm] = useState({ subject: "英文", examName: "", examType: "midterm", examDate: new Date().toISOString().slice(0, 10), fullScore: 100, score: 0, scope: "", classAverage: "", note: "" });
-  const [examForm, setExamForm] = useState({ name: "", examDate: "", note: "", subject: "英文", scope: "" });
-  const [goalForm, setGoalForm] = useState({ subject: "數學", targetScore: 85, baselineScore: 72 });
+  const [form, setForm] = useState({ subject: "英文", customSubject: "", examName: "", examType: "midterm", examDate: new Date().toISOString().slice(0, 10), fullScore: 100, score: 0, scope: "", classAverage: "", note: "" });
+  const [examForm, setExamForm] = useState({ name: "", examDate: "", note: "", subject: "英文", customSubject: "", scope: "" });
+  const [goalForm, setGoalForm] = useState({ subject: "數學", customSubject: "", targetScore: 85, baselineScore: 72 });
+  const typeLabels = TYPE_LABELS[form.examType] ?? TYPE_LABELS.midterm;
   const gradeInputOpen = grades.data?.gradeInputWindow?.open ?? false;
   const examDateInputOpen = grades.data?.examDateInputWindow?.open ?? false;
   const gradeInputMessage = "目前尚未開放成績輸入，請等待管理員開放。";
@@ -163,6 +184,7 @@ export default function GradesPage() {
                   {e.subjects.length > 0 && `・${e.subjects.map((s) => s.subject).join("、")}`}
                 </p>
                 {e.subjects.map((s) => s.scope && <p key={s.subject} className="text-[11px] text-muted">範圍：{s.scope}</p>)}
+                {e.note && <p className="text-[11px] text-muted">備註：{e.note}</p>}
                 <Button
                   size="sm"
                   variant="ghost"
@@ -196,6 +218,8 @@ export default function GradesPage() {
                     {r.examDate}・{TYPES.find((t) => t.key === r.examType)?.label}
                     {r.classAverage ? `・班平均 ${r.classAverage}` : ""}
                   </p>
+                  {r.scope && <p className="truncate text-[11px] text-muted">範圍：{r.scope}</p>}
+                  {r.note && <p className="truncate text-[11px] text-muted">備註：{r.note}</p>}
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="tabular-nums">
@@ -233,6 +257,7 @@ export default function GradesPage() {
               ))}
             </Select>
           </Field>
+          {form.subject === "其他" && <CustomSubjectField value={form.customSubject} onChange={(value) => setForm({ ...form, customSubject: value })} />}
           <Field label="考試類型" required>
             <Select value={form.examType} onChange={(e) => setForm({ ...form, examType: e.target.value })}>
               {TYPES.map((t) => (
@@ -242,10 +267,10 @@ export default function GradesPage() {
               ))}
             </Select>
           </Field>
-          <Field label="考試名稱" required>
-            <Input value={form.examName} onChange={(e) => setForm({ ...form, examName: e.target.value })} placeholder="第一次段考" />
+          <Field label={typeLabels.nameLabel} required>
+            <Input value={form.examName} onChange={(e) => setForm({ ...form, examName: e.target.value })} placeholder={typeLabels.namePlaceholder} maxLength={60} required />
           </Field>
-          <Field label="日期" required>
+          <Field label={typeLabels.dateLabel} required>
             <Input type="date" value={form.examDate} onChange={(e) => setForm({ ...form, examDate: e.target.value })} />
           </Field>
           <Field label="滿分" required>
@@ -254,15 +279,15 @@ export default function GradesPage() {
           <Field label="實得分數" required>
             <Input type="number" value={form.score} onChange={(e) => setForm({ ...form, score: Number(e.target.value) })} />
           </Field>
-          <Field label="班平均（選填）">
+          <Field label={typeLabels.averageLabel}>
             <Input type="number" value={form.classAverage} onChange={(e) => setForm({ ...form, classAverage: e.target.value })} />
           </Field>
-          <Field label="考試範圍">
-            <Input value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })} placeholder="L1-L3" />
+          <Field label={typeLabels.scopeLabel}>
+            <Input value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })} placeholder={typeLabels.scopePlaceholder} maxLength={300} />
           </Field>
           <div className="sm:col-span-2">
-            <Field label="備註">
-              <Textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className="!min-h-[60px]" />
+            <Field label="備註（選填）">
+              <Textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="例如：這次粗心錯了兩題計算" maxLength={500} className="!min-h-[60px]" />
             </Field>
           </div>
         </div>
@@ -270,9 +295,21 @@ export default function GradesPage() {
           full
           className="mt-3"
           onClick={async () => {
+            const subject = resolveSubject(form.subject, form.customSubject);
+            if (!subject || subject === "其他") {
+              toast.push("error", "請填寫其他科目的實際名稱");
+              return;
+            }
             try {
               const res = await apiPost<{ goalAchieved: boolean }>("/grades", {
-                ...form,
+                subject,
+                examName: form.examName,
+                examType: form.examType,
+                examDate: form.examDate,
+                fullScore: form.fullScore,
+                score: form.score,
+                scope: form.scope,
+                note: form.note,
                 classAverage: form.classAverage ? Number(form.classAverage) : null,
               });
               toast.push("success", res.goalAchieved ? "🎉 恭喜達成目標分數！獲得獎勵" : "成績已新增");
@@ -304,14 +341,23 @@ export default function GradesPage() {
               </Select>
             </Field>
             <Field label="範圍">
-              <Input value={examForm.scope} onChange={(e) => setExamForm({ ...examForm, scope: e.target.value })} />
+              <Input value={examForm.scope} onChange={(e) => setExamForm({ ...examForm, scope: e.target.value })} maxLength={300} />
             </Field>
           </div>
+          {examForm.subject === "其他" && <CustomSubjectField value={examForm.customSubject} onChange={(value) => setExamForm({ ...examForm, customSubject: value })} />}
+          <Field label="備註（選填）">
+            <Textarea value={examForm.note} onChange={(e) => setExamForm({ ...examForm, note: e.target.value })} placeholder="例如：要帶計算機、範圍含課本附錄" maxLength={300} className="!min-h-[60px]" />
+          </Field>
           <Button
             full
             onClick={async () => {
+              const subject = resolveSubject(examForm.subject, examForm.customSubject);
+              if (!subject || subject === "其他") {
+                toast.push("error", "請填寫其他科目的實際名稱");
+                return;
+              }
               try {
-                await apiPost("/exams", { name: examForm.name, examDate: examForm.examDate, note: examForm.note, subjects: [{ subject: examForm.subject, scope: examForm.scope }] });
+                await apiPost("/exams", { name: examForm.name, examDate: examForm.examDate, note: examForm.note, subjects: [{ subject, scope: examForm.scope }] });
                 toast.push("success", "已新增考試，AI 會自動調整讀書計畫");
                 setExamOpen(false);
                 await exams.reload();
@@ -334,19 +380,26 @@ export default function GradesPage() {
               ))}
             </Select>
           </Field>
+          {goalForm.subject === "其他" && <CustomSubjectField value={goalForm.customSubject} onChange={(value) => setGoalForm({ ...goalForm, customSubject: value })} />}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="目前分數">
-              <Input type="number" value={goalForm.baselineScore} onChange={(e) => setGoalForm({ ...goalForm, baselineScore: Number(e.target.value) })} />
+            <Field label="目前百分比">
+              <Input type="number" min={0} max={100} value={goalForm.baselineScore} onChange={(e) => setGoalForm({ ...goalForm, baselineScore: Number(e.target.value) })} />
             </Field>
-            <Field label="目標分數">
-              <Input type="number" value={goalForm.targetScore} onChange={(e) => setGoalForm({ ...goalForm, targetScore: Number(e.target.value) })} />
+            <Field label="目標百分比">
+              <Input type="number" min={1} max={100} value={goalForm.targetScore} onChange={(e) => setGoalForm({ ...goalForm, targetScore: Number(e.target.value) })} />
             </Field>
           </div>
+          <p className="text-[11px] text-muted">目標以百分比計算（實得分數 ÷ 滿分），滿分不是 100 時也會正確判斷是否達成。</p>
           <Button
             full
             onClick={async () => {
+              const subject = resolveSubject(goalForm.subject, goalForm.customSubject);
+              if (!subject || subject === "其他") {
+                toast.push("error", "請填寫其他科目的實際名稱");
+                return;
+              }
               try {
-                await apiPut("/grades/goals", goalForm);
+                await apiPut("/grades/goals", { subject, targetScore: goalForm.targetScore, baselineScore: goalForm.baselineScore });
                 toast.push("success", "目標已設定，達成時會自動發放獎勵");
                 setGoalOpen(false);
                 await grades.reload();

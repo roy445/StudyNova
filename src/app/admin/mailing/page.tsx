@@ -13,6 +13,7 @@ import {
   isBulkSendTerminal,
   shouldPollBulkSend,
 } from "@/lib/mailing-send-status";
+import { buildMailingVariables, extractTemplateVariables, mailingTemplateFields, manualMailingFields } from "@/lib/mailing-template-fields";
 import { PendingRegistrationsPanel } from "./PendingRegistrationsPanel";
 import { DeletionCasesPanel } from "./DeletionCasesPanel";
 
@@ -323,7 +324,6 @@ export default function AdminMailingPage() {
   const selectedTemplate = templatesQuery.data?.templates.find((item) => item.id === selectedTemplateId) ?? null;
   const [emailSubject, setEmailSubject] = useState("");
   const [emailBody, setEmailBody] = useState("");
-  const [emailLink, setEmailLink] = useState("");
   const [emailVariables, setEmailVariables] = useState<Record<string, string>>({});
   const [sendAt, setSendAt] = useState("");
   const [sendChannel, setSendChannel] = useState<"email" | "notification" | "both">("email");
@@ -360,15 +360,38 @@ export default function AdminMailingPage() {
     if (!template) return;
     setEmailSubject(template.subject);
     setEmailBody(template.body);
-    setEmailVariables((prev) => ({
-      deadlineDate: prev.deadlineDate || taipeiDatePlusDays(7),
-      loginLink: prev.loginLink || `${window.location.origin}/login`,
-    }));
-    setEmailLink((prev) => prev || `${window.location.origin}/login`);
+    // 只帶入這個範本用得到的欄位預設值；上一封的殘留值不混進來
+    // （選 Pro 通知不會再冒出寬限截止日）。
+    setEmailVariables((prev) => {
+      const next: Record<string, string> = {};
+      for (const field of manualMailingFields(template.subject, template.body)) {
+        if (prev[field.name]) next[field.name] = prev[field.name];
+        else if (field.name === "deadlineDate") next[field.name] = taipeiDatePlusDays(7);
+        else if (field.name === "loginLink") next[field.name] = `${window.location.origin}/login`;
+        else if (field.name === "questionBankLink") next[field.name] = `${window.location.origin}/question-bank`;
+      }
+      return next;
+    });
   };
 
   const deadlineDate = emailVariables.deadlineDate || taipeiDatePlusDays(7);
-  const loginLink = emailVariables.loginLink || emailLink || `${typeof window === "undefined" ? "" : window.location.origin}/login`;
+  const loginLink = emailVariables.loginLink || `${typeof window === "undefined" ? "" : window.location.origin}/login`;
+  /* 目前範本（以編輯中的主旨／內文為準）對應的欄位：手填的才出現輸入框，
+     自動帶入的只列出來告知，不用填。 */
+  const templateFields = useMemo(
+    () => (selectedTemplate ? mailingTemplateFields(emailSubject, emailBody) : []),
+    [selectedTemplate, emailSubject, emailBody],
+  );
+  const manualFields = templateFields.filter((field) => field.kind === "manual");
+  const autoFields = templateFields.filter((field) => field.kind !== "manual");
+  const composeVariables = () =>
+    buildMailingVariables({
+      subject: emailSubject,
+      body: emailBody,
+      values: emailVariables,
+      origin: window.location.origin,
+      todayPlusDays: taipeiDatePlusDays,
+    });
 
   /** 大聲版即時預覽：用變數值把紅色橫幅＋大字截止日＋登入按鈕畫出來。 */
   const loudPreview = useMemo(() => {
@@ -419,7 +442,10 @@ export default function AdminMailingPage() {
   const submitSend = async () => {
     try {
       const recipients = await resolveRecipients();
-      const variables = { ...emailVariables, deadlineDate, loginLink };
+      const { variables, missing } = composeVariables();
+      if (sendChannel !== "notification" && missing.length > 0) {
+        throw new Error(`這個範本還缺欄位沒填：${missing.map((f) => f.label).join("、")}`);
+      }
       if (sendChannel === "notification") {
         if (!notifTitle.trim()) throw new Error("請輸入通知標題");
         const result = await apiPost<{ bulkSendId: string; queued: boolean; total: number; status: string }>(
@@ -436,6 +462,8 @@ export default function AdminMailingPage() {
           "/admin/mailing/send-email",
           {
             templateId: selectedTemplate.id,
+            subject: emailSubject,
+            body: emailBody,
             ...recipients,
             variables,
             ...(sendAt ? { sendAt: parseTaipeiDateTimeInput(sendAt) ?? undefined } : {}),
@@ -491,13 +519,20 @@ export default function AdminMailingPage() {
       toast.push("error", "請先在「單一 Email」輸入你的 Email 並查詢帳號");
       return;
     }
+    const { variables: testVariables, missing: testMissing } = composeVariables();
+    if (testMissing.length > 0) {
+      toast.push("error", `這個範本還缺欄位沒填：${testMissing.map((f) => f.label).join("、")}`);
+      return;
+    }
     try {
       const result = await apiPost<{ bulkSendId: string; campaignId?: string | null; total: number; message: string }>("/admin/mailing/send-email", {
         templateId: selectedTemplate.id,
+        subject: emailSubject,
+        body: emailBody,
         audience: "users",
         audienceIds: [],
         userIds: [singleUser.id],
-        variables: { ...emailVariables, deadlineDate, loginLink },
+        variables: testVariables,
         ...(isRedesignTemplate
           ? {
               experienceLink: experienceLink.trim(),
@@ -673,7 +708,7 @@ export default function AdminMailingPage() {
         scenario: templateForm.scenario,
         subject: templateForm.subject,
         body: templateForm.body,
-        variables: templateForm.variables.split(/[,，\n]/).map((v) => v.trim()).filter(Boolean),
+        variables: extractTemplateVariables(templateForm.subject, templateForm.body),
       };
       if (templateForm.id) {
         await apiPatch(`/admin/mailing/templates/${templateForm.id}`, payload);
@@ -748,26 +783,27 @@ export default function AdminMailingPage() {
   const [copyVariables, setCopyVariables] = useState<Record<string, string>>({});
   const [copyResult, setCopyResult] = useState<GenerateResult | null>(null);
   const copyTemplate = templatesQuery.data?.templates.find((item) => item.id === copyTemplateId) ?? null;
-  const copyVariableList = useMemo(() => {
-    const fromTemplate = copyTemplate?.variables ?? [];
-    const found = new Set<string>();
-    for (const match of (copyTemplate?.body ?? "").matchAll(/\{\{(\w+)\}\}/g)) found.add(match[1]);
-    for (const match of (copyTemplate?.subject ?? "").matchAll(/\{\{(\w+)\}\}/g)) found.add(match[1]);
-    return Array.from(new Set([...fromTemplate, ...found]));
-  }, [copyTemplate]);
+  const copyFields = useMemo(
+    () => (copyTemplate ? manualMailingFields(copyTemplate.subject, copyTemplate.body) : []),
+    [copyTemplate],
+  );
 
   const runCopyGenerate = async () => {
     if (!copyTemplate) {
       toast.push("error", "請先選擇範本");
       return;
     }
-    const defaults: Record<string, string> = {
-      deadlineDate: taipeiDatePlusDays(7),
-      loginLink: `${window.location.origin}/login`,
-      lastActiveDate: formatTaipeiDate(new Date(Date.now() - 42 * 86400000)),
-      daysInactive: "42",
-    };
-    const variables = { ...defaults, ...copyVariables };
+    const { variables, missing } = buildMailingVariables({
+      subject: copyTemplate.subject,
+      body: copyTemplate.body,
+      values: copyVariables,
+      origin: window.location.origin,
+      todayPlusDays: taipeiDatePlusDays,
+    });
+    if (missing.length > 0) {
+      toast.push("error", `這個範本還缺欄位沒填：${missing.map((f) => f.label).join("、")}`);
+      return;
+    }
     const result = await runGenerate(copyTemplate, variables, singleUser?.id);
     if (result) setCopyResult(result);
   };
@@ -787,6 +823,11 @@ export default function AdminMailingPage() {
   const [emailForm, setEmailForm] = useState({ to: "", displayName: "", kind: "reactivate", link: "", note: "", expiresText: "" });
   const [emailResult, setEmailResult] = useState<string | null>(null);
   const [linkForm, setLinkForm] = useState({ kind: "password_reset", email: "", value: "30", expiresValue: "60", expiresUnit: "minutes" as "minutes" | "days", maxRedemptions: "1", reason: "" });
+  /* 連結產生器欄位依分類出現：密碼重設／測試員只要 Email＋期限，
+     申訴／重新啟動是固定入口，Pro／Nova 才有獎勵數值與可領人數。 */
+  const linkIsReward = linkForm.kind === "pro_reward" || linkForm.kind === "nova_reward";
+  const linkNeedsEmail = ["password_reset", "tester_approved", "tester_rejected"].includes(linkForm.kind);
+  const linkIsFixedEntry = linkForm.kind === "appeal" || linkForm.kind === "reactivate";
   const [linkResult, setLinkResult] = useState<{ link: string; code?: string; label: string; expiresAt?: string | null; maxRedemptions?: number; customerMessage: string } | null>(null);
   const [paperGrade, setPaperGrade] = useState("4");
   const [paperSemester, setPaperSemester] = useState("1");
@@ -1119,14 +1160,31 @@ export default function AdminMailingPage() {
             )}
             <div className="mt-3 grid gap-3">
               <Field label="主旨"><Input value={emailSubject} onChange={(event) => setEmailSubject(event.target.value)} placeholder="信件主旨" /></Field>
-              <Field label="內文"><Textarea value={emailBody} onChange={(event) => setEmailBody(event.target.value)} className="!min-h-[140px]" placeholder="信件內文，可用 {{name}}、{{deadlineDate}} 等變數" /></Field>
-              <Field label="連結" hint="預設為登入頁連結，會帶入 {{loginLink}}，點了到 /login 登入保住帳號。">
-                <Input type="url" value={emailLink} onChange={(event) => { setEmailLink(event.target.value); setEmailVariables((prev) => ({ ...prev, loginLink: event.target.value })); }} placeholder="https://study-nova-psi.vercel.app/login" />
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="寬限截止日" hint="台北時間，預設提醒日＋7 天"><Input type="date" value={deadlineDate} onChange={(event) => setEmailVariables((prev) => ({ ...prev, deadlineDate: event.target.value }))} /></Field>
-                <Field label="排程寄送（選填）" hint="留空 = 立即寄送"><Input type="datetime-local" value={sendAt} onChange={(event) => setSendAt(event.target.value)} /></Field>
-              </div>
+              <Field label="內文"><Textarea value={emailBody} onChange={(event) => setEmailBody(event.target.value)} className="!min-h-[140px]" placeholder="信件內文，可用 {{name}} 等變數；用到的變數會在下方出現對應欄位" /></Field>
+              {selectedTemplate && manualFields.length > 0 && (
+                <div className="rounded-2xl border border-[#e2e8f0] bg-[#F4FAF9] p-3">
+                  <p className="text-xs font-bold text-[#0B3D36]">這個範本要填的欄位</p>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                    {manualFields.map((field) => (
+                      <Field key={field.name} label={field.label} required={field.required} hint={field.hint}>
+                        <Input
+                          type={field.input}
+                          min={field.input === "number" ? 1 : undefined}
+                          value={emailVariables[field.name] ?? ""}
+                          onChange={(event) => setEmailVariables((prev) => ({ ...prev, [field.name]: event.target.value }))}
+                          placeholder={field.placeholder}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {selectedTemplate && autoFields.length > 0 && (
+                <p className="text-xs leading-5 text-slate-500">
+                  自動帶入、不用填：{autoFields.map((field) => field.label).join("、")}。
+                </p>
+              )}
+              <Field label="排程寄送（選填）" hint="留空 = 立即寄送"><Input type="datetime-local" value={sendAt} onChange={(event) => setSendAt(event.target.value)} /></Field>
             </div>
             <div className="mt-3">
               <Field label="寄送管道">
@@ -1456,23 +1514,25 @@ export default function AdminMailingPage() {
           ))}
         </div>
 
-        <Card title={templateForm.id ? "編輯範本" : "新增範本"} subtitle="變數用半形逗號分隔，例如：name, deadlineDate, loginLink">
+        <Card title={templateForm.id ? "編輯範本" : "新增範本"} subtitle="在主旨／內文寫 {{變數}}，寄送時會自動出現對應欄位">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="範本名稱" required><Input value={templateForm.name} onChange={(event) => setTemplateForm({ ...templateForm, name: event.target.value })} placeholder="例如：不活躍提醒（大聲版）" /></Field>
             <Field label="情境">
               <Select value={templateForm.scenario} onChange={(event) => setTemplateForm({ ...templateForm, scenario: event.target.value })}>
-                <option value="inactivity_warning">不活躍提醒</option>
-                <option value="general">一般通知</option>
-                <option value="announcement">公告轉寄</option>
-                <option value="custom">自訂</option>
-                <option value="redesign_announcement">大改版全員信</option>
+                {Object.entries(SCENARIO_LABEL).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
               </Select>
             </Field>
           </div>
           <div className="mt-3 grid gap-3">
             <Field label="主旨"><Input value={templateForm.subject} onChange={(event) => setTemplateForm({ ...templateForm, subject: event.target.value })} /></Field>
             <Field label="內文"><Textarea value={templateForm.body} onChange={(event) => setTemplateForm({ ...templateForm, body: event.target.value })} className="!min-h-[140px]" /></Field>
-            <Field label="可用變數"><Input value={templateForm.variables} onChange={(event) => setTemplateForm({ ...templateForm, variables: event.target.value })} placeholder="name, deadlineDate, loginLink" /></Field>
+            <p className="text-xs leading-5 text-slate-500">
+              這個範本用到的變數（依主旨／內文自動判斷，不用手打）：
+              {extractTemplateVariables(templateForm.subject, templateForm.body).map((name) => `{{${name}}}`).join("、") || "（目前沒有）"}
+              。寄送時只會出現這些變數對應的欄位。
+            </p>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button onClick={saveTemplate} loading={templateBusy}>{templateForm.id ? "儲存修改" : "建立範本"}</Button>
@@ -1508,14 +1568,16 @@ export default function AdminMailingPage() {
             </Select>
           </Field>
         </div>
-        {copyTemplate && copyVariableList.length > 0 && (
+        {copyTemplate && copyFields.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
-            {copyVariableList.map((name) => (
-              <Field key={name} label={`{{${name}}}`}>
+            {copyFields.map((field) => (
+              <Field key={field.name} label={field.label} required={field.required} hint={field.hint}>
                 <Input
-                  value={copyVariables[name] ?? ""}
-                  onChange={(event) => setCopyVariables((prev) => ({ ...prev, [name]: event.target.value }))}
-                  placeholder={name === "deadlineDate" ? taipeiDatePlusDays(7) : name === "loginLink" ? loginPageLink : name === "reason" ? "例如：申訴審核通過" : ""}
+                  type={field.input}
+                  min={field.input === "number" ? 1 : undefined}
+                  value={copyVariables[field.name] ?? ""}
+                  onChange={(event) => setCopyVariables((prev) => ({ ...prev, [field.name]: event.target.value }))}
+                  placeholder={field.placeholder}
                 />
               </Field>
             ))}
@@ -1558,12 +1620,14 @@ export default function AdminMailingPage() {
         </div>
 
         <Card title="連結產生器" subtitle="產生 Pro、Nova、申訴與測試員相關的限時連結。">
-            <Field label="對象" hint="全部人：任何人可用；指定對象：填 Email。可領人數照你填的數字，不會被改成 1。密碼重設與測試員一律指定對象。">
-              <Select value={linkAudience} onChange={(event)=>setLinkAudience(event.target.value as "all"|"specific")}>
-                <option value="specific">指定對象（填 Email）</option>
-                <option value="all">全部人（公開連結）</option>
-              </Select>
-            </Field>
+            {linkIsReward && (
+              <Field label="對象" hint="全部人：任何人可用；指定對象：填 Email。可領人數照你填的數字，不會被改成 1。">
+                <Select value={linkAudience} onChange={(event)=>setLinkAudience(event.target.value as "all"|"specific")}>
+                  <option value="specific">指定對象（填 Email）</option>
+                  <option value="all">全部人（公開連結）</option>
+                </Select>
+              </Field>
+            )}
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="連結分類">
                 <Select value={linkForm.kind} onChange={(event) => setLinkForm({ ...linkForm, kind: event.target.value })}>
@@ -1576,17 +1640,25 @@ export default function AdminMailingPage() {
                   <option value="tester_rejected">測試員不通過</option>
                 </Select>
               </Field>
-              <Field label="有效期限" hint={linkForm.expiresUnit === "days" ? `= ${Number(linkForm.expiresValue || 0) * 1440} 分鐘（最多 90 天）` : "最少 10 分鐘；也可以切換成天"}>
-                <div className="flex gap-2"><Input type="number" min={1} value={linkForm.expiresValue} onChange={(event) => setLinkForm({ ...linkForm, expiresValue: event.target.value })} /><Select value={linkForm.expiresUnit} onChange={(event) => setLinkForm({ ...linkForm, expiresUnit: event.target.value as "minutes" | "days" })}><option value="days">天</option><option value="minutes">分鐘</option></Select></div>
-              </Field>
+              {!linkIsFixedEntry && (
+                <Field label="有效期限" hint={linkForm.expiresUnit === "days" ? `= ${Number(linkForm.expiresValue || 0) * 1440} 分鐘（最多 90 天）` : "最少 10 分鐘；也可以切換成天"}>
+                  <div className="flex gap-2"><Input type="number" min={1} value={linkForm.expiresValue} onChange={(event) => setLinkForm({ ...linkForm, expiresValue: event.target.value })} /><Select value={linkForm.expiresUnit} onChange={(event) => setLinkForm({ ...linkForm, expiresUnit: event.target.value as "minutes" | "days" })}><option value="days">天</option><option value="minutes">分鐘</option></Select></div>
+                </Field>
+              )}
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field label="使用者 Email（指定對象／密碼重設／測試員必填）"><Input type="email" value={linkForm.email} onChange={(event) => setLinkForm({ ...linkForm, email: event.target.value })} placeholder="student@example.com" /></Field>
-              <Field label="獎勵數值（天數／點數）"><Input type="number" min={1} value={linkForm.value} onChange={(event) => setLinkForm({ ...linkForm, value: event.target.value })} /></Field>
-              <Field label="可領人數（Pro／Nova 連結）" hint="單人獎勵填 1；大改版全員信填至少等於收件人數"><Input type="number" min={1} max={100000} value={linkForm.maxRedemptions} onChange={(event) => setLinkForm({ ...linkForm, maxRedemptions: event.target.value })} /></Field>
+              {(linkNeedsEmail || (linkIsReward && linkAudience === "specific")) && (
+                <Field label="使用者 Email" required><Input type="email" value={linkForm.email} onChange={(event) => setLinkForm({ ...linkForm, email: event.target.value })} placeholder="student@example.com" /></Field>
+              )}
+              {linkIsReward && (
+                <>
+                  <Field label={linkForm.kind === "pro_reward" ? "Pro 資格天數" : "Nova 點數"} required><Input type="number" min={1} value={linkForm.value} onChange={(event) => setLinkForm({ ...linkForm, value: event.target.value })} /></Field>
+                  <Field label="可領人數" hint="單人獎勵填 1；大改版全員信填至少等於收件人數"><Input type="number" min={1} max={100000} value={linkForm.maxRedemptions} onChange={(event) => setLinkForm({ ...linkForm, maxRedemptions: event.target.value })} /></Field>
+                </>
+              )}
             </div>
             <div className="mt-3"><Field label="原因"><Input value={linkForm.reason} onChange={(event) => setLinkForm({ ...linkForm, reason: event.target.value })} placeholder="例如：申訴審核通過" /></Field></div>
-            <Button className="mt-3" onClick={async () => { try { if ((linkAudience === "specific" || ["password_reset","tester_approved","tester_rejected"].includes(linkForm.kind)) && !linkForm.email.trim()) throw new Error("指定對象請先填使用者 Email"); const expiresMinutes = Math.round(Number(linkForm.expiresValue) * (linkForm.expiresUnit === "days" ? 1440 : 1)); if (!Number.isFinite(expiresMinutes) || expiresMinutes < 10 || expiresMinutes > 129600) throw new Error(`有效期限不對：你填 ${linkForm.expiresValue} ${linkForm.expiresUnit === "days" ? "天" : "分鐘"}（=${expiresMinutes} 分鐘），請填 10 分鐘到 90 天之間。`); const maxRedemptions = Math.floor(Number(linkForm.maxRedemptions)); if (!Number.isFinite(maxRedemptions) || maxRedemptions < 1) throw new Error("可領人數請填 1 以上的數字。"); const result = await apiPost<{ link: string; code?: string; label: string; expiresAt?: string | null; maxRedemptions?: number; customerMessage: string }>("/admin/action-links", { kind: linkForm.kind, email: linkAudience === "specific" || ["password_reset","tester_approved","tester_rejected"].includes(linkForm.kind) ? (linkForm.email || undefined) : undefined, value: Number(linkForm.value), expiresMinutes, maxRedemptions, reason: linkForm.reason || undefined, baseUrl: window.location.origin }); setLinkResult(result); toast.push("success", `已產生${result.label}`); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生連結</Button>
+            <Button className="mt-3" onClick={async () => { try { if ((linkNeedsEmail || (linkIsReward && linkAudience === "specific")) && !linkForm.email.trim()) throw new Error("請先填使用者 Email"); const expiresMinutes = Math.round(Number(linkForm.expiresValue) * (linkForm.expiresUnit === "days" ? 1440 : 1)); if (!Number.isFinite(expiresMinutes) || expiresMinutes < 10 || expiresMinutes > 129600) throw new Error(`有效期限不對：你填 ${linkForm.expiresValue} ${linkForm.expiresUnit === "days" ? "天" : "分鐘"}（=${expiresMinutes} 分鐘），請填 10 分鐘到 90 天之間。`); const maxRedemptions = Math.floor(Number(linkForm.maxRedemptions)); if (!Number.isFinite(maxRedemptions) || maxRedemptions < 1) throw new Error("可領人數請填 1 以上的數字。"); const result = await apiPost<{ link: string; code?: string; label: string; expiresAt?: string | null; maxRedemptions?: number; customerMessage: string }>("/admin/action-links", { kind: linkForm.kind, email: linkNeedsEmail || (linkIsReward && linkAudience === "specific") ? (linkForm.email || undefined) : undefined, ...(linkIsReward ? { value: Number(linkForm.value), maxRedemptions } : {}), expiresMinutes, reason: linkForm.reason || undefined, baseUrl: window.location.origin }); setLinkResult(result); toast.push("success", `已產生${result.label}`); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生連結</Button>
             {linkResult && <div className="mt-3 space-y-2 rounded-xl border border-teal-300/25 bg-teal-300/[.06] p-3 text-xs"><b className="text-[#0b6fa4]">{linkResult.label}</b><Input readOnly value={linkResult.link} /><Button size="sm" variant="ghost" onClick={() => void copyText(linkResult.link, toast, "已複製連結")}>複製連結</Button>{linkResult.code && <p className="break-all text-slate-500">兌換碼：{linkResult.code}</p>}{linkResult.maxRedemptions != null && <p className="font-bold text-[#0B3D36]">可領人數：{linkResult.maxRedemptions} 人</p>}{linkResult.expiresAt && <p className="text-slate-500">有效期限：{formatTaipeiDateTime(linkResult.expiresAt)}</p>}<pre className="whitespace-pre-wrap break-all rounded-lg bg-[#f1f5f9] p-2 text-slate-500">{linkResult.customerMessage}</pre></div>}
         </Card>
 
@@ -1602,7 +1674,17 @@ export default function AdminMailingPage() {
                 <option value="inactivity_warning">不活躍提醒（手動單封）</option>
               </Select>
             </Field>
-            <Field label="連結"><Input type="url" value={emailForm.link} onChange={(event) => setEmailForm({ ...emailForm, link: event.target.value })} placeholder={loginPageLink} /></Field>
+            <Field
+              label={emailForm.kind === "password_reset" ? "重設密碼連結" : emailForm.kind === "pro_reward" ? "啟用 Pro 連結" : emailForm.kind === "inactivity_warning" ? "登入連結（選填，留空用登入頁）" : "重新啟動連結"}
+              required={emailForm.kind !== "inactivity_warning"}
+            >
+              <Input type="url" value={emailForm.link} onChange={(event) => setEmailForm({ ...emailForm, link: event.target.value })} placeholder={loginPageLink} />
+            </Field>
+            {(emailForm.kind === "password_reset" || emailForm.kind === "pro_reward") && (
+              <Field label="有效期限說明（選填）" hint="會寫進信裡，例如：60 分鐘內有效">
+                <Input value={emailForm.expiresText} onChange={(event) => setEmailForm({ ...emailForm, expiresText: event.target.value })} placeholder="例如：60 分鐘內有效" />
+              </Field>
+            )}
           </div>
           <Field label="補充內容（選填）"><Textarea value={emailForm.note} onChange={(event) => setEmailForm({ ...emailForm, note: event.target.value })} className="!min-h-[80px]" /></Field>
           <Button className="mt-3" onClick={async () => { try { const result = await apiPost<{ sent: boolean; reason?: string; customerMessage: string }>("/admin/account-emails", emailForm); setEmailResult(result.customerMessage); toast.push("success", result.sent ? "已寄出品牌通知信" : `模板已建立；${result.reason ?? "尚未寄出"}`); } catch (error) { toast.push("error", errorMessage(error)); } }}>產生並寄送信件</Button>

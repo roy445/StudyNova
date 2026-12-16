@@ -82,6 +82,7 @@ export default function QuestionBankAnalyticsPage() {
   const [grade, setGrade] = useState<string>("all");
   const [semester, setSemester] = useState<string>("all");
   const [section, setSection] = useState<string>("all");
+  const [year, setYear] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Paper | null>(null);
   const [attemptId, setAttemptId] = useState<string | null>(null);
@@ -91,13 +92,21 @@ export default function QuestionBankAnalyticsPage() {
   const [exportFormat, setExportFormat] = useState("pdf");
   const [studentId, setStudentId] = useState<string | null>(null);
 
+  // 年級／學期／段只適用段考；學測歷屆與聽力以年份區分（年份在試卷名稱裡，
+  // 後端沒有獨立 year 欄位，從名稱擷取 1xx 學年度或 20xx 年）。
+  const paperYear = (title: string) => title.match(/(?:^|[^0-9])(1[0-9]{2}|20[0-9]{2})(?:[^0-9]|$)/)?.[1] ?? null;
+  const years = useMemo(() => [...new Set((papersApi.data?.papers ?? [])
+    .filter((p) => p.category === category)
+    .map((p) => paperYear(p.title)).filter((y): y is string => Boolean(y)))].sort().reverse(),
+  [papersApi.data, category]);
   const papers = useMemo(() => (papersApi.data?.papers ?? []).filter((p) =>
     (category === "all" || p.category === category) &&
-    (grade === "all" || p.grade === Number(grade)) &&
-    (semester === "all" || p.semester === Number(semester)) &&
-    (section === "all" || p.section === Number(section)) &&
+    (category !== "semester" || grade === "all" || p.grade === Number(grade)) &&
+    (category !== "semester" || semester === "all" || p.semester === Number(semester)) &&
+    (category !== "semester" || section === "all" || p.section === Number(section)) &&
+    (category === "semester" || category === "all" || year === "all" || paperYear(p.title) === year) &&
     (!search.trim() || p.title.includes(search.trim())),
-  ), [papersApi.data, category, grade, semester, section, search]);
+  ), [papersApi.data, category, grade, semester, section, year, search]);
 
   const filterQuery = new URLSearchParams({ ...(fromDate ? { from: fromDate } : {}), ...(toDate ? { to: toDate } : {}), ...(studentSearch.trim() ? { student: studentSearch.trim() } : {}) }).toString();
   const detailApi = useApi<Detail>(selected ? `/admin/question-bank-analytics/papers/${selected.kind}/${selected.id}${filterQuery ? `?${filterQuery}` : ""}` : null, [selected?.kind, selected?.id, filterQuery]);
@@ -125,21 +134,30 @@ export default function QuestionBankAnalyticsPage() {
       <div className="print:hidden"><Card title="選擇試卷" subtitle="段考（年級／學期／段）、學測歷屆、學測聽力都在這裡。">
         <div className="flex flex-wrap gap-2">
           {CATEGORY_FILTERS.map((f) => (
-            <Button key={f.key} size="sm" variant={category === f.key ? "primary" : "outline"} onClick={() => setCategory(f.key)}>{f.label}</Button>
+            <Button key={f.key} size="sm" variant={category === f.key ? "primary" : "outline"} onClick={() => { setCategory(f.key); setGrade("all"); setSemester("all"); setSection("all"); setYear("all"); }}>{f.label}</Button>
           ))}
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-4">
-          <Select value={grade} onChange={(e) => setGrade(e.target.value)} aria-label="年級">
-            <option value="all">全部年級</option><option value="1">高一</option><option value="2">高二</option><option value="3">高三</option>
-          </Select>
-          <Select value={semester} onChange={(e) => setSemester(e.target.value)} aria-label="學期">
-            <option value="all">全部學期</option><option value="1">上學期</option><option value="2">下學期</option>
-          </Select>
-          <Select value={section} onChange={(e) => setSection(e.target.value)} aria-label="段">
-            <option value="all">全部段別</option><option value="1">一段</option><option value="2">二段</option><option value="3">三段</option>
-          </Select>
+          {category === "semester" && (<>
+            <Select value={grade} onChange={(e) => setGrade(e.target.value)} aria-label="年級">
+              <option value="all">全部年級</option><option value="1">高一</option><option value="2">高二</option><option value="3">高三</option>
+            </Select>
+            <Select value={semester} onChange={(e) => setSemester(e.target.value)} aria-label="學期">
+              <option value="all">全部學期</option><option value="1">上學期</option><option value="2">下學期</option>
+            </Select>
+            <Select value={section} onChange={(e) => setSection(e.target.value)} aria-label="段">
+              <option value="all">全部段別</option><option value="1">一段</option><option value="2">二段</option><option value="3">三段</option>
+            </Select>
+          </>)}
+          {(category === "gsat" || category === "listening") && years.length > 0 && (
+            <Select value={year} onChange={(e) => setYear(e.target.value)} aria-label="年份">
+              <option value="all">全部年份</option>
+              {years.map((y) => <option key={y} value={y}>{y} 年</option>)}
+            </Select>
+          )}
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜尋試卷名稱" aria-label="搜尋試卷" />
         </div>
+        {category === "all" && <p className="mt-2 text-xs text-muted">選「段考」可依年級／學期／段篩選；選「學測歷屆／學測聽力」可依年份篩選。</p>}
         {papersApi.loading && <Skeleton lines={4} />}
         {papersApi.error && <ErrorState message={papersApi.error} onRetry={papersApi.reload} />}
         {!papersApi.loading && !papersApi.error && !papers.length && (

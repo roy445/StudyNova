@@ -1177,6 +1177,23 @@ function VisionAnalysisResult({ data, onAction, onBatchVocabulary, onBatchLearni
 
 type Note = { id: string; title: string; subject: string; body: string; updatedAt: string; visibility: string; tags?: string[]; template?: string | null; backlinks?: string[] };
 
+// 每個模板對應的預填結構；選模板就把結構放進內容，不只是存一個模板名稱。
+const NOTE_TEMPLATES: Record<string, string> = {
+  freeform: "",
+  cornell: "【線索欄】關鍵字／問題\n- \n\n【筆記欄】重點內容\n- \n\n【摘要】用自己的話總結\n",
+  "mistake-review": "【題目】\n\n【我的答案】\n\n【正確答案】\n\n【錯誤原因】\n\n【正確觀念】\n\n【下次提醒】\n",
+  "concept-map": "【核心概念】\n\n【定義】\n\n【相關概念】\n- \n\n【例子】\n- \n\n【易混淆之處】\n- \n\n【自我檢測】\n- ",
+};
+// 套用模板：內容空白或還是舊模板骨架時直接換成新結構；已寫了內容則把結構接在後面，不覆蓋。
+function applyNoteTemplate(body: string, template: string) {
+  const skeleton = NOTE_TEMPLATES[template] ?? "";
+  if (!skeleton) return body;
+  const trimmed = body.trim();
+  if (!trimmed || Object.values(NOTE_TEMPLATES).some((value) => value.trim() === trimmed)) return skeleton;
+  if (trimmed.includes(skeleton.trim())) return body;
+  return `${body.replace(/\s+$/, "")}\n\n${skeleton}`;
+}
+
 export function NotesPanel() {
   const toast = useToast();
   const { data, loading, error, reload } = useApi<{ notes: Note[] }>("/notes");
@@ -1223,7 +1240,7 @@ export function NotesPanel() {
             </Select>
           </Field>
           <Field label="模板">
-            <Select value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })}>
+            <Select value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value, body: applyNoteTemplate(form.body, e.target.value) })}>
               <option value="freeform">自由筆記</option>
               <option value="cornell">Cornell 重點筆記</option>
               <option value="mistake-review">錯題複習</option>
@@ -1255,8 +1272,19 @@ export function NotesPanel() {
         {editing && (
           <div className="space-y-3">
             <div className="grid gap-2 sm:grid-cols-2">
+              <Field label="標題" required>
+                <Input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} />
+              </Field>
+              <Field label="科目">
+                <Select value={editing.subject} onChange={(e) => setEditing({ ...editing, subject: e.target.value })}>
+                  {SUBJECTS.includes(editing.subject) ? null : <option>{editing.subject}</option>}
+                  {SUBJECTS.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </Select>
+              </Field>
               <Field label="模板">
-                <Select value={editing.template ?? "freeform"} onChange={(e) => setEditing({ ...editing, template: e.target.value })}>
+                <Select value={editing.template ?? "freeform"} onChange={(e) => setEditing({ ...editing, template: e.target.value, body: applyNoteTemplate(editing.body, e.target.value) })}>
                   <option value="freeform">自由筆記</option><option value="cornell">Cornell 重點筆記</option><option value="mistake-review">錯題複習</option><option value="concept-map">知識點整理</option>
                 </Select>
               </Field>
@@ -1270,8 +1298,12 @@ export function NotesPanel() {
               <Button
                 size="sm"
                 onClick={async () => {
-                  await apiPatch(`/notes/${editing.id}`, { body: editing.body, tags: editing.tags ?? [], template: editing.template ?? "freeform", backlinks: editing.backlinks ?? [] });
-                  toast.push("success", "已儲存");
+                  if (!editing.title.trim()) return toast.push("error", "請輸入標題");
+                  const res = await apiPatch<{ note: Note }>(`/notes/${editing.id}`, { title: editing.title.trim(), subject: editing.subject, body: editing.body, tags: editing.tags ?? [], template: editing.template ?? "freeform", backlinks: editing.backlinks ?? [] });
+                  if (res.note) setEditing({ ...editing, ...res.note });
+                  // 伺服器若還沒接受 subject 就誠實告知，不假裝存好了。
+                  if (res.note && res.note.subject !== editing.subject) toast.push("error", "已儲存其他欄位，但科目目前無法儲存（伺服器尚未支援修改科目）");
+                  else toast.push("success", "已儲存");
                   await reload();
                 }}
               >

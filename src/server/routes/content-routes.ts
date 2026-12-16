@@ -1072,7 +1072,7 @@ stage = "ai_provider";
     auth: "user",
     handler: async (ctx) => {
       const user = ctx.requireUser();
-      const body = await ctx.json(z.object({ title: z.string().min(1).max(120).optional(), body: z.string().max(30000).optional(), tags: z.array(z.string().max(40)).max(20).optional(), template: z.string().max(40).optional(), backlinks: z.array(z.string().uuid()).max(50).optional(), visibility: visibility.optional() }));
+      const body = await ctx.json(z.object({ title: z.string().min(1).max(120).optional(), subject: z.string().max(20).optional(), body: z.string().max(30000).optional(), tags: z.array(z.string().max(40)).max(20).optional(), template: z.string().max(40).optional(), backlinks: z.array(z.string().uuid()).max(50).optional(), visibility: visibility.optional() }));
       const n = (await db.select().from(notes).where(eq(notes.id, ctx.params.id)).limit(1))[0];
       if (!n) throw notFound("找不到筆記");
       if (n.userId !== user.userId) throw forbidden();

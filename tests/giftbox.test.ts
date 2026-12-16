@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_GIFT_PRIZES,
   giftPrizesTotal,
+  normalizeGiftPrize,
   parseGiftPrizes,
   prizeRewardText,
   rollGiftPrize,
@@ -31,7 +32,7 @@ describe("gift box prize table", () => {
       "pro-3": 1.5,
       "pro-permanent": 0.5,
     });
-    expect(DEFAULT_GIFT_PRIZES.find((p) => p.id === "nova-100-xp-50")).toMatchObject({ nova: 100, xp: 50 });
+    expect(DEFAULT_GIFT_PRIZES.find((p) => p.id === "nova-100-xp-50")).toMatchObject({ combo: true, nova: 100, xp: 50 });
     expect(DEFAULT_GIFT_PRIZES.find((p) => p.id === "pro-permanent")).toMatchObject({ kind: "membership_permanent" });
   });
 
@@ -62,6 +63,94 @@ describe("gift box prize table", () => {
     expect(prizeRewardText(DEFAULT_GIFT_PRIZES[3])).toBe("Nova +100、XP +50");
     expect(prizeRewardText(DEFAULT_GIFT_PRIZES[4])).toBe("XP +150");
     expect(prizeRewardText(DEFAULT_GIFT_PRIZES[7])).toBe("Nova Pro 永久");
+  });
+});
+
+describe("gift box kind-only prizes (combo is explicit opt-in)", () => {
+  const filler = { id: "filler", label: "Nova +10", kind: "nova", nova: 10, probability: 50 };
+
+  it("strips non-kind amounts from non-combo rows of every kind", () => {
+    const parsed = parseGiftPrizes([
+      { id: "a", label: "A", kind: "nova", nova: 10, xp: 999, days: 30, probability: 25 },
+      { id: "b", label: "B", kind: "xp", xp: 20, nova: 999, days: 30, probability: 25 },
+      { id: "c", label: "C", kind: "membership", days: 3, nova: 999, xp: 999, probability: 25 },
+      { id: "d", label: "D", kind: "membership_permanent", nova: 999, xp: 999, days: 999, probability: 25 },
+    ]);
+    expect(parsed).toEqual([
+      { id: "a", label: "A", kind: "nova", nova: 10, probability: 25 },
+      { id: "b", label: "B", kind: "xp", xp: 20, probability: 25 },
+      { id: "c", label: "C", kind: "membership", days: 3, probability: 25 },
+      { id: "d", label: "D", kind: "membership_permanent", probability: 25 },
+    ]);
+  });
+
+  it("rejects a row whose own kind amount is missing, even if another amount is present", () => {
+    expect(parseGiftPrizes([{ id: "a", label: "A", kind: "nova", xp: 50, probability: 100 }])).toBeNull();
+    expect(parseGiftPrizes([{ id: "a", label: "A", kind: "xp", days: 3, probability: 100 }])).toBeNull();
+    expect(parseGiftPrizes([{ id: "a", label: "A", kind: "membership", nova: 50, probability: 100 }])).toBeNull();
+    // combo does not excuse a missing kind amount either
+    expect(parseGiftPrizes([{ id: "a", label: "A", kind: "nova", combo: true, xp: 50, probability: 100 }])).toBeNull();
+  });
+
+  it("keeps extra amounts only for explicit combo rows, and validates them", () => {
+    const parsed = parseGiftPrizes([
+      { id: "a", label: "A", kind: "nova", combo: true, nova: 100, xp: 50, days: 2, probability: 50 },
+      filler,
+    ]);
+    expect(parsed?.[0]).toEqual({ id: "a", label: "A", kind: "nova", combo: true, nova: 100, xp: 50, days: 2, probability: 50 });
+    expect(prizeRewardText(parsed![0])).toBe("Nova +100、XP +50、Nova Pro 2 天");
+    // an explicit combo extra must be a positive integer
+    expect(parseGiftPrizes([{ id: "a", label: "A", kind: "nova", combo: true, nova: 10, xp: 0, probability: 100 }])).toBeNull();
+    expect(parseGiftPrizes([{ id: "a", label: "A", kind: "nova", combo: "yes", nova: 10, probability: 100 }])).toBeNull();
+    // combo: false is canonicalised away and its extras stripped
+    expect(
+      parseGiftPrizes([{ id: "a", label: "A", kind: "nova", combo: false, nova: 10, xp: 50, probability: 100 }]),
+    ).toEqual([{ id: "a", label: "A", kind: "nova", nova: 10, probability: 100 }]);
+  });
+
+  it("permanent Pro preview is accurate: stray amounts neither shown nor kept, combo extras shown, days never", () => {
+    const dirty = { id: "d", label: "D", kind: "membership_permanent" as const, nova: 999, xp: 999, days: 999, probability: 1 };
+    expect(normalizeGiftPrize(dirty)).toEqual({ id: "d", label: "D", kind: "membership_permanent", probability: 1 });
+    expect(prizeRewardText(dirty)).toBe("Nova Pro 永久");
+    const combo = { ...dirty, combo: true, nova: 50, xp: 20 };
+    expect(normalizeGiftPrize(combo)).toEqual({
+      id: "d", label: "D", kind: "membership_permanent", combo: true, nova: 50, xp: 20, probability: 1,
+    });
+    expect(prizeRewardText(combo)).toBe("Nova Pro 永久、Nova +50、XP +20");
+  });
+
+  it("normalizeGiftPrize and prizeRewardText agree for dirty non-combo rows", () => {
+    const dirty = { id: "a", label: "A", kind: "xp" as const, xp: 20, nova: 999, days: 30, probability: 10 };
+    expect(normalizeGiftPrize(dirty)).toEqual({ id: "a", label: "A", kind: "xp", xp: 20, probability: 10 });
+    expect(prizeRewardText(dirty)).toBe("XP +20");
+    expect(prizeRewardText({ id: "a", label: "A", kind: "nova", probability: 10 })).toBe("（尚未填獎勵數量）");
+  });
+
+  it("the default table is kind-only except its one explicit combo tier", () => {
+    for (const prize of DEFAULT_GIFT_PRIZES) {
+      expect(normalizeGiftPrize(prize)).toEqual(prize);
+      if (!prize.combo) {
+        const amounts = [prize.nova, prize.xp, prize.days].filter((v) => v !== undefined);
+        expect(amounts).toHaveLength(prize.kind === "membership_permanent" ? 0 : 1);
+      }
+    }
+    expect(DEFAULT_GIFT_PRIZES.filter((p) => p.combo)).toHaveLength(1);
+  });
+
+  it("admin editor shows only the kind field by default and normalizes payloads; routes grant kind-only", async () => {
+    const page = await readFile("src/app/admin/giftbox/page.tsx", "utf8");
+    expect(page).toContain('const showNova = prize.kind === "nova" || prize.combo === true;');
+    expect(page).toContain('const showXp = prize.kind === "xp" || prize.combo === true;');
+    expect(page).toContain('prize.kind !== "membership_permanent"');
+    expect(page).toContain("組合獎勵");
+    expect(page).toContain("prizes: form.prizes.map(normalizeGiftPrize)");
+    expect(page).toContain("prizes: prizes.map(normalizeGiftPrize)");
+    expect(page).toContain("prizes: form.prizes.map(normalizeGiftPrize),\n        window:");
+    const routes = await readFile("src/server/routes/giftbox-routes.ts", "utf8");
+    expect(routes).toContain("normalizeGiftPrize(rollGiftPrize(");
+    expect(routes).toContain('prize.nova && grantsKind("nova")');
+    expect(routes).toContain('prize.xp && grantsKind("xp")');
+    expect(routes).toContain('prize.days && grantsKind("membership")');
   });
 });
 

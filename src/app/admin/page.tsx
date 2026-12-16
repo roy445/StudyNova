@@ -36,19 +36,116 @@ const formatBytes = (bytes: number) => { if (!bytes) return "0 B"; const units =
 const ACTIONS = [
   { key: "gift_nova", label: "調整 Nova（可負數）", needAmount: true },
   { key: "gift_xp", label: "贈送 XP", needAmount: true },
-  { key: "grant_pro", label: "授予 Nova Pro", needDays: true },
-  { key: "extend_pro", label: "延長 Nova Pro", needDays: true },
+  { key: "grant_pro", label: "授予 Nova Pro", needDays: true, needProTitle: true },
+  { key: "extend_pro", label: "延長 Nova Pro", needDays: true, needProTitle: true },
   { key: "revoke_pro", label: "回收 Nova Pro" },
   { key: "block", label: "封鎖帳號", needDays: true },
   { key: "unblock", label: "解除封鎖" },
-  { key: "reset_quota", label: "重設今日／本月額度" },
+  { key: "reset_quota", label: "重設今日／本月額度", needFeature: true },
   { key: "logout", label: "一鍵登出" },
   { key: "set_unlimited", label: "設定功能無限", needFeature: true },
   { key: "set_role", label: "設定角色", needRole: true },
-  { key: "grant_active_title", label: "授予活躍帳號稱號", needTitle: true },
+  { key: "grant_active_title", label: "授予活躍帳號稱號", needActiveTitle: true },
   { key: "send_notification", label: "發送通知／推播", needNotification: true },
   { key: "delete_account", label: "永久刪除帳號與資料" },
 ];
+
+// bulk-form-helpers:start
+// 批次操作表單：每個操作有自己的欄位與預設值。資格標題、活躍稱號、通知標題
+// 是三個不同欄位，不能共用同一個 title 狀態；切換操作時把動作專屬欄位全部
+// 重設回該操作的預設（只保留共用的操作原因），避免上一個操作選的功能／標題
+// 殘留後被默默送出。送出時也只帶該操作需要的欄位，雙重防呆。
+type BulkForm = {
+  action: string;
+  reason: string;
+  amount: number;
+  // 天數用字串狀態，留空才能真的留空（封鎖留空或 0 ＝永久，送出時省略 days）。
+  days: string;
+  feature: string;
+  role: string;
+  proTitle: string;
+  activeTitle: string;
+  notificationTitle: string;
+  message: string;
+  link: string;
+};
+
+type BulkPayload = {
+  userIds: string[];
+  action: string;
+  reason: string;
+  amount?: number;
+  days?: number;
+  feature?: string;
+  role?: string;
+  title?: string;
+  message?: string;
+  link?: string;
+};
+
+function bulkFormForAction(action: string, reason = ""): BulkForm {
+  return {
+    action,
+    reason,
+    amount: 100,
+    days: "30",
+    feature: "",
+    role: "student",
+    proTitle: "你收到一份 Nova Pro 資格",
+    activeTitle: "",
+    notificationTitle: "🎁 StudyNova 最新通知",
+    message: "Novi 有一則新消息想告訴你！",
+    link: "/dashboard",
+  };
+}
+
+function buildBulkPayload(form: BulkForm, userIds: string[]): { payload: BulkPayload } | { error: string } {
+  const payload: BulkPayload = { userIds, action: form.action, reason: form.reason };
+  if (form.action === "gift_nova" || form.action === "gift_xp") {
+    payload.amount = form.amount;
+  }
+  if (form.action === "grant_pro" || form.action === "extend_pro" || form.action === "block") {
+    const daysText = form.days.trim();
+    const days = daysText === "" ? null : Number(daysText);
+    if (days !== null && (!Number.isInteger(days) || days < 0)) {
+      return { error: "天數請輸入 0 或正整數" };
+    }
+    if (form.action === "block") {
+      // 留空或 0 ＝永久封鎖：省略 days（後端 days 最小值為 1，送 0 會被擋下）。
+      if (days !== null && days > 0) payload.days = days;
+    } else if (days === null || days < 1) {
+      return { error: "Nova Pro 天數請輸入至少 1 天" };
+    } else {
+      payload.days = days;
+    }
+  }
+  if (form.action === "reset_quota" || form.action === "set_unlimited") {
+    // reset_quota 留空＝重設全部功能，不送 feature；set_unlimited 必須選功能。
+    if (form.feature) payload.feature = form.feature;
+    else if (form.action === "set_unlimited") return { error: "請選擇要設定無限的功能" };
+  }
+  if (form.action === "set_role") {
+    payload.role = form.role;
+  }
+  if (form.action === "grant_pro" || form.action === "extend_pro") {
+    // 資格標題留空不送 title，後端會用預設「你收到一份 Nova Pro 資格」。
+    const title = form.proTitle.trim();
+    if (title) payload.title = title;
+  } else if (form.action === "grant_active_title") {
+    // 活躍稱號留空不送 title，後端會用預設「本月活躍學習者」。
+    const title = form.activeTitle.trim();
+    if (title) payload.title = title;
+  } else if (form.action === "send_notification") {
+    if (!form.notificationTitle.trim() || !form.message.trim()) {
+      return { error: "請輸入通知標題與內容" };
+    }
+    payload.title = form.notificationTitle;
+    payload.message = form.message;
+    payload.link = form.link;
+  }
+  return { payload };
+}
+// bulk-form-helpers:end
 
 type SiteAnalytics = { range: { days: number; start: string; end: string }; registration: { enabled: boolean; reason: string; reopeningAt: string | null; notice: string; updatedAt: string | null }; kpis: { visitors: number; sessions: number; pageViews: number; registrations: number; logins: number; dau: number; avgSessionMinutes: number; totalMinutes: number }; popularFeatures: Array<{ feature: string; users: number; uses: number }>; pages: Array<{ route: string; views: number; visitors: number }>; funnel: Record<string, number> };
 type PerformanceData = { api: { requests: number; p50: number | null; p95: number | null; p99: number | null; errorRate: number }; ai: { requests: number; averageMs: number | null; p95: number | null; failures: number }; health: { status: "healthy" | "warning" | "critical"; alerts: Array<{ code: string; severity: string; message: string }> }; cache: { hitRate: number | null }; recent: Array<{ route: string; method: string; status: number; durationMs: number; requestId: string; timestamp: string }> };
@@ -80,13 +177,14 @@ export default function AdminOverviewPage() {
 
   const [selected, setSelected] = useState<string[]>([]);
   const [actionOpen, setActionOpen] = useState(false);
-  const [form, setForm] = useState({ action: "gift_nova", reason: "", amount: 100, days: 30, feature: "", role: "student", title: "🎁 StudyNova 最新通知", message: "Novi 有一則新消息想告訴你！", link: "/dashboard" });
+  const [form, setForm] = useState<BulkForm>(() => bulkFormForAction("gift_nova"));
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
   const [nameDraft, setNameDraft] = useState("");
   const [renameReason, setRenameReason] = useState("");
   const [goalForm, setGoalForm] = useState({ subject: "數學", targetScore: 85, baselineScore: "", reason: "" });
 
   const currentAction = ACTIONS.find((a) => a.key === form.action);
+  const blockPermanent = form.action === "block" && (form.days.trim() === "" || Number(form.days) === 0);
   useEffect(() => {
     const timer = window.setTimeout(() => { setUserPage(1); setSelected([]); }, 0);
     return () => window.clearTimeout(timer);
@@ -95,19 +193,10 @@ export default function AdminOverviewPage() {
     if (!selected.length) return toast.push("error", "請先選擇使用者");
     if (!form.reason.trim()) return toast.push("error", "請填寫操作原因（會寫入 Audit Log）");
     if (form.action === "delete_account" && !window.confirm(`確定永久刪除已選取的 ${selected.length} 個帳號及其資料？此操作不可復原。`)) return;
+    const built = buildBulkPayload(form, selected);
+    if ("error" in built) return toast.push("error", built.error);
     try {
-      const res = await apiPost<{ results: Array<{ userId: string; ok: boolean; detail: string }> }>("/admin/users/bulk", {
-        userIds: selected,
-        action: form.action,
-        reason: form.reason,
-        amount: form.amount,
-        days: form.days,
-        feature: form.feature || undefined,
-        role: form.role,
-        title: form.title,
-        message: form.message,
-        link: form.link,
-      });
+      const res = await apiPost<{ results: Array<{ userId: string; ok: boolean; detail: string }> }>("/admin/users/bulk", built.payload);
       const ok = res.results.filter((r) => r.ok).length;
       toast.push(ok === res.results.length ? "success" : "info", `完成 ${ok}/${res.results.length} 筆操作`);
       setActionOpen(false);
@@ -527,7 +616,7 @@ export default function AdminOverviewPage() {
       <Modal open={actionOpen} onClose={() => setActionOpen(false)} title={`批次操作（${selected.length} 位使用者）`}>
         <div className="space-y-3">
           <Field label="操作">
-            <Select value={form.action} onChange={(e) => setForm({ ...form, action: e.target.value })}>
+            <Select value={form.action} onChange={(e) => setForm((current) => bulkFormForAction(e.target.value, current.reason))}>
               {ACTIONS.map((a) => (
                 <option key={a.key} value={a.key}>
                   {a.label}
@@ -541,14 +630,32 @@ export default function AdminOverviewPage() {
             </Field>
           )}
           {currentAction?.needDays && (
-            <Field label={form.action === "block" ? "封鎖天數（留空或 0 代表永久）" : "天數"}>
-              <Input type="number" value={form.days} onChange={(e) => setForm({ ...form, days: Number(e.target.value) })} />
+            <Field
+              label={form.action === "block" ? "封鎖天數（留空或 0 代表永久）" : "天數"}
+              hint={form.action === "block" ? (blockPermanent ? "目前設定：永久封鎖（不會自動解除）" : "到期會自動解除封鎖；改成留空或 0 就是永久封鎖。") : undefined}
+            >
+              <Input
+                type="number"
+                min={form.action === "block" ? 0 : 1}
+                step={1}
+                value={form.days}
+                placeholder={form.action === "block" ? "留空或 0 = 永久封鎖" : "例如 30"}
+                onChange={(e) => setForm({ ...form, days: e.target.value })}
+              />
+            </Field>
+          )}
+          {currentAction?.needProTitle && (
+            <Field label="資格標題" hint="學生領取 Nova Pro 資格時看到的標題；留空會用預設標題。">
+              <Input value={form.proTitle} onChange={(e) => setForm({ ...form, proTitle: e.target.value })} placeholder="預設：你收到一份 Nova Pro 資格" />
             </Field>
           )}
           {currentAction?.needFeature && (
-            <Field label="功能">
+            <Field
+              label={form.action === "reset_quota" ? "功能（留空全部）" : "功能"}
+              hint={form.action === "reset_quota" ? "留空會重設全部功能的今日／本月額度；選了功能就只重設該功能。" : undefined}
+            >
               <Select value={form.feature} onChange={(e) => setForm({ ...form, feature: e.target.value })}>
-                <option value="">請選擇…</option>
+                <option value="">{form.action === "reset_quota" ? "全部功能（留空）" : "請選擇…"}</option>
                 {features.data?.features.map((f) => (
                   <option key={f.id} value={f.feature}>
                     {f.label}
@@ -566,14 +673,14 @@ export default function AdminOverviewPage() {
               </Select>
             </Field>
           )}
-          {currentAction?.needTitle && (
+          {currentAction?.needActiveTitle && (
             <Field label="活躍帳號稱號">
-              <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="預設：本月活躍學習者" />
+              <Input value={form.activeTitle} onChange={(e) => setForm({ ...form, activeTitle: e.target.value })} placeholder="預設：本月活躍學習者" />
             </Field>
           )}
           {currentAction?.needNotification && (
             <>
-              <Field label="通知標題"><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
+              <Field label="通知標題"><Input value={form.notificationTitle} onChange={(e) => setForm({ ...form, notificationTitle: e.target.value })} /></Field>
               <Field label="通知內容"><Input value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} /></Field>
               <Field label="點擊後連結"><Input value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} /></Field>
             </>
