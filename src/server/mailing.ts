@@ -103,8 +103,7 @@ export function renderTemplate(input: string, values: Record<string, string>): {
 
 export function htmlToText(html: string): string {
   return html
-    // HTML 版的短文字連結（開啟領取頁面等）在純文字版補回完整網址，
-    // 只看純文字的信箱也打得開；按鈕連結不重複補。
+    // 備用連結在 HTML 版是小字換行呈現，純文字版保留完整網址可直接複製。
     .replace(/<a href="(https?:[^"]+)"[^>]*>(開啟[^<]*)<\/a>/g, "$2（$1）")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|h1|h2|h3|li|tr)>/gi, "\n")
@@ -183,7 +182,7 @@ export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject:
       `<p style="line-height:1.8"><strong>如果您在 {{deadlineDate}} 前沒有回來登入，您的帳號與全部學習資料可能會被永久刪除，且無法復原。是否刪除由 StudyNova 管理員決定。</strong></p>`,
       `<p style="${BODY_P}">只要在期限前登入一次，您的帳號就會恢復正常，所有的學習紀錄都會完整保留。登入只需要不到一分鐘，請點擊下方按鈕：</p>`,
       `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">立即登入，保住我的帳號</a></div>`,
-      `<p style="${BODY_MUTED}">按鈕打不開時，點這裡：<a href="{{loginLink}}" style="color:#0b7a6b;font-weight:700">開啟登入頁</a></p>`,
+      `<p style="${BODY_MUTED}">按鈕打不開時，複製下方備用連結到瀏覽器：{{loginLink}}</p>`,
       `<p style="${BODY_P}">如果您已經不再需要這個帳號，可以忽略這封信。若您有任何疑問，或認為這封信有誤，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們，我們會盡快協助您。</p>`,
       `<p style="${BODY_P}">敬祝 學業進步</p>`,
     ].join(""),
@@ -200,7 +199,7 @@ export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject:
       `<p style="${BODY_P}">一、前往題庫挑選一份考卷，開始第一次練習。<br>二、作答完成後查看成績與解析，了解自己的強項與弱點。<br>三、遇到不會的題目，隨時詢問 Novi，它會一步一步帶您理解。</p>`,
       `<p style="${BODY_P}">學習沒有捷徑，但有方法。每天花一點時間練習，進步就會慢慢累積。StudyNova 會陪您走過每一次段考。</p>`,
       `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">立即開始學習</a></div>`,
-      `<p style="${BODY_MUTED}">按鈕打不開時，點這裡：<a href="{{loginLink}}" style="color:#0b7a6b;font-weight:700">開啟登入頁</a></p>`,
+      `<p style="${BODY_MUTED}">按鈕打不開時，複製下方備用連結到瀏覽器：{{loginLink}}</p>`,
       `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
       `<p style="${BODY_P}">敬祝 學業進步</p>`,
     ].join(""),
@@ -215,7 +214,7 @@ export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject:
       `<p style="${BODY_P}">StudyNova 題庫新增了一份考卷：{{paperTitle}}（{{paperInfo}}）。這份考卷已經可以在題庫中找到，歡迎您前往練習。</p>`,
       `<p style="${BODY_P}">建議您在正式考試前，先用這份考卷完整練習一次，並確實檢討錯題。作答完成後，系統會提供成績與解析，協助您找到需要加強的地方；遇到不懂的題目，也可以詢問 Novi。</p>`,
       `<div style="text-align:center;margin:28px 0"><a href="{{questionBankLink}}" style="${BODY_BTN}">前往題庫開始練習</a></div>`,
-      `<p style="${BODY_MUTED}">按鈕打不開時，點這裡：<a href="{{questionBankLink}}" style="color:#0b7a6b;font-weight:700">開啟題庫大雜燴</a></p>`,
+      `<p style="${BODY_MUTED}">按鈕打不開時，複製下方備用連結到瀏覽器：{{questionBankLink}}</p>`,
       `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
       `<p style="${BODY_P}">敬祝 學業進步</p>`,
     ].join(""),
@@ -231,7 +230,7 @@ export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject:
       `<p style="${BODY_P}">複習時，建議您優先完成以下三件事：第一，到題庫挑選相關考卷，完整練習一次；第二，確實檢討每一題錯題，弄清楚自己錯在哪裡；第三，把不熟的單字與文法再看過一遍，遇到不懂的地方就問 Novi。</p>`,
       `<p style="${BODY_P}">考試的準備不在於一次讀很多，而在於每天穩定地累積。現在開始，一天一點，考試當天您會感謝現在的自己。</p>`,
       `<div style="text-align:center;margin:28px 0"><a href="{{questionBankLink}}" style="${BODY_BTN}">前往題庫複習</a></div>`,
-      `<p style="${BODY_MUTED}">按鈕打不開時，點這裡：<a href="{{questionBankLink}}" style="color:#0b7a6b;font-weight:700">開啟題庫大雜燴</a></p>`,
+      `<p style="${BODY_MUTED}">按鈕打不開時，複製下方備用連結到瀏覽器：{{questionBankLink}}</p>`,
       `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
       `<p style="${BODY_P}">敬祝 考試順利</p>`,
     ].join(""),
@@ -247,7 +246,7 @@ export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject:
       `<p style="${BODY_P}">Nova Pro 權利包括：學習獎勵雙倍 Nova、AI 使用額度提高、匯出不加浮水印、金色 PRO 身分與更高的使用上限，完整清單在個人頁「PRO 權限」看得到。</p>`,
       `<p style="${BODY_P}">您可以立即登入，開始使用 Pro 會員的各項功能。若您希望延續 Pro 資格，可以在個人頁「PRO 權限」查看續約方式。</p>`,
       `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">登入使用 Pro</a></div>`,
-      `<p style="${BODY_MUTED}">按鈕打不開時，點這裡：<a href="{{loginLink}}" style="color:#0b7a6b;font-weight:700">開啟登入頁</a></p>`,
+      `<p style="${BODY_MUTED}">按鈕打不開時，複製下方備用連結到瀏覽器：{{loginLink}}</p>`,
       `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
       `<p style="${BODY_P}">敬祝 學業進步</p>`,
     ].join(""),
@@ -263,7 +262,7 @@ export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject:
       `<p style="${BODY_P}">不需要一次讀很多，今天只要做一件事就好：挑一份考卷，寫幾題；或是打開單字，複習十個單字。每天一點點，進步就會慢慢回來。</p>`,
       `<p style="${BODY_P}">如果您在學習上遇到困難，Novi 隨時都在，歡迎您回來問它問題。</p>`,
       `<div style="text-align:center;margin:28px 0"><a href="{{questionBankLink}}" style="${BODY_BTN}">回來練習</a></div>`,
-      `<p style="${BODY_MUTED}">按鈕打不開時，點這裡：<a href="{{questionBankLink}}" style="color:#0b7a6b;font-weight:700">開啟題庫大雜燴</a></p>`,
+      `<p style="${BODY_MUTED}">按鈕打不開時，複製下方備用連結到瀏覽器：{{questionBankLink}}</p>`,
       `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
       `<p style="${BODY_P}">敬祝 學業進步</p>`,
     ].join(""),
@@ -292,7 +291,7 @@ export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject:
       `<p style="${BODY_P}">{{festivalName}}到了，StudyNova 團隊先祝您佳節愉快，闔家平安。感謝您一直以來對 StudyNova 的支持，您的每一次練習，都是往目標前進的一步。</p>`,
       `<p style="${BODY_P}">佳節期間，也別忘了給自己一點時間休息與充電。如果想保持學習的節奏，每天花幾分鐘複習幾個單字、寫幾題，就很足夠了。</p>`,
       `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">回 StudyNova 看看</a></div>`,
-      `<p style="${BODY_MUTED}">按鈕打不開時，點這裡：<a href="{{loginLink}}" style="color:#0b7a6b;font-weight:700">開啟登入頁</a></p>`,
+      `<p style="${BODY_MUTED}">按鈕打不開時，複製下方備用連結到瀏覽器：{{loginLink}}</p>`,
       `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
       `<p style="${BODY_P}">敬祝 佳節愉快，學業進步</p>`,
     ].join(""),
@@ -307,7 +306,7 @@ export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject:
       `<p style="${BODY_P}">恭喜您！您獲得了 {{novaAmount}} 點 Nova（原因：{{reason}}）。感謝您的參與，您的努力值得這份獎勵。</p>`,
       `<p style="${BODY_P}">Nova 點數可以在商店兌換頭像框、稱號、組合包或 PRO 方案。您可以登入帳號，到個人頁面查看目前的 Nova 餘額。</p>`,
       `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">登入查看 Nova</a></div>`,
-      `<p style="${BODY_MUTED}">按鈕打不開時，點這裡：<a href="{{loginLink}}" style="color:#0b7a6b;font-weight:700">開啟登入頁</a></p>`,
+      `<p style="${BODY_MUTED}">按鈕打不開時，複製下方備用連結到瀏覽器：{{loginLink}}</p>`,
       `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
       `<p style="${BODY_P}">敬祝 學業進步</p>`,
     ].join(""),
@@ -322,7 +321,7 @@ export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject:
       `<p style="${BODY_P}">學習的路上，有夥伴一起走會走得更遠。邀請您的好友加入 StudyNova，和您一起練習、一起進步。</p>`,
       `<p style="${BODY_P}">登入後，前往邀請頁面取得您的專屬邀請連結，分享給好友即可。好友完成註冊後，您與好友都能獲得獎勵。</p>`,
       `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="${BODY_BTN}">登入取得邀請連結</a></div>`,
-      `<p style="${BODY_MUTED}">按鈕打不開時，點這裡：<a href="{{loginLink}}" style="color:#0b7a6b;font-weight:700">開啟登入頁</a></p>`,
+      `<p style="${BODY_MUTED}">按鈕打不開時，複製下方備用連結到瀏覽器：{{loginLink}}</p>`,
       `<p style="${BODY_P}">如果您在使用上有任何問題，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 聯絡我們。</p>`,
       `<p style="${BODY_P}">敬祝 學業進步</p>`,
     ].join(""),
@@ -356,7 +355,7 @@ export const DEFAULT_TEMPLATES: Array<{ name: string; scenario: string; subject:
       `<p style="${BODY_P}">個人設定依帳號、學習、安全與通知等分類整理；新增「PRO 權限」頁，一眼看懂您已擁有的權利與 PRO 的權利；商店也新增了組合包，買之前會先扣掉您已經擁有的裝飾，不會重複收費。</p>`,
       `<p style="font-size:18px;font-weight:800;color:#0B3D36;margin:24px 0 6px">八、手機桌面圖示換新 Logo</p>`,
       `<p style="${BODY_P}">如果您之前把 StudyNova 加入手機主畫面，圖示可能還是舊 Logo。把舊圖示刪掉、重新加入主畫面一次，就會換成新的 SN 字標圖示，開啟通知也會比較順。</p>`,
-      `<div style="background:#f4faf9;border:2px solid #0e9f8a;border-radius:16px;padding:22px 18px;margin:28px 0;text-align:center"><div style="font-size:20px;font-weight:800;color:#0B3D36;line-height:1.5">早期註冊者專屬：30 天 PRO 會員體驗</div><p style="${BODY_P}">因為您很早就加入，我們送您 30 天 Nova Pro 體驗：學習獎勵雙倍 Nova、AI 額度提高、金色 PRO 身分、匯出不加浮水印等權利，領取後在「PRO 權限」頁都看得到。{{claimDeadline}}每個帳號限領一次；如果您已經是 PRO，30 天會往後延（永久 PRO 不受影響）。</p><div style="margin:18px 0"><a href="{{experienceLink}}" style="${BODY_BTN}">領取 30 天 PRO 體驗</a></div><p style="${BODY_MUTED}">點按鈕後登入即可領取。按鈕打不開時，點這裡：<a href="{{experienceLink}}" style="color:#0b7a6b;font-weight:700">開啟領取頁面</a></p><p style="color:#64748b;font-size:12px;line-height:1.7;margin:10px 0 0">備用兌換碼（連結真的打不開時，登入後到個人頁「PRO 權限」輸入，請勿轉傳）：<span style="font-family:monospace;font-weight:700;color:#0B3D36">{{experienceCode}}</span></p></div>`,
+      `<div style="background:#f4faf9;border:2px solid #0e9f8a;border-radius:16px;padding:22px 18px;margin:28px 0;text-align:center"><div style="font-size:20px;font-weight:800;color:#0B3D36;line-height:1.5">早期註冊者專屬：30 天 PRO 會員體驗</div><p style="${BODY_P}">因為您很早就加入，我們送您 30 天 Nova Pro 體驗：學習獎勵雙倍 Nova、AI 額度提高、金色 PRO 身分、匯出不加浮水印等權利，領取後在「PRO 權限」頁都看得到。{{claimDeadline}}每個帳號限領一次；如果您已經是 PRO，30 天會往後延（永久 PRO 不受影響）。</p><div style="margin:18px 0"><a href="{{experienceLink}}" style="${BODY_BTN}">領取 30 天 PRO 體驗</a></div><p style="${BODY_MUTED}">點按鈕後登入即可領取。按鈕打不開時，複製下方備用連結到瀏覽器：{{experienceLink}}</p><p style="color:#64748b;font-size:12px;line-height:1.7;margin:10px 0 0">備用兌換碼（連結真的打不開時，登入後到個人頁「PRO 權限」輸入，請勿轉傳）：<span style="font-family:monospace;font-weight:700;color:#0B3D36">{{experienceCode}}</span></p></div>`,
       `<div style="text-align:center;margin:24px 0"><a href="{{questionBankLink}}" style="display:inline-block;padding:12px 22px;background:#ffffff;color:#0B3D36;border:2px solid #0B3D36;text-decoration:none;border-radius:12px;font-weight:700">先去題庫大雜燴看看</a></div>`,
       `<p style="${BODY_P}">使用上有任何問題，或對新版有建議，請透過 <a href="{{supportLink}}" style="color:#0e9f8a">StudyNova 客服中心</a> 告訴我們——早期使用者的意見對我們最重要。</p>`,
       `<p style="${BODY_P}">敬祝 學業進步，也謝謝您陪 StudyNova 走到今天。</p>`,
@@ -376,7 +375,7 @@ export const OLD_INACTIVITY_WARNING_BODY_HTML = [
   `<p style="color:#526173;line-height:1.8">{{name}}，你已經 {{daysInactive}} 天沒有登入 StudyNova（上次活動：{{lastActiveDate}}）。</p>`,
   `<p style="line-height:1.8"><strong>如果你在 {{deadlineDate}} 前沒有回來登入，你的帳號與全部學習資料可能會被永久刪除，且無法復原。是否刪除由 StudyNova 管理員決定。</strong></p>`,
   `<div style="text-align:center;margin:28px 0"><a href="{{loginLink}}" style="display:inline-block;padding:14px 24px;background:#19aaa7;color:white;text-decoration:none;border-radius:12px;font-weight:700">立即登入，保住我的帳號</a></div>`,
-  `<p style="color:#7b8794;font-size:13px;line-height:1.7">按鈕打不開時，點這裡：<a href="{{loginLink}}" style="color:#0b7a6b;font-weight:700">開啟登入頁</a></p>`,
+  `<p style="color:#7b8794;font-size:13px;line-height:1.7">按鈕打不開時，複製下方備用連結到瀏覽器：{{loginLink}}</p>`,
   `<p style="color:#526173;line-height:1.8">登入後帳號即恢復正常；如有問題請聯絡客服。</p>`,
 ].join("");
 export const OLD_INACTIVITY_WARNING_BODY_TEXT =
