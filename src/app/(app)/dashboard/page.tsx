@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Button, Card, ErrorState } from "@/components/ui";
 import { SymbolIcon } from "@/components/Symbol";
 import { NoviAvatar } from "@/components/brand";
-import { NoviLoading } from "@/components/NoviLoading";
+import { LogoLoading } from "@/components/LogoLoading";
 import { useApi } from "@/lib/api";
 import { useShellData, type DashboardSummary } from "@/lib/shell-data";
 import { ExamVocabularyReviewSection } from "@/features/study/exam-vocabulary-review-section";
@@ -59,9 +59,9 @@ export default function DashboardPage() {
   const dashboard = shell?.dashboard ?? dashboardFallback;
 
   const data = dashboard.data;
-  // The one branded loading moment: Novi, teal pulse, no grey skeleton.
+  // The one branded loading moment: SN LOGO animation, no grey skeleton.
   if (dashboard.loading && !data) {
-    return <NoviLoading />;
+    return <LogoLoading />;
   }
   if (dashboard.error || !data) return <ErrorState message={dashboard.error ?? "載入失敗"} onRetry={dashboard.reload} />;
   // 高重要度／置頂公告才上首頁（與舊跑馬燈同一批資料、同一規則）。

@@ -17,7 +17,7 @@ const read = (rel: string) => readFileSync(resolve(root, rel), "utf8");
  * skeleton waves, while the same endpoints were fetched 2–3 times and
  * the shell kept polling, heartbeating and popping modals at 0–120ms.
  * These tests pin the fixed shape: a trimmed /dashboard, one branded
- * Novi loading moment, catalog+progress in one call, shell data shared
+ * LOGO loading moment, catalog+progress in one call, shell data shared
  * through context, and a quiet shell on entry.
  */
 describe("GET /dashboard is trimmed to what the dashboard shows", () => {
@@ -60,15 +60,15 @@ describe("GET /dashboard is trimmed to what the dashboard shows", () => {
 });
 
 describe("one branded loading moment, no grey skeleton grids on the dashboard", () => {
-  it("loading.tsx is the Novi moment, not a skeleton grid", () => {
+  it("loading.tsx is the LOGO moment, not a skeleton grid", () => {
     const loading = read("src/app/loading.tsx");
-    expect(loading).toContain("NoviLoading");
+    expect(loading).toContain("LogoLoading");
     expect(loading).not.toContain("Skeleton");
   });
 
-  it("the dashboard page shows the Novi moment once, with no page-level skeleton gate", () => {
+  it("the dashboard page shows the LOGO moment once, with no page-level skeleton gate", () => {
     const page = read("src/app/(app)/dashboard/page.tsx");
-    expect(page).toContain("NoviLoading");
+    expect(page).toContain("LogoLoading");
     expect(page).toContain("dashboard.loading && !data");
     expect(page).not.toContain("Skeleton");
     expect(page).not.toContain("setInterval");
@@ -88,7 +88,7 @@ describe("one branded loading moment, no grey skeleton grids on the dashboard", 
 
   it("WordsPanel no longer shows a full-card skeleton while daily words load", () => {
     const panels = read("src/features/study/panels-c.tsx");
-    expect(panels).toContain("NoviLoading");
+    expect(panels).toContain("LogoLoading");
     expect(panels).not.toContain('<Card title="▤ 每日單字"><Skeleton');
   });
 });

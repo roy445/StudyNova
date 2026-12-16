@@ -5,7 +5,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Progr
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage, useApi } from "@/lib/api";
 import { DEFAULT_VISUAL_NOTE_ICON, VISUAL_NOTE_ICONS } from "@/lib/visual-note-icons";
 import { NovaCostNotice, confirmNovaSpend } from "@/components/NovaCostNotice";
-import { NoviLoading } from "@/components/NoviLoading";
+import { LogoLoading } from "@/components/LogoLoading";
 import { WordDetailSheet } from "@/components/WordDetailSheet";
 import { MemoryCard } from "@/components/MemoryCard";
 import { inferSpeechLanguage, speechTextForVocabularyWord, stripPronunciationAnnotations } from "@/lib/browser-speech";
@@ -122,7 +122,7 @@ export function WordsPanel({ track }: { track?: "junior" | "senior" } = {}) {
     [current, index, mode, startedAt, stats, toast, words.length],
   );
 
-  if (loading) return <Card title="▤ 每日單字"><NoviLoading compact label="正在準備今日單字…" /></Card>;
+  if (loading) return <Card title="▤ 每日單字"><LogoLoading compact label="正在準備今日單字" /></Card>;
   if (error) return <Card title="▤ 每日單字"><ErrorState message={error} onRetry={reload} /></Card>;
   if (!current) return <Card title="▤ 每日 10 個單字"><EmptyState icon="□" title="題庫正在準備中" hint="請稍後再試；如果持續沒有單字，請按瀏覽器重新整理或聯絡管理員。" action={<Button size="sm" onClick={() => reload()}>重新載入</Button>} /></Card>;
 

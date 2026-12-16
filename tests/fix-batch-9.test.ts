@@ -166,8 +166,8 @@ describe("dashboard declutter (item 1)", () => {
     const dashboard = read("src/app/(app)/dashboard/page.tsx");
     expect(dashboard.match(/game-novi-banner/g)?.length).toBe(1);
     expect(dashboard).not.toContain("Novi 助理");
-    // The single Novi loading moment is kept.
-    expect(dashboard).toContain("NoviLoading");
+    // The single LOGO loading moment is kept.
+    expect(dashboard).toContain("LogoLoading");
   });
 
   it("the per-page guidance banner and the usage-guide modal are both gone (Wei 2026-12-13)", () => {
@@ -272,9 +272,9 @@ describe("animations (item 9)", () => {
     expect(css).toContain("animation-duration: 0.001ms !important");
   });
 
-  it("the entry intro and the single Novi loading moment are untouched", () => {
+  it("the entry intro and the single LOGO loading moment are untouched", () => {
     expect(read("src/components/ZoneIntro.tsx")).toContain("950");
-    expect(read("src/app/(app)/dashboard/page.tsx")).toContain("NoviLoading");
+    expect(read("src/app/(app)/dashboard/page.tsx")).toContain("LogoLoading");
     // Dashboard still has no grey skeleton wave of its own (the shared
     // .skeleton class still exists for modals/search — that is not this page).
     const dashboard = read("src/app/(app)/dashboard/page.tsx");
