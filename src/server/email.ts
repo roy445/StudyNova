@@ -147,11 +147,21 @@ export function smtpConfigured() {
   return Boolean(smtpConfig());
 }
 
-function smtpFailureReason(error: unknown) {
-  const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "UNKNOWN";
-  if (code === "EAUTH") return { code, reason: "Gmail SMTP 認證失敗：請確認 SMTP_USER 是完整 Gmail 地址，SMTP_PASSWORD 是 16 位應用程式密碼，不是 Gmail 登入密碼" };
-  if (code === "ECONNECTION" || code === "ESOCKET" || code === "ETIMEDOUT") return { code, reason: `Gmail SMTP 連線失敗（${code}）：請確認 SMTP_HOST、SMTP_PORT、SMTP_SECURE 與 Vercel Production 環境變數` };
-  return { code, reason: `Gmail SMTP 寄信失敗（${code}）：請確認 Gmail 帳號、應用程式密碼與 Vercel 環境變數` };
+export function smtpFailureReason(error: unknown) {
+  const err = (typeof error === "object" && error !== null ? error : {}) as Record<string, unknown>;
+  const code = "code" in err ? String(err.code) : "UNKNOWN";
+  const responseCode = typeof err.responseCode === "number" ? err.responseCode : Number(err.responseCode) || null;
+  const response = String(err.response ?? err.message ?? "").slice(0, 500);
+  const base = { code, responseCode, response };
+  // 認證／連線先判：535 5.7.8 不能誤判成擋信。
+  if (code === "EAUTH" || responseCode === 535) return { ...base, category: "auth", reason: "Gmail SMTP 認證失敗：請確認 SMTP_USER 是完整 Gmail 地址，SMTP_PASSWORD 是 16 位應用程式密碼，不是 Gmail 登入密碼" };
+  if (code === "ECONNECTION" || code === "ESOCKET" || code === "ETIMEDOUT") return { ...base, category: "connection", reason: `Gmail SMTP 連線失敗（${code}）：請確認 SMTP_HOST、SMTP_PORT、SMTP_SECURE 與 Vercel Production 環境變數` };
+  if (/4\.2\.2|5\.2\.2|out of storage|mailbox full|over quota/i.test(response) || responseCode === 452) return { ...base, category: "mailbox_full", reason: `收件人信箱已滿（${responseCode ?? 452}），這封沒寄到。不是寄件設定問題，不用改密碼或環境變數；對方清出空間後再寄。` };
+  if (/5\.1\.[123]|user unknown|no such user|does not exist|disabled/i.test(response)) return { ...base, category: "address_invalid", reason: `收件地址不存在或已停用（${responseCode ?? 550}），這封沒寄到。先確認地址有沒有打錯，不要一直重寄同一地址。` };
+  if (/4\.7\.0|5\.4\.5|rate limit|too many|quota exceeded.*send/i.test(response) || responseCode === 421) return { ...base, category: "rate_limited", reason: `寄送量暫時被限制（${responseCode ?? 421}），這封沒寄到。先停一下、稍後再寄，不要連續重試。` };
+  if (/5\.7\./.test(response) || (responseCode !== null && responseCode >= 500)) return { ...base, category: "blocked", reason: `對方信箱擋下這封信（${responseCode ?? 550}），這封沒寄到。不是收件人信箱滿，也不是密碼問題。` };
+  if (responseCode !== null && responseCode >= 400) return { ...base, category: "temporary", reason: "對方信箱伺服器暫時拒收，這封沒寄到。稍後再寄一次就好，不用改寄件設定。" };
+  return { ...base, category: "unknown", reason: `寄信失敗（${code}）。原始回應已記在寄送紀錄，照那串代碼查，不要先改密碼。` };
 }
 
 /**
@@ -193,7 +203,7 @@ export async function sendAccountEmail(to: string, email: EmailMessage, metadata
     return { sent: true, configured: true, id: result.messageId };
   } catch (error) {
     const failure = smtpFailureReason(error);
-    await finishLog({ status: "failed", error: failure.reason, metadata: { ...(metadata.metadata ?? {}), code: failure.code } });
+    await finishLog({ status: "failed", error: failure.reason, metadata: { ...(metadata.metadata ?? {}), code: failure.code, category: failure.category, responseCode: failure.responseCode, response: failure.response } });
     console.error("[email] Gmail SMTP send failed", { code: failure.code, host: config.host, port: config.port, secure: config.secure, userConfigured: Boolean(config.auth.user), fromConfigured: Boolean(config.from) });
     return { sent: false, configured: true, code: failure.code, reason: failure.reason };
   }
