@@ -3,7 +3,7 @@ import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { storageObjects } from "@/db/schema";
-import { headBlobWithRetry, verifyBlobFileType } from "@/server/storage";
+import { headBlobWithRetry, verifyBlobFileType, isBlobTypeMismatch, blobToken } from "@/server/storage";
 import { AI_SOLUTION_UPLOAD_FEATURE } from "@/server/quota-policy";
 import { AppError, safeErrorMessage } from "@/server/errors";
 
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
         try {
           await verifyBlobFileType(blob.pathname, mimeType);
         } catch (error) {
-          await del(blob.pathname).catch(() => undefined);
+          if (isBlobTypeMismatch(error)) await del(blob.pathname, { token: blobToken() }).catch(() => undefined);
           throw error;
         }
 

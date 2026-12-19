@@ -105,7 +105,7 @@
 - **前端**：TypeScript、React 19、Next.js 16（App Router）、Tailwind CSS 4；手機（390px）與桌面皆完整支援。
 - **後端**：Next.js Route Handlers、自製 REST Router、zod 驗證、Server-side Auth／授權。
 - **資料庫**：PostgreSQL（Neon）＋ Drizzle ORM；migration 在 `drizzle/`，依編號順序執行，皆可重跑。
-- **檔案**：Vercel Blob（私有儲存、短效簽名連結直連播放／下載）；未設定時使用資料庫物件儲存。
+- **檔案**：Vercel Blob（私有儲存、短效簽名連結直連播放／下載）；直傳驗證以 private get 讀檔頭、與上傳用同一個 token，只有類型不符才刪 Blob（查不到先保留等登記）；未設定時使用資料庫物件儲存。
 - **AI**：多供應商備援（單一服務超時／失敗自動換下一個，嘗試時間有總上限、保留備援時間），公開文件與介面只使用通用 AI 說法，不公開模型或供應商名稱，錯誤訊息用白話說明並請學生重送；AI 生成內容一律標示。
 - **部署**：Vercel（push 到 `main` 自動部署）；亦可 Docker 自架。
 - **用量保護**：系統字型（不下載大型中文字型）、公開內容 CDN 快取、圖片最佳化尺寸、輪詢節流、依身分（訪客／一般／Pro／管理員）分級流量限制。

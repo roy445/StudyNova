@@ -174,13 +174,23 @@ async function readResponseHead(response: Response, maxBytes: number): Promise<B
  * 回報 SN-FILE-7006／7008，使用者被迫重新上傳。這裡用退避重試等它出現，
  * 只有重試完還看不到才回傳 null（fail closed）。重試總長約 6.75 秒。
  */
-const BLOB_HEAD_RETRY_DELAYS_MS = [250, 500, 1000, 2000, 3000];
+const BLOB_HEAD_RETRY_DELAYS_MS = [250, 500, 1000, 2000, 3000, 5000];
+
+/** 上傳 token 與 head/get/del 必須用同一個 Blob store；不帶 token 時 SDK 可能改用 OIDC/BLOB_STORE_ID 指向另一個 store，剛上傳的檔案就會查不到。 */
+export function blobToken(): string | undefined {
+  return process.env.BLOB_READ_WRITE_TOKEN || undefined;
+}
+
+/** 只有真的驗出假檔案（類型不符）才刪 Blob；查不到/讀不到可能是還沒登記完成，刪了就救不回來。 */
+export function isBlobTypeMismatch(error: unknown): boolean {
+  return Boolean(error && typeof error === "object" && "code" in error && (error as {code?:unknown}).code === "SN-FILE-7009");
+}
 
 export async function headBlobWithRetry(pathname: string): Promise<Awaited<ReturnType<typeof headBlob>> | null> {
   let lastError: unknown = null;
   for (let attempt = 0; attempt <= BLOB_HEAD_RETRY_DELAYS_MS.length; attempt++) {
     try {
-      const metadata = await headBlob(pathname);
+      const metadata = await headBlob(pathname, { token: blobToken() });
       if (metadata) return metadata;
     } catch (error) {
       lastError = error;
@@ -194,21 +204,29 @@ export async function headBlobWithRetry(pathname: string): Promise<Awaited<Retur
 }
 
 export async function verifyBlobFileType(pathname: string, claimedMime: string): Promise<{ size: number; contentType: string }> {
-  const metadata = await headBlobWithRetry(pathname);
-  if (!metadata) throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });
-  const url = metadata.downloadUrl || metadata.url;
-  if (!url) throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });
-  let response: Response;
-  try {
-    response = await fetch(url, { headers: { Range: `bytes=0-${BLOB_HEAD_BYTES - 1}` } });
-  } catch {
-    throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請檢查網路後重新上傳。" });
+  // Private Blob 不能用未授權 fetch(metadata.url) 讀檔頭（會被拒，舊程式還會因此刪掉剛上傳的檔案）。
+  // 用 get(access:"private") 同時拿到 metadata 與串流，只讀前 8KB 就取消。
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt <= BLOB_HEAD_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      const result = await getBlob(pathname, { access: "private", token: blobToken() });
+      if (result?.stream && result.blob) {
+        const headBytes = await readResponseHead(new Response(result.stream), BLOB_HEAD_BYTES);
+        if (!headBytes.length) throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });
+        await assertRealFileType(headBytes, claimedMime);
+        return { size: Number(result.blob.size), contentType: String(result.blob.contentType || claimedMime).split(";")[0].trim().toLowerCase() };
+      }
+      lastError = new Error("The requested blob does not exist");
+    } catch (error) {
+      if (isBlobTypeMismatch(error)) throw error;
+      lastError = error;
+    }
+    if (attempt < BLOB_HEAD_RETRY_DELAYS_MS.length) {
+      await new Promise((resolve) => setTimeout(resolve, BLOB_HEAD_RETRY_DELAYS_MS[attempt]));
+    }
   }
-  if (!response.ok) throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });
-  const headBytes = await readResponseHead(response, BLOB_HEAD_BYTES);
-  if (!headBytes.length) throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });
-  await assertRealFileType(headBytes, claimedMime);
-  return { size: Number(metadata.size), contentType: String(metadata.contentType || claimedMime).split(";")[0].trim().toLowerCase() };
+  if (lastError) console.error("[blob] get() retry exhausted", { pathname: pathname.slice(0, 180), error: lastError instanceof Error ? lastError.message.slice(0, 180) : "unknown" });
+  throw fail("FILE_READ_FAILED", { message: "無法讀取上傳的檔案，請重新上傳。" });
 }
 
 export async function registerBlobObject(params: { userId: string; pathname: string; filename: string; mimeType: string; sizeBytes: number }) {
@@ -219,7 +237,7 @@ export async function registerBlobObject(params: { userId: string; pathname: str
   try {
     await verifyBlobFileType(params.pathname, baseMime);
   } catch (error) {
-    await deleteBlob(params.pathname).catch(() => undefined);
+    if (isBlobTypeMismatch(error)) await deleteBlob(params.pathname, { token: blobToken() }).catch(() => undefined);
     throw error;
   }
   const rows = await db.insert(storageObjects).values({ userId: params.userId, driver: "blob", storageKey: params.pathname, bucket: "", mimeType: baseMime, sizeBytes: params.sizeBytes, filename: params.filename.slice(0, 180), data: null }).returning({ id: storageObjects.id, storageKey: storageObjects.storageKey, mimeType: storageObjects.mimeType, sizeBytes: storageObjects.sizeBytes });
@@ -244,7 +262,7 @@ export async function readObject(objectId: string): Promise<{ data: Buffer; mime
       if (!response.ok) throw fail("FILE_READ_FAILED");
       return { data: Buffer.from(await response.arrayBuffer()), mimeType: row.mimeType, filename: row.filename, userId: row.userId };
     }
-    const result = await getBlob(row.storageKey, { access: "private" });
+    const result = await getBlob(row.storageKey, { access: "private", token: blobToken() });
     if (!result?.stream) throw fail("FILE_READ_FAILED");
     return { data: Buffer.from(await new Response(result.stream).arrayBuffer()), mimeType: row.mimeType, filename: row.filename, userId: row.userId };
   }
@@ -272,7 +290,7 @@ export async function deleteObject(objectId: string, requesterId: string, isAdmi
     const client = await s3Client();
     await client.send(new DeleteObjectCommand({ Bucket: row.bucket, Key: row.storageKey }));
   }
-  if (row?.driver === "blob") await deleteBlob(row.storageKey);
+  if (row?.driver === "blob") await deleteBlob(row.storageKey, { token: blobToken() });
   await db.delete(storageObjects).where(eq(storageObjects.id, objectId));
 }
 

@@ -3,7 +3,7 @@ import { del, head } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { storageObjects, weeklyExamFiles, weeklyExamWeeks } from "@/db/schema";
-import { verifyBlobFileType } from "@/server/storage";
+import { verifyBlobFileType, isBlobTypeMismatch, blobToken } from "@/server/storage";
 
 const KINDS = ["paper", "answer", "magazine", "word_source", "sentence_source", "extra"] as const;
 
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
         try {
           await verifyBlobFileType(blob.pathname, blob.contentType);
         } catch (error) {
-          await del(blob.pathname).catch(() => undefined);
+          if (isBlobTypeMismatch(error)) await del(blob.pathname, { token: blobToken() }).catch(() => undefined);
           throw error;
         }
         const object = (await db.insert(storageObjects).values({ userId: payload.userId, driver: "blob", storageKey: blob.pathname, bucket: "vercel-blob", mimeType: blob.contentType, sizeBytes: metadata.size, filename: blob.pathname.split("/").pop()?.slice(0, 180) || blob.pathname, visibility: "private", data: null }).returning({ id: storageObjects.id }))[0];

@@ -28,7 +28,7 @@ import { subjectStats, buildPlan } from "./learning-routes";
 import { assertArtifactBodyComplete, parseNoteMarkdown, renderArtifactPdf, renderMindMapImageCanvas, renderNoteImagesFromBody, resolveArtifactKind, sanitizeNumberStandardsWithoutPopulation } from "../ai-artifact-render";
 import { applyLogoWatermark, isLogoWatermarkEnabled } from "../logo-watermark";
 import { generateQuestions } from "./quiz-routes";
-import { deleteObject, headBlobWithRetry, putObject, verifyBlobFileType } from "../storage";
+import { deleteObject, headBlobWithRetry, putObject, verifyBlobFileType, isBlobTypeMismatch, blobToken } from "../storage";
 import { analysisScopes, fileContexts, solutionSessions } from "@/db/schema";
 import { analyzeSolution, createFileContext } from "../unified-ai-engine";
 import { AppError } from "../errors";
@@ -1137,7 +1137,7 @@ export const routes: RouteDef[] = [
             try {
               await verifyBlobFileType(pathname, mimeType);
             } catch (error) {
-              await del(pathname).catch(() => undefined);
+              if (isBlobTypeMismatch(error)) await del(pathname, { token: blobToken() }).catch(() => undefined);
               throw error;
             }
             const filename = pathname.split("/").pop()?.slice(-180) || "ai-solution-upload";

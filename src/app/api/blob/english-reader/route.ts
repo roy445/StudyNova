@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { storageObjects } from "@/db/schema";
 import { requireUser } from "@/server/auth";
 import { isProUser } from "@/server/economy";
-import { verifyBlobFileType } from "@/server/storage";
+import { verifyBlobFileType, isBlobTypeMismatch, blobToken } from "@/server/storage";
 
 export const runtime = "nodejs";
 const ALLOWED = ["application/pdf", "text/plain", "text/markdown", "application/json", "image/png", "image/jpeg", "image/webp"];
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
         try {
           await verifyBlobFileType(blob.pathname, blob.contentType);
         } catch (error) {
-          await del(blob.pathname).catch(() => undefined);
+          if (isBlobTypeMismatch(error)) await del(blob.pathname, { token: blobToken() }).catch(() => undefined);
           throw error;
         }
         await db.insert(storageObjects).values({ userId: payload.userId, driver: "blob", storageKey: blob.pathname, bucket: "vercel-blob", mimeType: blob.contentType, sizeBytes: metadata.size, filename: payload.filename.slice(0, 180), visibility: "private", data: null }).onConflictDoNothing();

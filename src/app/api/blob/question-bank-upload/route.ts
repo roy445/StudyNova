@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { questionImportJobs, storageObjects } from "@/db/schema";
 import { questionDedupeKey } from "@/server/question-import";
-import { verifyBlobFileType } from "@/server/storage";
+import { verifyBlobFileType, isBlobTypeMismatch, blobToken } from "@/server/storage";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -150,7 +150,7 @@ export async function POST(request: Request) {
         try {
           await verifyBlobFileType(blob.pathname, blob.contentType);
         } catch (error) {
-          await del(blob.pathname).catch(() => undefined);
+          if (isBlobTypeMismatch(error)) await del(blob.pathname, { token: blobToken() }).catch(() => undefined);
           throw error;
         }
         const object = (await db.insert(storageObjects).values({ userId: payload.userId, driver: "blob", storageKey: blob.pathname, bucket: "vercel-blob", mimeType: blob.contentType, sizeBytes: metadata.size, filename: blob.pathname.split("/").pop()?.slice(0, 180) || blob.pathname, visibility: "private", data: null }).returning({ id: storageObjects.id }))[0];

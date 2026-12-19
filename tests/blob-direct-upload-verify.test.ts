@@ -28,7 +28,7 @@ vi.mock("@/db", () => ({
 }));
 vi.mock("@/db/schema", () => ({ storageObjects: {} }));
 
-import { del, head } from "@vercel/blob";
+import { del, get, head } from "@vercel/blob";
 import { assertRealFileType, normalizeMime } from "@/server/file-type-check";
 import { registerBlobObject, verifyBlobFileType } from "@/server/storage";
 
@@ -49,25 +49,16 @@ const WEBM_AUDIO = Buffer.from(
 const PATHNAME = "ai-solution/test-abc.png";
 const DOWNLOAD_URL = "https://blob.example/x?sig=test";
 
-function mockHeadOk(contentType = "image/png", size = 1234) {
-  vi.mocked(head).mockResolvedValue({
-    url: "https://blob.example/x",
-    downloadUrl: DOWNLOAD_URL,
-    pathname: PATHNAME,
-    size,
-    uploadedAt: new Date(),
-    contentType,
-    contentDisposition: "",
-    cacheControl: "",
-    etag: "",
-  });
+function mockGetOk(bytes: Buffer, contentType = "image/png", size = 1234) {
+  vi.mocked(get).mockImplementation(async () => ({
+    statusCode: 200,
+    stream: new Response(new Uint8Array(bytes)).body,
+    headers: new Headers(),
+    blob: { url: "https://blob.example/x", downloadUrl: DOWNLOAD_URL, pathname: PATHNAME, size, uploadedAt: new Date(), contentType, contentDisposition: "", cacheControl: "", etag: "" },
+  }) as never);
 }
-
-function mockFetchBytes(bytes: Buffer, status = 206) {
-  const fetchMock = vi.fn(async () => new Response(new Uint8Array(bytes), { status }));
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
+function mockHeadOk(contentType = "image/png", size = 1234) { mockGetOk(PNG, contentType, size); }
+function mockFetchBytes(bytes: Buffer, status = 206) { mockGetOk(bytes); return vi.fn(); }
 
 describe("file-type 容器對應（Blob 直傳用）", () => {
   it("ZIP 容器宣稱 xlsx／docx 視為同一種", async () => {
@@ -114,9 +105,9 @@ describe("verifyBlobFileType（直傳檔頭驗證）", () => {
 
   it("合法檔案通過，回傳 head 的 size 與 contentType", async () => {
     mockHeadOk("image/png", 1234);
-    const fetchMock = mockFetchBytes(PNG, 206);
+    mockFetchBytes(PNG, 206);
     await expect(verifyBlobFileType(PATHNAME, "image/png")).resolves.toEqual({ size: 1234, contentType: "image/png" });
-    expect(fetchMock).toHaveBeenCalledWith(DOWNLOAD_URL, { headers: { Range: "bytes=0-8191" } });
+    expect(vi.mocked(get)).toHaveBeenCalledWith(PATHNAME, expect.objectContaining({ access: "private" }));
   });
 
   it("假檔案被拒絕（SN-FILE-7009）", async () => {
@@ -127,34 +118,23 @@ describe("verifyBlobFileType（直傳檔頭驗證）", () => {
 
   it("head() 第一次 404 就重試：Blob 剛上傳還沒出現時，驗證會等它而不是立刻失敗（2026-12-13 實測）", async () => {
     mockHeadOk("image/png", 1234);
-    vi.mocked(head).mockRejectedValueOnce(new Error("The requested blob does not exist"));
+    vi.mocked(get).mockRejectedValueOnce(new Error("The requested blob does not exist"));
     mockFetchBytes(PNG, 206);
     await expect(verifyBlobFileType(PATHNAME, "image/png")).resolves.toEqual({ size: 1234, contentType: "image/png" });
-    expect(vi.mocked(head).mock.calls.length).toBeGreaterThan(1);
+    expect(vi.mocked(get).mock.calls.length).toBeGreaterThan(1);
   });
 
   it("head() 一直 404 就 fail closed（SN-FILE-7006），不採信宣稱", async () => {
-    vi.mocked(head).mockImplementation(async () => {
-      throw new Error("The requested blob does not exist");
-    });
-    mockFetchBytes(PNG, 206);
+    vi.mocked(get).mockImplementation(async () => { throw new Error("The requested blob does not exist"); });
     await expect(verifyBlobFileType(PATHNAME, "image/png")).rejects.toMatchObject({ code: "SN-FILE-7006" });
-  }, 15000);
+  }, 20000);
 
-  it("下載失敗／非 200 也 fail closed（SN-FILE-7006）", async () => {
-    mockHeadOk("image/png", 1234);
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("oops", { status: 404 })));
+  it("get() 一直失敗也 fail closed（SN-FILE-7006）", async () => {
+    vi.mocked(get).mockImplementation(async () => { throw new Error("network down"); });
     await expect(verifyBlobFileType(PATHNAME, "image/png")).rejects.toMatchObject({ code: "SN-FILE-7006" });
-
-    mockHeadOk("image/png", 1234);
-    vi.stubGlobal("fetch", vi.fn(async () => {
-      throw new Error("network down");
-    }));
-    await expect(verifyBlobFileType(PATHNAME, "image/png")).rejects.toMatchObject({ code: "SN-FILE-7006" });
-  });
+  }, 20000);
 
   it("Range 被忽略回 200 整檔時，只讀前 8KB 就取消串流", async () => {
-    mockHeadOk("text/plain", 40000);
     let cancelled = false;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -165,14 +145,13 @@ describe("verifyBlobFileType（直傳檔頭驗證）", () => {
         cancelled = true;
       },
     });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(stream, { status: 200 })));
+    vi.mocked(get).mockResolvedValue({ statusCode: 200, stream, headers: new Headers(), blob: { url: "", downloadUrl: "", pathname: PATHNAME, size: 40000, uploadedAt: new Date(), contentType: "text/plain", contentDisposition: "", cacheControl: "", etag: "" } } as never);
     await expect(verifyBlobFileType(PATHNAME, "text/plain")).resolves.toEqual({ size: 40000, contentType: "text/plain" });
     expect(cancelled).toBe(true);
   });
 
   it("純文字類型沒有檔頭也放行", async () => {
-    mockHeadOk("text/plain", 100);
-    mockFetchBytes(TEXT, 206);
+    mockGetOk(TEXT, "text/plain", 100);
     await expect(verifyBlobFileType(PATHNAME, "text/plain")).resolves.toEqual({ size: 100, contentType: "text/plain" });
   });
 });
@@ -225,7 +204,7 @@ describe("registerBlobObject（直傳登記驗證）", () => {
 
   it("head() 第一次 404 就重試：登記會等 Blob 出現，合法檔案登記成功、Blob 不會被刪除", async () => {
     mockHeadOk("image/png", 1234);
-    vi.mocked(head).mockRejectedValueOnce(new Error("The requested blob does not exist"));
+    vi.mocked(get).mockRejectedValueOnce(new Error("The requested blob does not exist"));
     mockFetchBytes(PNG, 206);
     const row = await registerBlobObject({ userId: "u-1", pathname: PATHNAME, filename: "real.png", mimeType: "image/png", sizeBytes: 1234 });
     expect(row.id).toBe("obj-1");
@@ -233,17 +212,14 @@ describe("registerBlobObject（直傳登記驗證）", () => {
     expect(insertedRows).toHaveLength(1);
   });
 
-  it("Blob 一直無法驗證就 fail closed：登記被拒、Blob 被刪除", async () => {
-    vi.mocked(head).mockImplementation(async () => {
-      throw new Error("The requested blob does not exist");
-    });
-    mockFetchBytes(PNG, 206);
+  it("Blob 一直無法驗證就 fail closed：登記被拒、Blob 不刪除（可能只是還沒登記完成）", async () => {
+    vi.mocked(get).mockImplementation(async () => { throw new Error("The requested blob does not exist"); });
     await expect(
       registerBlobObject({ userId: "u-1", pathname: PATHNAME, filename: "real.png", mimeType: "image/png", sizeBytes: 1234 }),
     ).rejects.toMatchObject({ code: "SN-FILE-7006" });
-    expect(deletedBlobPaths).toEqual([PATHNAME]);
+    expect(deletedBlobPaths).toHaveLength(0);
     expect(insertedRows).toHaveLength(0);
-  }, 15000);
+  }, 20000);
 
   it("未設定 BLOB_READ_WRITE_TOKEN 就拒絕登記", async () => {
     delete process.env.BLOB_READ_WRITE_TOKEN;

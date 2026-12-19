@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { examVocabularyImportJobs, examVocabularySets, examVocabularyUnits, storageObjects } from "@/db/schema";
 import { requireAdmin } from "@/server/auth";
 import { queue } from "@/server/queue";
-import { verifyBlobFileType } from "@/server/storage";
+import { verifyBlobFileType, isBlobTypeMismatch, blobToken } from "@/server/storage";
 import { and, eq } from "drizzle-orm";
 
 export const runtime = "nodejs";
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
         try {
           await verifyBlobFileType(blob.pathname, mimeType);
         } catch (error) {
-          await del(blob.pathname).catch(() => undefined);
+          if (isBlobTypeMismatch(error)) await del(blob.pathname, { token: blobToken() }).catch(() => undefined);
           throw error;
         }
         const existing = (await db.select({ id: storageObjects.id }).from(storageObjects).where(eq(storageObjects.storageKey, blob.pathname)).limit(1))[0];

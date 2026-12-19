@@ -125,7 +125,7 @@ export async function uploadAiSolutionFiles(
   for (let start = 0; start < uploads.length; start += 2) {
     const group = uploads.slice(start, start + 2);
     let pending = [...group];
-    for (let attempt = 0; pending.length && attempt < 5; attempt += 1) {
+    for (let attempt = 0; pending.length && attempt < 8; attempt += 1) {
       report(`已上傳 ${uploads.length} 個，正在辨識 ${start + group.length - pending.length}/${uploads.length} 個檔案…`, 64 + Math.round(((start + group.length - pending.length) / uploads.length) * 34));
       let response: { batch: number; results: AiSolutionUploadResult[] };
       try {
@@ -137,7 +137,7 @@ export async function uploadAiSolutionFiles(
           scope: options.scope,
         });
       } catch (error) {
-        if (attempt < 4) {
+        if (attempt < 7) {
           await wait(500 + attempt * 400);
           continue;
         }
@@ -155,12 +155,12 @@ export async function uploadAiSolutionFiles(
         const source = pending.find((candidate) => candidate.pathname === pathname);
         if (!source) continue;
         returned.add(pathname);
-        if (item.errorCode === "FILE_UPLOAD_INCOMPLETE") stillPending.push(source);
+        if (item.errorCode === "FILE_UPLOAD_INCOMPLETE" || item.errorCode === "SN-FILE-7008" || item.errorCode === "SN-FILE-7006") stillPending.push(source);
         else results[source.index] = item;
       }
       for (const item of pending) if (!returned.has(item.pathname)) stillPending.push(item);
       pending = stillPending;
-      if (pending.length && attempt < 4) await wait(500 + attempt * 400);
+      if (pending.length && attempt < 7) await wait(500 + attempt * 400);
     }
 
     for (const item of pending) {
