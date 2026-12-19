@@ -255,10 +255,13 @@ async function createAiArtifact(params: { userId: string; conversationId: string
   let omittedCount = 0;
   if (params.kind === "mind_map") {
     const items = parseNoteMarkdown(body).map((line) => line.text).filter(Boolean);
-    if (params.artifactChoice === "split") {
-      imageBuffers = [];
-      for (let i = 0; i < items.length; i += 6) imageBuffers.push(renderMindMapImageCanvas(title, items.slice(i, i + 6)));
-      if (!imageBuffers.length) imageBuffers = [renderMindMapImageCanvas(title, items)];
+    if (params.artifactChoice === "split" && params.crowding?.suggestedCount) {
+      const exact = Math.max(1, Math.min(10, params.crowding.suggestedCount));
+      imageBuffers = Array.from({ length: exact }, (_, index) => {
+        const start = Math.floor((items.length * index) / exact);
+        const end = Math.floor((items.length * (index + 1)) / exact);
+        return renderMindMapImageCanvas(title, items.slice(start, Math.max(start + 1, end)));
+      });
     } else {
       // 維持原本張數：拉高畫布放完所有節點，不切掉。
       imageBuffers = [renderMindMapImageCanvas(title, items)];
@@ -271,6 +274,7 @@ async function createAiArtifact(params: { userId: string; conversationId: string
       // Wei 2026-12-15：挑 10 個單字就只放 10 個、預設只給 1 張圖，
       // 不自己加文法／片語／易混淆區把圖拆成 3 張。
       maxPages: params.artifactChoice === "split" && params.crowding?.suggestedCount ? params.crowding.suggestedCount : params.crowding?.requestedCount ?? intent.requestedImageCount ?? 1,
+      exactPages: params.artifactChoice === "split" ? params.crowding?.suggestedCount : undefined,
       fitAll: params.artifactChoice === "original",
       wordLimit: intent.requestedWordCount,
       style: intent.style,
@@ -310,7 +314,7 @@ function wantsNoviStream(ctx: Ctx): boolean { return (ctx.req.headers.get("accep
 async function handleAiChatMessage(ctx: Ctx, emit: NoviEmit): Promise<unknown> {
 const user = ctx.requireUser();
 emit(noviStatus("reading_message"));
-const body = await ctx.json(z.object({ content: z.string().min(1, "請輸入訊息").max(4000), contextId: z.string().uuid().optional(), contextIds: z.array(z.string().uuid()).max(30).default([]), featureKey: z.enum(["ai_context", "learning_ai_chat", "learning_ai_question_generation"]).default("ai_context"), pageContext: z.object({ url: z.string().max(500), title: z.string().max(200), text: z.string().max(8000) }).optional() }));
+const body = await ctx.json(z.object({ content: z.string().min(1, "請輸入訊息").max(4000), contextId: z.string().uuid().optional(), contextIds: z.array(z.string().uuid()).max(8).default([]), featureKey: z.enum(["ai_context", "learning_ai_chat", "learning_ai_question_generation"]).default("ai_context"), pageContext: z.object({ url: z.string().max(500), title: z.string().max(200), text: z.string().max(8000) }).optional() }));
 const conv = (await db.select().from(aiConversations).where(eq(aiConversations.id, ctx.params.id)).limit(1))[0];
 if (!conv) throw notFound("找不到對話");
 if (conv.userId !== user.userId) throw forbidden();
@@ -326,7 +330,8 @@ const localMatch = moderateUserContentLocal(moderationParams);
 if (localMatch) await recordModerationViolation(moderationParams, localMatch, "local-multilingual-high-confidence");
 const classifierPromise = classifyUserContent(moderationParams);
 await consumeFeature(user.userId, body.featureKey);
-const [insertedUser] = await db.insert(aiMessages).values({ conversationId: conv.id, role: "user", content: body.content }).returning({ id: aiMessages.id });
+const requestedContextIds = [...new Set([...(body.contextIds ?? []), ...(body.contextId ? [body.contextId] : [])])].slice(0, 8);
+const [insertedUser] = await db.insert(aiMessages).values({ conversationId: conv.id, role: "user", content: body.content, action: requestedContextIds.length ? { type: "user_attachments", payload: { contextIds: requestedContextIds } } : null }).returning({ id: aiMessages.id });
 // 對話上下文（Wei 2026-12-16：Novi 要讀紀錄接續話題）：先載最近 20 則
 // （含剛寫入的本次訊息與 Novi 上次提出的 action），後面的意圖判斷、
 // 專區偵測、產物規則都用「接續上一則」後的有效文字，學生只回
@@ -393,21 +398,21 @@ const [context, policy, attachmentBundle, siteBrain] = await Promise.all([
   buildContext(user.userId, conv.allowContext, conv.contextMaterialId, conv.id),
   getAiPolicy("ai_chat"),
   (async () => {
-    const requestedContextIds = [...new Set([...(body.contextIds ?? []), ...(body.contextId ? [body.contextId] : [])])];
-    if (requestedContextIds.length) await db.insert(aiConversationFileContexts).values(requestedContextIds.map((fileContextId) => ({ conversationId: conv.id, fileContextId }))).onConflictDoNothing();
-    const linked = await db.select({
+    // 一次性附件：只分析本次訊息附上的檔案，不把歷史附件每輪重送。
+    if (!requestedContextIds.length) return { attachmentText: "", attachmentParts: [] };
+    const rows = await db.select({
       id: fileContexts.id,
       objectId: fileContexts.objectId,
       originalName: fileContexts.originalName,
       detected: fileContexts.detected,
       status: fileContexts.status,
       uploadBatch: fileContexts.uploadBatch,
-    }).from(aiConversationFileContexts).innerJoin(fileContexts, eq(fileContexts.id, aiConversationFileContexts.fileContextId)).where(and(eq(aiConversationFileContexts.conversationId, conv.id), eq(fileContexts.userId, user.userId))).orderBy(asc(aiConversationFileContexts.createdAt)).limit(8);
-    const attachments = linked;
+    }).from(fileContexts).where(and(inArray(fileContexts.id, requestedContextIds), eq(fileContexts.userId, user.userId)));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const attachments = requestedContextIds.map((id) => byId.get(id)).filter((row): row is NonNullable<typeof row> => Boolean(row));
+    if (attachments.length) await db.insert(aiConversationFileContexts).values(attachments.map((item) => ({ conversationId: conv.id, fileContextId: item.id }))).onConflictDoNothing();
     const attachmentText = attachments.flatMap((attachment) => Array.isArray(attachment.detected) ? attachment.detected.map((item) => `[${attachment.originalName} · ${item.kind ?? "內容"}] ${item.text ?? ""}`) : []).join("\n").slice(0, 12000);
-    // Most conversations have one relevant image; sending every historical
-    // attachment on every turn multiplies input tokens and request size.
-    const imageAttachments = attachments.filter((attachment) => attachment.objectId).slice(-4);
+    const imageAttachments = attachments.filter((attachment) => attachment.objectId);
     const attachmentParts = (await Promise.all(imageAttachments.map(async (attachment) => attachment.objectId ? readObject(attachment.objectId) : null))).filter((object): object is NonNullable<typeof object> => Boolean(object?.mimeType.startsWith("image/"))).map((object) => ({ kind: "image" as const, mimeType: object.mimeType, base64: object.data.toString("base64") }));
     return { attachmentText, attachmentParts };
   })(),
@@ -709,7 +714,7 @@ if (action.type === "save_memory") {
   throw fail("AI_ACTION_UNSUPPORTED");
 }
 try {
-  await db.update(aiMessages).set({ actionStatus: "applied" }).where(eq(aiMessages.id, msg.id));
+  await db.update(aiMessages).set({ actionStatus: "applied", action: { ...action, payload: { ...payload, ...(result as Record<string, unknown>) } } as Record<string, unknown> }).where(eq(aiMessages.id, msg.id));
 } catch (error) {
   console.error("[ai/action] action status update failed", { actionType: action.type, messageId: msg.id, error });
   throw fail("AI_ACTION_DIAGNOSTIC", { details: { actionType: action.type } });
@@ -786,8 +791,34 @@ export const routes: RouteDef[] = [
         .where(eq(aiMessages.conversationId, conv.id))
         .orderBy(asc(aiMessages.createdAt))
         .limit(200);
-      const linkedContexts = await db.select({ id: fileContexts.id, originalName: fileContexts.originalName, status: fileContexts.status, uploadBatch: fileContexts.uploadBatch }).from(aiConversationFileContexts).innerJoin(fileContexts, eq(fileContexts.id, aiConversationFileContexts.fileContextId)).where(and(eq(aiConversationFileContexts.conversationId, conv.id), eq(fileContexts.userId, user.userId))).orderBy(asc(aiConversationFileContexts.createdAt));
-      return { conversation: { ...conv, contextIds: linkedContexts.map((item) => item.id), attachments: linkedContexts }, messages: msgs };
+      const attachmentIds = [...new Set(msgs.flatMap((m) => {
+        const action = m.action as { type?: string; payload?: { contextIds?: unknown } } | null;
+        return action?.type === "user_attachments" && Array.isArray(action.payload?.contextIds) ? action.payload.contextIds.filter((id): id is string => typeof id === "string") : [];
+      }))];
+      const attachmentRows = attachmentIds.length ? await db.select({ id: fileContexts.id, objectId: fileContexts.objectId, originalName: fileContexts.originalName }).from(fileContexts).where(and(inArray(fileContexts.id, attachmentIds), eq(fileContexts.userId, user.userId))) : [];
+      const attachmentById = new Map(attachmentRows.map((row) => [row.id, row]));
+      const messagesWithAttachments = msgs.map((m) => {
+        const action = m.action as { type?: string; payload?: { contextIds?: unknown } } | null;
+        if (action?.type !== "user_attachments") return m;
+        const ids = Array.isArray(action.payload?.contextIds) ? action.payload.contextIds.filter((id): id is string => typeof id === "string") : [];
+        return { ...m, action: null, attachments: ids.map((id) => attachmentById.get(id)).filter(Boolean).map((row) => ({ name: row!.originalName, previewUrl: row!.objectId ? `/api/files/${row!.objectId}` : undefined })) };
+      });
+      // 舊版 applied 訊息的 action payload 沒有 images，重新載入只剩 1 張；
+      // 從 aiArtifacts 依 messageId 補回全部張數。
+      const appliedIds = messagesWithAttachments.filter((m) => m.actionStatus === "applied" && (m.action as { type?: string } | null)?.type === "create_artifact").map((m) => m.id);
+      const artifactRows = appliedIds.length ? await db.select().from(aiArtifacts).where(and(inArray(aiArtifacts.messageId, appliedIds), eq(aiArtifacts.userId, user.userId))).orderBy(asc(aiArtifacts.createdAt)) : [];
+      const artifactsByMessage = new Map<string, typeof artifactRows>();
+      for (const row of artifactRows) { if (!row.messageId) continue; artifactsByMessage.set(row.messageId, [...(artifactsByMessage.get(row.messageId) ?? []), row]); }
+      const enriched = messagesWithAttachments.map((m) => {
+        const rows = artifactsByMessage.get(m.id);
+        if (!rows?.length) return m;
+        const action = m.action as { type: string; payload?: Record<string, unknown> };
+        const payload = action.payload ?? {};
+        if (Array.isArray(payload.images) && payload.images.length >= rows.length) return m;
+        const images = rows.map((row) => { const meta = (row.metadata ?? {}) as { filename?: string }; return { artifactId: row.id, title: row.title, filename: meta.filename ?? "studynova.png", openUrl: row.objectId ? `/api/files/${row.objectId}` : null }; });
+        return { ...m, action: { ...action, payload: { ...payload, artifact: rows[0], artifacts: rows, images, pageCount: rows.length, downloadable: true, openUrl: images[0]?.openUrl ?? null } } };
+      });
+      return { conversation: { ...conv, contextIds: [], attachments: [] }, messages: enriched };
     },
   }),
   route({
@@ -1199,7 +1230,7 @@ export const routes: RouteDef[] = [
     auth: "user",
     handler: async (ctx) => {
       const user = ctx.requireUser();
-      const body = await ctx.json(z.object({ contextIds: z.array(z.string().uuid()).max(30).default([]), question: z.string().trim().max(30000).optional(), subject: z.string().trim().max(30).optional(), mode: z.enum(["tutor", "solution", "note"]).optional(), idempotencyKey: z.string().trim().min(1).max(160).optional(), scope: z.object({ includeQuestion: z.boolean().optional(), includeHandwriting: z.boolean().optional(), includeNote: z.boolean().optional(), highlightPriority: z.boolean().optional() }).optional() }).refine((value) => value.contextIds.length > 0 || Boolean(value.question?.trim()), { message: "請輸入題目或上傳圖片／檔案" }));
+      const body = await ctx.json(z.object({ contextIds: z.array(z.string().uuid()).max(8).default([]), question: z.string().trim().max(30000).optional(), subject: z.string().trim().max(30).optional(), mode: z.enum(["tutor", "solution", "note"]).optional(), idempotencyKey: z.string().trim().min(1).max(160).optional(), scope: z.object({ includeQuestion: z.boolean().optional(), includeHandwriting: z.boolean().optional(), includeNote: z.boolean().optional(), highlightPriority: z.boolean().optional() }).optional() }).refine((value) => value.contextIds.length > 0 || Boolean(value.question?.trim()), { message: "請輸入題目或上傳圖片／檔案" }));
       return analyzeSolution({ userId: user.userId, contextIds: body.contextIds, question: body.question, subject: body.subject, requestedMode: body.mode, idempotencyKey: body.idempotencyKey, scope: body.scope });
     },
   }),

@@ -6,12 +6,12 @@ import { NoviAvatar, ZoneHeader, type NoviState } from "@/components/brand";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, Skeleton, useToast } from "@/components/ui";
 import { ApiRequestError, apiDelete, apiGet, apiPatch, apiPost, apiPostStream, errorMessage, useApi } from "@/lib/api";
 import { ChatRichText } from "@/components/ChatRichText";
-import { MAX_AI_SOLUTION_FILES, uploadAiSolutionFiles } from "@/lib/ai-solution-upload";
+import { uploadAiSolutionFiles } from "@/lib/ai-solution-upload";
 import { NoviSticker } from "@/components/NoviStickers";
 import { ArtifactImageGallery, ArtifactPreviewText, getArtifactView } from "@/components/ArtifactResult";
 
 type Conversation = { id: string; title: string; mode: string; archived: boolean; allowContext: string[]; contextMaterialId: string | null; updatedAt: string; contextIds?: string[]; attachments?: Array<{ id: string; originalName: string; status: string; uploadBatch: number }> };
-type Message = { id: string; conversationId?: string; role: string; content: string; attachment?: { name: string; previewUrl: string }; importance?: "normal" | "important" | "critical" | string; action: { type: string; preview?: string; payload?: Record<string, unknown> } | null; actionStatus: string; createdAt: string };
+type Message = { id: string; conversationId?: string; role: string; content: string; attachments?: Array<{ name: string; previewUrl?: string }>; importance?: "normal" | "important" | "critical" | string; action: { type: string; preview?: string; payload?: Record<string, unknown> } | null; actionStatus: string; createdAt: string };
 type FileContext = { id: string; originalName: string; status: string; detected: Array<{ kind: string; text: string; confidence: number }>; error: string; uploadBatch: number };
 type MemoryItem = { id: string; key: string; value: string; scope?: string; confidence?: number; consentStatus?: string; updatedAt?: string };
 
@@ -93,7 +93,6 @@ export default function AiPage() {
   const [renameText, setRenameText] = useState("");
   const [uploading, setUploading] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState<{ value: number; label: string } | null>(null);
-  const [attachment, setAttachment] = useState<{ contextId: string; name: string; previewUrl: string } | null>(null);
   const [attachments, setAttachments] = useState<Array<{ contextId: string; name: string; previewUrl?: string; status?: string; detectedSubject?: string }>>([]);
   const [actionStage, setActionStage] = useState<{ messageId: string; label: string; type: string } | null>(null);
   const [failedActions, setFailedActions] = useState<Record<string, string>>({});
@@ -135,7 +134,7 @@ export default function AiPage() {
         }
         setMessages(res.messages);
         setLatestAssistantId(null);
-        setAttachments((res.conversation.attachments ?? []).map((item) => ({ contextId: item.id, name: item.originalName, status: item.status })));
+        setAttachments([]); // 一次性附件：歷史附件只顯示在訊息裡，不回到輸入框上方
       })
       .catch((err) => {
         if (requestId === conversationLoadRef.current) setError(errorMessage(err));
@@ -185,17 +184,16 @@ export default function AiPage() {
     if (!activeId || (!(contentOverride ?? input).trim() && !attachments.length)) return;
     const content = (contentOverride ?? input).trim();
     setInput("");
-    const sentAttachment = attachment;
     const sentAttachments = attachments;
-    setAttachment(null);
+    setAttachments([]);
     setSending(true);
     setChatStage("正在傳送");
     setNoviState("thinking");
     setError(null);
-    setMessages((m) => [...m, { id: `tmp-${Date.now()}`, role: "user", content: content || "請分析這張圖片。", attachment: sentAttachment ?? undefined, action: null, actionStatus: "none", createdAt: new Date().toISOString() }]);
+    setMessages((m) => [...m, { id: `tmp-${Date.now()}`, role: "user", content: content || (sentAttachments.length > 1 ? `請分析這 ${sentAttachments.length} 張圖片。` : "請分析這張圖片。"), attachments: sentAttachments.map((item) => ({ name: item.name, previewUrl: item.previewUrl })), action: null, actionStatus: "none", createdAt: new Date().toISOString() }]);
     try {
       
-      const res = await apiPostStream<{ message: Message }>(`/ai/conversations/${activeId}/messages`, { content: content || "請分析這張圖片。", contextIds: sentAttachments.map((item) => item.contextId), contextId: sentAttachment?.contextId }, (status) => setChatStage(status.label));
+      const res = await apiPostStream<{ message: Message }>(`/ai/conversations/${activeId}/messages`, { content: content || (sentAttachments.length > 1 ? `請分析這 ${sentAttachments.length} 張圖片。` : "請分析這張圖片。"), contextIds: sentAttachments.map((item) => item.contextId) }, (status) => setChatStage(status.label));
       setMessages((m) => [...m, res.message]);
       setLatestAssistantId(res.message.id);
       setNoviState("happy");
@@ -203,6 +201,7 @@ export default function AiPage() {
       // Wei 2026-12-15：產物不自動生成。所有 action 都只顯示預覽，
       // 學生點「同意生成／執行」才做，點「不要」就拒絕。
     } catch (err) {
+      setAttachments(sentAttachments);
       setNoviState("error");
       setError(errorMessage(err));
     } finally {
@@ -247,8 +246,8 @@ export default function AiPage() {
 
   async function uploadAndAnalyze(files: FileList | null) {
     if (!files?.length || uploading) return;
-    if (files.length > MAX_AI_SOLUTION_FILES) {
-      toast.push("info", `一次最多上傳 ${MAX_AI_SOLUTION_FILES} 個檔案，請分批選取。`);
+    if (attachments.length + files.length > 8) {
+      toast.push("info", "一次最多附上 8 個檔案，請先送出或移除一些。");
       return;
     }
     setUploading(true);
@@ -265,9 +264,8 @@ export default function AiPage() {
       if (!first?.context) throw new Error(failed.length ? "圖片分析失敗，請依畫面上的錯誤代碼回報。" : "找不到上傳的圖片。");
       const nextAttachments = successful.map(({ item, index }) => ({ contextId: item.context!.id, name: item.context!.originalName, previewUrl: URL.createObjectURL(selected[index] ?? selected[0]), detectedSubject: item.detectedSubject }));
       setAttachments((current) => [...current.filter((old) => !nextAttachments.some((next) => next.contextId === old.contextId)), ...nextAttachments]);
-      setAttachment(nextAttachments[0]);
       toast.push("success", uploaded.results.length > 1
-        ? `已處理 ${uploaded.results.length - failed.length} 個檔案；目前對話附件會先使用第一份。`
+        ? `已加入 ${uploaded.results.length - failed.length} 個檔案，送出時會全部一起分析。`
         : uploaded.duplicateCount ? "已加入對話並重用既有圖片分析" : "圖片已加入對話");
       await contexts.reload();
       await quotas.reload();
@@ -280,18 +278,10 @@ export default function AiPage() {
     }
   }
 
-  async function removeAttachment(contextId: string) {
-    if (!activeId) return;
-    try {
-      await apiDelete(`/ai/conversations/${activeId}/attachments/${contextId}`);
-      const removed = attachments.find((item) => item.contextId === contextId);
-      if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
-      setAttachments((current) => current.filter((item) => item.contextId !== contextId));
-      setAttachment((current) => (current?.contextId === contextId ? null : current));
-      toast.push("success", "檔案已從聊天室永久刪除");
-    } catch (err) {
-      toast.push("error", errorMessage(err));
-    }
+  function removeAttachment(contextId: string) {
+    const removed = attachments.find((item) => item.contextId === contextId);
+    if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+    setAttachments((current) => current.filter((item) => item.contextId !== contextId));
   }
 
 /** 預覽裡點分享才分享：系統分享表優先（可帶檔案），不支援時改為下載。 */
@@ -501,7 +491,7 @@ export default function AiPage() {
                 <div key={m.id} className={`flex items-end gap-2 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                   {m.role !== "user" && <NoviAvatar size={32} state={m.id === latestAssistantId ? noviState : "idle"} />}
                   <div className={`min-w-0 max-w-[88%] rounded-3xl border px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere] ${m.role === "user" ? "rounded-br-md border-[#1e293b] bg-[#0E9F8A] text-white shadow-[0_3px_0_#1e293b]" : m.importance === "critical" ? "rounded-bl-md border-2 border-[#1e293b] bg-rose-400/15 text-[#C92A2E] shadow-[0_3px_0_#1e293b]" : m.importance === "important" ? "rounded-bl-md border-2 border-[#1e293b] bg-amber-400/12 text-[#92400e]" : "rounded-bl-md border-2 border-[#1e293b] bg-white shadow-[0_3px_0_#1e293b]"}`}>
-                    {m.attachment && <img src={m.attachment.previewUrl} alt={m.attachment.name} className="mb-2 max-h-64 max-w-full rounded-xl object-contain" />}
+                    {!!m.attachments?.length && <div className="mb-2 grid grid-cols-2 gap-2">{m.attachments.map((item, index) => item.previewUrl ? <img key={`${item.name}-${index}`} src={item.previewUrl} alt={item.name} className="max-h-64 w-full rounded-xl object-contain" /> : <span key={`${item.name}-${index}`} className="rounded-xl bg-white/20 px-2 py-3 text-xs">📎 {item.name}</span>)}</div>}
                     {m.role !== "user" && m.importance && m.importance !== "normal" && <p className={`mb-1 text-[10px] font-bold tracking-wide ${m.importance === "critical" ? "text-[#C92A2E]" : "text-[#92400e]"}`}>{m.importance === "critical" ? "⚠ 關鍵提醒" : "✦ 學習重點"}</p>}
                     <TypewriterChatText content={m.content} animate={m.role !== "user" && m.id === latestAssistantId} />
                     {m.action && (
@@ -565,7 +555,7 @@ export default function AiPage() {
 
             <div className="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
               <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,.pdf" multiple hidden onChange={(e) => void uploadAndAnalyze(e.target.files)} />
-              {attachments.length > 0 && <details open className="rounded-2xl border border-[#0E9F8A]/40 bg-[#EAF7F5] p-2"><summary className="cursor-pointer text-xs font-semibold text-[#0B7A6B]">已加入 {attachments.length} 個檔案（可展開查看全部）</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">{attachments.map((item) => <div key={item.contextId} className="flex items-center gap-2 rounded-lg border border-[#e2e8f0] bg-[#f1f5f9] p-2">{item.previewUrl ? <img src={item.previewUrl} alt={item.name} className="h-12 w-12 rounded-lg object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#f1f5f9] text-lg">📎</span>}<span className="min-w-0 flex-1 truncate text-xs">{item.name}<span className="block text-[10px] text-muted">{item.status === "ready" ? "已記住於此對話" : "已加入，送出後會與對話關聯"}{item.detectedSubject ? ` · AI 判斷科目：${item.detectedSubject}` : ""}</span></span><button type="button" className="text-xs text-muted" onClick={() => void removeAttachment(item.contextId)}>移除</button></div>)}</div></details>}
+              {attachments.length > 0 && <details open className="rounded-2xl border border-[#0E9F8A]/40 bg-[#EAF7F5] p-2"><summary className="cursor-pointer text-xs font-semibold text-[#0B7A6B]">本次要送出的 {attachments.length} 個檔案（送出後清除）</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">{attachments.map((item) => <div key={item.contextId} className="flex items-center gap-2 rounded-lg border border-[#e2e8f0] bg-[#f1f5f9] p-2">{item.previewUrl ? <img src={item.previewUrl} alt={item.name} className="h-12 w-12 rounded-lg object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#f1f5f9] text-lg">📎</span>}<span className="min-w-0 flex-1 truncate text-xs">{item.name}<span className="block text-[10px] text-muted">{item.status === "ready" ? "本次附件，送出後清除" : "本次附件，送出後清除"}{item.detectedSubject ? ` · AI 判斷科目：${item.detectedSubject}` : ""}</span></span><button type="button" className="text-xs text-muted" onClick={() => removeAttachment(item.contextId)}>移除</button></div>)}</div></details>}
               {analysisProgress && <div className="rounded-2xl border border-[#0E9F8A]/30 bg-[#EAF7F5] px-3 py-2"><div className="mb-1 flex items-center justify-between text-[11px]"><span className="text-[#0B7A6B]">{analysisProgress.label}</span><span className="text-muted">{analysisProgress.value}%</span></div><div className="h-2 overflow-hidden rounded-full bg-[#f1f5f9]"><div className="h-full rounded-full bg-[#0E9F8A] transition-all duration-500" style={{ width: `${analysisProgress.value}%` }} /></div><p className="mt-1 text-[10px] text-muted">圖片以私有雲端直傳，辨識期間請保持此頁開啟。</p></div>}
               {solutionResult && (
                 <div className="rounded-2xl border border-[#0E9F8A]/30 bg-[#EAF7F5] px-3 py-2 text-xs leading-5">

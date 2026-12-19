@@ -58,6 +58,10 @@ function historyActionSummary(message: ConversationHistoryMessage, isLatestActio
   const action = message.action as { type?: unknown; payload?: Record<string, unknown>; preview?: unknown } | null | undefined;
   if (!action || typeof action.type !== "string" || !action.type) return "";
   const payload = (action.payload ?? {}) as Record<string, unknown>;
+  if (action.type === "user_attachments") {
+    const count = Array.isArray(payload.contextIds) ? payload.contextIds.length : 0;
+    return count ? `〔學生這則訊息附上 ${count} 個檔案，Novi 已在當次查看〕` : "";
+  }
   const status =
     message.actionStatus === "applied" ? "已執行" :
     message.actionStatus === "pending" ? "等待學生同意" :

@@ -7,6 +7,7 @@ import { ChatRichText } from "@/components/ChatRichText";
 import { ArtifactImageGallery, getArtifactView } from "@/components/ArtifactResult";
 import { apiGet, apiPatch, apiPost, apiPostStream, errorMessage } from "@/lib/api";
 import { noviStatus, type NoviStatus } from "@/lib/novi-status";
+import { uploadAiSolutionFiles } from "@/lib/ai-solution-upload";
 import {
   collectPageText,
   readFloatingConversationId,
@@ -33,7 +34,7 @@ type PanelMessage = {
   role: string;
   content: string;
   importance?: string;
-  attachment?: { name: string; previewUrl: string };
+  attachments?: Array<{ name: string; previewUrl?: string }>;
   action: PanelAction;
   actionStatus: string;
   createdAt: string;
@@ -69,6 +70,9 @@ export default function NoviFloatingChat() {
   const [pageOffForConvId, setPageOffForConvId] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<Record<string, boolean>>({});
   const [actionFailed, setActionFailed] = useState<Record<string, string>>({});
+  const [attachments, setAttachments] = useState<Array<{ contextId: string; name: string; previewUrl?: string }>>([]);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   /** 點圖片分享或下載，跟 /ai 聊天室同一套行為，不加額外按鈕。 */
@@ -200,24 +204,41 @@ export default function NoviFloatingChat() {
 
   async function send(contentOverride?: string) {
     const content = (contentOverride ?? input).trim();
-    if (!content || sending || !conv) return;
+    if ((!content && !attachments.length) || sending || !conv) return;
+    const sentAttachments = attachments;
+    setAttachments([]);
     setInput("");
     setSending(true);
     setStatus(noviStatus("sending"));
     setError(null);
     // 有授權才現抓本頁文字；沒授權、讀不到頁面時就只傳訊息本身。
     const pageContext = pageAllowed ? collectPageText() ?? undefined : undefined;
-    setMessages((current) => [...current, { id: `tmp-${Date.now()}`, role: "user", content, action: null, actionStatus: "none", createdAt: new Date().toISOString() }]);
+    setMessages((current) => [...current, { id: `tmp-${Date.now()}`, role: "user", content: content || (sentAttachments.length > 1 ? `請分析這 ${sentAttachments.length} 張圖片。` : "請分析這張圖片。"), attachments: sentAttachments.map((item) => ({ name: item.name, previewUrl: item.previewUrl })), action: null, actionStatus: "none", createdAt: new Date().toISOString() }]);
     try {
-      const res = await apiPostStream<{ message: PanelMessage }>(`/ai/conversations/${conv.id}/messages`, { content, ...(pageContext ? { pageContext } : {}) }, setStatus);
+      const res = await apiPostStream<{ message: PanelMessage }>(`/ai/conversations/${conv.id}/messages`, { content: content || (sentAttachments.length > 1 ? `請分析這 ${sentAttachments.length} 張圖片。` : "請分析這張圖片。"), contextIds: sentAttachments.map((item) => item.contextId), ...(pageContext ? { pageContext } : {}) }, setStatus);
       setMessages((current) => [...current, res.message]);
       // Wei 2026-12-15：產物不自動生成，等學生點「同意生成」。
     } catch (err) {
+      setAttachments(sentAttachments);
       setError(errorMessage(err));
     } finally {
       setSending(false);
       setStatus(null);
     }
+  }
+
+  async function uploadFiles(files: FileList | null) {
+    if (!files?.length || uploading) return;
+    if (attachments.length + files.length > 8) { setError("一次最多附上 8 個檔案，請先送出或移除一些。"); return; }
+    setUploading(true); setError(null);
+    try {
+      const selected = Array.from(files);
+      const uploaded = await uploadAiSolutionFiles(selected, { scope: { includeQuestion: true, includeHandwriting: true, includeNote: true } });
+      const successful = uploaded.results.map((item, index) => ({ item, index })).filter(({ item }) => item.context);
+      if (!successful.length) throw new Error(uploaded.results.find((item) => item.error)?.error ?? "圖片上傳失敗，請重試。");
+      setAttachments((current) => [...current, ...successful.map(({ item, index }) => ({ contextId: item.context!.id, name: item.context!.originalName, previewUrl: URL.createObjectURL(selected[index]) }))]);
+    } catch (err) { setError(errorMessage(err)); }
+    finally { setUploading(false); if (fileInputRef.current) fileInputRef.current.value = ""; }
   }
 
   async function allowPage() {
@@ -313,7 +334,7 @@ export default function NoviFloatingChat() {
                 <div key={m.id} className={`flex items-end gap-2 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                   {m.role !== "user" && <NoviAvatar size={28} state="idle" />}
                   <div className={`min-w-0 max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed [overflow-wrap:anywhere] ${m.role === "user" ? "rounded-br-md bg-[#0E9F8A] text-white" : "rounded-bl-md border border-[#e2e8f0] bg-[#F8FAFC]"}`}>
-                    {m.attachment && <p className="mb-1 text-xs opacity-80">📎 {m.attachment.name}</p>}
+                    {!!m.attachments?.length && <div className="mb-2 grid grid-cols-2 gap-2">{m.attachments.map((item, index) => item.previewUrl ? <img key={`${item.name}-${index}`} src={item.previewUrl} alt={item.name} className="max-h-48 w-full rounded-xl object-contain" /> : <span key={`${item.name}-${index}`} className="text-xs opacity-80">📎 {item.name}</span>)}</div>}
                     <ChatRichText content={m.content} />
                     {m.action && (
                       <div className={m.action.type === "create_artifact" ? "mt-2 text-xs" : "mt-2 rounded-xl border border-[#7CC7E8]/60 bg-[#E3F3FB] p-2 text-xs"}>
@@ -376,7 +397,10 @@ export default function NoviFloatingChat() {
               </div>
             )}
 
+            {attachments.length > 0 && <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-[var(--line)] px-3 py-2">{attachments.map((item) => <span key={item.contextId} className="relative shrink-0">{item.previewUrl ? <img src={item.previewUrl} alt={item.name} className="h-14 w-14 rounded-xl object-cover" /> : <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#f1f5f9]">📎</span>}<button type="button" aria-label={`移除 ${item.name}`} onClick={() => setAttachments((current) => current.filter((x) => x.contextId !== item.contextId))} className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#1e293b] text-xs text-white">×</button></span>)}<span className="self-center text-[11px] text-muted">本次 {attachments.length} 個，送出後清除</span></div>}
             <div className="flex shrink-0 gap-2 border-t border-[var(--line)] px-3 py-2.5">
+              <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/heic,.pdf" multiple hidden onChange={(event) => void uploadFiles(event.target.files)} />
+              <Button className="min-h-11 shrink-0" variant="outline" loading={uploading} onClick={() => fileInputRef.current?.click()} aria-label="加入圖片或檔案">＋</Button>
               <input
                 ref={inputRef}
                 value={input}
@@ -392,7 +416,7 @@ export default function NoviFloatingChat() {
                 aria-label="輸入訊息給 Novi"
                 className="h-11 min-w-0 flex-1 rounded-full border border-[#e2e8f0] bg-white px-3 text-sm outline-none focus:border-[#0E9F8A]"
               />
-              <Button className="min-h-11 shrink-0" onClick={() => void send()} disabled={sending || !conv || !input.trim()}>
+              <Button className="min-h-11 shrink-0" onClick={() => void send()} disabled={sending || !conv || (!input.trim() && !attachments.length)}>
                 送出
               </Button>
             </div>

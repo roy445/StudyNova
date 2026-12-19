@@ -479,7 +479,7 @@ function measureZoneItems(zones: ArtifactImageZone[], hand = false): MeasuredZon
 export function renderZonedNoteImages(
   title: string,
   zones: ArtifactImageZone[],
-  options: { maxPages?: number; fitAll?: boolean; style?: ArtifactStyle } = {},
+  options: { maxPages?: number; exactPages?: number; fitAll?: boolean; style?: ArtifactStyle } = {},
 ): { images: Buffer[]; omittedCount: number } {
   ensureCanvasFont();
   const cleanTitle = stripEmoji(title) || "StudyNova 重點整理";
@@ -497,7 +497,8 @@ export function renderZonedNoteImages(
   // fitAll（學生不同意拆分、維持原本張數）：拉成長圖、字級不變，完整放完不省略。
   const estimatedHeight = headerHeight + footerHeight + measured.reduce((sum, item) => sum + item.height, 0) + zones.length * (zoneHeaderHeight + zoneGap) + 80;
   // 一張長圖優先（Wei 2026-12-15）：單張上限拉到 5200px，10 個單字完整意思＋例句＋補充放一張。
-  const pageHeightCap = options.fitAll ? Math.max(5200, Math.ceil(estimatedHeight / maxPages) + 800) : maxPages === 1 ? 5200 : 2600;
+  const exactPages = options.exactPages ? Math.max(1, Math.min(10, options.exactPages)) : null;
+  const pageHeightCap = options.fitAll ? Math.max(5200, Math.ceil(estimatedHeight / maxPages) + 800) : exactPages ? Math.max(2600, Math.ceil(estimatedHeight / exactPages) + 600) : maxPages === 1 ? 5200 : 2600;
   const style = options.style ?? DEFAULT_ARTIFACT_STYLE;
   const pal = style.palette;
   const usable = pageHeightCap - headerHeight - footerHeight;
@@ -533,6 +534,37 @@ export function renderZonedNoteImages(
   }
   if (page.length) pages.push(page);
   if (!pages.length) pages.push([]);
+  // 同意分成 N 張就是精確 N 張（Wei 2026-12-19）：maxPages 只是上限，
+  // 內容塞得進一張長圖時舊版只生 1 張。依高度平均重新分配成 exactPages 頁。
+  if (exactPages && pages.length !== exactPages && measured.length) {
+    const totalHeight = measured.reduce((sum, item) => sum + item.height, 0);
+    const target = totalHeight / exactPages;
+    const groups: typeof measured[] = Array.from({ length: exactPages }, () => []);
+    let groupIndex = 0; let groupHeight = 0;
+    measured.forEach((item, index) => {
+      const remainingItems = measured.length - index;
+      const remainingGroups = exactPages - groupIndex;
+      if (groupIndex < exactPages - 1 && groups[groupIndex].length && groupHeight + item.height > target && remainingItems >= remainingGroups) {
+        groupIndex += 1; groupHeight = 0;
+      }
+      // 保證後面每頁至少一項（項目夠時）
+      if (groupIndex < exactPages - 1 && remainingItems === remainingGroups && groups[groupIndex].length) {
+        groupIndex += 1; groupHeight = 0;
+      }
+      groups[groupIndex].push(item); groupHeight += item.height;
+    });
+    pages.length = 0;
+    for (const group of groups) {
+      const segments: PageSegment[] = [];
+      for (const item of group) {
+        const last = segments[segments.length - 1];
+        if (last?.zone.kind === item.zone.kind) last.items.push(item);
+        else segments.push({ zone: item.zone, items: [item], continued: pages.some((segs) => segs.some((seg) => seg.zone.kind === item.zone.kind)) });
+      }
+      pages.push(segments);
+    }
+    omittedCount = 0;
+  }
 
   const images = pages.map((segments, pageIndex) => {
     const contentHeight = segments.reduce(
@@ -761,7 +793,7 @@ export function renderZonedNoteImages(
 export function renderNoteImagesFromBody(
   title: string,
   body: string,
-  options: ParseArtifactImageZonesOptions & { maxPages?: number; wordLimit?: number | null; wordOnly?: boolean; fitAll?: boolean; style?: ArtifactStyle } = {},
+  options: ParseArtifactImageZonesOptions & { maxPages?: number; exactPages?: number; wordLimit?: number | null; wordOnly?: boolean; fitAll?: boolean; style?: ArtifactStyle } = {},
 ): { images: Buffer[]; zones: ArtifactImageZone[]; omittedCount: number } {
   let zones = parseArtifactImageZones(body, options);
   if (options.wordOnly) zones = zones.filter((zone) => zone.kind === "wordbank");
@@ -774,7 +806,7 @@ export function renderNoteImagesFromBody(
       return { ...zone, items };
     }).filter((zone) => zone.items.length);
   }
-  const rendered = renderZonedNoteImages(title, zones, { maxPages: options.maxPages ?? 1, fitAll: options.fitAll, style: options.style });
+  const rendered = renderZonedNoteImages(title, zones, { maxPages: options.maxPages ?? options.exactPages ?? 1, exactPages: options.exactPages, fitAll: options.fitAll, style: options.style });
   return { ...rendered, zones };
 }
 
