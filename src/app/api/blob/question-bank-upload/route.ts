@@ -1,10 +1,10 @@
-import { del, get, head } from "@vercel/blob";
+import { del, get } from "@vercel/blob";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { questionImportJobs, storageObjects } from "@/db/schema";
 import { questionDedupeKey } from "@/server/question-import";
-import { verifyBlobFileType, isBlobTypeMismatch, blobToken } from "@/server/storage";
+import { headBlobWithRetry, verifyBlobFileType, isBlobTypeMismatch, blobToken } from "@/server/storage";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -144,7 +144,8 @@ export async function POST(request: Request) {
       },
       onUploadCompleted: async ({ blob, tokenPayload }) => {
         const payload = JSON.parse(tokenPayload || "{}") as { userId: string; jobId: string; bankCategory: string; sourceLabel: string; subjectHint?: string; questionBankId?: string | null };
-        const metadata = await head(blob.pathname);
+        const metadata = await headBlobWithRetry(blob.pathname);
+        if (!metadata) throw new Error("雲端檔案尚未完成登記，請稍候重試。");
         // 直傳路徑也要驗真實類型（Office／CSV 類型已在 file-type-check 處理容器對應），
         // 驗不過就刪除該 Blob 再拒絕，不要登記假檔案。
         try {
@@ -156,7 +157,7 @@ export async function POST(request: Request) {
         const object = (await db.insert(storageObjects).values({ userId: payload.userId, driver: "blob", storageKey: blob.pathname, bucket: "vercel-blob", mimeType: blob.contentType, sizeBytes: metadata.size, filename: blob.pathname.split("/").pop()?.slice(0, 180) || blob.pathname, visibility: "private", data: null }).returning({ id: storageObjects.id }))[0];
         try {
           if (metadata.size > MAX_AI_BYTES) throw new Error("檔案超過 AI 單次解析上限 18MB，請拆成較小檔案再上傳");
-          const privateBlob = await get(blob.pathname, { access: "private" });
+          const privateBlob = await get(blob.pathname, { access: "private", token: blobToken() });
           if (!privateBlob?.stream) throw new Error("無法讀取 Blob 私有檔案內容");
           const rawBuffer = Buffer.from(await new Response(privateBlob.stream).arrayBuffer());
           const base64 = rawBuffer.toString("base64");

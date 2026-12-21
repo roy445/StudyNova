@@ -25,6 +25,7 @@ import {
   ttsJobs,
   aiQuestionConverterJobs,
   examDatePolicies,
+  examVocabularyImportJobs,
 } from "@/db/schema";
 import { ensureDailyTasks } from "./economy";
 import { notify } from "./notify";
@@ -683,6 +684,21 @@ class PostgresQueue implements QueueAdapter {
           // it. Fail it now with the real reason so the user sees it and can
           // press 重試. Never let this mark break the drain when the
           // database itself is down.
+          if (job.name === "exam_vocabulary_import") {
+            // 同理：重試耗盡就把 import job 標 failed 並寫明原因，後台才
+            // 看得到失敗＋重試鈕；以前停在 queued，刷新也永遠不跑。
+            const payload = (job.payload ?? {}) as { jobId?: unknown };
+            const jobId = typeof payload.jobId === "string" ? payload.jobId : "";
+            if (jobId) {
+              try {
+                await db.update(examVocabularyImportJobs)
+                  .set({ status: "failed", progress: 100, errorMessage: `OCR 分析多次重試仍失敗：${message}`.slice(0, 500), updatedAt: new Date() })
+                  .where(and(eq(examVocabularyImportJobs.id, jobId), sql`${examVocabularyImportJobs.status} in ('queued', 'processing')`));
+              } catch (markError) {
+                console.error("[queue] failed to mark exam vocabulary job failed after retries", { jobId, markError: markError instanceof Error ? markError.message : String(markError) });
+              }
+            }
+          }
           if (job.name === "english_reader_analyze") {
             const payload = (job.payload ?? {}) as { documentId?: unknown };
             const documentId = typeof payload.documentId === "string" ? payload.documentId : "";

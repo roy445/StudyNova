@@ -1,13 +1,13 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createHash } from "node:crypto";
-import { head, issueSignedToken } from "@vercel/blob";
+import { issueSignedToken } from "@vercel/blob";
 import { handleUploadPresigned, type HandleUploadPresignedBody } from "@vercel/blob/client";
 import { db } from "@/db";
 import { examPrepActivities, examPrepImportAssets, examPrepImportJobs, examPrepImportPages, examPrepQuestionDrafts, questionBankMemberships, questionBanks, questionSources, questionVersions, questions } from "@/db/schema";
 import { route, type RouteDef } from "../router";
 import { fail, notFound } from "../core";
-import { createPresignedUpload, deleteObject, objectOwner, putObject, registerBlobObject, signObjectUrl, verifyPresignedUpload } from "../storage";
+import { createPresignedUpload, deleteObject, headBlobWithRetry, objectOwner, putObject, registerBlobObject, signObjectUrl, verifyPresignedUpload } from "../storage";
 import { queue } from "../queue";
 import { checksum, listExamPrepImportDetails } from "../exam-prep-import";
 
@@ -85,7 +85,8 @@ export const routes: RouteDef[] = [
       const imports: Array<{ id: string; filename: string; status: string }> = [];
       for (const file of body.files) {
         if (!file.pathname.startsWith(`exam-prep/${target.id}/`)) throw fail("PERM_FILE_DENIED", { message: "Blob 檔案路徑驗證失敗。" });
-        const blob = await head(file.pathname);
+        const blob = await headBlobWithRetry(file.pathname);
+        if (!blob) throw fail("FILE_UPLOAD_INCOMPLETE", { message: `${file.filename} 雲端檔案尚未完成登記，請稍候重試。` });
         if (Number(blob.size) !== file.size) throw fail("FILE_UPLOAD_INCOMPLETE", { message: `${file.filename} 上傳大小驗證失敗。` });
         const stored = await registerBlobObject({ userId: admin.userId, pathname: file.pathname, filename: file.filename, mimeType: file.contentType, sizeBytes: file.size });
         const job = (await db.insert(examPrepImportJobs).values({ activityId: target.id, uploadedBy: admin.userId, filename: file.filename, mimeType: file.contentType.split(";")[0].toLowerCase(), objectId: stored.id, checksum: file.pathname, status: "uploaded", stage: "uploaded", progress: 0 }).returning())[0];

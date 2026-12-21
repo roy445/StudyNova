@@ -1,9 +1,9 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { del, head } from "@vercel/blob";
+import { del } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { storageObjects, weeklyExamFiles, weeklyExamWeeks } from "@/db/schema";
-import { verifyBlobFileType, isBlobTypeMismatch, blobToken } from "@/server/storage";
+import { headBlobWithRetry, verifyBlobFileType, isBlobTypeMismatch, blobToken } from "@/server/storage";
 
 const KINDS = ["paper", "answer", "magazine", "word_source", "sentence_source", "extra"] as const;
 
@@ -39,7 +39,8 @@ export async function POST(request: Request) {
       onUploadCompleted: async ({ blob, tokenPayload }) => {
         const payload = JSON.parse(tokenPayload || "{}") as { userId: string; weekId: string; fileKind: (typeof KINDS)[number] };
         const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(weeklyExamFiles).where(and(eq(weeklyExamFiles.weekId, payload.weekId), eq(weeklyExamFiles.fileKind, payload.fileKind)));
-        const metadata = await head(blob.pathname);
+        const metadata = await headBlobWithRetry(blob.pathname);
+        if (!metadata) throw new Error("雲端檔案尚未完成登記，請稍候重試。");
         // 直傳路徑也要驗真實類型：瀏覽器直接上傳到 Blob，宣稱的 Content-Type 不可信。
         // 驗不過就刪除該 Blob 再拒絕，不要登記假檔案。
         try {
