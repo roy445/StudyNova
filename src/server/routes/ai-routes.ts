@@ -41,6 +41,8 @@ import { formatProfileBlock, loadNoviMemory, loadUserSettings, NOVI_MEMORY_KEYS 
 import { buildUnitVocabArtifact, detectNoviZones, extractVocabSearch, isAdminDataRequest, noviSiteBrainPart, NOVI_ADMIN_REFUSAL_RULE, NOVI_SITE_BRAIN_RULE, NOVI_ZONES } from "../novi-site-brain";
 import { noviStatus, type NoviStatus } from "@/lib/novi-status";
 import { noviStatusStream } from "../novi-status-stream";
+import { highlightEmptyMessage, isHighlightOnImageRequest, latestAttachmentIds } from "@/lib/novi-highlight";
+import { detectHighlightBoxes, orientImageForHighlight, renderHighlightedImage } from "../novi-highlight-image";
 import { artifactBodyRules, buildConversationHistoryPart, CHAT_HIGHLIGHT_RULE, CHAT_TRANSLATION_RULE, chatReplyMaxOutputTokens, detectNoviOutputIntent, enforceNoviOutputIntent, isLongFormChatRequest, isTranslationArtifactRequest, normalizeArtifactKind, NOVI_CONTINUITY_RULE, NOVI_HISTORY_MAX_MESSAGES, pageContextPart, PAGE_CONTEXT_OFF_HINT, PAGE_CONTEXT_RULE, resolveEffectiveUserText } from "../ai-chat-rules";
 const MODES = {
   teacher: "學習教練模式：像一位有耐心的台灣國高中學習教練，先確認學生理解程度，再一步步教學。",
@@ -349,6 +351,46 @@ const beforeCurrent = currentIndex >= 0 ? history.slice(0, currentIndex) : histo
 const previousUserText = [...beforeCurrent].reverse().find((m) => m.role === "user")?.content ?? null;
 const previousAssistantText = [...beforeCurrent].reverse().find((m) => m.role !== "user")?.content ?? null;
 const effectiveUserText = resolveEffectiveUserText({ current: body.content, previousUserText, previousAssistantText });
+// 在上傳原圖上畫螢光筆（Wei 2026-12-20）：學生附圖說「畫重點」或
+// 事後說「那張直接畫螢光筆」，都走這條——不經模型自由發揮產物，
+// 伺服器直接列同意卡，同意後在原圖上疊筆觸、完整整張給回。
+{
+  // 只接最近一次上傳的那一批，不撈整段對話的舊附件（附件一次性）。
+  const highlightIds = requestedContextIds.length ? requestedContextIds : latestAttachmentIds(beforeCurrent);
+  if (isHighlightOnImageRequest(body.content, requestedContextIds.length > 0) && !highlightIds.length) {
+    // 沒上傳過圖就明講請先上傳，不交給模型自由發揮（可能假裝劃好）。
+    const classifiedNone = await classifierPromise;
+    if (classifiedNone.match) {
+      if (insertedUser?.id) await db.delete(aiMessages).where(eq(aiMessages.id, insertedUser.id));
+      await recordModerationViolation(moderationParams, classifiedNone.match, classifiedNone.detector);
+    }
+    const [insertedNone] = await db.insert(aiMessages).values({
+      conversationId: conv.id, role: "assistant",
+      content: "我還沒有收到要劃重點的圖片。請先上傳圖片，再跟我說要劃什麼（例如「劃單字」或「劃答案」），我會直接在原圖上畫螢光筆給你。",
+      importance: "normal", action: null, actionStatus: "none",
+    }).returning();
+    await db.update(aiConversations).set({ updatedAt: new Date() }).where(eq(aiConversations.id, conv.id));
+    return { message: { id: insertedNone.id, conversationId: insertedNone.conversationId, role: insertedNone.role, content: insertedNone.content, importance: insertedNone.importance, action: insertedNone.action, actionStatus: insertedNone.actionStatus, createdAt: insertedNone.createdAt } };
+  }
+  if (isHighlightOnImageRequest(body.content, requestedContextIds.length > 0) && highlightIds.length) {
+    const classifiedHl = await classifierPromise;
+    if (classifiedHl.match) {
+      if (insertedUser?.id) await db.delete(aiMessages).where(eq(aiMessages.id, insertedUser.id));
+      await recordModerationViolation(moderationParams, classifiedHl.match, classifiedHl.detector);
+    }
+    const instruction = previousUserText && body.content.trim().length <= 30 && !requestedContextIds.length
+      ? `${previousUserText}。${body.content}` : body.content;
+    const [insertedHl] = await db.insert(aiMessages).values({
+      conversationId: conv.id, role: "assistant",
+      content: "好，我先列出來給你確認，你同意我再生成。",
+      importance: "normal",
+      action: { type: "create_artifact", payload: { kind: "image", mode: "highlight_original", title: "螢光筆重點", body: instruction, instruction, contextIds: highlightIds }, preview: `在你上傳的 ${highlightIds.length} 張圖片上直接畫螢光筆標重點，原圖完整保留不裁切，劃好整張給你` },
+      actionStatus: "pending",
+    }).returning();
+    await db.update(aiConversations).set({ updatedAt: new Date() }).where(eq(aiConversations.id, conv.id));
+    return { message: { id: insertedHl.id, conversationId: insertedHl.conversationId, role: insertedHl.role, content: insertedHl.content, importance: insertedHl.importance, action: insertedHl.action, actionStatus: insertedHl.actionStatus, createdAt: insertedHl.createdAt } };
+  }
+}
 // 單元全部單字做圖/PDF：伺服器直接抓全部單字組產物，不經模型列字。
 // 模型列字會截斷、叫學生說「繼續」、漏字；這裡直接給同意卡（風格照學生說的）。
 // 用有效文字判斷：先聊 unit10 全部單字、再說「那個做成圖片」也走這條。
@@ -533,6 +575,90 @@ function parseActionPayload<T>(schema: z.ZodType<T>, payload: unknown): T {
   return r.data;
 }
 
+/**
+ * 原圖螢光筆執行（同意卡確認後）：逐張找重點座標 → 疊回原圖 → 全部給回。
+ * 不另外扣額度（跟其他產物一樣，額度在送出訊息時扣一次）；失敗時
+ * 同意卡保持 pending，學生可直接再按一次，不必重送訊息、不多扣。
+ * 未知錯誤只回白話，不把內部細節丟給學生（比照一般產物生成）。
+ */
+async function executeHighlightOriginal(params: {
+  userId: string; conversationId: string; messageId: string;
+  payload: Record<string, unknown>;
+}): Promise<Record<string, unknown>> {
+  const { userId, conversationId, messageId, payload } = params;
+  try {
+  // 原圖螢光筆：逐張找重點座標 → 疊回原圖 → 全部張數完整給回。
+  // 學生自己的圖不打浮水印、不裁切、不重畫。
+  const contextIds = Array.isArray(payload.contextIds) ? payload.contextIds.filter((id): id is string => typeof id === "string").slice(0, 8) : [];
+  const instruction = typeof payload.instruction === "string" && payload.instruction.trim() ? payload.instruction.slice(0, 1000) : "把重點用螢光筆劃出來";
+  const rows = contextIds.length ? await db.select({ id: fileContexts.id, objectId: fileContexts.objectId, originalName: fileContexts.originalName }).from(fileContexts).where(and(inArray(fileContexts.id, contextIds), eq(fileContexts.userId, userId))) : [];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const sources = contextIds.map((id) => byId.get(id)).filter((row): row is NonNullable<typeof row> => Boolean(row?.objectId));
+  if (!sources.length) throw fail("REQ_VALIDATION", { message: "找不到要劃重點的圖片，請重新上傳後再跟 Novi 說一次。" });
+  // 說好幾張就完整給回幾張：有圖找不到就明講，不默默少給。
+  if (sources.length !== contextIds.length) throw fail("REQ_VALIDATION", { message: "其中一張圖片找不到，無法完整劃記，請重新上傳後再跟 Novi 說一次。" });
+  // 先逐張找座標、全部確認有重點，才開始疊圖存檔；
+  // 中途失敗不會留半套產物，重試也不會重複。
+  const prepared: Array<{ source: (typeof sources)[number]; index: number; imageData: Buffer; detected: Awaited<ReturnType<typeof detectHighlightBoxes>> }> = [];
+  for (let start = 0; start < sources.length; start += 3) {
+    const batch = sources.slice(start, start + 3);
+    const done = await Promise.all(batch.map(async (source, offset) => {
+      const object = await readObject(source.objectId!);
+      if (!object?.mimeType.startsWith("image/")) throw fail("REQ_VALIDATION", { message: "其中一個檔案不是圖片，無法畫螢光筆，請改傳圖片。" });
+      const index = start + offset;
+      // EXIF 方向先轉正，找座標與疊圖看同一張圖，筆觸才不會偏。
+      const oriented = await orientImageForHighlight(object.data);
+      const detected = await detectHighlightBoxes({ userId, instruction, image: { mimeType: oriented.mimeType ?? object.mimeType, data: oriented.data }, imageIndex: index, imageCount: sources.length });
+      return { source, index, imageData: oriented.data, detected };
+    }));
+    prepared.push(...done);
+  }
+  const emptyMessage = highlightEmptyMessage(prepared.map((item) => item.detected.boxes.length));
+  if (emptyMessage) throw fail("REQ_VALIDATION", { message: emptyMessage });
+  const artifacts = [];
+  const summaries: string[] = [];
+  const storedObjectIds: string[] = [];
+  try {
+  for (let start = 0; start < prepared.length; start += 3) {
+    const batch = prepared.slice(start, start + 3);
+    const settled = await Promise.allSettled(batch.map(async ({ source, index, imageData, detected }) => {
+      const rendered = await renderHighlightedImage(imageData, detected.boxes);
+      const filename = `螢光筆重點-${index + 1}.png`;
+      const stored = await putObject({ userId, filename, mimeType: "image/png", data: rendered.data, allow: ["image"] });
+      storedObjectIds.push(stored.id);
+      const [row] = await db.insert(aiArtifacts).values({
+        userId, conversationId, messageId, kind: "image",
+        title: sources.length > 1 ? `螢光筆重點（${index + 1}/${sources.length}）` : "螢光筆重點",
+        objectId: stored.id, preview: detected.summary,
+        metadata: { mimeType: "image/png", filename, mode: "highlight_original", sourceContextId: source.id, highlightCount: detected.boxes.length, highlights: detected.boxes.map((b) => ({ text: b.text, category: b.category })), width: rendered.width, height: rendered.height, page: index + 1, pageCount: sources.length },
+      }).returning();
+      return { row, summary: detected.summary, count: detected.boxes.length };
+    }));
+    const failed = settled.find((item) => item.status === "rejected");
+    for (const item of settled) if (item.status === "fulfilled") { artifacts.push(item.value.row); summaries.push(item.value.summary || `劃了 ${item.value.count} 處重點`); }
+    if (failed && failed.status === "rejected") throw failed.reason;
+  }
+  } catch (error) {
+    // 中途失敗清掉已存的半套產物，同意卡保持可重試、不重複、不多扣額度。
+    for (const row of artifacts) await db.delete(aiArtifacts).where(eq(aiArtifacts.id, row.id)).catch(() => undefined);
+    for (const objectId of storedObjectIds) await deleteObject(objectId, userId, false).catch(() => undefined);
+    throw error;
+  }
+  return {
+    artifact: artifacts[0], artifacts,
+    images: artifacts.map((item) => { const meta = (item.metadata ?? {}) as { filename?: string }; return { artifactId: item.id, title: item.title, filename: meta.filename ?? "螢光筆重點.png", openUrl: item.objectId ? `/api/files/${item.objectId}` : null }; }),
+    pageCount: artifacts.length, omittedCount: 0, zones: [], outputIntent: "image_only",
+    preview: "", downloadable: true,
+    openUrl: artifacts[0].objectId ? `/api/files/${artifacts[0].objectId}` : null,
+    stickers: [], watermarked: false, highlightSummaries: summaries,
+  };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    console.error("[ai/highlight] generation failed", { messageId, error });
+    throw fail("AI_ARTIFACT_WRITE_FAILED", { message: "這次畫螢光筆沒有成功，圖片沒有被改動。請再按一次同意生成；若持續失敗，請重新上傳圖片再試。", details: { kind: "image" } });
+  }
+}
+
 async function handleAiMessageAction(ctx: Ctx, emit: NoviEmit): Promise<unknown> {
 const user = ctx.requireUser();
 const body = await ctx.json(z.object({ confirm: z.boolean(), artifactChoice: z.enum(["split", "original"]).optional(), artifactStyle: z.string().max(40).optional() }));
@@ -649,6 +775,8 @@ if (action.type === "save_memory") {
     .onConflictDoUpdate({ target: [studyPlans.userId, studyPlans.planDate], set: { blocks, totalMinutes: total, rationale: "由 Novi 建議並經你確認後套用", generatedBy: "ai" } })
     .returning();
   result = { plan: rows[0] };
+} else if (action.type === "create_artifact" && payload.mode === "highlight_original") {
+  result = await executeHighlightOriginal({ userId: user.userId, conversationId: conv.id, messageId: msg.id, payload });
 } else if (action.type === "create_artifact") {
   const artifactParsed = z.object({ kind: z.enum(["pdf", "handwritten_note", "mind_map", "image"]), title: z.string().min(1).max(120), body: z.string().min(1).max(20000), stickers: z.array(z.string()).max(2).optional(), crowding: z.object({ requestedCount: z.number().int().min(1).max(8), suggestedCount: z.number().int().min(2).max(10) }).passthrough().optional() }).safeParse({ ...payload, kind: normalizeArtifactKind(payload.kind), title: typeof payload.title === "string" && payload.title.trim() ? payload.title.slice(0, 120) : "Novi 重點整理", body: typeof payload.body === "string" ? payload.body.slice(0, 20000) : payload.body });
   if (!artifactParsed.success) throw fail("REQ_VALIDATION", { message: "生成內容不完整，請再跟 Novi 說一次要做什麼。" });
